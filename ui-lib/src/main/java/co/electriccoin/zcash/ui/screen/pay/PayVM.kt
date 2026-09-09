@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -165,14 +167,14 @@ internal class PayVM(
     init {
         viewModelScope.launch {
             val asset = getPreselectedSwapAsset()
-            val currentAssets = swapRepository.assets.value
+            val currentAssets = swapRepository.assets.value ?: SwapAssetsData()
             val resolvedAsset =
                 currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
             internalState.update { if (it.asset == null) it.withAsset(resolvedAsset) else it }
         }
         viewModelScope.launch {
-            swapRepository.assets.collect { assets ->
+            swapRepository.assets.filterNotNull().collect { assets ->
                 val catalog = assets.data ?: return@collect
                 internalState.update { state ->
                     val selected = state.asset ?: return@update state
@@ -305,7 +307,8 @@ internal class PayVM(
                     onlyChainTicker =
                         internalState.value.selectedABContact
                             ?.blockchain
-                            ?.chainTicker
+                            ?.chainTicker,
+                    provider = SwapProvider.NEAR
                 )
             if (asset != null) {
                 internalState.update { it.withAsset(asset) }

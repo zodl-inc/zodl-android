@@ -5,7 +5,9 @@ import co.electriccoin.zcash.preference.StandardPreferenceProvider
 import co.electriccoin.zcash.preference.model.entry.PreferenceKey
 import co.electriccoin.zcash.preference.model.entry.StringPreferenceDefault
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
+import co.electriccoin.zcash.ui.common.model.swapkit.MayaSwapAsset
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,13 +18,19 @@ interface SwapAssetCacheProvider {
     suspend fun store(assets: List<SwapAsset>)
 }
 
+/**
+ * Caches the asset metadata of one [swapProvider]. Each provider gets its own preference key, so the
+ * NEAR and Maya repositories never overwrite each other's catalog; NEAR keeps the original key so
+ * existing installs keep their cache.
+ */
 class SwapAssetCacheProviderImpl(
+    private val swapProvider: SwapProvider,
     private val standardPreferenceProvider: StandardPreferenceProvider,
     private val tokenIconProvider: TokenIconProvider,
     private val tokenNameProvider: TokenNameProvider,
     private val blockchainProvider: BlockchainProvider,
 ) : SwapAssetCacheProvider {
-    private val preference = StringPreferenceDefault(PreferenceKey(CACHE_KEY), "")
+    private val preference = StringPreferenceDefault(PreferenceKey(cacheKey(swapProvider)), "")
     private val json = Json { ignoreUnknownKeys = true }
 
     @Suppress("TooGenericExceptionCaught")
@@ -59,15 +67,31 @@ class SwapAssetCacheProviderImpl(
     }
 
     private fun CachedSwapAsset.toSwapAsset(): SwapAsset =
-        NearSwapAsset(
-            tokenTicker = tokenTicker,
-            tokenName = tokenNameProvider.getName(tokenTicker),
-            tokenIcon = tokenIconProvider.getIcon(tokenTicker),
-            usdPrice = null,
-            assetId = assetId,
-            decimals = decimals,
-            blockchain = blockchainProvider.getBlockchain(chainTicker),
-        )
+        when (swapProvider) {
+            SwapProvider.NEAR -> {
+                NearSwapAsset(
+                    tokenTicker = tokenTicker,
+                    tokenName = tokenNameProvider.getName(tokenTicker),
+                    tokenIcon = tokenIconProvider.getIcon(tokenTicker),
+                    usdPrice = null,
+                    assetId = assetId,
+                    decimals = decimals,
+                    blockchain = blockchainProvider.getBlockchain(chainTicker),
+                )
+            }
+
+            SwapProvider.MAYA -> {
+                MayaSwapAsset(
+                    tokenTicker = tokenTicker,
+                    tokenName = tokenNameProvider.getName(tokenTicker),
+                    tokenIcon = tokenIconProvider.getIcon(tokenTicker),
+                    blockchain = blockchainProvider.getBlockchain(chainTicker),
+                    usdPrice = null,
+                    assetId = assetId,
+                    decimals = decimals,
+                )
+            }
+        }
 
     @Serializable
     private data class CachedSwapAsset(
@@ -77,7 +101,14 @@ class SwapAssetCacheProviderImpl(
         val decimals: Int,
     )
 
-    private companion object {
-        const val CACHE_KEY = "swap_asset_metadata_cache_v1"
+    internal companion object {
+        private const val NEAR_CACHE_KEY = "swap_asset_metadata_cache_v1"
+        private const val MAYA_CACHE_KEY = "swap_asset_metadata_cache_maya_v1"
+
+        fun cacheKey(swapProvider: SwapProvider): String =
+            when (swapProvider) {
+                SwapProvider.NEAR -> NEAR_CACHE_KEY
+                SwapProvider.MAYA -> MAYA_CACHE_KEY
+            }
     }
 }

@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -133,14 +134,14 @@ internal class SwapVM(
     init {
         viewModelScope.launch {
             val asset = getPreselectedSwapAsset()
-            val currentAssets = swapRepository.assets.value
+            val currentAssets = swapRepository.assets.value ?: SwapAssetsData()
             val resolvedAsset =
                 currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
             internalState.update { if (it.swapAsset == null) it.copy(swapAsset = resolvedAsset) else it }
         }
         viewModelScope.launch {
-            swapRepository.assets.collect { assets ->
+            swapRepository.assets.filterNotNull().collect { assets ->
                 val catalog = assets.data ?: return@collect
                 internalState.update { state ->
                     val selected = state.swapAsset ?: return@update state

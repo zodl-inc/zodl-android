@@ -79,9 +79,11 @@ class SwapQuoteVMMapperTest {
                         quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode),
                         account = account
                     ),
+                successQuotes = emptyList(),
                 onBack = {},
                 onSubmitQuoteClick = {},
-                onNavigateToOnRampSwap = {}
+                onNavigateToOnRampSwap = {},
+                onSelectProvider = {}
             )
         return state.items
     }

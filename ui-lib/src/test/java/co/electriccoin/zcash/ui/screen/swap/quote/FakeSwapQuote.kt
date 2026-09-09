@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import java.math.BigDecimal
 import kotlin.time.Clock
@@ -24,7 +25,7 @@ internal data class FakeSwapQuote(
     override val depositAddress: SwapAddress = DynamicSwapAddress("deposit-address"),
     override val destinationAddress: SwapAddress = DynamicSwapAddress("dest-address"),
     override val refundAddress: SwapAddress = DynamicSwapAddress("refund-address"),
-    override val provider: String = "near",
+    override val provider: SwapProvider = SwapProvider.NEAR,
     override val zecExchangeRate: BigDecimal = BigDecimal("30"),
     override val amountIn: BigDecimal = BigDecimal("1.5"),
     override val amountInFormatted: BigDecimal = BigDecimal("1.5"),

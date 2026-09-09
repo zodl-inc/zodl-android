@@ -12,8 +12,8 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZashiAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
@@ -119,13 +119,13 @@ class SwapQuoteVMTest {
                     every { observeOnForeground() } returns emptyFlow()
                 },
             swapRepository =
-                mockk<SwapRepository>(relaxed = true) {
-                    every { quote } returns
-                        MutableStateFlow(
-                            SwapQuoteData.Success(
-                                quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT)
-                            )
+                mockk<SwapAggregatorRepository>(relaxed = true) {
+                    val success =
+                        SwapQuoteData.Success(
+                            quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT)
                         )
+                    every { quote } returns MutableStateFlow(success)
+                    every { quotes } returns MutableStateFlow(listOf(success))
                 },
             cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true),
             cancelSwap = mockk<CancelSwapUseCase>(relaxed = true),

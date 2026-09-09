@@ -5,8 +5,8 @@ import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedExcep
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -60,8 +60,9 @@ class SwapQuoteVMGiftCardLinkTest {
 
     private fun createVM(quote: SwapQuoteData): SwapQuoteVM {
         val swapRepository =
-            mockk<SwapRepository>(relaxed = true) {
+            mockk<SwapAggregatorRepository>(relaxed = true) {
                 every { this@mockk.quote } returns MutableStateFlow(quote)
+                every { quotes } returns MutableStateFlow(listOf(quote))
             }
         return SwapQuoteVM(
             observeProposal = mockk<ObserveProposalUseCase> { every { observeNullable() } returns flowOf(null) },

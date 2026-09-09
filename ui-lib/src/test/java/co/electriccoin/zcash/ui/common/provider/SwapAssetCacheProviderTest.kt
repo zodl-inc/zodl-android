@@ -4,6 +4,9 @@ import co.electriccoin.zcash.preference.StandardPreferenceProvider
 import co.electriccoin.zcash.preference.api.PreferenceProvider
 import co.electriccoin.zcash.preference.model.entry.PreferenceKey
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
+import co.electriccoin.zcash.ui.common.model.swapkit.MayaSwapAsset
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -12,7 +15,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SwapAssetCacheProviderTest {
     @Test
@@ -53,10 +58,57 @@ class SwapAssetCacheProviderTest {
             assertEquals(8, restored.decimals)
         }
 
-    private fun provider(preferences: RecordingPreferenceProvider): SwapAssetCacheProviderImpl {
+    @Test
+    fun nearKeepsTheOriginalCacheKey() =
+        runTest {
+            val preferences =
+                RecordingPreferenceProvider(
+                    """[{"assetId":"btc-btc","tokenTicker":"btc","chainTicker":"btc","decimals":8}]"""
+                )
+
+            val restored = provider(preferences, SwapProvider.NEAR).get().single()
+
+            assertEquals("swap_asset_metadata_cache_v1", SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR))
+            assertEquals(setOf("swap_asset_metadata_cache_v1"), preferences.keys)
+            assertIs<NearSwapAsset>(restored)
+            assertTrue(provider(preferences, SwapProvider.MAYA).get().isEmpty())
+        }
+
+    @Test
+    fun eachProviderKeepsItsOwnCache() =
+        runTest {
+            val preferences = RecordingPreferenceProvider()
+            val near = provider(preferences, SwapProvider.NEAR)
+            val maya = provider(preferences, SwapProvider.MAYA)
+            val nearAsset = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+            val mayaAsset = SwapAssetTestFixture.asset(tokenTicker = "eth", chainTicker = "eth")
+
+            near.store(listOf(nearAsset))
+            maya.store(listOf(mayaAsset))
+
+            val restoredNear = near.get().single()
+            val restoredMaya = maya.get().single()
+            assertEquals(nearAsset.assetId, restoredNear.assetId)
+            assertIs<NearSwapAsset>(restoredNear)
+            assertEquals(mayaAsset.assetId, restoredMaya.assetId)
+            assertIs<MayaSwapAsset>(restoredMaya)
+            assertEquals(
+                setOf(
+                    SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR),
+                    SwapAssetCacheProviderImpl.cacheKey(SwapProvider.MAYA)
+                ),
+                preferences.keys
+            )
+        }
+
+    private fun provider(
+        preferences: RecordingPreferenceProvider,
+        swapProvider: SwapProvider = SwapProvider.NEAR,
+    ): SwapAssetCacheProviderImpl {
         val standardPreferenceProvider = mockk<StandardPreferenceProvider>()
         coEvery { standardPreferenceProvider() } returns preferences
         return SwapAssetCacheProviderImpl(
+            swapProvider = swapProvider,
             standardPreferenceProvider = standardPreferenceProvider,
             tokenIconProvider = mockk(relaxed = true),
             tokenNameProvider = mockk(relaxed = true),
@@ -71,16 +123,21 @@ class SwapAssetCacheProviderTest {
 }
 
 private class RecordingPreferenceProvider(
-    initialValue: String? = null
+    initialNearValue: String? = null
 ) : PreferenceProvider {
-    private var value = initialValue
+    private val values =
+        mutableMapOf<String, String>().apply {
+            if (initialNearValue != null) put(SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR), initialNearValue)
+        }
+    val keys: Set<String>
+        get() = values.keys
     var writeCount = 0
         private set
 
-    override suspend fun hasKey(key: PreferenceKey) = value != null
+    override suspend fun hasKey(key: PreferenceKey) = key.key in values
 
     override suspend fun putString(key: PreferenceKey, value: String?) {
-        this.value = value
+        if (value == null) values.remove(key.key) else values[key.key] = value
         writeCount++
     }
 
@@ -90,18 +147,18 @@ private class RecordingPreferenceProvider(
 
     override suspend fun getLong(key: PreferenceKey): Long? = null
 
-    override suspend fun getString(key: PreferenceKey): String? = value
+    override suspend fun getString(key: PreferenceKey): String? = values[key.key]
 
     override suspend fun getStringSet(key: PreferenceKey): Set<String>? = null
 
-    override fun observe(key: PreferenceKey): Flow<String?> = flowOf(value)
+    override fun observe(key: PreferenceKey): Flow<String?> = flowOf(values[key.key])
 
     override suspend fun remove(key: PreferenceKey) {
-        value = null
+        values.remove(key.key)
     }
 
     override suspend fun clearPreferences(): Boolean {
-        value = null
+        values.clear()
         return true
     }
 }
