@@ -33,7 +33,7 @@ private const val EDGE_SHADOW_FADE_TRAVEL = 0.25f
 fun Modifier.navigationEdgeShadow(scope: AnimatedVisibilityScope): Modifier {
     val direction = LocalNavigationDirection.current
     val travel by scope.transition.animateFloat(
-        transitionSpec = { ScreenAnimation.tween() },
+        transitionSpec = { ScreenAnimation.screenSpring() },
         label = "navigationEdgeShadow"
     ) { state -> navigationEdgeShadowTravel(state = state, isPop = direction.isPop) }
     return drawWithContent {

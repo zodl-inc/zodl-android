@@ -1,13 +1,20 @@
 package co.electriccoin.zcash.ui.design.animation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.TweenSpec
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 
 object ScreenAnimation {
-    private const val DURATION = 400
+    /**
+     * Stiffness of the critically damped screen spring. It gives an angular frequency of 20 rad/s, so the remaining
+     * travel falls under 1 % after about 0.33 s, close to the 0.35 s of an iOS navigation push.
+     */
+    private const val SPRING_STIFFNESS = Spring.StiffnessMediumLow
 
     /**
      * Alpha of the black overlay on the screen that a navigation transition covers: the old screen on push and the
@@ -25,30 +32,38 @@ object ScreenAnimation {
         slideIntoContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.Start,
             initialOffset = { it },
-            animationSpec = tween()
+            animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.exitTransition() =
         slideOutOfContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.Start,
             targetOffset = { it - (it * .775f).toInt() },
-            animationSpec = tween()
+            animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.popEnterTransition() =
         slideIntoContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.End,
             initialOffset = { it - (it * .775f).toInt() },
-            animationSpec = tween()
+            animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.popExitTransition() =
         slideOutOfContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.End,
             targetOffset = { it },
-            animationSpec = tween()
+            animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
-    /** The spec of every screen transition, shared by the slides, [navigationDim] and [navigationEdgeShadow]. */
-    internal fun <T> tween(): TweenSpec<T> = tween(durationMillis = DURATION)
+    /**
+     * The spec of every screen transition, shared by the slides, [navigationDim] and [navigationEdgeShadow]: an
+     * iOS-like spring without bounce. Only [visibilityThreshold] differs per animated type.
+     */
+    internal fun <T> screenSpring(visibilityThreshold: T? = null): SpringSpec<T> =
+        spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = SPRING_STIFFNESS,
+            visibilityThreshold = visibilityThreshold
+        )
 }
