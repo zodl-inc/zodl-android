@@ -50,6 +50,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   gradually as the sheet opens, closes or is dragged, instead of fading on a timer, and no longer flashes dark
   for a moment when a sheet opens.
 - The currency, swap asset and slippage sheets no longer close when dragged down.
+- Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
+  sliding over it.
 
 ## [3.14.0 (2738)] - 2026-09-16
 
