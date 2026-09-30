@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui
 
 import androidx.activity.ComponentActivity
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import androidx.navigation.toRoute
 import cash.z.ecc.android.sdk.fixture.WalletFixture
@@ -41,7 +40,7 @@ fun NavGraphBuilder.onboardingNavGraph(
     navigation<OnboardingGraph>(
         startDestination = Onboarding,
     ) {
-        composable<Onboarding> {
+        screenComposable<Onboarding> {
             Onboarding(
                 onImportWallet = {
                     if (FirebaseTestLabUtil.isFirebaseTestLab(activity.applicationContext)) {
@@ -74,12 +73,12 @@ fun NavGraphBuilder.onboardingNavGraph(
                 }
             )
         }
-        composable<RestoreSeedArgs> { RestoreSeedScreen() }
-        composable<RestoreHeight> { AndroidRestoreHeight(it.toRoute()) }
-        composable<RestoreDateArgs> { RestoreDateScreen(it.toRoute()) }
-        composable<RestoreEstimationArgs> { RestoreEstimationScreen(it.toRoute()) }
+        screenComposable<RestoreSeedArgs> { RestoreSeedScreen() }
+        screenComposable<RestoreHeight> { AndroidRestoreHeight(it.toRoute()) }
+        screenComposable<RestoreDateArgs> { RestoreDateScreen(it.toRoute()) }
+        screenComposable<RestoreEstimationArgs> { RestoreEstimationScreen(it.toRoute()) }
         dialogComposable<SeedInfo> { AndroidSeedInfo() }
-        composable<ThirdPartyScan> { AndroidThirdPartyScan() }
+        screenComposable<ThirdPartyScan> { AndroidThirdPartyScan() }
         dialogComposable<ErrorDialog> { AndroidErrorDialog() }
         dialogComposable<ErrorBottomSheet> { AndroidErrorBottomSheet() }
         dialogComposable<RestoreTorArgs> { RestoreTorScreen(it.toRoute()) }

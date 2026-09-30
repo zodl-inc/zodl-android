@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.voting
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.voting.SessionStatus
@@ -43,6 +42,7 @@ import co.electriccoin.zcash.ui.screen.voting.signkeystone.SignKeystoneVotingArg
 import co.electriccoin.zcash.ui.screen.voting.signkeystone.SignKeystoneVotingScreen
 import co.electriccoin.zcash.ui.screen.voting.tallying.VoteTallyingArgs
 import co.electriccoin.zcash.ui.screen.voting.tallying.VoteTallyingScreen
+import co.electriccoin.zcash.ui.screenComposable
 import co.electriccoin.zcash.work.VotingShareTrackingScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -252,17 +252,17 @@ class VotingHomeMessageSourceImpl(
 class VotingNavContributorImpl : VotingNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
-            composable<VoteHowToVoteArgs> { VoteHowToVoteScreen() }
-            composable<VoteCoinholderPollingArgs> { VoteCoinholderPollingScreen() }
-            composable<VoteChainConfigArgs> { VoteChainConfigScreen() }
-            composable<VoteProposalListArgs> { VoteProposalListScreen(it.toRoute()) }
-            composable<VoteProposalDetailArgs> { VoteProposalDetailScreen(it.toRoute()) }
+            screenComposable<VoteHowToVoteArgs> { VoteHowToVoteScreen() }
+            screenComposable<VoteCoinholderPollingArgs> { VoteCoinholderPollingScreen() }
+            screenComposable<VoteChainConfigArgs> { VoteChainConfigScreen() }
+            screenComposable<VoteProposalListArgs> { VoteProposalListScreen(it.toRoute()) }
+            screenComposable<VoteProposalDetailArgs> { VoteProposalDetailScreen(it.toRoute()) }
             dialogComposable<VotePollDescriptionArgs> { VotePollDescriptionScreen(it.toRoute()) }
-            composable<VoteConfirmSubmissionArgs> { VoteConfirmSubmissionScreen(it.toRoute()) }
-            composable<VoteTallyingArgs> { VoteTallyingScreen(it.toRoute()) }
-            composable<VoteResultsArgs> { VoteResultsScreen(it.toRoute()) }
-            composable<ScanKeystoneVotingPCZTRequest> { WrapScanKeystoneVotingPCZTRequest(it.toRoute()) }
-            composable<SignKeystoneVotingArgs> { SignKeystoneVotingScreen(it.toRoute()) }
+            screenComposable<VoteConfirmSubmissionArgs> { VoteConfirmSubmissionScreen(it.toRoute()) }
+            screenComposable<VoteTallyingArgs> { VoteTallyingScreen(it.toRoute()) }
+            screenComposable<VoteResultsArgs> { VoteResultsScreen(it.toRoute()) }
+            screenComposable<ScanKeystoneVotingPCZTRequest> { WrapScanKeystoneVotingPCZTRequest(it.toRoute()) }
+            screenComposable<SignKeystoneVotingArgs> { SignKeystoneVotingScreen(it.toRoute()) }
         }
     }
 }

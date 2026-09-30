@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -16,6 +17,8 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.design.LocalKeyboardManager
+import co.electriccoin.zcash.ui.design.animation.LocalNavigationDirection
+import co.electriccoin.zcash.ui.design.animation.NavigationDirection
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.enterTransition
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.exitTransition
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.popEnterTransition
@@ -82,26 +85,42 @@ fun RootNavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = OnboardingGraph,
-        modifier = Modifier.fillMaxSize(),
-        enterTransition = { enterTransition() },
-        exitTransition = { exitTransition() },
-        popEnterTransition = { popEnterTransition() },
-        popExitTransition = { popExitTransition() }
-    ) {
-        this.onboardingNavGraph(
-            activity = activity,
-            navigationRouter = navigationRouter,
-            walletViewModel = walletViewModel
-        )
+    val navigationDirection = remember { NavigationDirection() }
 
-        this.walletNavGraph(
-            storageCheckViewModel = storageCheckViewModel,
-            walletViewModel = walletViewModel,
-            navigationRouter = navigationRouter
-        )
+    CompositionLocalProvider(LocalNavigationDirection provides navigationDirection) {
+        NavHost(
+            navController = navController,
+            startDestination = OnboardingGraph,
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                navigationDirection.isPop = false
+                enterTransition()
+            },
+            exitTransition = {
+                navigationDirection.isPop = false
+                exitTransition()
+            },
+            popEnterTransition = {
+                navigationDirection.isPop = true
+                popEnterTransition()
+            },
+            popExitTransition = {
+                navigationDirection.isPop = true
+                popExitTransition()
+            }
+        ) {
+            this.onboardingNavGraph(
+                activity = activity,
+                navigationRouter = navigationRouter,
+                walletViewModel = walletViewModel
+            )
+
+            this.walletNavGraph(
+                storageCheckViewModel = storageCheckViewModel,
+                walletViewModel = walletViewModel,
+                navigationRouter = navigationRouter
+            )
+        }
     }
 
     LaunchedEffect(secretState, navController) {

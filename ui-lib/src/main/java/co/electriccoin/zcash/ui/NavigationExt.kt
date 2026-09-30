@@ -1,10 +1,19 @@
 package co.electriccoin.zcash.ui
 
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
+import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDeepLink
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
+import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
+import co.electriccoin.zcash.ui.design.animation.navigationDim
+import kotlin.reflect.KType
 
 inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
     noinline content: @Composable (NavBackStackEntry) -> Unit
@@ -15,6 +24,52 @@ inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
         dialogProperties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         content = content
     )
+}
+
+/**
+ * Registers a full-screen destination like [composable], and dims it while a navigation transition covers it.
+ * Sheets and dialogs bring their own window scrim and keep using [dialogComposable].
+ */
+inline fun <reified T : Any> NavGraphBuilder.screenComposable(
+    typeMap: Map<KType, @JvmSuppressWildcards NavType<*>> = emptyMap(),
+    deepLinks: List<NavDeepLink> = emptyList(),
+    noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
+) {
+    this.composable<T>(
+        typeMap = typeMap,
+        deepLinks = deepLinks
+    ) { entry ->
+        NavigationScreen(scope = this) { content(entry) }
+    }
+}
+
+/** String-route variant of [screenComposable] for the destinations that are not typed yet. */
+fun NavGraphBuilder.screenComposable(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
+) {
+    this.composable(
+        route = route,
+        arguments = arguments
+    ) { entry ->
+        NavigationScreen(scope = this) { content(entry) }
+    }
+}
+
+/** Container of a screen destination that draws the navigation dim over the screen's content. */
+@PublishedApi
+@Composable
+internal fun NavigationScreen(
+    scope: AnimatedContentScope,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier.navigationDim(scope),
+        propagateMinConstraints = true
+    ) {
+        content()
+    }
 }
 
 object NavigationTargets {

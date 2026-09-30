@@ -8,6 +8,12 @@ import androidx.navigation.NavBackStackEntry
 object ScreenAnimation {
     private const val DURATION = 400
 
+    /**
+     * Alpha of the black overlay on the screen that a navigation transition covers: the old screen on push and the
+     * revealed screen on pop. The same value applies in dark mode.
+     */
+    const val NAV_DIM_AMOUNT = 0.2f
+
     fun AnimatedContentTransitionScope<NavBackStackEntry>.enterTransition() =
         slideIntoContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -36,5 +42,6 @@ object ScreenAnimation {
             animationSpec = tween()
         )
 
-    private fun <T> tween(): TweenSpec<T> = tween(durationMillis = DURATION)
+    /** The spec every screen transition animates with, shared by the slides and [navigationDim]. */
+    internal fun <T> tween(): TweenSpec<T> = tween(durationMillis = DURATION)
 }
