@@ -13,6 +13,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import co.electriccoin.zcash.ui.design.animation.navigationDim
+import co.electriccoin.zcash.ui.design.animation.navigationEdgeShadow
 import kotlin.reflect.KType
 
 inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
@@ -27,7 +28,8 @@ inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
 }
 
 /**
- * Registers a full-screen destination like [composable], and dims it while a navigation transition covers it.
+ * Registers a full-screen destination like [composable], dims it while a navigation transition covers it and
+ * draws a soft shadow on its leading edge while it slides over another screen.
  * Sheets and dialogs bring their own window scrim and keep using [dialogComposable].
  */
 inline fun <reified T : Any> NavGraphBuilder.screenComposable(
@@ -57,7 +59,7 @@ fun NavGraphBuilder.screenComposable(
     }
 }
 
-/** Container of a screen destination that draws the navigation dim over the screen's content. */
+/** Container of a screen destination that draws the navigation dim and edge shadow around the screen's content. */
 @PublishedApi
 @Composable
 internal fun NavigationScreen(
@@ -65,7 +67,7 @@ internal fun NavigationScreen(
     content: @Composable () -> Unit
 ) {
     Box(
-        modifier = Modifier.navigationDim(scope),
+        modifier = Modifier.navigationEdgeShadow(scope).navigationDim(scope),
         propagateMinConstraints = true
     ) {
         content()
