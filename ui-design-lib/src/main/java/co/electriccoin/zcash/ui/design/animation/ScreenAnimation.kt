@@ -16,6 +16,9 @@ object ScreenAnimation {
      */
     private const val SPRING_STIFFNESS = Spring.StiffnessMediumLow
 
+    /** Share of the screen width the covered screen moves while the other one slides over it, as on iOS. */
+    private const val COVERED_SCREEN_TRAVEL = 0.3f
+
     /**
      * Alpha of the black overlay on the screen that a navigation transition covers: the old screen on push and the
      * revealed screen on pop. The same value applies in dark mode.
@@ -38,14 +41,14 @@ object ScreenAnimation {
     fun AnimatedContentTransitionScope<NavBackStackEntry>.exitTransition() =
         slideOutOfContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.Start,
-            targetOffset = { it - (it * .775f).toInt() },
+            targetOffset = { it - (it * (1f - COVERED_SCREEN_TRAVEL)).toInt() },
             animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.popEnterTransition() =
         slideIntoContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.End,
-            initialOffset = { it - (it * .775f).toInt() },
+            initialOffset = { it - (it * (1f - COVERED_SCREEN_TRAVEL)).toInt() },
             animationSpec = screenSpring(visibilityThreshold = IntOffset.VisibilityThreshold)
         )
 
