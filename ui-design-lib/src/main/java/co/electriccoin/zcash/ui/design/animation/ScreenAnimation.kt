@@ -23,7 +23,7 @@ object ScreenAnimation {
      * Alpha of the black overlay on the screen that a navigation transition covers: the old screen on push and the
      * revealed screen on pop. The same value applies in dark mode.
      */
-    const val NAV_DIM_AMOUNT = 0.2f
+    const val NAV_DIM_AMOUNT = 0.1f
 
     /** Width of the soft shadow drawn just outside the leading edge of the screen that slides over the other one. */
     val NAV_EDGE_SHADOW_WIDTH = 14.dp
