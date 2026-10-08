@@ -37,8 +37,11 @@ object ScreenAnimation {
      */
     const val NAV_DIM_PURE_BLACK_AMOUNT = 0.2f
 
-    /** Colour the edge shadow fades from on the pure black theme, where a black shadow would not show. */
-    val NAV_EDGE_SHADOW_PURE_BLACK_COLOR = Color.Gray
+    /**
+     * Colour the edge shadow fades from on the pure black theme, where a black shadow would not show; a dark gray, so
+     * the shadow stays subtle on black.
+     */
+    val NAV_EDGE_SHADOW_PURE_BLACK_COLOR = Color.DarkGray
 
     /** Width of the soft shadow drawn just outside the leading edge of the screen that slides over the other one. */
     val NAV_EDGE_SHADOW_WIDTH = 14.dp
