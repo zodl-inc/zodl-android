@@ -52,7 +52,7 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
         }
 
     @Test
-    fun cancellationResolvesToNullAndPopsBack() =
+    fun cancellationResolvesToNullWithoutNavigating() =
         runTest(UnconfinedTestDispatcher()) {
             val result = async { useCase() }
             val args = forwarded.single() as SelectABSwapRecipientArgs
@@ -60,7 +60,7 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
             useCase.onSelectionCancelled(args)
 
             assertNull(result.await())
-            verify(exactly = 1) { router.back() }
+            verify(exactly = 0) { router.back() }
         }
 
     @Test

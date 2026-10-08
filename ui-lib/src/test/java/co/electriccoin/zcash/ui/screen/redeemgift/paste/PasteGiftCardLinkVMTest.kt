@@ -1,9 +1,14 @@
 package co.electriccoin.zcash.ui.screen.redeemgift.paste
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.ClearClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
 import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
@@ -25,6 +30,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -243,7 +249,7 @@ class PasteGiftCardLinkVMTest {
         runTest(dispatcher) {
             val env = Env(this)
 
-            env.state.back.onBack()
+            env.leave()
 
             assertEquals(1, env.router.backCount)
             assertTrue(env.router.replacedFrom.isEmpty())
@@ -257,7 +263,7 @@ class PasteGiftCardLinkVMTest {
             env.state.fieldButton.onClick()
             runCurrent()
 
-            env.state.back.onBack()
+            env.leave()
 
             assertEquals(1, env.router.backCount)
             assertTrue(env.router.redeemReplacingGiftCardScan().isEmpty())
@@ -273,7 +279,7 @@ class PasteGiftCardLinkVMTest {
             env.state.fieldButton.onClick()
             runCurrent()
 
-            env.state.back.onBack()
+            env.leave()
 
             verify(exactly = 1) { env.clearClipboard() }
         }
@@ -285,7 +291,7 @@ class PasteGiftCardLinkVMTest {
             env.state.field.onValueChange(LINK)
             runCurrent()
 
-            env.state.back.onBack()
+            env.leave()
 
             assertEquals(1, env.router.backCount)
             verify(exactly = 0) { env.clearClipboard() }
@@ -315,7 +321,7 @@ class PasteGiftCardLinkVMTest {
             env.state.continueButton.onClick()
             runCurrent()
 
-            env.state.back.onBack()
+            env.leave()
 
             verify(exactly = 1) { env.clearClipboard() }
         }
@@ -338,9 +344,20 @@ class PasteGiftCardLinkVMTest {
         val state: PasteGiftCardLinkState
             get() = vm.state.value
 
+        private val viewModelStore = ViewModelStore()
+
         init {
+            ViewModelProvider.create(viewModelStore, viewModelFactory { initializer { vm } })[
+                PasteGiftCardLinkVM::class
+            ]
             scope.backgroundScope.launch { vm.state.collect { } }
             scope.runCurrent()
+        }
+
+        /** Leaves as the back arrow and the back gesture do: a plain pop that clears the view model. */
+        fun leave() {
+            assertIs<BackNavigation.PredictiveBack>(state.back).onBack()
+            viewModelStore.clear()
         }
     }
 

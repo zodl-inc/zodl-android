@@ -62,7 +62,7 @@ class SelectSwapABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            back = BackNavigation.BackHandler { onBack() },
+            back = BackNavigation.PredictiveBack(::onBack),
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -87,10 +87,22 @@ class SelectSwapABRecipientVM(
                 .joinToString(separator = "")
         )
 
-    private fun onBack() = viewModelScope.launch { navigateToSelectSwapRecipient.onSelectionCancelled(args) }
+    private var hasSelected = false
+
+    override fun onCleared() {
+        if (!hasSelected) {
+            navigateToSelectSwapRecipient.onSelectionCancelled(args)
+        }
+        super.onCleared()
+    }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onContactClick(contact: EnhancedABContact) =
-        viewModelScope.launch { navigateToSelectSwapRecipient.onSelected(contact, args) }
+        viewModelScope.launch {
+            hasSelected = true
+            navigateToSelectSwapRecipient.onSelected(contact, args)
+        }
 
     private fun onAddContactManuallyClick() =
         navigationRouter.forward(

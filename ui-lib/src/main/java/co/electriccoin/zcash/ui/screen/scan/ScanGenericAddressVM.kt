@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.scan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
@@ -19,10 +20,11 @@ internal class ScanGenericAddressVM(
     private val parseZip321: Zip321ParseUriValidationUseCase,
     private val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
     private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
+    private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
 
-    val back: BackNavigation = BackNavigation.BackHandler { onBack() }
+    val back: BackNavigation = BackNavigation.PredictiveBack { navigationRouter.back() }
 
     private val mutex = Mutex()
 
@@ -124,5 +126,10 @@ internal class ScanGenericAddressVM(
             }
         }
 
-    private fun onBack() = viewModelScope.launch { navigateToScanAddress.onScanCancelled(args) }
+    override fun onCleared() {
+        if (!hasBeenScannedSuccessfully) {
+            navigateToScanAddress.onScanCancelled(args)
+        }
+        super.onCleared()
+    }
 }

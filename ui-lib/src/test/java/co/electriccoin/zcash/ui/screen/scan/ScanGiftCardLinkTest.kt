@@ -93,6 +93,7 @@ class ScanGiftCardLinkTest {
                     parseZip321 = zip321Parser,
                     navigateToScanAddress = navigateToScanAddress,
                     navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    navigationRouter = router,
                 )
 
             vm.onScanned(LINK)

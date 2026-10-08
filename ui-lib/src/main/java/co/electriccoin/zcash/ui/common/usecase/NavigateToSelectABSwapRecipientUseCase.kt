@@ -16,7 +16,7 @@ class NavigateToSelectABSwapRecipientUseCase(
     private val navigationRouter: NavigationRouter,
     private val biometricRepository: BiometricRepository
 ) {
-    private val pipeline = MutableSharedFlow<SelectSwapRecipientPipelineResult>()
+    private val pipeline = MutableSharedFlow<SelectSwapRecipientPipelineResult>(extraBufferCapacity = 1)
 
     suspend operator fun invoke(): EnhancedABContact? =
         try {
@@ -42,9 +42,13 @@ class NavigateToSelectABSwapRecipientUseCase(
             null
         }
 
-    suspend fun onSelectionCancelled(args: SelectABSwapRecipientArgs) {
-        pipeline.emit(SelectSwapRecipientPipelineResult.Cancelled(args))
-        navigationRouter.back()
+    /**
+     * Resolves the pending selection as cancelled without navigating, for a picker that closes without a
+     * selection. It never suspends, so the picker calls it from onCleared; once a contact was selected nobody
+     * waits for the request any more and the cancellation is dropped.
+     */
+    fun onSelectionCancelled(args: SelectABSwapRecipientArgs) {
+        pipeline.tryEmit(SelectSwapRecipientPipelineResult.Cancelled(args))
     }
 
     suspend fun onSelected(contact: EnhancedABContact, args: SelectABSwapRecipientArgs) {

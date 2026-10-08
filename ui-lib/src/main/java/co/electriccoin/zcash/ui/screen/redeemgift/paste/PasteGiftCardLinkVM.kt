@@ -48,7 +48,7 @@ class PasteGiftCardLinkVM(
             onPasteClick = ::onPasteClick,
             onClearClick = ::onClearClick,
             onContinueClick = ::onContinueClick,
-            back = BackNavigation.BackHandler(::onBack)
+            back = BackNavigation.PredictiveBack(::onBack)
         )
     }
 
@@ -76,13 +76,15 @@ class PasteGiftCardLinkVM(
         text.update { "" }
     }
 
+    private fun onBack() = navigationRouter.back()
+
     /**
-     * Leaves without redeeming. The clipboard is cleared when anything was pasted from it on this screen, as on
-     * Continue, so that backing out does not leave the secret there either.
+     * Clears the clipboard when anything was pasted from it on this screen and Continue has not cleared it yet, so that
+     * leaving the screen by back, by the back gesture or by any other pop does not leave the secret there either.
      */
-    private fun onBack() {
-        if (!hasContinued) clearPasted()
-        navigationRouter.back()
+    override fun onCleared() {
+        clearPasted()
+        super.onCleared()
     }
 
     /** Clears the clipboard once, if anything was pasted from it on this screen. */
