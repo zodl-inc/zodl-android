@@ -80,8 +80,8 @@ class VoteResultsVM(
         }
     }
 
-    /** Back to the polls, shared by the loaded state and the loading screen shown before it. */
-    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
+    /** The plain pop, shared by the loaded state and the loading screen shown before it. */
+    val back: BackNavigation = BackNavigation.PredictiveBack(::onBack)
 
     val state =
         combine(
@@ -216,7 +216,7 @@ class VoteResultsVM(
 
     private fun onDone() = navigationRouter.backTo(VoteCoinholderPollingArgs::class)
 
-    private fun onBack() = navigationRouter.backTo(VoteCoinholderPollingArgs::class)
+    private fun onBack() = navigationRouter.back()
 }
 
 private fun Long.toZec(): Double = this / ZATOSHI_PER_ZEC

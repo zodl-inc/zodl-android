@@ -139,7 +139,7 @@ class VoteProposalListVM(
                 onViewMore = null,
                 proposals = null,
                 ctaButton = null,
-                back = BackNavigation.BackHandler(::onBack),
+                back = BackNavigation.PredictiveBack(::onBack),
             )
 
     val state: StateFlow<LceState<VoteProposalListState>> =
@@ -392,7 +392,7 @@ class VoteProposalListVM(
                 },
             proposals = proposals.map { buildProposalRow(it, displayedChoices, round.id) },
             ctaButton = buildCtaButton(mode, proposals, displayedChoices, round.id),
-            back = BackNavigation.BackHandler(::onBack),
+            back = BackNavigation.PredictiveBack(::onBack),
             onRoundTitleLongClick =
                 if (mode == VoteProposalListMode.VOTING && getVersionInfo().isDebuggable) {
                     { fillAllProposalsWithFirstOption(round.id, proposals) }
@@ -605,12 +605,7 @@ class VoteProposalListVM(
         )
     }
 
-    private fun onBack() {
-        when (args.mode) {
-            VoteProposalListMode.VOTED -> navigationRouter.backTo(VoteCoinholderPollingArgs::class)
-            else -> navigationRouter.back()
-        }
-    }
+    private fun onBack() = navigationRouter.back()
 
     private fun snapshotHeightFor(roundId: String): Long =
         votingApiRepository.snapshot.value.rounds

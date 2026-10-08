@@ -68,7 +68,10 @@ internal class ScanKeystoneVotingPCZTViewModel(
                         val recovery = votingRecoveryRepository.get(accountUuid, args.roundIdHex)
                         val bundleCount = recovery?.bundleCount ?: 0
                         if (args.bundleIndex + 1 < bundleCount) {
-                            navigationRouter.forward(SignKeystoneVotingArgs(roundIdHex = args.roundIdHex))
+                            navigationRouter.replaceFrom(
+                                SignKeystoneVotingArgs::class,
+                                SignKeystoneVotingArgs(roundIdHex = args.roundIdHex)
+                            )
                         } else {
                             navigationRouter.backTo(VoteConfirmSubmissionArgs::class)
                         }

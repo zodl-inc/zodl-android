@@ -72,7 +72,7 @@ class SelectKeystoneAccountViewModel(
         address: String?
     ): SelectKeystoneAccountState =
         SelectKeystoneAccountState(
-            back = BackNavigation.BackHandler(::onBack),
+            back = BackNavigation.PredictiveBack(::onBack),
             title = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_title),
             subtitle = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_desc),
             items =
@@ -119,7 +119,7 @@ class SelectKeystoneAccountViewModel(
         }
     }
 
-    private fun onBack() = navigationRouter.backToRoot()
+    private fun onBack() = navigationRouter.back()
 
     private fun onConfirmClick() = navigationRouter.forward(KeystoneNewOrActiveArgs(args.ur))
 }

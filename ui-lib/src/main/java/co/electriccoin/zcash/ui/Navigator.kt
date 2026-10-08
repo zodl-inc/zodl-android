@@ -44,6 +44,7 @@ class NavigatorImpl(
             is NavigationCommand.ReplaceFrom -> replaceFrom(command)
             NavigationCommand.Back -> navController.popBackStack()
             is NavigationCommand.BackTo -> backTo(command)
+            is NavigationCommand.BackToAndForward -> backToAndForward(command)
             NavigationCommand.BackToRoot -> backToRoot()
         }
     }
@@ -63,6 +64,21 @@ class NavigatorImpl(
             destinationId = command.route.serializer().generateHashCode(),
             inclusive = false
         )
+    }
+
+    @SuppressLint("RestrictedApi")
+    @OptIn(InternalSerializationApi::class)
+    private fun backToAndForward(command: NavigationCommand.BackToAndForward) {
+        val popUpToId = command.route.serializer().generateHashCode()
+        command.routes.forEachIndexed { index, route ->
+            navController.executeNavigation(route = route) {
+                if (index == 0) {
+                    popUpTo(popUpToId) {
+                        inclusive = false
+                    }
+                }
+            }
+        }
     }
 
     private fun backToRoot() {

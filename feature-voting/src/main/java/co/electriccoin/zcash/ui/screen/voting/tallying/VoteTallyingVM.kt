@@ -73,11 +73,11 @@ class VoteTallyingVM(
             roundTitle = stringRes(round.title),
             endedLabel = stringRes(formatter.format(round.votingEnd)),
             proposalCount = stringRes(round.proposals.size.toString()),
-            back = BackNavigation.BackHandler(::onBack),
+            back = BackNavigation.PredictiveBack(::onBack),
         )
     }
 
-    private fun onBack() = navigationRouter.backTo(VoteCoinholderPollingArgs::class)
+    private fun onBack() = navigationRouter.back()
 
     private companion object {
         const val POLL_INTERVAL_MS = 5_000L

@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
+import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.isDefaultVotingConfig
 import co.electriccoin.zcash.ui.screen.voting.polldescription.VotePollDescriptionArgs
 import co.electriccoin.zcash.ui.screen.voting.proposallist.VoteProposalListArgs
@@ -128,7 +129,7 @@ class VoteProposalDetailVM(
             unansweredSheet = unansweredSheetState?.takeIf { !pollEnded },
             showPollEndedSheet = pollEnded && !args.isReadOnly,
             unverifiedPollWarningSheet = unverifiedSheet,
-            back = BackNavigation.BackHandler(::onBack),
+            back = BackNavigation.PredictiveBack(::onBack),
             onNext = { onNext(proposals, proposalIndex, drafts, accountUuid, round) },
             onViewMore = {
                 navigationRouter.forward(
@@ -176,7 +177,7 @@ class VoteProposalDetailVM(
         }
     }
 
-    private fun onBack() = navigationRouter.backTo(VoteProposalListArgs::class)
+    private fun onBack() = navigationRouter.back()
 
     private fun onNext(
         proposals: List<Proposal>,
@@ -275,11 +276,17 @@ class VoteProposalDetailVM(
     private fun navigateToRoundOutcome(round: VotingRound) {
         when (round.status) {
             SessionStatus.TALLYING -> {
-                navigationRouter.forward(VoteTallyingArgs(roundIdHex = round.id))
+                navigationRouter.backToAndForward(
+                    VoteCoinholderPollingArgs::class,
+                    VoteTallyingArgs(roundIdHex = round.id)
+                )
             }
 
             else -> {
-                navigationRouter.forward(VoteResultsArgs(roundIdHex = round.id))
+                navigationRouter.backToAndForward(
+                    VoteCoinholderPollingArgs::class,
+                    VoteResultsArgs(roundIdHex = round.id)
+                )
             }
         }
     }

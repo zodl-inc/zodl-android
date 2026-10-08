@@ -42,6 +42,13 @@ interface NavigationRouter {
 
     fun backTo(route: KClass<*>)
 
+    /**
+     * Pop every screen above the first [route] found on the backstack, keeping [route] itself, then add [routes] to
+     * backstack, so that a pop from the first of them lands on [route]. Regular destinations only.
+     */
+    fun backToAndForward(route: KClass<*>, vararg routes: Any) =
+        custom { NavigationCommand.BackToAndForward(route, routes.toList()) }
+
     fun custom(block: (NavBackStackEntry?) -> NavigationCommand?)
 
     /**
@@ -52,6 +59,7 @@ interface NavigationRouter {
     fun observePipeline(): Flow<BaseNavigationCommand>
 }
 
+@Suppress("TooManyFunctions")
 class NavigationRouterImpl : NavigationRouter {
     private var job: Job? = null
 
@@ -73,6 +81,9 @@ class NavigationRouterImpl : NavigationRouter {
     override fun back() = navigateWithBackoff(NavigationCommand.Back)
 
     override fun backTo(route: KClass<*>) = navigateWithBackoff(NavigationCommand.BackTo(route))
+
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) =
+        navigateWithBackoff(NavigationCommand.BackToAndForward(route, routes.toList()))
 
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) =
         navigateWithBackoff(CustomNavigationCommand(block))
@@ -122,6 +133,11 @@ sealed interface NavigationCommand : BaseNavigationCommand {
 
     data class BackTo(
         val route: KClass<*>
+    ) : NavigationCommand
+
+    data class BackToAndForward(
+        val route: KClass<*>,
+        val routes: List<Any>
     ) : NavigationCommand
 
     data object BackToRoot : NavigationCommand
