@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_CORNER_FALLBACK_RADIUS
@@ -48,7 +49,8 @@ private const val SLIDE_EDGE_RAMP_TRAVEL = 0.25f
 fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
     val isPop = rememberSegmentIsPop(scope)
     val view = LocalView.current
-    val displayCornerRadius = remember(view) { DisplayCornerRadius(view) }
+    val density = LocalDensity.current
+    val displayCornerRadius = remember(view, density) { DisplayCornerRadius(view) }
     val travel by scope.transition.animateFloat(
         transitionSpec = { ScreenAnimation.screenSpring() },
         label = "navigationSlidingEdge"
