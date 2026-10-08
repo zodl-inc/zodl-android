@@ -1,9 +1,5 @@
 package co.electriccoin.zcash.ui.screen.pay
 
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -251,7 +247,7 @@ class PayVMTest {
     // region cancel / back flow
 
     @Test
-    fun baseStepBackIsPredictivePopThatKeepsSwapStateUntilCleared() =
+    fun baseStepBackIsPredictivePopWhoseArrowCancelsSwap() =
         runTest {
             val harness = harness()
             harness.collectState(this)
@@ -259,9 +255,8 @@ class PayVMTest {
             assertIs<BackNavigation.PredictiveBack>(harness.back).onBack()
 
             assertNull(harness.vm.cancelState.value)
-            verify(exactly = 1) { harness.navigationRouter.back() }
-            coVerify(exactly = 0) { harness.cancelSwap() }
-            verify(exactly = 0) { harness.swapRepository.clearIfSession(any()) }
+            verify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test
@@ -288,19 +283,6 @@ class PayVMTest {
 
             assertIs<BackNavigation.BackHandler>(harness.back)
             assertNotNull(harness.vm.cancelState.value)
-        }
-
-    @Test
-    fun leavingTheScreenClearsTheSwapSessionItWasOpenedWith() =
-        runTest {
-            val harness = harness(sessionId = 7L)
-            harness.collectState(this)
-            val store = ViewModelStore()
-            ViewModelProvider.create(store, viewModelFactory { initializer { harness.vm } })[PayVM::class]
-
-            store.clear()
-
-            verify(exactly = 1) { harness.swapRepository.clearIfSession(7L) }
         }
 
     @Test
@@ -438,7 +420,6 @@ class PayVMTest {
 
     @Suppress("LongMethod")
     private fun harness(
-        sessionId: Long = 0L,
         preselect: SwapAsset? = SwapAssetTestFixture.asset(),
         slippageResult: BigDecimal? = null,
         assetResult: SwapAsset? = null,
@@ -494,7 +475,6 @@ class PayVMTest {
         val repositoryAssets = MutableStateFlow(assets)
         val swapRepository =
             mockk<SwapRepository>(relaxed = true) {
-                every { this@mockk.sessionId } returns sessionId
                 every { this@mockk.assets } returns repositoryAssets
             }
 
@@ -508,7 +488,6 @@ class PayVMTest {
                 cancelSwap = cancelSwap,
                 navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
                 navigationRouter = navigationRouter,
-                swapRepository = swapRepository,
                 repositoryAssets = repositoryAssets
             )
 
@@ -560,7 +539,6 @@ class PayVMTest {
         val cancelSwap: CancelSwapUseCase,
         val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
         val navigationRouter: NavigationRouter,
-        val swapRepository: SwapRepository,
         val repositoryAssets: MutableStateFlow<SwapAssetsData>,
     ) {
         lateinit var vm: PayVM

@@ -1,9 +1,5 @@
 package co.electriccoin.zcash.ui.screen.swap
 
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -286,7 +282,7 @@ class SwapVMTest {
     // region cancel / back flow
 
     @Test
-    fun baseStepBackIsPredictivePopThatKeepsSwapStateUntilCleared() =
+    fun baseStepBackIsPredictivePopWhoseArrowCancelsSwap() =
         runTest {
             val harness = harness()
             harness.collectState(this)
@@ -294,9 +290,8 @@ class SwapVMTest {
             assertIs<BackNavigation.PredictiveBack>(harness.back).onBack()
 
             assertNull(harness.vm.cancelState.value)
-            verify(exactly = 1) { harness.navigationRouter.back() }
-            coVerify(exactly = 0) { harness.cancelSwap() }
-            verify(exactly = 0) { harness.swapRepository.clearIfSession(any()) }
+            verify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test
@@ -323,19 +318,6 @@ class SwapVMTest {
 
             assertIs<BackNavigation.BackHandler>(harness.back)
             assertNotNull(harness.vm.cancelState.value)
-        }
-
-    @Test
-    fun leavingTheScreenClearsTheSwapSessionItWasOpenedWith() =
-        runTest {
-            val harness = harness(sessionId = 7L)
-            harness.collectState(this)
-            val store = ViewModelStore()
-            ViewModelProvider.create(store, viewModelFactory { initializer { harness.vm } })[SwapVM::class]
-
-            store.clear()
-
-            verify(exactly = 1) { harness.swapRepository.clearIfSession(7L) }
         }
 
     @Test
@@ -548,7 +530,6 @@ class SwapVMTest {
 
     @Suppress("LongMethod")
     private fun harness(
-        sessionId: Long = 0L,
         preselect: SwapAsset? = SwapAssetTestFixture.asset(),
         slippageResult: BigDecimal? = null,
         assetResult: SwapAsset? = null,
@@ -597,10 +578,7 @@ class SwapVMTest {
             }
         val mapper = mockk<SwapVMMapper>()
         val swapRepository =
-            mockk<SwapRepository>(relaxed = true) {
-                every { this@mockk.sessionId } returns sessionId
-                every { this@mockk.assets } returns MutableStateFlow(assets)
-            }
+            mockk<SwapRepository>(relaxed = true) { every { this@mockk.assets } returns MutableStateFlow(assets) }
 
         val harness =
             Harness(
@@ -610,8 +588,7 @@ class SwapVMTest {
                 requestSwapQuote = requestSwapQuote,
                 cancelSwap = cancelSwap,
                 navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
-                navigationRouter = navigationRouter,
-                swapRepository = swapRepository
+                navigationRouter = navigationRouter
             )
 
         // The VM exposes its callbacks only through SwapVMMapper.createState; capture the callbacks
@@ -663,7 +640,6 @@ class SwapVMTest {
         val cancelSwap: CancelSwapUseCase,
         val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
         val navigationRouter: NavigationRouter,
-        val swapRepository: SwapRepository,
     ) {
         lateinit var vm: SwapVM
         lateinit var capturedState: InternalState

@@ -12,8 +12,13 @@ class NavigateToSwapUseCase(
     // private val createIncreaseEphemeralGapLimitProposal: CreateIncreaseEphemeralGapLimitProposalUseCase,
     // private val navigateToError: NavigateToErrorUseCase
 ) {
+    /**
+     * Starts a fresh swap session and opens the Swap form. The swap state is cleared first because a back
+     * gesture on the form pops it without running [CancelSwapUseCase], which would otherwise leave the previous
+     * session's quote and asset refresh behind.
+     */
     operator fun invoke() {
-        swapRepository.startSession()
+        swapRepository.clear()
         swapRepository.requestRefreshAssets()
         navigationRouter.forward(SwapArgs)
         // try {

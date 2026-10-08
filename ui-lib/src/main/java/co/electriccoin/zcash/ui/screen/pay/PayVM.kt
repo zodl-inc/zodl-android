@@ -87,11 +87,9 @@ internal class PayVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
-    private val swapSessionId = swapRepository.sessionId
-
     private val backHandler = BackNavigation.BackHandler(::onBack)
 
-    private val predictiveBack = BackNavigation.PredictiveBack(navigationRouter::back)
+    private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val isABHintVisible =
@@ -245,17 +243,14 @@ internal class PayVM(
 
     /**
      * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
-     * predictive back gesture can preview; the swap state is cleared in [onCleared]. Otherwise [onBack] decides.
+     * predictive back gesture can preview. The toolbar arrow runs [CancelSwapUseCase], whose return to the root is
+     * that same pop because only Home opens this screen; the gesture skips the clear, so the next swap session
+     * clears the swap state when it starts. Otherwise [onBack] decides.
      */
     private fun createBack(
         isRequestingQuote: Boolean,
         isCancelVisible: Boolean
     ): BackNavigation = if (isRequestingQuote || isCancelVisible) backHandler else predictiveBack
-
-    override fun onCleared() {
-        swapRepository.clearIfSession(swapSessionId)
-        super.onCleared()
-    }
 
     private fun onBack() =
         viewModelScope.launch {
