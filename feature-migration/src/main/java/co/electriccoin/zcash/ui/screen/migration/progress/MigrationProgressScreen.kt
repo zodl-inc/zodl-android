@@ -197,7 +197,7 @@ fun MigrationProgressView(state: MigrationProgressState) {
         details =
             state.preparationDetails
                 ?.takeIf { isShowingPreparationDetails }
-                ?.copy(onDismiss = { isShowingPreparationDetails = false }),
+                ?.copy(back = BackNavigation.PredictiveBack { isShowingPreparationDetails = false }),
     )
 }
 

@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -95,7 +96,7 @@ class SwapAssetPickerVM(
                         )
                     }
                 },
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             search = search,
             title = stringRes(R.string.swap_select_token)
         )

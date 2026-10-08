@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.usecase.FixEphemeralAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,7 +54,7 @@ class EphemeralHotfixVM(
                         "This operation requires Tor Protection. " +
                             "Please enable it in the Advanced Settings."
                     ).takeIf { isTorEnabled != true },
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 title = stringRes("Discover Funds"),
                 message =
                     stringRes(

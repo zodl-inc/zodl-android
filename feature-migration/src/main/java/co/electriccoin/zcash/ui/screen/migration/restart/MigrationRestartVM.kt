@@ -98,7 +98,7 @@ class MigrationRestartVM(
                     ),
                 primaryText = stringRes(DesignR.string.restartMigration_confirmPrimary),
                 onPrimary = ::onConfirmRestart,
-                onBack = ::onDismissConfirmation,
+                back = BackNavigation.PredictiveBack(::onDismissConfirmation),
             )
     }
 

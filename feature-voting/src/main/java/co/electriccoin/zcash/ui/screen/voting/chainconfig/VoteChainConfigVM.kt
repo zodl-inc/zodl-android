@@ -324,7 +324,7 @@ class VoteChainConfigVM(
                 secondaryText = null,
                 primaryStyle = ButtonStyle.PRIMARY,
                 onPrimary = ::dismissError,
-                onBack = ::dismissError,
+                back = BackNavigation.PredictiveBack(::dismissError),
             )
     }
 
@@ -401,7 +401,8 @@ class VoteChainConfigVM(
                     style = ButtonStyle.TERTIARY,
                     isEnabled = !isValidating,
                     onClick = ::onCancelEditor
-                )
+                ),
+            back = BackNavigation.PredictiveBack(::onCancelEditor)
         )
 
     private companion object {

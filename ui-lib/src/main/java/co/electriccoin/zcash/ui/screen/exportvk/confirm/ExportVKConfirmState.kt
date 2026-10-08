@@ -3,13 +3,14 @@ package co.electriccoin.zcash.ui.screen.exportvk.confirm
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 
 internal data class ExportVKConfirmState(
     val checkboxes: List<CheckboxState>,
     val cancelButton: ButtonState,
     val exportButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview = preview(checkedCount = 1)
@@ -36,7 +37,7 @@ internal data class ExportVKConfirmState(
                         text = stringRes("Export Key"),
                         isEnabled = checkedCount == 3
                     ),
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
     }
 }

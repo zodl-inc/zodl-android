@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDecisionRepository
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressArgs
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,7 +29,7 @@ class MigrationTorFailureVM(
             MigrationTorFailureState(
                 onContinueWithoutTor = ::onContinueWithoutTor,
                 onTryAgain = ::onTryAgain,
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
             )
         ).stateIn(
             scope = viewModelScope,

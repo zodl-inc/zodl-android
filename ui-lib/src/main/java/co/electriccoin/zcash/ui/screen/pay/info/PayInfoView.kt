@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 
@@ -27,11 +28,11 @@ import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 @Composable
 fun PayInfoView(state: PayInfoState) {
     ZodlInfoBottomSheetView(
-        onBack = state.onBack,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_dismiss),
-                onClick = state.onBack,
+                onClick = state.back.onBack,
             ),
         secondaryButton =
             ButtonState(
@@ -64,4 +65,9 @@ fun PayInfoView(state: PayInfoState) {
 
 @PreviewScreens
 @Composable
-private fun Preview() = ZcashTheme { PayInfoView(state = PayInfoState(onBack = {}, onLearnMoreClick = {})) }
+private fun Preview() =
+    ZcashTheme {
+        PayInfoView(
+            state = PayInfoState(back = BackNavigation.PredictiveBack {}, onLearnMoreClick = {})
+        )
+    }

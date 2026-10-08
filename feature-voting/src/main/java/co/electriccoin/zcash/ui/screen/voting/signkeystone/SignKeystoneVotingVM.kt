@@ -91,7 +91,7 @@ class SignKeystoneVotingVM(
             .map { isVisible ->
                 if (isVisible) {
                     SignKeystoneTransactionBottomSheetState(
-                        onBack = ::onCloseBottomSheetClick,
+                        back = BackNavigation.PredictiveBack(::onCloseBottomSheetClick),
                         positiveButton =
                             ButtonState(
                                 text = stringRes(R.string.keystoneTransactionReject_goBack),
@@ -250,7 +250,7 @@ class SignKeystoneVotingVM(
                 errorSheetState.value =
                     ZashiConfirmationState.error(
                         onPrimary = ::onConfirmSkipRemainingClick,
-                        onBack = { errorSheetState.value = null }
+                        back = BackNavigation.PredictiveBack { errorSheetState.value = null }
                     )
             }
         }
@@ -287,7 +287,7 @@ class SignKeystoneVotingVM(
                     errorSheetState.value =
                         ZashiConfirmationState.error(
                             onPrimary = ::loadSigningBundle,
-                            onBack = { errorSheetState.value = null }
+                            back = BackNavigation.PredictiveBack { errorSheetState.value = null }
                         )
                 }
             isLoading.value = false
@@ -312,7 +312,7 @@ class SignKeystoneVotingVM(
                     signedWeight.toVotingWeightLabel(),
                     skippedWeight.toVotingWeightLabel()
                 ),
-            onBack = ::onCloseSkipBottomSheetClick,
+            back = BackNavigation.PredictiveBack(::onCloseSkipBottomSheetClick),
             skipButton =
                 ButtonState(
                     text = stringRes(R.string.sign_keystone_voting_skip_remaining_confirm),
@@ -340,7 +340,7 @@ class SignKeystoneVotingVM(
             secondaryText = null,
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::onDismissScanNotice,
-            onBack = ::onDismissScanNotice
+            back = BackNavigation.PredictiveBack(::onDismissScanNotice)
         )
 
     private fun onDismissScanNotice() {

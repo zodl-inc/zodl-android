@@ -77,7 +77,7 @@ class ResetZashiVM(
             primaryText = stringRes(R.string.deleteWallet_actionButtonTitle),
             secondaryText = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
             onPrimary = ::onConfirmReset,
-            onBack = ::onDismissConfirmation,
+            back = BackNavigation.PredictiveBack(::onDismissConfirmation),
         )
 
     private fun onDismissConfirmation() {

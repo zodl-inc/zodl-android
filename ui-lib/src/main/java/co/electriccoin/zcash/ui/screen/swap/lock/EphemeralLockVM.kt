@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitIncreaseEphemeralGapLimitUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.design.util.withStyle
@@ -64,7 +65,7 @@ internal class EphemeralLockVM(
                             text = stringRes("Confirm Transaction"),
                             onClick = ::onSubmitClick
                         ),
-                    onBack = ::onBack
+                    back = BackNavigation.PredictiveBack(::onBack)
                 )
             }.stateIn(
                 scope = viewModelScope,

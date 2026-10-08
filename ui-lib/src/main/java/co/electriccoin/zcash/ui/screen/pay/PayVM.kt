@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCas
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.pay.info.PayInfoArgs
@@ -113,7 +114,7 @@ internal class PayVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        onBack = ::onBack
+                        back = BackNavigation.BackHandler(::onBack)
                     )
                 } else {
                     null

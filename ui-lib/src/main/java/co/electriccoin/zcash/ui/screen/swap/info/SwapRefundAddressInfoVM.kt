@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,7 @@ class SwapRefundAddressInfoVM(
                 } else {
                     stringRes(R.string.swap_refund_address_info_message_empty)
                 },
-            onBack = ::onBack
+            back = BackNavigation.PredictiveBack(::onBack)
         )
     }
 

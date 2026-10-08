@@ -147,7 +147,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
         details =
             state.preparationDetails
                 ?.takeIf { isShowingPreparationDetails }
-                ?.copy(onDismiss = { isShowingPreparationDetails = false }),
+                ?.copy(back = BackNavigation.PredictiveBack { isShowingPreparationDetails = false }),
     )
 }
 
@@ -788,7 +788,7 @@ private fun PreviewPrivacyWithMultiStepSplitBalance() =
                                         statusLabel = stringRes("Waits on steps 1 & 2"),
                                     ),
                                 ),
-                            onDismiss = {},
+                            back = BackNavigation.PredictiveBack {},
                         ),
                     transfers =
                         listOf(

@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -36,7 +37,7 @@ class ShieldFundsInfoVM(
         ) { account, infoEnabled ->
             val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 primaryButton =
                     ButtonState(
                         onClick = ::onShieldClick,

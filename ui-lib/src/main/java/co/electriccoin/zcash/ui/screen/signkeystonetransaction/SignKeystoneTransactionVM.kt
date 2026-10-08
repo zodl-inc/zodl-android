@@ -49,7 +49,7 @@ class SignKeystoneTransactionVM(
             .map { isVisible ->
                 if (isVisible) {
                     SignKeystoneTransactionBottomSheetState(
-                        onBack = ::onCloseBottomSheetClick,
+                        back = BackNavigation.PredictiveBack(::onCloseBottomSheetClick),
                         positiveButton =
                             ButtonState(
                                 text = stringRes(R.string.keystoneTransactionReject_goBack),

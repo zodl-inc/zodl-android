@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.HeightInfoState
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
@@ -36,11 +37,11 @@ fun HeightInfoView(
     sheetState: SheetState = rememberScreenModalBottomSheetState(),
 ) {
     ZodlInfoBottomSheetView(
-        onBack = state.onBack,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
-                onClick = state.onBack,
+                onClick = state.back.onBack,
             ),
         sheetState = sheetState,
     ) {
@@ -87,6 +88,6 @@ private fun Preview() =
                     skipHiddenState = true,
                     initialValue = SheetValue.Expanded,
                 ),
-            state = HeightInfoState { },
+            state = HeightInfoState(back = BackNavigation.PredictiveBack {}),
         )
     }

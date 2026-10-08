@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.R as UIR
@@ -17,7 +18,7 @@ fun ZashiConfirmationState.Companion.error(
     secondaryStyle: ButtonStyle = ButtonStyle.PRIMARY,
     onPrimary: () -> Unit,
     onSecondary: (() -> Unit)? = null,
-    onBack: () -> Unit,
+    back: BackNavigation,
 ): ZashiConfirmationState =
     ZashiConfirmationState(
         icon = R.drawable.ic_reset_zashi_warning,
@@ -39,7 +40,7 @@ fun ZashiConfirmationState.Companion.error(
             } else {
                 null
             },
-        onBack = onBack,
+        back = back,
     )
 
 fun ZashiConfirmationState.Companion.destructive(
@@ -48,8 +49,8 @@ fun ZashiConfirmationState.Companion.destructive(
     primaryText: StringResource,
     secondaryText: StringResource = stringRes(UIR.string.general_cancel),
     onPrimary: () -> Unit,
-    onBack: () -> Unit,
-    onSecondary: () -> Unit = onBack,
+    back: BackNavigation,
+    onSecondary: () -> Unit = back.onBack,
 ): ZashiConfirmationState =
     ZashiConfirmationState(
         icon = R.drawable.ic_reset_zashi_warning,
@@ -67,5 +68,5 @@ fun ZashiConfirmationState.Companion.destructive(
                 style = ButtonStyle.PRIMARY,
                 onClick = onSecondary,
             ),
-        onBack = onBack,
+        back = back,
     )

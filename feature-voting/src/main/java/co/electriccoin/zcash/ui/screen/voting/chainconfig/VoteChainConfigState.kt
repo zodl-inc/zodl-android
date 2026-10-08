@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.voting.chainconfig
 
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
@@ -72,7 +73,8 @@ data class VoteChainConfigEditorState(
     val deleteButton: ButtonState?,
     val saveButton: ButtonState,
     val cancelButton: ButtonState,
-) {
+    override val back: BackNavigation,
+) : ModalBottomSheetState {
     companion object {
         val preview =
             VoteChainConfigEditorState(
@@ -86,6 +88,7 @@ data class VoteChainConfigEditorState(
                 deleteButton = null,
                 saveButton = ButtonState.preview,
                 cancelButton = ButtonState.preview,
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

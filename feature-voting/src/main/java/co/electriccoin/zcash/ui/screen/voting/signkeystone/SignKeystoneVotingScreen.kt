@@ -35,6 +35,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
@@ -74,7 +75,7 @@ data class SignKeystoneVotingArgs(
 )
 
 data class SkipKeystoneBundlesBottomSheetState(
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
     val message: StringResource,
     val skipButton: ButtonState,
     val cancelButton: ButtonState
@@ -155,7 +156,7 @@ private fun SkipKeystoneBundlesBottomSheetPreview() =
         SkipKeystoneBundlesBottomSheet(
             state =
                 SkipKeystoneBundlesBottomSheetState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     message = stringRes("You still have unsigned bundles. Do you want to skip the remaining ones?"),
                     skipButton = ButtonState(text = stringRes("Skip remaining"), onClick = {}),
                     cancelButton = ButtonState(text = stringRes("Cancel"), onClick = {})

@@ -746,7 +746,7 @@ class VoteCoinholderPollingVM(
             secondaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::refreshVotingData,
             onSecondary = ::onBack,
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun buildConfigErrorSheet(rawMessage: String) =
@@ -766,7 +766,7 @@ class VoteCoinholderPollingVM(
                     style = ButtonStyle.TERTIARY,
                     onClick = ::goBackFromConfigErrorSheet
                 ),
-            onBack = ::dismissConfigErrorSheet
+            back = BackNavigation.PredictiveBack(::dismissConfigErrorSheet)
         )
 
     private fun dismissConfigErrorSheet() {
@@ -835,7 +835,7 @@ class VoteCoinholderPollingVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = ::proceedFromUnverifiedPollWarning
                 ),
-            onBack = ::dismissUnverifiedPollWarning,
+            back = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning),
             style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING
         )
 

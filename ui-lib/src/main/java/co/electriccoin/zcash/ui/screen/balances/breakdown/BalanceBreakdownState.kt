@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.balances.breakdown
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class BalanceBreakdownState(
@@ -11,7 +12,7 @@ data class BalanceBreakdownState(
     val total: BalanceBreakdownItemState,
     val pools: List<BalanceBreakdownItemState>,
     val positive: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState
 
 data class BalanceBreakdownItemState(

@@ -44,6 +44,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -250,7 +251,7 @@ private fun Preview() =
                         ButtonState(
                             text = stringRes("Positive")
                         ),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     rows =
                         listOf(
                             SpendableBalanceRowState(

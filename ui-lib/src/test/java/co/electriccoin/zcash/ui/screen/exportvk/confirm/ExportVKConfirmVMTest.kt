@@ -122,7 +122,7 @@ class ExportVKConfirmVMTest {
             val vm = startedVm(router)
 
             requireNotNull(vm.state.value).cancelButton.onClick()
-            requireNotNull(vm.state.value).onBack()
+            requireNotNull(vm.state.value).back.onBack()
 
             assertEquals(2, router.backCount)
             assertTrue(router.replacedFrom.isEmpty())

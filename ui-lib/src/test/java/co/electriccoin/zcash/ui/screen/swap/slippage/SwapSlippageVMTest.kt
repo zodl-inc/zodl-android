@@ -76,7 +76,8 @@ class SwapSlippageVMTest {
             val args = args(currentSlippage = "5")
             val vm = SwapSlippageVM(args = args, navigateToSlippage = navigateToSlippage)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             coVerify(exactly = 1) { navigateToSlippage.onSelectionCancelled(args) }
         }

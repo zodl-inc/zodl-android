@@ -552,7 +552,7 @@ class VoteConfirmSubmissionVM(
                 } else {
                     null
                 },
-            onBack = ::dismissFailureSheet,
+            back = BackNavigation.PredictiveBack(::dismissFailureSheet),
         )
     }
 

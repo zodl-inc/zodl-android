@@ -326,7 +326,7 @@ class VoteProposalDetailVM(
             unansweredSheet.value = null
             onBack()
         },
-        onBack = { unansweredSheet.value = null },
+        back = BackNavigation.PredictiveBack { unansweredSheet.value = null },
     )
 
     private fun buildNoChoicesSheet() =
@@ -337,7 +337,7 @@ class VoteProposalDetailVM(
             secondaryText = null,
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = { unansweredSheet.value = null },
-            onBack = { unansweredSheet.value = null },
+            back = BackNavigation.PredictiveBack { unansweredSheet.value = null },
         )
 
     private fun buildUnverifiedPollWarningSheet(round: VotingRound) =
@@ -357,7 +357,7 @@ class VoteProposalDetailVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = { proceedFromUnverifiedPollWarning(round) }
                 ),
-            onBack = ::dismissUnverifiedPollWarning,
+            back = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning),
             style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING
         )
 

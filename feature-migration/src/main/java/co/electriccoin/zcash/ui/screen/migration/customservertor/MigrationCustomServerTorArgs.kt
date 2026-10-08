@@ -37,6 +37,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.serialization.Serializable
@@ -168,7 +169,7 @@ private fun Preview() =
                     riskBody = stringRes(DesignR.string.migrationCustomServerTor_riskBodyAutomatic),
                     onContinueWithoutTor = {},
                     onSwitchServer = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

@@ -48,6 +48,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -334,7 +335,7 @@ private fun SuccessPreview() =
                             text = stringRes("Confirm"),
                             onClick = {}
                         ),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     rotateIcon = false,
                     infoText = stringRes("Total amount includes max slippage of 0.5%."),
                     title = stringRes("Pay now")
@@ -362,7 +363,7 @@ private fun ErrorPreview() =
                             text = stringRes("Positive"),
                             onClick = {}
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

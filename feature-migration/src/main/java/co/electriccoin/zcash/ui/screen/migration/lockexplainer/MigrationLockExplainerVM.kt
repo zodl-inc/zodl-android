@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.migration.lockexplainer
 
 import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,7 @@ class MigrationLockExplainerVM(
         MutableStateFlow(
             MigrationLockExplainerState(
                 onGotIt = ::onBack,
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
             )
         ).asStateFlow()
 

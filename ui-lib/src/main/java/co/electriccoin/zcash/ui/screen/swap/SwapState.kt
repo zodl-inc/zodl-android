@@ -48,5 +48,5 @@ internal data class SwapCancelState(
     val subtitle: StringResource,
     val negativeButton: ButtonState,
     val positiveButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState

@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.design.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,7 +23,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
+/**
+ * A bottom sheet that is part of the current screen's state: a non-null [state] shows it, null hides it with
+ * the hide animation. Its [ModalBottomSheetState.back] handles system back, a tap outside and drag-to-dismiss.
+ * After a completed predictive back the sheet stays off screen until it leaves the composition, so the hide that
+ * follows the state turning null only resets the sheet state for the next show. A new non-null state arriving
+ * instead brings the sheet back up.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
@@ -37,11 +43,12 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
     content: @Composable ColumnScope.(T) -> Unit = {},
 ) {
     var normalizedState: T? by remember { mutableStateOf(state) }
+    val predictiveBack = rememberSheetPredictiveBackState(normalizedState != null)
 
     normalizedState?.let {
         ZashiModalBottomSheet(
-            onDismissRequest = { it.onBack() },
-            modifier = modifier,
+            onDismissRequest = { if (!predictiveBack.isActive) it.back.onBack() },
+            modifier = predictiveBack.modifier.then(modifier),
             sheetState = sheetState,
             scrimColor = Color.Transparent,
             shape = shape,
@@ -49,15 +56,19 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
             dragHandle = dragHandle
         ) {
             val sheetWindow = currentDialogWindow()
-            val openFraction = remember { mutableFloatStateOf(0f) }
             SideEffect {
-                sheetWindow?.setSheetScrim(fraction = openFraction.floatValue)
+                sheetWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction)
             }
             SheetOpenFractionTracker { fraction ->
-                openFraction.floatValue = fraction
-                sheetWindow?.setSheetScrim(fraction = fraction)
+                predictiveBack.onOpenFraction(fraction)
+                sheetWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction)
             }
-            BackHandler { it.onBack() }
+            SheetBackHandler(
+                back = it.back,
+                sheetState = sheetState,
+                predictiveBack = predictiveBack,
+                onScrimChange = { fraction -> sheetWindow?.setSheetScrim(fraction = fraction) }
+            )
             content(it)
             Spacer(24.dp)
             Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
@@ -70,6 +81,10 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
     LaunchedEffect(state) {
         if (state == null) {
             sheetState.hide()
+        } else if (predictiveBack.isDismissed) {
+            sheetState.hide()
+            predictiveBack.reset()
+            sheetState.show()
         }
 
         normalizedState = state
@@ -90,6 +105,11 @@ fun rememberInScreenModalBottomSheetState(
     skipHiddenState = skipHiddenState,
 )
 
+/**
+ * The state of a shown sheet. [back] handles system back, a tap outside and drag-to-dismiss: a
+ * [BackNavigation.PredictiveBack] sheet follows the back gesture and dismisses through its back, a
+ * [BackNavigation.BackHandler] sheet calls its back on every back press, which may keep the sheet open.
+ */
 interface ModalBottomSheetState {
-    val onBack: () -> Unit
+    val back: BackNavigation
 }

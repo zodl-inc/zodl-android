@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.STACKTRACE_LIMIT
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +58,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun createKeystoneAccountUnsupportedState(args: ErrorArgs.KeystoneAccountUnsupported) =
@@ -74,7 +75,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args.exception) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun createKeystoneFirmwareUpdateRequiredState(args: ErrorArgs.KeystoneFirmwareUpdateRequired) =
@@ -101,7 +102,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args.exception) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun createShieldingErrorState(args: ErrorArgs.ShieldingError) =
@@ -147,7 +148,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun createGeneralErrorState(args: ErrorArgs.General) =
@@ -168,7 +169,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args.exception) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun createGeneralShieldingErrorState(args: ErrorArgs.ShieldingGeneralError) =
@@ -189,7 +190,7 @@ class ErrorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.send_report),
                     onClick = { sendReportClick(args.exception) }
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
 
     private fun sendReportClick(args: ErrorArgs.ShieldingError) =

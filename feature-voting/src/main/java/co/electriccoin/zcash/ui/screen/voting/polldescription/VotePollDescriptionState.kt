@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.voting.polldescription
 
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -11,7 +12,7 @@ data class VotePollDescriptionState(
     val description: StringResource,
     val discussionUrl: String?,
     val onDiscussionClick: () -> Unit,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview =
@@ -23,7 +24,7 @@ data class VotePollDescriptionState(
                     ),
                 discussionUrl = null,
                 onDiscussionClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

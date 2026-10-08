@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -147,7 +148,7 @@ internal class SwapQuoteVM(
                         },
                     onClick = ::onEditPaymentClick
                 ),
-            onBack = ::onBackDuringError
+            back = BackNavigation.PredictiveBack(::onBackDuringError)
         )
     }
 

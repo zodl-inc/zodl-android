@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.balances.spendable
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 
@@ -12,7 +13,7 @@ data class SpendableBalanceState(
     val rows: List<SpendableBalanceRowState>,
     val shieldButton: SpendableBalanceShieldButtonState?,
     val positive: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState
 
 data class SpendableBalanceRowState(

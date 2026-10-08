@@ -136,7 +136,7 @@ class ORSwapConfirmationVM(
                             text = stringRes(R.string.swapAndPay_cancelSwap),
                             onClick = ::onCancelSwapClick
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

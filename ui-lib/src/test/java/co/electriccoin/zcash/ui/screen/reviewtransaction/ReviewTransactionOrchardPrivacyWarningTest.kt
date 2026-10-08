@@ -2,9 +2,11 @@ package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -87,7 +89,7 @@ class ReviewTransactionOrchardPrivacyWarningTest {
             assertNotNull(
                 orchardWarningSheetState(usesOrchardInputs = true, onContinue = {}, onCancel = { cancelViaBack = true })
             )
-        viaBack.onBack()
+        assertIs<BackNavigation.PredictiveBack>(viaBack.back).onBack()
         assertTrue(cancelViaBack)
     }
 }

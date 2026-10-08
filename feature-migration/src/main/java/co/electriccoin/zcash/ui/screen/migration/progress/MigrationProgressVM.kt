@@ -252,7 +252,7 @@ class MigrationProgressVM(
                         isDone = p.isSent,
                     )
                 },
-            onDismiss = {},
+            back = BackNavigation.PredictiveBack {},
         )
     }
 

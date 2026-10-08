@@ -226,7 +226,7 @@ class ThemeDarkLookVMTest {
             val router = FakeNavigationRouter()
             val vm = startedVm(oledProvider = oledProvider, router = router)
 
-            requireNotNull(vm.state.value).onBack()
+            requireNotNull(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
             assertFalse(oledProvider.stored ?: false)

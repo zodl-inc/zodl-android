@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.getValue
@@ -44,7 +45,7 @@ fun TEXUnsupportedView(
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
-                onClick = { state?.onBack?.invoke() },
+                onClick = { state?.back?.onBack?.invoke() },
             ),
         sheetState = sheetState,
     ) { innerState ->
@@ -137,5 +138,5 @@ private fun StepItem(
 @Composable
 private fun Preview() =
     ZcashTheme {
-        TEXUnsupportedView(state = TEXUnsupportedState(onBack = {}))
+        TEXUnsupportedView(state = TEXUnsupportedState(back = BackNavigation.PredictiveBack {}))
     }

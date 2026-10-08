@@ -57,6 +57,7 @@ import co.electriccoin.zcash.ui.design.component.zashiFrostedHeader
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -277,7 +278,7 @@ private fun TopAppBar(
         title = innerState.title.getValue(),
         navigationAction = {
             ZashiTopAppBarCloseNavigation(
-                onBack = innerState.onBack,
+                onBack = innerState.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -296,7 +297,7 @@ private fun SuccessPreview() =
         SwapAssetPickerView(
             state =
                 SwapAssetPickerState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     search = TextFieldState(stringRes("")) {},
                     data =
                         SwapAssetPickerDataState.Success(
@@ -323,7 +324,7 @@ private fun EmptyPreview() =
         SwapAssetPickerView(
             state =
                 SwapAssetPickerState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     search = TextFieldState(stringRes("")) {},
                     data = SwapAssetPickerDataState.Success(listOf()),
                     title = stringRes("title")
@@ -338,7 +339,7 @@ private fun LoadingPreview() =
         SwapAssetPickerView(
             state =
                 SwapAssetPickerState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     search = TextFieldState(stringRes("")) {},
                     data = SwapAssetPickerDataState.Loading,
                     title = stringRes("title")
@@ -353,7 +354,7 @@ private fun ErrorPreview() =
         SwapAssetPickerView(
             state =
                 SwapAssetPickerState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     search = TextFieldState(stringRes("")) {},
                     data =
                         SwapAssetPickerDataState.Error(

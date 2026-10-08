@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsArgs
@@ -73,7 +74,7 @@ class SyncErrorVM(
                     text = stringRes(R.string.sync_error_contact_support),
                     onClick = ::sendReportClick
                 ),
-            onBack = ::onBack
+            back = BackNavigation.PredictiveBack(::onBack)
         )
 
     private fun onTryAgainClick() {

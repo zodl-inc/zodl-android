@@ -309,7 +309,7 @@ class UpdateGenericABContactVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
                             onClick = ::onDeleteCancelled
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

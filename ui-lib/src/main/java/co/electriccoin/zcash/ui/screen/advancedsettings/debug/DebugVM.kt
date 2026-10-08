@@ -255,7 +255,7 @@ class DebugVM(
                     confirmationDialog.value = null
                     viewModelScope.launch { simulateSeedNotRelevant() }
                 },
-                onBack = { confirmationDialog.value = null },
+                back = BackNavigation.PredictiveBack { confirmationDialog.value = null },
             )
     }
 }

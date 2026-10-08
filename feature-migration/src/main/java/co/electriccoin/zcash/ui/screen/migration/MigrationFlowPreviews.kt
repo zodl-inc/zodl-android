@@ -496,7 +496,7 @@ private fun previewPrivacyState() =
                 onClick = {},
             ),
         onConfirm = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewCustomServerTorState() =
@@ -505,20 +505,20 @@ private fun previewCustomServerTorState() =
         riskBody = stringRes("Without Tor, your IP address may be visible to the server operator."),
         onContinueWithoutTor = {},
         onSwitchServer = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewTorFailureState() =
     MigrationTorFailureState(
         onContinueWithoutTor = {},
         onTryAgain = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewLockExplainerState() =
     MigrationLockExplainerState(
         onGotIt = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewRestartState(confirming: Boolean) =

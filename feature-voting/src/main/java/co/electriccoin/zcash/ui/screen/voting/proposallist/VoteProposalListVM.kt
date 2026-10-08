@@ -268,7 +268,7 @@ class VoteProposalListVM(
                     style = ButtonStyle.TERTIARY,
                     onClick = ::goBackFromPreparationErrorSheet
                 ),
-            onBack = ::dismissPreparationErrorSheet
+            back = BackNavigation.PredictiveBack(::dismissPreparationErrorSheet)
         )
     }
 
@@ -296,7 +296,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissIneligibleErrorSheet,
-            onBack = ::dismissIneligibleErrorSheet,
+            back = BackNavigation.PredictiveBack(::dismissIneligibleErrorSheet),
         )
 
     private fun dismissWalletSyncingSheet() {
@@ -311,7 +311,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissWalletSyncingSheet,
-            onBack = ::dismissWalletSyncingSheet,
+            back = BackNavigation.PredictiveBack(::dismissWalletSyncingSheet),
         )
 
     private fun buildIneligibleMessage(

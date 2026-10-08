@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.usecase.Status.DISABLED
 import co.electriccoin.zcash.ui.common.usecase.Status.ENABLED
 import co.electriccoin.zcash.ui.common.usecase.Status.UNAVAILABLE
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectkeystone.connect.ConnectKeystoneArgs
@@ -71,7 +72,7 @@ class IntegrationsVM(
                 selectedAccount is KeystoneAccount -> stringRes(R.string.integrations_disabled_info_flexa)
                 else -> null
             },
-        onBack = ::onBack,
+        back = BackNavigation.PredictiveBack(::onBack),
         items =
             listOfNotNull(
                 ListItemState(

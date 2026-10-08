@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.swap.info
 
 import androidx.compose.runtime.Composable
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
@@ -11,7 +12,7 @@ fun SwapInfoScreen() {
     val navigationRouter = koinInject<NavigationRouter>()
     val state =
         SwapInfoState(
-            onBack = { navigationRouter.back() },
+            back = BackNavigation.PredictiveBack { navigationRouter.back() },
             onLearnMoreClick = { navigationRouter.replace(ExternalUrl(LEARN_MORE_URL)) }
         )
     SwapInfoView(state)

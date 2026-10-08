@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.common.model.LceContent
 import co.electriccoin.zcash.ui.common.model.LceError
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import com.flexa.core.Flexa.scope
@@ -24,7 +25,7 @@ class ErrorMapperUseCase(
             message = message ?: stringRes(co.electriccoin.zcash.ui.design.R.string.swapAndPay_failure_laterDesc),
             primaryStyle = primaryStyle ?: ButtonStyle.TERTIARY,
             onPrimary = error.restart,
-            onBack = error.dismiss,
+            back = BackNavigation.PredictiveBack(error.dismiss),
             onSecondary = {
                 error.dismiss()
                 scope.launch {

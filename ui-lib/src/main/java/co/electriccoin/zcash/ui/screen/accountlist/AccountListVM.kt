@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.screen.ExternalUrl
@@ -73,7 +74,7 @@ class AccountListVM(
                 AccountListState(
                     items = items,
                     isLoading = accounts == null,
-                    onBack = ::onBack,
+                    back = BackNavigation.PredictiveBack(::onBack),
                     addWalletButton =
                         ButtonState(
                             text = stringRes(co.electriccoin.zcash.ui.R.string.keystone_connect),

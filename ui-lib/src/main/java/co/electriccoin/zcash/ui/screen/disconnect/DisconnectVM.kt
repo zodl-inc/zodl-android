@@ -99,7 +99,7 @@ class DisconnectVM(
             primaryText = stringRes(R.string.disconnectHWWallet_title),
             secondaryText = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
             onPrimary = { onConfirmDisconnect(keystoneAccount) },
-            onBack = ::onCancelConfirmation,
+            back = BackNavigation.PredictiveBack(::onCancelConfirmation),
         )
 
     private fun onConfirmDisconnect(keystoneAccount: KeystoneAccount) {

@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSlippageUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiDisclaimerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -135,7 +136,7 @@ class SwapSlippageVM(
         info = slippageInfoState,
         warning = slippageWarning,
         primary = confirmButtonState,
-        onBack = ::onBack,
+        back = BackNavigation.PredictiveBack(::onBack),
     )
 
     private fun createButtonState(amount: BigDecimal?) =

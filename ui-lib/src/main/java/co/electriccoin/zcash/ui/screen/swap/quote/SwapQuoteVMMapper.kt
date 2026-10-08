@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -44,7 +45,7 @@ internal class SwapQuoteVMMapper {
                 to = createToState(),
                 items = createItems(),
                 amount = createTotalAmountState(),
-                onBack = onBack,
+                back = BackNavigation.PredictiveBack(onBack),
                 infoText = createInfoText(),
                 primaryButton =
                     ButtonState(

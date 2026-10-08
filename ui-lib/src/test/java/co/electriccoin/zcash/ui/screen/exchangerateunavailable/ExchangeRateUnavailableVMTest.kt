@@ -112,7 +112,8 @@ class ExchangeRateUnavailableVMTest {
         val fiatProvider = FakePreferredFiatProvider()
         val vm = vm(router = router, optInProvider = optInProvider, fiatProvider = fiatProvider)
 
-        vm.state.value.onBack()
+        vm.state.value.back
+            .onBack()
 
         assertEquals(1, router.backCount)
         assertNull(fiatProvider.stored)

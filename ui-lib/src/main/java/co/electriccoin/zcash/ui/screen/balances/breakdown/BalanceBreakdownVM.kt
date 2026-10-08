@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.BalancePools
 import co.electriccoin.zcash.ui.common.usecase.GetBalancePoolsUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -64,7 +65,7 @@ class BalanceBreakdownVM(
                     text = stringRes(R.string.balance_breakdown_got_it),
                     onClick = ::onBack
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
         )
     }
 

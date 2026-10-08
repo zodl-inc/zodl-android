@@ -339,5 +339,5 @@ internal fun orchardWarningSheetState(
                 style = ButtonStyle.PRIMARY,
                 onClick = onCancel,
             ),
-        onBack = onCancel,
+        back = BackNavigation.PredictiveBack(onCancel),
     ).takeIf { usesOrchardInputs }

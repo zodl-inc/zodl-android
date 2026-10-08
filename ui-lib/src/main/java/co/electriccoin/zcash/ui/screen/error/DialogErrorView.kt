@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.design.component.DialogState
 import co.electriccoin.zcash.ui.design.component.ZashiScreenDialog
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 
 @Composable
@@ -18,7 +19,7 @@ fun DialogView(state: ErrorState?) {
                     message = it.message,
                     positive = it.positive,
                     negative = it.negative,
-                    onDismissRequest = it.onBack
+                    onDismissRequest = it.back.onBack
                 )
             },
     )
@@ -41,7 +42,7 @@ private fun Preview() =
                         ButtonState(
                             text = stringRes("Negative")
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

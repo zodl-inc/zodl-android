@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetTransactionsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ListTransactionData
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -61,7 +62,7 @@ class SpendableBalanceVM(
             title = stringRes(R.string.balances_spendableBalance_title),
             message = createMessage(balances, transactions),
             positive = createPositiveButton(balances),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             rows = createInfoRows(balances, transactions),
             shieldButton = createShieldButtonState(balances)
         )

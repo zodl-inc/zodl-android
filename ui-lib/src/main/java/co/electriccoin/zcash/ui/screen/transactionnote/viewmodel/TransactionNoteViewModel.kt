@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.DeleteTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionMetadataUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -52,7 +53,7 @@ internal class TransactionNoteViewModel(
         val noteTextNormalized = noteText.trim()
         val isNoteTextTooLong = noteText.length > MAX_NOTE_LENGTH
         return TransactionNoteState(
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             title =
                 if (foundNote == null) {
                     stringRes(R.string.annotation_addArticle)

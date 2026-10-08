@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
@@ -47,7 +48,7 @@ class MigrationPrivacyVM(
                             onClick = { onTorToggle(!tor) },
                         ),
                     onConfirm = ::onConfirm,
-                    onBack = ::onBack,
+                    back = BackNavigation.PredictiveBack(::onBack),
                 )
             }.stateIn(
                 scope = viewModelScope,

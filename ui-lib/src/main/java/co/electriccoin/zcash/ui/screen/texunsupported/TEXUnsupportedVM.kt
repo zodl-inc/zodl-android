@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.texunsupported
 
 import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +13,7 @@ class TEXUnsupportedVM(
     val state: StateFlow<TEXUnsupportedState?> =
         MutableStateFlow<TEXUnsupportedState?>(
             TEXUnsupportedState(
-                onBack = { navigationRouter.back() }
+                back = BackNavigation.PredictiveBack { navigationRouter.back() }
             )
         ).asStateFlow()
 }

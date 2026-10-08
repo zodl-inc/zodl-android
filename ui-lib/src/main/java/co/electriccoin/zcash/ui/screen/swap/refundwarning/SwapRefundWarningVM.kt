@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,7 +60,7 @@ class SwapRefundWarningVM(
                     text = stringRes(R.string.swap_refund_warning_continue),
                     onClick = ::onContinueClick
                 ),
-            onBack = ::onCancelClick
+            back = BackNavigation.PredictiveBack(::onCancelClick)
         )
 
     private fun onCheckboxClick() = isChecked.update { !it }

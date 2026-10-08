@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByFiatDisplayName
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +48,7 @@ class ExchangeRateUnavailableVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = ::onContinueInZec
                 ),
-            onBack = ::onContinueInZec,
+            back = BackNavigation.PredictiveBack(::onContinueInZec),
         )
 
     private fun onSwitchToUsd() {

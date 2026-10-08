@@ -597,7 +597,7 @@ class MigrationReviewVM(
                             ),
                     )
                 },
-            onDismiss = {},
+            back = BackNavigation.PredictiveBack {},
         )
     }
 }

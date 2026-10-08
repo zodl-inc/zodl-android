@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.SwapBlockchainData
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +113,7 @@ class SwapBlockchainPickerVM(
                         )
                     }
                 },
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             search = search,
             title = stringRes(R.string.swapAndPay_addressBookSelectChain)
         )

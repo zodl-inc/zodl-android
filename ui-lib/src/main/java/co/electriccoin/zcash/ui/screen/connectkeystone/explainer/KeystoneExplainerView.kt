@@ -39,6 +39,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,7 +120,7 @@ fun KeystoneExplainerView(
                     state =
                         ButtonState(
                             text = stringRes(R.string.hardwareWalletExplainer_cta),
-                            onClick = state.onBack,
+                            onClick = state.back.onBack,
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -181,6 +182,6 @@ private fun ExplainerRow(
 private fun Preview() =
     ZcashTheme {
         KeystoneExplainerView(
-            state = KeystoneExplainerState(onBack = {}),
+            state = KeystoneExplainerState(back = BackNavigation.PredictiveBack {}),
         )
     }
