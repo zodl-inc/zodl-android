@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import co.electriccoin.zcash.ui.screen.voting.isDefaultVotingConfig
@@ -127,7 +128,7 @@ class VoteProposalDetailVM(
             unansweredSheet = unansweredSheetState?.takeIf { !pollEnded },
             showPollEndedSheet = pollEnded && !args.isReadOnly,
             unverifiedPollWarningSheet = unverifiedSheet,
-            onBack = ::onBack,
+            back = BackNavigation.BackHandler(::onBack),
             onNext = { onNext(proposals, proposalIndex, drafts, accountUuid, round) },
             onViewMore = {
                 navigationRouter.forward(

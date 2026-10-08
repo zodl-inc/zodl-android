@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.repository.MockOrchardBalanceRepository
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,7 +49,7 @@ class DebugOrchardBalanceVM(
                 onValueChange = ::onZecInputChanged,
             ),
         setBalance = ButtonState(text = stringRes("Set Balance"), onClick = ::onSetBalanceClick),
-        onBack = ::onBack,
+        back = BackNavigation.PredictiveBack(::onBack),
     )
 
     private fun onZecInputChanged(newValue: String) {

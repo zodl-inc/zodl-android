@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -15,7 +16,7 @@ data class VoteChainConfigState(
     val errorSheet: ZashiConfirmationState?,
     val isValidating: Boolean,
     val saveChangesButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onAddCustom: () -> Unit,
 ) {
     companion object {
@@ -26,7 +27,7 @@ data class VoteChainConfigState(
                 errorSheet = null,
                 isValidating = false,
                 saveChangesButton = ButtonState.preview,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onAddCustom = {},
             )
     }

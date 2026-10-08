@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.SimpleListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.swap.ui.SwapAmountTextFieldState
@@ -27,7 +28,7 @@ internal data class SwapState(
     val infoFooter: StringResource?,
     val errorFooter: SwapErrorFooterState?,
     val primaryButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val changeModeButton: IconButtonState,
 ) {
     enum class AddressLocation {

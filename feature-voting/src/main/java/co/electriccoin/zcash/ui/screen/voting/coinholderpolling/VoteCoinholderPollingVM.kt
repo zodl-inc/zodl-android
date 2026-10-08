@@ -38,6 +38,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.VoteTrustIndicator
 import co.electriccoin.zcash.ui.screen.voting.chainconfig.VoteChainConfigArgs
@@ -148,7 +149,7 @@ class VoteCoinholderPollingVM(
     private val initialLoadingState: VoteCoinholderPollingState
         get() =
             VoteCoinholderPollingState(
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 onRefresh = ::refreshVotingData,
                 onConfigSettings = ::onConfigSettings,
                 isInitialLoading = true,
@@ -263,7 +264,7 @@ class VoteCoinholderPollingVM(
                                     )
                             )
                         },
-                    onBack = ::onBack,
+                    back = BackNavigation.PredictiveBack(::onBack),
                     onRefresh = ::refreshVotingData,
                     onConfigSettings = ::onConfigSettings,
                 )

@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.provider.HasSeenHowToVoteStorageProvider
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIconsState
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
@@ -67,7 +68,7 @@ class VoteHowToVoteVM(
                                     style = ButtonStyle.PRIMARY,
                                     onClick = ::onContinue
                                 ),
-                            onBack = ::onBack
+                            back = BackNavigation.PredictiveBack(::onBack)
                         ),
                     isLoading = false
                 )

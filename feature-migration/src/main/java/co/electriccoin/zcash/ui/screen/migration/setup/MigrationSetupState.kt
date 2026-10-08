@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.migration.setup
 
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class MigrationSetupState(
@@ -11,5 +12,5 @@ data class MigrationSetupState(
     val onModeChange: (MigrationMode) -> Unit,
     val onFindOutMore: () -> Unit,
     val onConfirm: () -> Unit,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

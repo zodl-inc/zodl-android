@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ui.screen.migration.notification
 
 import android.Manifest
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,8 @@ import co.electriccoin.zcash.ui.design.theme.AppearanceMode
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -59,7 +60,7 @@ fun MigrationNotificationScreen() {
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { s ->
-        BackHandler { s.onBack() }
+        ScreenBack(s.back)
         val launcher =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 s.onAllow()
@@ -89,7 +90,7 @@ fun MigrationNotificationView(state: MigrationNotificationState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
                 regularActions = {},
             )
         }
@@ -207,7 +208,13 @@ private fun NotificationFeatureItem(icon: Int, title: String, body: String) {
 private fun Preview() =
     ZcashTheme {
         MigrationNotificationView(
-            state = MigrationNotificationState(onAllow = {}, onSkip = {}, onAutoSkip = {}, onBack = {})
+            state =
+                MigrationNotificationState(
+                    onAllow = {},
+                    onSkip = {},
+                    onAutoSkip = {},
+                    back = BackNavigation.PredictiveBack {}
+                )
         )
     }
 
@@ -216,6 +223,12 @@ private fun Preview() =
 private fun PreviewForceDark() =
     ZcashTheme(appearanceMode = AppearanceMode.DARK) {
         MigrationNotificationView(
-            state = MigrationNotificationState(onAllow = {}, onSkip = {}, onAutoSkip = {}, onBack = {})
+            state =
+                MigrationNotificationState(
+                    onAllow = {},
+                    onSkip = {},
+                    onAutoSkip = {},
+                    back = BackNavigation.PredictiveBack {}
+                )
         )
     }

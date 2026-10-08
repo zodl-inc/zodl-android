@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.scan
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,10 +29,6 @@ internal fun ScanZashiAddressScreen(args: ScanArgs) {
     val synchronizer = walletViewModel.synchronizer.collectAsStateWithLifecycle().value
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigationRouter = koinInject<NavigationRouter>()
-
-    BackHandler {
-        navigationRouter.back()
-    }
 
     if (synchronizer == null) {
         // TODO [#1146]: Consider moving CircularScreenProgressIndicator from Android layer to View layer

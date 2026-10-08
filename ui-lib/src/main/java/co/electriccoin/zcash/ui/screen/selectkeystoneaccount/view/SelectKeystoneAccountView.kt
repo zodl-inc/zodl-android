@@ -37,6 +37,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldScrollPadding
@@ -55,7 +56,7 @@ fun SelectKeystoneAccountView(state: SelectKeystoneAccountState) {
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
-                    ZashiTopAppBarCloseNavigation(state.onBackClick)
+                    ZashiTopAppBarCloseNavigation(state.back.onBack)
                 },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(
@@ -163,7 +164,7 @@ private fun SinglePreview() =
         SelectKeystoneAccountView(
             state =
                 SelectKeystoneAccountState(
-                    onBackClick = {},
+                    back = BackNavigation.PredictiveBack {},
                     title = stringRes("Confirm Account to Access"),
                     subtitle =
                         stringRes(
@@ -198,7 +199,7 @@ private fun MultiplePreview() =
         SelectKeystoneAccountView(
             state =
                 SelectKeystoneAccountState(
-                    onBackClick = {},
+                    back = BackNavigation.PredictiveBack {},
                     title = stringRes("Confirm Account to Access"),
                     subtitle =
                         stringRes(

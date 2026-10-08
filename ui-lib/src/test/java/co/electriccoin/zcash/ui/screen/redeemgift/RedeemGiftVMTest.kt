@@ -165,7 +165,7 @@ class RedeemGiftVMTest {
             assertEquals(stringRes(R.string.redeemGift_checking_title), checking.title)
             assertEquals(stringRes(R.string.redeemGift_checking_subtitle).withStyle(), checking.subtitle)
 
-            checking.onBack()
+            checking.back.onBack()
             runCurrent()
 
             assertEquals(1, env.router.backCount)
@@ -244,6 +244,7 @@ class RedeemGiftVMTest {
             runCurrent()
             assertEquals(stringRes(R.string.redeemGift_redeeming_title), cardStatusOf(vm).title)
             vm.state.value
+                ?.back
                 ?.onBack
                 ?.invoke()
             assertEquals(0, env.router.backCount)
@@ -330,7 +331,7 @@ class RedeemGiftVMTest {
             assertEquals(stringRes(R.string.general_close), close.text)
             assertEquals(ButtonStyle.PRIMARY, close.style)
 
-            pending.onBack()
+            pending.back.onBack()
             runCurrent()
 
             assertEquals(1, env.router.backCount)
@@ -383,7 +384,7 @@ class RedeemGiftVMTest {
             assertEquals(stringRes(R.string.general_close), close.text)
             assertEquals(ButtonStyle.PRIMARY, close.style)
 
-            empty.onBack()
+            empty.back.onBack()
             runCurrent()
 
             assertEquals(1, env.router.backCount)
@@ -608,7 +609,7 @@ class RedeemGiftVMTest {
             runCurrent()
             assertTrue(env.dataSource.closed.isEmpty())
 
-            cardStatusOf(vm).onBack()
+            cardStatusOf(vm).back.onBack()
             runCurrent()
 
             assertEquals(1, env.router.backCount)
@@ -718,6 +719,7 @@ class RedeemGiftVMTest {
             val vm = env.startedVm()
 
             vm.state.value
+                ?.back
                 ?.onBack
                 ?.invoke()
 

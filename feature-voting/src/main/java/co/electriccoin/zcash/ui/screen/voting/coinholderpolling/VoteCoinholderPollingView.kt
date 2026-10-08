@@ -71,7 +71,7 @@ fun VoteCoinholderPollingView(
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -166,7 +166,7 @@ fun VoteCoinholderPollingLoadingView(state: VoteCoinholderPollingState) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

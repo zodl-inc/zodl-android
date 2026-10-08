@@ -62,6 +62,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.asScaffoldScrollPaddingValues
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -78,7 +79,7 @@ fun AddressBookView(
     BlankBgScaffold(
         topBar = {
             AddressBookTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 state = state,
                 modifier =
                     Modifier
@@ -383,7 +384,7 @@ private fun AddressBookDataPreview() {
             state =
                 AddressBookState(
                     isLoading = false,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         listOf(
                             AddressBookItem.Title(stringRes("Title")),
@@ -431,7 +432,7 @@ private fun SelectRecipientDataPreview() {
             state =
                 AddressBookState(
                     isLoading = false,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         listOf(
                             AddressBookItem.Title(stringRes("Title")),
@@ -500,7 +501,7 @@ private fun LoadingPreview() {
             state =
                 AddressBookState(
                     isLoading = true,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items = emptyList(),
                     scanButton =
                         ButtonState(
@@ -525,7 +526,7 @@ private fun EmptyAddressBookPreview() {
             state =
                 AddressBookState(
                     isLoading = false,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items = emptyList(),
                     scanButton =
                         ButtonState(
@@ -550,7 +551,7 @@ private fun EmptySelectRecipientPreview() {
             state =
                 AddressBookState(
                     isLoading = false,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         listOf(
                             AddressBookItem.Title(stringRes("Title")),

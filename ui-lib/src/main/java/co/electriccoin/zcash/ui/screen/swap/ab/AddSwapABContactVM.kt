@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateSwapABContactAddressUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.contact.ABContactState
 import co.electriccoin.zcash.ui.screen.contact.RefusedGiftCardLinkAddress
@@ -169,7 +170,7 @@ class AddSwapABContactVM(
                 chain = picker,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = BackNavigation.PredictiveBack(::onBack)
             )
         }.stateIn(
             scope = viewModelScope,

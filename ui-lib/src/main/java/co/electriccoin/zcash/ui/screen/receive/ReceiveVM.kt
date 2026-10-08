@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRequestZecUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.screen.receive.ReceiveAddressState.ColorMode.DEFAULT
@@ -59,7 +60,7 @@ class ReceiveVM(
                         ),
                     ),
                 isLoading = false,
-                onBack = ::onBack
+                back = BackNavigation.PredictiveBack(::onBack)
             )
         }.stateIn(
             scope = viewModelScope,
@@ -68,7 +69,7 @@ class ReceiveVM(
                 ReceiveState(
                     items = null,
                     isLoading = true,
-                    onBack = ::onBack
+                    back = BackNavigation.PredictiveBack(::onBack)
                 )
         )
 

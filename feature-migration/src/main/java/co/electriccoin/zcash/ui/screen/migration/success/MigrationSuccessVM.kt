@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewTransactionDetailAfterSuccessfulProposalUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
@@ -24,9 +25,12 @@ class MigrationSuccessVM(
             MigrationSuccessState(
                 onViewTransaction = args.txId?.let { txId -> { viewTransactionDetail(txId) } },
                 onClose = ::onClose,
+                back = BackNavigation.PredictiveBack(::onBack),
             )
         ).withLce(closeLce, errorStateMapper::mapToState)
             .stateIn(this)
 
     private fun onClose() = navigationRouter.backToRoot()
+
+    private fun onBack() = navigationRouter.back()
 }

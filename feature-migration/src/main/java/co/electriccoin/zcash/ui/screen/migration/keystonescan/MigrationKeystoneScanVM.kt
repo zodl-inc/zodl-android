@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingKeystoneMigrationPcztsR
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleRepository
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.keystonesign.MigrationKeystoneSignArgs
 import co.electriccoin.zcash.ui.screen.migration.keystonesign.keystoneBatchRoundSlice
@@ -46,6 +47,8 @@ class MigrationKeystoneScanVM(
         )
 
     val failureSheet = MutableStateFlow<MigrationTransferFailureState?>(null)
+
+    val back: BackNavigation = BackNavigation.PredictiveBack(::onBack)
 
     private var isProcessing = false
     private var hasResetDecoder = false
@@ -241,5 +244,5 @@ class MigrationKeystoneScanVM(
         }
     }
 
-    fun onBack() = navigationRouter.back()
+    private fun onBack() = navigationRouter.back()
 }

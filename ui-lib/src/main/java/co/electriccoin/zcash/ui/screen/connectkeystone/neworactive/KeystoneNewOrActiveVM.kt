@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.CreateKeystoneAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneUrToZashiAccountsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectkeystone.date.KeystoneDateArgs
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +49,12 @@ class KeystoneNewOrActiveVM(
                             isEnabled = !lce.loading,
                             onClick = ::onActiveDeviceClick,
                         ),
-                    onBack = ::onBack,
+                    back =
+                        if (lce.loading) {
+                            BackNavigation.BackHandler {}
+                        } else {
+                            BackNavigation.PredictiveBack(::onBack)
+                        },
                 )
             }.withLce(createAccountLce, errorStateMapper::mapToState)
             .stateIn(this)

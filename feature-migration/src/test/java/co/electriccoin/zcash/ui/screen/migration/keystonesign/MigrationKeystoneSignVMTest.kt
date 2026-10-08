@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingKeystoneMigrationPcztsR
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.migration.keystonescan.MigrationKeystoneScanArgs
 import io.mockk.coEvery
@@ -39,6 +40,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -471,8 +473,7 @@ class MigrationKeystoneSignVMTest {
             advanceUntilIdle()
 
             assertNotNull(vm.state.value)
-            // Invoke onBack on the state — which calls onReject.
-            vm.state.value!!
+            assertIs<BackNavigation.BackHandler>(vm.state.value!!.back)
                 .onBack
                 .invoke()
 

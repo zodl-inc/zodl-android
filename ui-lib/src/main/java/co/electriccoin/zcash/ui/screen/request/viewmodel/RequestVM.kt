@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCa
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321BuildUriUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.qrcode.ext.fromReceiveAddressType
@@ -104,7 +105,7 @@ class RequestVM(
                         zcashCurrency = getZcashCurrency(),
                         onAmount = { onAmount(resolveExchangeRateValue(exchangeRateUsd), it) },
                         onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        onBack = { onBack() },
+                        back = BackNavigation.PredictiveBack(::onBack),
                     ) { onNextClick(walletAddress, zip321BuildUriUseCase, exchangeRateUsd) }
                 }
 
@@ -119,7 +120,7 @@ class RequestVM(
                         request = request,
                         onMemo = { onMemo(it) },
                         onDone = { onMemoDone(walletAddress.address, zip321BuildUriUseCase) },
-                        onBack = ::onBack,
+                        back = BackNavigation.BackHandler(::onBack),
                         zcashCurrency = getZcashCurrency(),
                     )
                 }
@@ -151,7 +152,7 @@ class RequestVM(
                                 )
                             }
                         },
-                        onBack = ::onBack,
+                        back = BackNavigation.BackHandler(::onBack),
                         onClose = ::onClose,
                         zcashCurrency = getZcashCurrency(),
                     )
@@ -314,7 +315,7 @@ class RequestVM(
             } ?: newAmount
     }
 
-    internal fun onBack() {
+    private fun onBack() {
         when (stage.value) {
             RequestStage.AMOUNT -> {
                 navigationRouter.back()

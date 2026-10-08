@@ -54,6 +54,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -78,7 +79,7 @@ fun SignKeystoneTransactionView(state: SignKeystoneTransactionState) {
                         containerColor = Color.Transparent
                     ),
                 navigationAction = {
-                    ZashiTopAppBarBackNavigation(onBack = state.onBack)
+                    ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
                 }
             )
         },
@@ -262,7 +263,7 @@ private fun Preview() =
                     secondaryButton = null,
                     positiveButton = ButtonState(stringRes("Get Signature")),
                     negativeButton = ButtonState(stringRes("Reject")),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }
@@ -289,7 +290,7 @@ private fun DebugPreview() =
                     secondaryButton = ButtonState(stringRes("Share PCZT")),
                     positiveButton = ButtonState(stringRes("Get Signature")),
                     negativeButton = ButtonState(stringRes("Reject")),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }

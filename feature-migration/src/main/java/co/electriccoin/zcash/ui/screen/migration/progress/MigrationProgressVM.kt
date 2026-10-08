@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveMigrationLiveReadoutUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -61,7 +62,8 @@ class MigrationProgressVM(
             // row labels, migrationProgressSubtitle) keeps refreshing without a separate ticker
             // element here.
             liveReadoutFlow(),
-        ) { rate, readout ->
+            sendLce.state,
+        ) { rate, readout, sendState ->
             // Everything on this screen derives LIVE from the engine's persisted states — no plan
             // cache to diverge, and no app-side "overdue"/countdown: each row renders purely from
             // the engine's per-transaction status (decision with the product owner 2026-07-31). The measured
@@ -76,7 +78,7 @@ class MigrationProgressVM(
                     estimatedTip = if (est >= 0) est else liveStates.tipHeight,
                     secondsPerBlock = secondsPerBlock,
                     nowEpochSeconds = Clock.System.now().epochSeconds,
-                )?.let { createState(it, rate) }
+                )?.let { createState(it, rate, isSending = sendState.loading) }
         }.withLce(sendLce, errorStateMapper::mapToState)
             .stateIn(this)
 
@@ -97,11 +99,10 @@ class MigrationProgressVM(
             emitAll(observeMigrationLiveReadout(accountKeyId))
         }
 
-    fun navigateBack() = navigationRouter.back()
-
     private fun createState(
         snapshot: LiveMigrationSnapshot,
         exchangeRateState: ExchangeRateState,
+        isSending: Boolean,
     ): MigrationProgressState {
         val now = Clock.System.now()
         val subtitle = migrationProgressSubtitle(snapshot, now)
@@ -188,7 +189,7 @@ class MigrationProgressVM(
                     )
                 },
             isComplete = snapshot.isComplete,
-            onBack = ::onBack,
+            back = if (isSending) BackNavigation.BackHandler {} else BackNavigation.PredictiveBack(::onBack),
             onDone = if (snapshot.isComplete) ::onDone else null,
         )
     }

@@ -156,7 +156,7 @@ class ThemeSettingsVMTest {
             val router = FakeNavigationRouter()
             val vm = startedVm(modeProvider = modeProvider, router = router)
 
-            requireNotNull(vm.state.value).onBack()
+            requireNotNull(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
             assertNull(modeProvider.stored)

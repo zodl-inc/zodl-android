@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ChipButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -199,7 +200,7 @@ class ReviewTransactionVM(
                 style = orchardPrivacyWarningButtonStyle(transactionProposal.proposal.usesOrchardInputs()),
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = BackNavigation.BackHandler(::onBack),
     )
 
     private fun createZip321State(
@@ -270,7 +271,7 @@ class ReviewTransactionVM(
                     },
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = BackNavigation.BackHandler(::onBack),
     )
 
     private fun onExpandReceiverClick() = isReceiverExpanded.update { !it }

@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.voting.proposallist
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.common.model.voting.VoteOptionDisplayColor
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.serialization.Serializable
@@ -27,7 +28,7 @@ data class VoteProposalListState(
     val onViewMore: (() -> Unit)?,
     val proposals: List<VoteProposalRowState>?,
     val ctaButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     /**
      * Debug-only shortcut: long-pressing the round title fills every proposal with its own
      * first option, for fast manual testing of many-proposal rounds. `null` outside VOTING mode
@@ -50,7 +51,7 @@ data class VoteProposalListState(
                 onViewMore = null,
                 proposals = listOf(VoteProposalRowState.preview),
                 ctaButton = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

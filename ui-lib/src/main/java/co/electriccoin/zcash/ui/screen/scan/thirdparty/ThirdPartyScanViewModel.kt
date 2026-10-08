@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.RescanQrUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -16,7 +17,7 @@ class ThirdPartyScanViewModel(
         MutableStateFlow(
             ThirdPartyScanState(
                 onScanClick = ::onScanClick,
-                onBack = ::onBack
+                back = BackNavigation.PredictiveBack(::onBack)
             )
         ).asStateFlow()
 

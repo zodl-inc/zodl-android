@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestin
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -72,7 +73,7 @@ class MigrationSetupVM(
         onModeChange = { selectedMode.value = it },
         onFindOutMore = ::onFindOutMore,
         onConfirm = ::onConfirm,
-        onBack = ::onBack,
+        back = BackNavigation.PredictiveBack(::onBack),
     )
 
     private fun fiatAmount(zatoshi: Zatoshi, exchangeRateState: ExchangeRateState): StringResource? {

@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.voting.proposaldetail
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.common.model.voting.VoteOptionDisplayColor
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -18,7 +19,7 @@ data class VoteProposalDetailState(
     val unansweredSheet: ZashiConfirmationState?,
     val showPollEndedSheet: Boolean,
     val unverifiedPollWarningSheet: ZashiConfirmationState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onNext: () -> Unit,
     val onViewMore: () -> Unit,
     val onForumClick: () -> Unit,
@@ -38,7 +39,7 @@ data class VoteProposalDetailState(
                 unansweredSheet = null,
                 showPollEndedSheet = false,
                 unverifiedPollWarningSheet = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onNext = {},
                 onViewMore = {},
                 onForumClick = {},

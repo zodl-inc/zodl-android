@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetWalletAccountsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveABContactPickedUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -115,7 +116,7 @@ class SelectABRecipientVM(
         return AddressBookState(
             isLoading = contacts == null,
             items = accountItems + addressBookItems,
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -148,7 +149,7 @@ class SelectABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

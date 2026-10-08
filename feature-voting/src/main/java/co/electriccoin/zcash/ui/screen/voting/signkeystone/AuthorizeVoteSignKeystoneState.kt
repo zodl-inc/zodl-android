@@ -2,11 +2,12 @@ package co.electriccoin.zcash.ui.screen.voting.signkeystone
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.QrState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.ZashiAccountInfoListItemState
 
 data class AuthorizeVoteSignKeystoneState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val accountInfo: ZashiAccountInfoListItemState,
     val badgeText: StringResource,
     val qrData: String?,

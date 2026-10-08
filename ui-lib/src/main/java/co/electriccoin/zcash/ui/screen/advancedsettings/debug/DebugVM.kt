@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.repository.EphemeralAddressRepository
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.db.DebugDBArgs
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.orchardbalance.DebugOrchardBalanceArgs
@@ -104,14 +105,19 @@ class DebugVM(
         confirmationDialog
             .map { dialog ->
                 DebugState(
-                    onBack = ::onBack,
+                    back = BackNavigation.PredictiveBack(::onBack),
                     items = items,
                     confirmationDialog = dialog,
                 )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-                initialValue = DebugState(onBack = ::onBack, items = items, confirmationDialog = null),
+                initialValue =
+                    DebugState(
+                        back = BackNavigation.PredictiveBack(::onBack),
+                        items = items,
+                        confirmationDialog = null
+                    ),
             )
 
     private fun onBack() = navigationRouter.back()

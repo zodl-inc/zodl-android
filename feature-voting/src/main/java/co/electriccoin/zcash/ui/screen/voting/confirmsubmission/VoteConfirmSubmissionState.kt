@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.voting.confirmsubmission
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -75,7 +76,7 @@ data class VoteConfirmSubmissionState(
     val memo: StringResource,
     val ctaButton: ButtonState,
     val errorSheet: ZashiConfirmationState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -90,7 +91,7 @@ data class VoteConfirmSubmissionState(
                 memo = stringRes("Round 1 · 2 proposals"),
                 ctaButton = ButtonState.preview,
                 errorSheet = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

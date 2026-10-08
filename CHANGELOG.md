@@ -31,6 +31,10 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   and still grow for wrapped text. Stacked or adjacent buttons are 8 dp apart, and the space between a button and
   any other content is 4 dp larger than before, so the visible gap stays as it was.
 - Swap and Pay now restore asset and network choices immediately while current prices load in the background (MOB-1923).
+- The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
+  the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
+  back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back
+  arrow and with the system back gesture.
 
 ### Fixed:
 

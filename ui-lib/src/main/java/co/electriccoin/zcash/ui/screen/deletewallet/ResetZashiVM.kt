@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +47,7 @@ class ResetZashiVM(
         confirmationDialog: ZashiConfirmationState?,
         isLoading: Boolean,
     ) = ResetZashiState(
-        onBack = { navigationRouter.back() },
+        back = BackNavigation.PredictiveBack { navigationRouter.back() },
         checkboxState =
             CheckboxState(
                 title = stringRes(R.string.deleteWallet_metadataWarn1),

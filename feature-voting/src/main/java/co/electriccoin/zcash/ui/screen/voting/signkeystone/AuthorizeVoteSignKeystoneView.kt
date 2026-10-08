@@ -57,6 +57,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -82,7 +83,7 @@ fun AuthorizeVoteSignKeystoneView(state: AuthorizeVoteSignKeystoneState) {
                     ),
                 navigationAction = {
                     ZashiTopAppBarBackNavigation(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
                     )
                 }
@@ -345,7 +346,7 @@ private fun AuthorizeVoteSignKeystoneStep1Preview() =
         AuthorizeVoteSignKeystoneView(
             state =
                 AuthorizeVoteSignKeystoneState(
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     accountInfo =
                         ZashiAccountInfoListItemState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_item_keystone,
@@ -378,7 +379,7 @@ private fun AuthorizeVoteSignKeystoneStep2Preview() =
         AuthorizeVoteSignKeystoneView(
             state =
                 AuthorizeVoteSignKeystoneState(
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     accountInfo =
                         ZashiAccountInfoListItemState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_item_keystone,

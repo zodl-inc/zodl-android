@@ -101,7 +101,7 @@ internal fun VKDetailView(state: VKDetailState) {
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
-                    ZashiTopAppBarBackNavigation(onBack = state.onBack)
+                    ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
                 },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(

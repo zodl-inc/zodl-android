@@ -101,7 +101,7 @@ fun VoteChainConfigView(state: VoteChainConfigState?) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_configSettings_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

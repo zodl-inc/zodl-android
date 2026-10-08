@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SharePCZTUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.addressbook.ADDRESS_MAX_LENGTH
 import co.electriccoin.zcash.ui.screen.scankeystone.ScanKeystonePCZTRequest
@@ -108,7 +109,7 @@ class SignKeystoneTransactionVM(
                         text = stringRes("Share PCZT"),
                         onClick = ::onSharePCZTClick
                     ).takeIf { BuildConfig.DEBUG },
-                onBack = ::onBack,
+                back = BackNavigation.BackHandler(::onBack),
             )
         }.stateIn(
             scope = viewModelScope,

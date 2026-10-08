@@ -43,6 +43,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -60,7 +61,7 @@ fun AdvancedSettings(
     BlankBgScaffold(
         topBar = {
             AdvancedSettingsTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -166,7 +167,7 @@ private fun AdvancedSettingsPreview() =
         AdvancedSettings(
             state =
                 AdvancedSettingsState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         persistentListOf(
                             ListItemState(

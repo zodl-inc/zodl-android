@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneUrToZashiAccountsUse
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.checkbox.ZashiExpandedCheckboxListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.screen.connectkeystone.neworactive.KeystoneNewOrActiveArgs
@@ -71,7 +72,7 @@ class SelectKeystoneAccountViewModel(
         address: String?
     ): SelectKeystoneAccountState =
         SelectKeystoneAccountState(
-            onBackClick = ::onBackClick,
+            back = BackNavigation.BackHandler(::onBack),
             title = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_title),
             subtitle = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_desc),
             items =
@@ -118,7 +119,7 @@ class SelectKeystoneAccountViewModel(
         }
     }
 
-    private fun onBackClick() = navigationRouter.backToRoot()
+    private fun onBack() = navigationRouter.backToRoot()
 
     private fun onConfirmClick() = navigationRouter.forward(KeystoneNewOrActiveArgs(args.ur))
 }

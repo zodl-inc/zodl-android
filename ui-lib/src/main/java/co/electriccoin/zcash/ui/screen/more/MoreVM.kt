@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToAddressBookUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToVotingUseCase
 import co.electriccoin.zcash.ui.common.voting.VotingSettingsEntry
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.about.AboutArgs
@@ -36,7 +37,7 @@ class MoreVM(
     private fun createState() =
         MoreState(
             version = stringRes(R.string.settings_version, getVersionInfo().versionName),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             items =
                 listOfNotNull(
                     ListItemState(

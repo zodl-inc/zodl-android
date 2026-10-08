@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetVKUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,7 +82,7 @@ internal class VKDetailVM(
             disclaimer = stringRes(disclaimerRes(tab)),
             secondaryButton = createShareButton(isRevealed),
             primaryButton = createRevealButton(isRevealed),
-            onBack = ::onBack
+            back = BackNavigation.PredictiveBack(::onBack)
         )
 
     private fun createContent(

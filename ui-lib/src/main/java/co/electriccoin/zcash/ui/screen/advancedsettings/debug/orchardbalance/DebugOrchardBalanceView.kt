@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -39,7 +40,7 @@ fun DebugOrchardBalanceView(state: DebugOrchardBalanceState) {
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
                 title = "Set Mock Orchard Balance",
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
@@ -112,7 +113,7 @@ private fun DebugOrchardBalancePreview() =
                             text = stringRes("Set Balance"),
                             onClick = {}
                         ),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

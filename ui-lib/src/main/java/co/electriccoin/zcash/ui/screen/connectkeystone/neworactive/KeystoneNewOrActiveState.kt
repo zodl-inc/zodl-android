@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.connectkeystone.neworactive
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class KeystoneNewOrActiveState(
@@ -8,5 +9,5 @@ data class KeystoneNewOrActiveState(
     val message: StringResource,
     val newDevice: ButtonState,
     val activeDevice: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateGenericABContactNameUseCa
 import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -142,7 +143,7 @@ class AddZashiABContactVM(
                 chain = null,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = BackNavigation.PredictiveBack(::onBack)
             )
         }.stateIn(
             scope = viewModelScope,

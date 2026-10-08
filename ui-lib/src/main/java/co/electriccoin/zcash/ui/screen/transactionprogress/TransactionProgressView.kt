@@ -46,6 +46,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -96,7 +97,7 @@ private fun TopBar(state: TransactionProgressState) {
                     containerColor = Color.Transparent
                 ),
             navigationAction = {
-                ZashiTopAppBarCloseNavigation(onBack = state.onBack)
+                ZashiTopAppBarCloseNavigation(onBack = state.back.onBack)
             }
         )
     }
@@ -314,7 +315,7 @@ private fun Preview() =
                             onClick = {},
                             style = ButtonStyle.PRIMARY
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     background = SUCCESS,
                     image = imageRes(listOf(R.drawable.ic_fist_punch, R.drawable.ic_face_star).random()),
                     transactionIds =
@@ -339,7 +340,7 @@ private fun SendingPreview() =
                     middleButton = null,
                     secondaryButton = null,
                     primaryButton = null,
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     background = null,
                     image = loadingImageRes(),
                 )

@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -20,6 +21,8 @@ internal class ScanGenericAddressVM(
     private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
+
+    val back: BackNavigation = BackNavigation.BackHandler { onBack() }
 
     private val mutex = Mutex()
 
@@ -121,5 +124,5 @@ internal class ScanGenericAddressVM(
             }
         }
 
-    fun onBack() = viewModelScope.launch { navigateToScanAddress.onScanCancelled(args) }
+    private fun onBack() = viewModelScope.launch { navigateToScanAddress.onScanCancelled(args) }
 }

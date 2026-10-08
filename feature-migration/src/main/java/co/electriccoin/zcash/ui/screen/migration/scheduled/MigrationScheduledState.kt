@@ -36,6 +36,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -51,6 +53,7 @@ data class MigrationScheduledState(
     val duration: StringResource,
     val backgroundHint: StringResource? = null,
     val onDone: () -> Unit,
+    val back: BackNavigation,
 )
 
 @Composable
@@ -59,6 +62,7 @@ fun MigrationScheduledScreen() {
     val state by vm.state.collectAsStateWithLifecycle()
     val isFinalizing by vm.isFinalizing.collectAsStateWithLifecycle()
     val failureSheet by vm.failureSheet.collectAsStateWithLifecycle()
+    ScreenBack(state.content?.back)
     if (isFinalizing) {
         MigrationSchedulingView()
     } else {
@@ -279,6 +283,7 @@ private fun Preview() =
                                 "for automatic sending."
                         ),
                     onDone = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

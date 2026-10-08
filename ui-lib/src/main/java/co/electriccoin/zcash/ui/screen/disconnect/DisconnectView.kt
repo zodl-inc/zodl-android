@@ -45,6 +45,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -241,7 +242,7 @@ private fun AppBar(
         title = state.header.getValue(),
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -278,7 +279,7 @@ private fun DisconnectPreview() =
                             style = ButtonStyle.DESTRUCTIVE1
                         ) {},
                     confirmationDialog = null,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

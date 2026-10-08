@@ -42,6 +42,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -151,7 +152,7 @@ private fun AppBar(
         title = state.title.getValue(),
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -185,7 +186,7 @@ private fun Preview() =
                     note = stringRes("If you're not sure, choose an earlier date."),
                     next = ButtonState(stringRes("Estimate")) {},
                     dialogButton = IconButtonState(R.drawable.ic_help) {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     onYearMonthChange = {},
                     selection = YearMonth.now()
                 )

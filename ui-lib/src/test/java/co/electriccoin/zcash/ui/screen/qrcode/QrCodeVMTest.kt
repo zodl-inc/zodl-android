@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.ZashiAccount
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.receive.ReceiveAddressType
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
@@ -137,12 +138,27 @@ class QrCodeVMTest {
         }
 
     @Test
+    fun backIsBlockedWhileLoadingAndAPlainPopOnceTheQrIsPrepared() =
+        runTest(dispatcher) {
+            val router = FakeNavigationRouter()
+            val loading =
+                startedVm(account = keystoneAccount(), addressType = ReceiveAddressType.Sapling, router = router)
+            val prepared = startedVm(router = router)
+
+            assertIs<BackNavigation.BackHandler>(loading.state.value.back).onBack()
+            assertEquals(0, router.backCount)
+
+            assertIs<BackNavigation.PredictiveBack>(prepared.state.value.back).onBack()
+            assertEquals(1, router.backCount)
+        }
+
+    @Test
     fun backNavigatesBack() =
         runTest(dispatcher) {
             val router = FakeNavigationRouter()
             val vm = startedVm(router = router)
 
-            assertIs<QrCodeState.Prepared>(vm.state.value).onBack()
+            assertIs<QrCodeState.Prepared>(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
         }

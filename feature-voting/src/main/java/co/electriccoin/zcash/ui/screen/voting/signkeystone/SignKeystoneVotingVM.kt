@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.SkipRemainingKeystoneBundlesUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.addressbook.ADDRESS_MAX_LENGTH
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionBottomSheetState
@@ -70,6 +71,9 @@ class SignKeystoneVotingVM(
             .flatMapLatest { accountUuid ->
                 votingRecoveryRepository.observe(accountUuid, args.roundIdHex)
             }.stateIn(this)
+
+    /** The plain pop of the loading screen, shown until the signing bundle is loaded and [state] has content. */
+    val loadingBack: BackNavigation = BackNavigation.PredictiveBack(::onBack)
 
     val loading: StateFlow<Boolean> = isLoading
     val errorSheet: StateFlow<ZashiConfirmationState?> = errorSheetState
@@ -128,7 +132,7 @@ class SignKeystoneVotingVM(
                 val awaitingWeight = bundleWeights.drop(signedCount).sum()
 
                 AuthorizeVoteSignKeystoneState(
-                    onBack = ::onCancelClick,
+                    back = BackNavigation.BackHandler(::onCancelClick),
                     accountInfo =
                         ZashiAccountInfoListItemState(
                             icon = wallet.icon,
@@ -193,9 +197,7 @@ class SignKeystoneVotingVM(
         isSkipBottomSheetVisible.update { false }
     }
 
-    fun onScreenBack() {
-        navigationRouter.back()
-    }
+    private fun onBack() = navigationRouter.back()
 
     private fun onCancelClick() {
         viewModelScope.launch {

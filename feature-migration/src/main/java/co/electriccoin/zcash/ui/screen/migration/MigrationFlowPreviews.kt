@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.design.component.CheckboxState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryState
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryView
@@ -270,13 +271,13 @@ private fun previewSetupState(mode: MigrationMode) =
         onModeChange = {},
         onFindOutMore = {},
         onConfirm = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewHowItWorksState() =
     MigrationHowItWorksState(
         onContinue = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewBatteryState() =
@@ -284,7 +285,7 @@ private fun previewBatteryState() =
         onAllow = {},
         onSkip = {},
         onAutoSkip = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewNotificationState() =
@@ -292,7 +293,7 @@ private fun previewNotificationState() =
         onAllow = {},
         onSkip = {},
         onAutoSkip = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewReviewStateAutomatic(): MigrationReviewState {
@@ -342,7 +343,7 @@ private fun previewReviewStateAutomatic(): MigrationReviewState {
                 ),
             ),
         onConfirm = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 }
 
@@ -364,7 +365,7 @@ private fun previewReviewStateImmediate() =
         isKeystone = false,
         fee = stringRes("0.0003 ZEC"),
         onConfirm = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewScheduledState() =
@@ -373,12 +374,14 @@ private fun previewScheduledState() =
         transfersProgress = stringRes("0 of 5"),
         duration = stringRes("~8 min"),
         onDone = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewSuccessState() =
     MigrationSuccessState(
         onViewTransaction = {},
         onClose = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewKeystoneSignState() =
@@ -398,7 +401,7 @@ private fun previewKeystoneSignState() =
         secondaryButton = null,
         positiveButton = ButtonState(stringRes("Get Signature")),
         negativeButton = ButtonState(stringRes("Reject")),
-        onBack = {},
+        back = BackNavigation.BackHandler {},
     )
 
 private fun previewCompleteStateWithDust() =
@@ -412,6 +415,7 @@ private fun previewCompleteStateWithDust() =
         onMigrateAnyway = {},
         onLockBalance = {},
         onHelp = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewProgressStateInProgress(): MigrationProgressState {
@@ -466,7 +470,7 @@ private fun previewProgressStateInProgress(): MigrationProgressState {
                 ),
             ),
         isComplete = false,
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 }
 
@@ -478,7 +482,7 @@ private fun previewTransferInvalidState(kind: MigrationAttentionKind = Migration
         remainingCount = 3,
         invalidRange = stringRes("3–5"),
         onContinue = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 private fun previewPrivacyState() =
@@ -519,7 +523,7 @@ private fun previewLockExplainerState() =
 
 private fun previewRestartState(confirming: Boolean) =
     MigrationRestartState(
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
         body =
             stringRes(
                 "If your migration looks stuck, you can restart it safely. This creates a new plan for your " +

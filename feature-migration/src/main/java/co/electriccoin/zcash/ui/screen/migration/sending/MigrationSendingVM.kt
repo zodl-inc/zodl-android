@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDeci
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
@@ -100,15 +101,11 @@ class MigrationSendingVM(
                             },
                         )
                     },
-                // The escape hatch stays disabled while a send is actively in flight (no failure
-                // shown yet) — matches TransactionProgressVM.createSendingState()'s
-                // onBack = { /* do nothing */ } while sending, wired to a real back action only once
-                // there's a failure sheet the user might need to escape from.
-                onBack =
+                back =
                     if (f == null) {
-                        {}
+                        BackNavigation.BackHandler {}
                     } else {
-                        ::onBack
+                        BackNavigation.PredictiveBack(::onBack)
                     },
             )
         }.withLce(sendLce, errorStateMapper::mapToState)
@@ -116,7 +113,7 @@ class MigrationSendingVM(
 
     private fun send() = sendLce.execute { sendOnce(useTor = isMigrationTorEnabledStorageProvider.get()) }
 
-    fun onBack() = navigationRouter.back()
+    private fun onBack() = navigationRouter.back()
 
     private suspend fun sendOnce(useTor: Boolean) {
         val sdk = getOrchardMigrationSdk()

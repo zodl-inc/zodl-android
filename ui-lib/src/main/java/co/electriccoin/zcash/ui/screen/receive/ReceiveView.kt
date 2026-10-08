@@ -50,6 +50,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldScrollPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -88,7 +89,7 @@ internal fun ReceiveView(
                                 ZcashTheme.colors.topAppBarColors.copyColors(
                                     containerColor = Color.Transparent
                                 ),
-                            onBack = state.onBack
+                            onBack = state.back.onBack
                         )
                     }
                 },
@@ -330,7 +331,7 @@ private fun LoadingPreview() =
                 ReceiveState(
                     items = null,
                     isLoading = true,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )
@@ -381,7 +382,7 @@ private fun ZashiPreview() =
                             )
                         ),
                     isLoading = false,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )
@@ -432,7 +433,7 @@ private fun KeystonePreview() =
                             )
                         ),
                     isLoading = false,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )

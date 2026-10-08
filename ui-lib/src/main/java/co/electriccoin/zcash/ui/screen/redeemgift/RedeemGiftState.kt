@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.GIFT_CARD_MEMO_SEPARATOR
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
@@ -22,7 +23,7 @@ import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
 
 @Immutable
 sealed interface RedeemGiftState {
-    val onBack: () -> Unit
+    val back: BackNavigation
 
     /**
      * The error screens, drawn with the transaction progress layout.
@@ -31,8 +32,8 @@ sealed interface RedeemGiftState {
     data class Status(
         val progress: TransactionProgressState
     ) : RedeemGiftState {
-        override val onBack: () -> Unit
-            get() = progress.onBack
+        override val back: BackNavigation
+            get() = progress.back
     }
 
     /**
@@ -42,8 +43,8 @@ sealed interface RedeemGiftState {
     data class CardStatus(
         val status: GiftCardStatusState
     ) : RedeemGiftState {
-        override val onBack: () -> Unit
-            get() = status.onBack
+        override val back: BackNavigation
+            get() = status.back
     }
 
     /**
@@ -64,7 +65,7 @@ sealed interface RedeemGiftState {
         val message: StringResource?,
         val disclaimer: StringResource,
         val redeemButton: ButtonState,
-        override val onBack: () -> Unit,
+        override val back: BackNavigation,
     ) : RedeemGiftState
 
     @Suppress("TooManyFunctions")
@@ -133,7 +134,7 @@ sealed interface RedeemGiftState {
                     hapticFeedbackType = HapticFeedbackType.Confirm,
                     onClick = onRedeem
                 ),
-            onBack = onBack
+            back = BackNavigation.BackHandler(onBack)
         )
 
         /** The card is being checked. There is no close button; back leaves with [onBack]. */
@@ -257,7 +258,7 @@ sealed interface RedeemGiftState {
                     middleButton = null,
                     primaryButton = primaryButton,
                     secondaryButton = secondaryButton,
-                    onBack = onBack,
+                    back = BackNavigation.BackHandler(onBack),
                     showAppBar = showAppBar,
                 )
             )
@@ -281,7 +282,7 @@ sealed interface RedeemGiftState {
                     subtitle = subtitle.withStyle(),
                     primaryButton = primaryButton,
                     secondaryButton = secondaryButton,
-                    onBack = onBack,
+                    back = BackNavigation.BackHandler(onBack),
                     isWaiting = isWaiting,
                 )
             )

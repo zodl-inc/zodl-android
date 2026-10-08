@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.mutableLce
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -52,7 +53,7 @@ class MigrationNotificationVM(
                 onAllow = ::onAllow,
                 onSkip = ::onSkip,
                 onAutoSkip = ::onAutoSkip,
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +60,7 @@ class VoteChainConfigVM(
                         isEnabled = !isValidating,
                         onClick = ::onBack
                     ),
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 onAddCustom = ::onAddCustom
             )
         }.stateIn(this)

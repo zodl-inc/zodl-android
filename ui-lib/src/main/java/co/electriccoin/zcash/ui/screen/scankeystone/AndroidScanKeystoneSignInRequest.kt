@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.scankeystone
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,10 +30,6 @@ internal fun WrapScanKeystoneSignInRequest() {
     val synchronizer = walletViewModel.synchronizer.collectAsStateWithLifecycle().value
     val validationResult by viewModel.validationState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
-
-    BackHandler {
-        navigationRouter.back()
-    }
 
     if (synchronizer == null) {
         // TODO [#1146]: Consider moving CircularScreenProgressIndicator from Android layer to View layer

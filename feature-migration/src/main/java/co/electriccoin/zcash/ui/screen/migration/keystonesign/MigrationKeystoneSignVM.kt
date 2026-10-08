@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleReposi
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.addressbook.ADDRESS_MAX_LENGTH
 import co.electriccoin.zcash.ui.screen.migration.keystonescan.MigrationKeystoneScanArgs
@@ -244,7 +245,7 @@ class MigrationKeystoneSignVM(
                     ),
                 negativeButton =
                     ButtonState(text = stringRes(DesignR.string.migrationKeystoneSign_reject), onClick = ::onReject),
-                onBack = ::onReject,
+                back = BackNavigation.BackHandler(::onReject),
             )
         }
 

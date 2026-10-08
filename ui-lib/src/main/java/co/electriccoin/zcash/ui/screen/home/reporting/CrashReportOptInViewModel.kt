@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -15,7 +16,7 @@ class CrashReportOptInViewModel(
     val state: StateFlow<CrashReportOptInState> =
         MutableStateFlow(
             CrashReportOptInState(
-                onBack = ::dismissOptInExchangeRateUsd,
+                back = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd),
                 onOptInClick = ::optInExchangeRateUsd,
                 onOptOutClick = ::onSkipClick
             )

@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.usecase.RefreshFastestServersUseCase
 import co.electriccoin.zcash.ui.design.component.AlertDialogState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,7 +64,12 @@ class ChooseServerVM(
                 other = createOther(local, persisted, fastestServers),
                 saveButton = createSaveButton(local, persisted),
                 dialogState = inner.dialogState,
-                onBack = ::onBack
+                back =
+                    if (local.isSaveInProgress) {
+                        BackNavigation.BackHandler {}
+                    } else {
+                        BackNavigation.PredictiveBack(::onBack)
+                    }
             )
         }.stateIn(
             scope = viewModelScope,

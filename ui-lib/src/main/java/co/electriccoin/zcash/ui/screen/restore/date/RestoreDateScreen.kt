@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.screen.restore.date
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.common.compose.SecureScreen
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.common.BirthdayPickerView
 import co.electriccoin.zcash.ui.screen.common.LceRenderer
 import kotlinx.serialization.Serializable
@@ -17,7 +17,7 @@ fun RestoreDateScreen(args: RestoreDateArgs) {
     val state by vm.state.collectAsStateWithLifecycle()
     SecureScreen()
     LceRenderer(state) {
-        BackHandler { it.onBack() }
+        ScreenBack(it.back)
         BirthdayPickerView(it)
     }
 }

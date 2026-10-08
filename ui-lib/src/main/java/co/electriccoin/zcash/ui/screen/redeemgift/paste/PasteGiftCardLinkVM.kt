@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.usecase.ClearClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -47,7 +48,7 @@ class PasteGiftCardLinkVM(
             onPasteClick = ::onPasteClick,
             onClearClick = ::onClearClick,
             onContinueClick = ::onContinueClick,
-            onBack = ::onBack
+            back = BackNavigation.BackHandler(::onBack)
         )
     }
 

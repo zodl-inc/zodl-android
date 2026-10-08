@@ -67,7 +67,7 @@ fun VoteProposalDetailView(state: VoteProposalDetailState) {
         topBar = {
             VoteAppBar(
                 title = state.positionLabel.getValue(),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

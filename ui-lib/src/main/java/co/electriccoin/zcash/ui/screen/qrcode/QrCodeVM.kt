@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.model.ZashiAccount
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -63,7 +64,7 @@ class QrCodeVM(
                                 )
                             }
                         },
-                        onBack = ::onBack,
+                        back = BackNavigation.PredictiveBack(::onBack),
                         qrCodeType =
                             when (account) {
                                 is KeystoneAccount -> QrCodeType.KEYSTONE

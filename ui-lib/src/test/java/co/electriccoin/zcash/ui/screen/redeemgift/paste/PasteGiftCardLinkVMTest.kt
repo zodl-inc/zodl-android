@@ -243,7 +243,7 @@ class PasteGiftCardLinkVMTest {
         runTest(dispatcher) {
             val env = Env(this)
 
-            env.state.onBack()
+            env.state.back.onBack()
 
             assertEquals(1, env.router.backCount)
             assertTrue(env.router.replacedFrom.isEmpty())
@@ -257,7 +257,7 @@ class PasteGiftCardLinkVMTest {
             env.state.fieldButton.onClick()
             runCurrent()
 
-            env.state.onBack()
+            env.state.back.onBack()
 
             assertEquals(1, env.router.backCount)
             assertTrue(env.router.redeemReplacingGiftCardScan().isEmpty())
@@ -273,7 +273,7 @@ class PasteGiftCardLinkVMTest {
             env.state.fieldButton.onClick()
             runCurrent()
 
-            env.state.onBack()
+            env.state.back.onBack()
 
             verify(exactly = 1) { env.clearClipboard() }
         }
@@ -285,7 +285,7 @@ class PasteGiftCardLinkVMTest {
             env.state.field.onValueChange(LINK)
             runCurrent()
 
-            env.state.onBack()
+            env.state.back.onBack()
 
             assertEquals(1, env.router.backCount)
             verify(exactly = 0) { env.clearClipboard() }
@@ -315,7 +315,7 @@ class PasteGiftCardLinkVMTest {
             env.state.continueButton.onClick()
             runCurrent()
 
-            env.state.onBack()
+            env.state.back.onBack()
 
             verify(exactly = 1) { env.clearClipboard() }
         }

@@ -57,6 +57,7 @@ import co.electriccoin.zcash.ui.design.theme.AppearanceMode
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -87,7 +88,7 @@ private fun ZashiPreview() =
                     formatterAddress = stringResByAddress(address.address),
                     onAddressCopy = {},
                     onQrCodeShare = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 ),
             snackbarHostState = SnackbarHostState(),
         )
@@ -106,7 +107,7 @@ private fun KeystonePreview() =
                     formatterAddress = stringResByAddress(address.address),
                     onAddressCopy = {},
                     onQrCodeShare = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 ),
             snackbarHostState = SnackbarHostState(),
         )
@@ -127,7 +128,7 @@ internal fun QrCodeView(
             BlankBgScaffold(
                 topBar = {
                     QrCodeTopAppBar(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier =
                             Modifier
                                 .fillMaxWidth()

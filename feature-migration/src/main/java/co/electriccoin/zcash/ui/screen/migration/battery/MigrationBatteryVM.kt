@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.migration.notification.MigrationNotificationArgs
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -41,7 +42,7 @@ class MigrationBatteryVM(
                 onAllow = ::onAllow,
                 onSkip = ::onSkip,
                 onAutoSkip = ::onAutoSkip,
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

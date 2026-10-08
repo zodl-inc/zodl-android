@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -19,7 +20,7 @@ data class BlockHeightState(
     val primaryButton: ButtonState,
     val secondaryButton: ButtonState?,
     val dialogButton: IconButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val primaryButtonTestTag: String? = null,
     val blockHeightFieldTestTag: String? = null,
 )

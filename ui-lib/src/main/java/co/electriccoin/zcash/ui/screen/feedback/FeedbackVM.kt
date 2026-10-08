@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.usecase.SendSupportEmailUseCase
 import co.electriccoin.zcash.ui.design.component.AlertDialogState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +31,7 @@ class FeedbackVM(
     val state =
         combine(feedback, selectedEmoji) { feedbackText, emoji ->
             FeedbackState(
-                onBack = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 emojiState =
                     FeedbackEmojiState(
                         selection = emoji,

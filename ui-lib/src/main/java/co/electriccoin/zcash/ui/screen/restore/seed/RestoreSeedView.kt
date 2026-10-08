@@ -64,6 +64,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
 import java.util.Locale
@@ -178,7 +179,7 @@ private fun AppBar(
         modifier = modifier,
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -348,7 +349,7 @@ private fun Preview() =
                                     )
                                 }
                         ),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     dialogButton = IconButtonState(R.drawable.ic_help) {},
                     nextButton =
                         ButtonState(

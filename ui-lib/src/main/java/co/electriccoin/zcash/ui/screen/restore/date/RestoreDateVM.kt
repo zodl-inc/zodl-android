@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.fixture.WalletFixture
 import co.electriccoin.zcash.ui.screen.common.BirthdayPickerState
@@ -59,7 +60,7 @@ class RestoreDateVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoButtonClick,
                 ),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             onYearMonthChange = ::onYearMonthChange,
             selection = selection
         )

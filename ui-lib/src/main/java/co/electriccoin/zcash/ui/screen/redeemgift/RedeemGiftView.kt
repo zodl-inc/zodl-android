@@ -67,7 +67,7 @@ private fun ReadyView(state: RedeemGiftState.Ready) {
                         .zashiFrostedHeader(hazeState),
                 title = state.title.getValue(),
                 navigationAction = {
-                    ZashiTopAppBarBackNavigation(onBack = state.onBack)
+                    ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
                 },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(

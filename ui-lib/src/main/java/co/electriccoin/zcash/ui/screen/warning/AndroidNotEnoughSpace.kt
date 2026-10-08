@@ -2,7 +2,6 @@
 
 package co.electriccoin.zcash.ui.screen.warning
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,6 +11,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.di.koinActivityViewModel
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.compose.LocalActivity
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.warning.view.NotEnoughSpaceView
 import co.electriccoin.zcash.ui.screen.warning.viewmodel.StorageCheckViewModel
 import co.electriccoin.zcash.ui.util.SettingsUtil
@@ -33,9 +34,7 @@ fun WrapNotEnoughSpace(
     val requiredStorageSpaceGigabytes = storageCheckViewModel.requiredStorageSpaceGigabytes
     val spaceAvailableMegabytes = storageCheckViewModel.spaceAvailableMegabytes.collectAsStateWithLifecycle()
 
-    BackHandler {
-        activity.finish()
-    }
+    ScreenBack(remember(activity) { BackNavigation.BackHandler { activity.finish() } })
 
     WrapNotEnoughFreeSpace(
         goSettings = goSettings,

@@ -35,6 +35,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -44,7 +45,7 @@ fun ResetZashiView(state: ResetZashiState) {
     BlankBgScaffold(
         topBar = {
             ResetZashiTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -171,7 +172,7 @@ private fun ResetZashiViewPreview() =
         ResetZashiView(
             state =
                 ResetZashiState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     checkboxState =
                         CheckboxState(
                             title = stringRes(R.string.deleteWallet_metadataWarn1),

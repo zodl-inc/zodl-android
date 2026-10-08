@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.RestartMigrationUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +69,7 @@ class MigrationRestartVM(
         summary: Summary,
         dialog: ZashiConfirmationState?,
     ) = MigrationRestartState(
-        onBack = navigationRouter::back,
+        back = BackNavigation.PredictiveBack(navigationRouter::back),
         body = stringRes(DesignR.string.restartMigration_body),
         migratedLabel = stringRes(DesignR.string.restartMigration_summaryMigratedLabel),
         migratedValue =

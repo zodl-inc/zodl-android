@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.ViewTransactionDetailAfterSuccess
 import co.electriccoin.zcash.ui.common.usecase.ViewTransactionsAfterSuccessfulProposalUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.loadingImageRes
@@ -86,7 +87,7 @@ class TransactionProgressVM(
 
     private fun createFundsStuckState(result: SubmitResult.Partial): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = BackNavigation.BackHandler(::onCloseClick),
             background = ERROR,
             title = stringRes(R.string.transaction_failedSend),
             subtitle = stringRes(R.string.send_confirmation_multiple_trx_failure_text).withStyle(),
@@ -111,9 +112,7 @@ class TransactionProgressVM(
 
     private suspend fun createSendingState(proposal: TransactionProposal?) =
         TransactionProgressState(
-            onBack = {
-                // do nothing
-            },
+            back = BackNavigation.BackHandler {},
             subtitle =
                 when (proposal) {
                     is ShieldTransactionProposal -> {
@@ -154,7 +153,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = BackNavigation.BackHandler(::onCloseClick),
             background = SUCCESS,
             title =
                 if (proposal is ShieldTransactionProposal) {
@@ -262,7 +261,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = BackNavigation.BackHandler(::onCloseClick),
             background = PENDING,
             title =
                 when (proposal) {
@@ -371,7 +370,7 @@ class TransactionProgressVM(
         result: SubmitResult.NonResubmittableError
     ): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = BackNavigation.BackHandler(::onCloseClick),
             background = ERROR,
             title =
                 if (proposal is ShieldTransactionProposal) {

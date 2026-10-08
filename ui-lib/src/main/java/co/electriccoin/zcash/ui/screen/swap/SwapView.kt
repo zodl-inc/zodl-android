@@ -71,6 +71,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -289,7 +290,7 @@ private fun TopAppBar(
         },
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -512,7 +513,7 @@ private fun Preview() {
                             "NEAR only supports swaps to a transparent address. " +
                                 "Zashi will prompt you to shield your funds upon receipt."
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     changeModeButton = IconButtonState(R.drawable.ic_swap_change_mode) {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new(),
@@ -601,7 +602,7 @@ private fun UnexpectedErrorPreview() {
                             style = ButtonStyle.DESTRUCTIVE1
                         ),
                     infoFooter = null,
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     changeModeButton = IconButtonState(R.drawable.ic_swap_change_mode) {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new(),
@@ -686,7 +687,7 @@ private fun ServiceUnavailableErrorPreview() {
                         ),
                     primaryButton = null,
                     infoFooter = null,
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     changeModeButton = IconButtonState(R.drawable.ic_swap_change_mode) {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new(),

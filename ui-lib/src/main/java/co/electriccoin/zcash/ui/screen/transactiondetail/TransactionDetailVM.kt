@@ -31,6 +31,7 @@ import co.electriccoin.zcash.ui.common.usecase.MarkTxMemoAsReadUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendTransactionAgainUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -94,7 +95,7 @@ class TransactionDetailVM(
             .mapLatest { transaction ->
                 var info = createTransactionInfoState(transaction)
                 TransactionDetailState(
-                    onBack = ::onBack,
+                    back = BackNavigation.PredictiveBack(::onBack),
                     info = info,
                     header = createTransactionHeaderState(transaction, info),
                     primaryButton = createPrimaryButtonState(transaction),
@@ -139,7 +140,7 @@ class TransactionDetailVM(
 
     private fun createEmptyState(): TransactionDetailState =
         TransactionDetailState(
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             bookmarkButton = null,
             header =
                 TransactionDetailHeaderState(

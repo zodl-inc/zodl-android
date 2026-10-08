@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,7 @@ class IronwoodAnnouncementVM(
                     ) {
                         navigationRouter.back()
                     },
+                back = BackNavigation.BackHandler {},
             )
         )
 }

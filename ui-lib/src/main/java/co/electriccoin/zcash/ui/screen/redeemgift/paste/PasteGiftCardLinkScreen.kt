@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.screen.redeemgift.paste
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.common.compose.SecureScreen
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 
@@ -14,7 +14,7 @@ fun PasteGiftCardLinkScreen() {
     SecureScreen()
     val vm = koinViewModel<PasteGiftCardLinkVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
     PasteGiftCardLinkView(state)
 }
 

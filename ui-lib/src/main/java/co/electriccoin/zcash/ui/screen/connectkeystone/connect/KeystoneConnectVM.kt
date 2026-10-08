@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.connectkeystone.connect
 
 import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.connectkeystone.explainer.KeystoneExplainerScreenArgs
 import co.electriccoin.zcash.ui.screen.scankeystone.ScanKeystoneSignInRequest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +15,7 @@ class KeystoneConnectVM(
     val state: StateFlow<KeystoneConnectState> =
         MutableStateFlow(
             KeystoneConnectState(
-                onBackClick = ::onBack,
+                back = BackNavigation.PredictiveBack(::onBack),
                 onContinueClick = ::onContinue,
                 onViewKeystoneTutorialClicked = ::onViewKeystoneTutorial,
             )

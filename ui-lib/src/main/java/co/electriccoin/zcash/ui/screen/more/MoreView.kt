@@ -30,6 +30,7 @@ import co.electriccoin.zcash.ui.design.component.zashiFrostedHeader
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -43,7 +44,7 @@ fun MoreView(state: MoreState) {
     BlankBgScaffold(
         topBar = {
             SettingsTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -125,7 +126,7 @@ private fun PreviewMoreView() {
             state =
                 MoreState(
                     version = stringRes("Version 1.2"),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         persistentListOf(
                             ListItemState(
@@ -164,7 +165,7 @@ private fun IntegrationsDisabledPreview() {
             state =
                 MoreState(
                     version = stringRes("Version 1.2"),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         persistentListOf(
                             ListItemState(

@@ -26,6 +26,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.orDark
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -43,7 +45,7 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 fun MigrationSendingScreen() {
     val vm = koinViewModel<MigrationSendingVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler { vm.onBack() }
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
@@ -58,7 +60,7 @@ fun MigrationSendingView(state: MigrationSendingState) {
     BlankBgScaffold(
         topBar = {
             ZashiSmallTopAppBar(
-                navigationAction = { ZashiTopAppBarCloseNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarCloseNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -106,4 +108,7 @@ private fun SendingAnimation() {
 
 @PreviewScreens
 @Composable
-private fun Preview() = ZcashTheme { MigrationSendingView(MigrationSendingState(failureSheet = null, onBack = {})) }
+private fun Preview() =
+    ZcashTheme {
+        MigrationSendingView(MigrationSendingState(failureSheet = null, back = BackNavigation.BackHandler {}))
+    }

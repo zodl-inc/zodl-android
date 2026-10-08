@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.redeemgift
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.compose.SecureScreen
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.screen.scan.ScanView
 import co.electriccoin.zcash.ui.util.SettingsUtil
@@ -27,10 +27,10 @@ fun ScanGiftCardScreen(args: ScanGiftCardArgs) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
     ScanView(
         snackbarHostState = snackbarHostState,
-        onBack = state.onBack,
+        onBack = state.back.onBack,
         onScan = { vm.onScanned(it) },
         onImageScan = { vm.onImageScanned(it) },
         onOpenSettings = {

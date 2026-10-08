@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.voting.howtovote
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIconsState
@@ -15,7 +16,7 @@ data class VoteHowToVoteState(
     val infoText: StringResource? = null,
     val walletHeaderIcons: WalletHeaderIconsState,
     val continueButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -30,7 +31,7 @@ data class VoteHowToVoteState(
                         badgeIcon = R.drawable.ic_vote_thumbs_up,
                     ),
                 continueButton = ButtonState.preview,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

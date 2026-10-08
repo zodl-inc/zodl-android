@@ -5,15 +5,18 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.sdk.type.ZcashCurrency
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.QrState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.QrCodeColors
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 internal sealed class RequestState {
-    data object Loading : RequestState()
+    abstract val back: BackNavigation
 
-    sealed class Prepared(
-        open val onBack: () -> Unit
-    ) : RequestState()
+    data object Loading : RequestState() {
+        override val back: BackNavigation = BackNavigation.BackHandler {}
+    }
+
+    sealed class Prepared : RequestState()
 
     data class Amount(
         val request: Request,
@@ -21,9 +24,9 @@ internal sealed class RequestState {
         val zcashCurrency: ZcashCurrency,
         val onAmount: (OnAmount) -> Unit,
         val onSwitch: (RequestCurrency) -> Unit,
-        override val onBack: () -> Unit,
+        override val back: BackNavigation,
         val onDone: () -> Unit,
-    ) : Prepared(onBack)
+    ) : Prepared()
 
     data class Memo(
         val icon: Int,
@@ -32,18 +35,18 @@ internal sealed class RequestState {
         val zcashCurrency: ZcashCurrency,
         val onMemo: (MemoState) -> Unit,
         val onDone: () -> Unit,
-        override val onBack: () -> Unit,
-    ) : Prepared(onBack)
+        override val back: BackNavigation,
+    ) : Prepared()
 
     data class QrCode(
         val icon: Int,
         val request: Request,
         val walletAddress: WalletAddress,
         val onQrCodeShare: (colors: QrCodeColors, pixels: Int, uri: String) -> Unit,
-        override val onBack: () -> Unit,
+        override val back: BackNavigation,
         val onClose: () -> Unit,
         val zcashCurrency: ZcashCurrency,
-    ) : Prepared(onBack) {
+    ) : Prepared() {
         fun toQrState(
             contentDescription: StringResource? = null,
             @DrawableRes centerImage: Int? = null

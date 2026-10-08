@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.screen.pay
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.common.appbar.ZashiTopAppBarVM
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.balances.BalanceWidgetArgs
 import co.electriccoin.zcash.ui.screen.balances.BalanceWidgetVM
 import co.electriccoin.zcash.ui.screen.swap.SwapCancelView
@@ -31,7 +31,7 @@ fun PayScreen() {
     val appBarState by appBarVM.state.collectAsStateWithLifecycle()
     val cancelState by vm.cancelState.collectAsStateWithLifecycle()
     state?.let { PayView(it, balanceState, appBarState) }
-    BackHandler(state != null) { state?.onBack?.invoke() }
+    ScreenBack(state?.back)
     SwapCancelView(cancelState)
 }
 

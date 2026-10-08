@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.VotingSubmissionAuthorizationResu
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.signkeystone.SignKeystoneVotingArgs
@@ -264,7 +265,12 @@ class VoteConfirmSubmissionVM(
                             ::onSubmit
                         }
                 ),
-            onBack = ::onBack
+            back =
+                if (status.isInFlight()) {
+                    BackNavigation.BackHandler {}
+                } else {
+                    BackNavigation.PredictiveBack(::onBack)
+                }
         )
     }
 

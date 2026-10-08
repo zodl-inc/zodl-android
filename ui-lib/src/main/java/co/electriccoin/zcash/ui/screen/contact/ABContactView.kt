@@ -46,6 +46,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -62,7 +63,7 @@ fun ABContactView(
     BlankBgScaffold(
         topBar = {
             ContactTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 state = state,
                 modifier =
                     Modifier
@@ -251,7 +252,7 @@ private fun DataPreview() {
                         ButtonState(
                             text = stringRes("Positive"),
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
         )
     }
@@ -277,7 +278,7 @@ private fun LoadingPreview() {
                         ButtonState(
                             text = stringRes("Add New Contact"),
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
         )
     }

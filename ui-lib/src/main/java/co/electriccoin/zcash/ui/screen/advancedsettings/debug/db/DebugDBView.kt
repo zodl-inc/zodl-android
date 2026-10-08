@@ -33,6 +33,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -43,7 +44,7 @@ fun DebugDBView(state: DebugDBState) {
     BlankBgScaffold(
         topBar = {
             Toolbar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -164,7 +165,7 @@ private fun DebugDBPreview() =
                             text = stringRes("Execute"),
                             onClick = {}
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
         )
     }

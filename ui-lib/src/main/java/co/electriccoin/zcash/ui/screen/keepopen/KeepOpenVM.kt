@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.IsKeepScreenOnDuringRestoreProvider
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiDisclaimerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.KeepOpenState
 import co.electriccoin.zcash.ui.screen.connectkeystone.connected.KeystoneConnectedArgs
@@ -52,6 +53,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
                             onClick = ::onButtonClick,
                         ),
+                    back = BackNavigation.PredictiveBack(::onBack),
                 )
             }
 
@@ -68,6 +70,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
                             onClick = ::onButtonClick,
                         ),
+                    back = BackNavigation.PredictiveBack(::onBack),
                 )
             }
 
@@ -85,6 +88,7 @@ class KeepOpenVM(
                             onClick = ::onButtonClick,
                         ),
                     buttonTestTag = KeepOpenTag.OK_BTN,
+                    back = BackNavigation.PredictiveBack(::onBack),
                 )
             }
         }
@@ -95,6 +99,8 @@ class KeepOpenVM(
     private fun onChecked() {
         isChecked.update { !it }
     }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onButtonClick() {
         viewModelScope.launch { isKeepScreenOnDuringRestoreProvider.store(isChecked.value) }

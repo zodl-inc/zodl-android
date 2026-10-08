@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -78,7 +79,7 @@ internal class ExactOutputVMMapper {
                     onTryAgainClick = callbacks.onTryAgainClick
                 ),
             isABHintVisible = state.isABHintVisible,
-            onBack = callbacks.onBack,
+            back = BackNavigation.BackHandler(callbacks.onBack),
             addressPlaceholder =
                 state.asset
                     ?.let {

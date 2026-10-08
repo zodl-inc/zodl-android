@@ -56,6 +56,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
@@ -303,7 +304,7 @@ private fun TopAppBar(
         },
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -325,7 +326,7 @@ private fun Preview() =
         ORSwapConfirmationView(
             state =
                 ORSwapConfirmationState(
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     info = IconButtonState(R.drawable.ic_info) {},
                     bigIcon = imageRes(R.drawable.ic_token_placeholder),
                     smallIcon = imageRes(R.drawable.ic_chain_placeholder),

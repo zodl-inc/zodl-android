@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.progress
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +44,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -58,7 +59,7 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 fun MigrationProgressScreen() {
     val vm = koinViewModel<MigrationProgressVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler { state.content?.onBack?.invoke() ?: vm.navigateBack() }
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         // Guarded on content == null (MOB-1623) so a later isLoading=true (e.g. a retry/refresh)
@@ -76,7 +77,7 @@ fun MigrationProgressView(state: MigrationProgressState) {
     BlankBgScaffold(
         topBar = {
             ZashiSmallTopAppBar(
-                navigationAction = { ZashiTopAppBarCloseNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarCloseNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -503,7 +504,7 @@ private fun PreviewInProgress() =
                             ),
                         ),
                     isComplete = false,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -568,7 +569,7 @@ private fun PreviewComplete() =
                             ),
                         ),
                     isComplete = true,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     onDone = {},
                 )
         )

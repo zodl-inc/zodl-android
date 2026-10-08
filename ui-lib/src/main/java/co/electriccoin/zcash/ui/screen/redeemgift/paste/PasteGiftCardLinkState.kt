@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -29,7 +30,7 @@ data class PasteGiftCardLinkState(
     val fieldButton: ButtonState,
     val invalidHint: StringResource?,
     val continueButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     override fun toString(): String =
         "PasteGiftCardLinkState(field=<redacted>, isInvalid=${invalidHint != null}, " +
@@ -59,7 +60,7 @@ data class PasteGiftCardLinkState(
             onPasteClick: () -> Unit,
             onClearClick: () -> Unit,
             onContinueClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = PasteGiftCardLinkState(
             title = stringRes(R.string.redeemGift_title),
             image = ImageResource.ByDrawable(R.drawable.ic_gift_closed),
@@ -96,7 +97,7 @@ data class PasteGiftCardLinkState(
                     isEnabled = isValid,
                     onClick = onContinueClick
                 ),
-            onBack = onBack
+            back = back
         )
 
         private fun preview(
@@ -111,7 +112,7 @@ data class PasteGiftCardLinkState(
             onPasteClick = {},
             onClearClick = {},
             onContinueClick = {},
-            onBack = {}
+            back = BackNavigation.PredictiveBack {}
         )
     }
 }

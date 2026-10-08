@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.common.usecase.PrepareVotingRoundUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.ZATOSHI_PER_ZEC
@@ -138,7 +139,7 @@ class VoteProposalListVM(
                 onViewMore = null,
                 proposals = null,
                 ctaButton = null,
-                onBack = ::onBack,
+                back = BackNavigation.BackHandler(::onBack),
             )
 
     val state: StateFlow<LceState<VoteProposalListState>> =
@@ -391,7 +392,7 @@ class VoteProposalListVM(
                 },
             proposals = proposals.map { buildProposalRow(it, displayedChoices, round.id) },
             ctaButton = buildCtaButton(mode, proposals, displayedChoices, round.id),
-            onBack = ::onBack,
+            back = BackNavigation.BackHandler(::onBack),
             onRoundTitleLongClick =
                 if (mode == VoteProposalListMode.VOTING && getVersionInfo().isDebuggable) {
                     { fillAllProposalsWithFirstOption(round.id, proposals) }

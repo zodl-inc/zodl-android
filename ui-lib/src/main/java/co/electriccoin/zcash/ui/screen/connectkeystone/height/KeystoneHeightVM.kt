@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.BlockHeightState
 import co.electriccoin.zcash.ui.screen.heightinfo.HeightInfoArgs
@@ -50,7 +51,12 @@ class KeystoneHeightVM(
             BlockHeightState(
                 title = null,
                 logo = co.electriccoin.zcash.ui.design.R.drawable.image_keystone,
-                onBack = ::onBack,
+                back =
+                    if (lce.loading) {
+                        BackNavigation.BackHandler {}
+                    } else {
+                        BackNavigation.PredictiveBack(::onBack)
+                    },
                 dialogButton =
                     IconButtonState(
                         icon = R.drawable.ic_help,

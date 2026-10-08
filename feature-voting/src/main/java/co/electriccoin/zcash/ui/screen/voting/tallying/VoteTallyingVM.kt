@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetAllVotingRoundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.results.VoteResultsArgs
@@ -72,7 +73,7 @@ class VoteTallyingVM(
             roundTitle = stringRes(round.title),
             endedLabel = stringRes(formatter.format(round.votingEnd)),
             proposalCount = stringRes(round.proposals.size.toString()),
-            onBack = ::onBack,
+            back = BackNavigation.BackHandler(::onBack),
         )
     }
 

@@ -3,10 +3,11 @@ package co.electriccoin.zcash.ui.screen.signkeystonetransaction
 import androidx.annotation.DrawableRes
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.QrState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class SignKeystoneTransactionState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val barTitle: StringResource,
     val title: StringResource,
     val subtitle: StringResource,

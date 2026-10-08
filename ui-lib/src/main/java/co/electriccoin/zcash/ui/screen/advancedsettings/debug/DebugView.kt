@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.design.component.zashiFrostSource
 import co.electriccoin.zcash.ui.design.component.zashiFrostedHeader
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldScrollPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -38,7 +39,7 @@ fun DebugView(state: DebugState) {
     BlankBgScaffold(
         topBar = {
             Toolbar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -102,7 +103,7 @@ private fun AdvancedSettingsPreview() =
         DebugView(
             state =
                 DebugState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     items =
                         persistentListOf(
                             ListItemState(

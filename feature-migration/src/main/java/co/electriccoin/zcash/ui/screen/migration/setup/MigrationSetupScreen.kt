@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.setup
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +59,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -77,7 +78,7 @@ fun MigrationSetupScreen() {
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { s ->
-        BackHandler { s.onBack() }
+        ScreenBack(s.back)
         MigrationSetupView(s)
     }
 }
@@ -96,7 +97,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -388,7 +389,7 @@ private fun Preview() =
                     onModeChange = {},
                     onFindOutMore = {},
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -407,7 +408,7 @@ private fun PreviewImmediateSelected() =
                     onModeChange = {},
                     onFindOutMore = {},
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

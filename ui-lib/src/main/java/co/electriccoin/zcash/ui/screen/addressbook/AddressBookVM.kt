@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetABContactsUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -56,7 +57,7 @@ class AddressBookVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = BackNavigation.PredictiveBack(::onBack),
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

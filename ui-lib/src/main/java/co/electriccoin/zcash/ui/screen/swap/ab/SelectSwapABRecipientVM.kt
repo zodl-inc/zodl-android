@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCa
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectABSwapRecipientUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -61,7 +62,7 @@ class SelectSwapABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = BackNavigation.BackHandler { onBack() },
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

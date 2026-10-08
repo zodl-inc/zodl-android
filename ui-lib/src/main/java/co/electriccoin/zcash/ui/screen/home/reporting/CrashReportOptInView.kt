@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
 @Composable
 fun CrashReportOptInView(state: CrashReportOptInState) {
@@ -30,7 +31,7 @@ fun CrashReportOptInView(state: CrashReportOptInState) {
         header = stringResource(R.string.crash_report_detail_title),
         image = R.drawable.crash_report_detail,
         imageSize = DpSize(Dp.Unspecified, 48.dp),
-        onDismiss = state.onBack,
+        onDismiss = state.back.onBack,
         content = {
             Spacer(modifier = Modifier.height(20.dp))
             Text(
@@ -83,7 +84,7 @@ private fun Preview() =
                 state =
                     CrashReportOptInState(
                         onOptInClick = {},
-                        onBack = {},
+                        back = BackNavigation.PredictiveBack {},
                         onOptOutClick = {},
                     )
             )
