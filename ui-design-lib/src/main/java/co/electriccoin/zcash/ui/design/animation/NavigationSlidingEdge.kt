@@ -14,9 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,7 +26,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_CORNER_FALLBACK_RADIUS
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_EDGE_SHADOW_ALPHA
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_EDGE_SHADOW_WIDTH
-import kotlin.math.min
 
 /**
  * Share of the slide distance, measured from the resting position, over which the edge shadow fades in or out and
@@ -41,9 +39,13 @@ private const val SLIDE_EDGE_RAMP_TRAVEL = 0.25f
  * its corners to the display's corner radius: the new screen on push and the leaving screen on pop. The covered
  * screen gets neither, and a screen at rest is neither shadowed nor clipped.
  *
+ * The shadow falls off with the distance from the rounded outline: a straight strip along the leading edge between
+ * the corners, continued around both leading corners by radial gradients that start exactly on the corner arc, so
+ * it wraps the corners and fills the gap between each arc and the screen bounds without darkening the content.
+ *
  * The travel is animated on [scope]'s own transition with the slide's spec, so it tracks the slide offset frame by
- * frame, including a seeked predictive back gesture. It is read in the draw phase only, and the gradient and the
- * clip path are cached across frames.
+ * frame, including a seeked predictive back gesture. It is read in the draw phase only. The gradients, the shadow
+ * bounds and the clip path are cached across frames and rebuilt only when the corner radius changes.
  */
 @Composable
 fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
@@ -61,14 +63,21 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
         val isLtr = layoutDirection == LayoutDirection.Ltr
         val edge = if (isLtr) 0f else size.width
         val outer = if (isLtr) -width else size.width + width
-        val shadowBrush =
+        val stripBrush =
             Brush.horizontalGradient(
                 colors = listOf(Color.Black, Color.Transparent),
                 startX = edge,
                 endX = outer
             )
         val outline = Path()
-        var outlineRadius = -1f
+        var geometryRadius = -1f
+        var strip = Rect.Zero
+        var topCorner: EdgeShadowCorner? = null
+        var bottomCorner: EdgeShadowCorner? = null
+
+        fun edgeShadowCorner(radius: Float, isTop: Boolean) =
+            EdgeShadowCorner(size = size, radius = radius, shadowWidth = width, isLtr = isLtr, isTop = isTop)
+
         onDrawWithContent {
             val currentTravel = travel
             val radius =
@@ -80,8 +89,9 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
                 } else {
                     0f
                 }
-            if (radius > 0f) {
-                if (radius != outlineRadius) {
+            if (radius != geometryRadius) {
+                strip = navigationEdgeStripBounds(size = size, radius = radius, shadowWidth = width, isLtr = isLtr)
+                if (radius > 0f) {
                     outline.rewind()
                     outline.addRoundRect(
                         RoundRect(
@@ -92,21 +102,24 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
                             cornerRadius = CornerRadius(radius)
                         )
                     )
-                    outlineRadius = radius
+                    topCorner = edgeShadowCorner(radius = radius, isTop = true)
+                    bottomCorner = edgeShadowCorner(radius = radius, isTop = false)
+                } else {
+                    topCorner = null
+                    bottomCorner = null
                 }
+                geometryRadius = radius
+            }
+            if (radius > 0f) {
                 clipPath(outline) { this@onDrawWithContent.drawContent() }
             } else {
                 drawContent()
             }
             val alpha = navigationEdgeShadowAlpha(currentTravel)
             if (alpha > 0f) {
-                val inset = min(radius, size.height / 2)
-                drawRect(
-                    brush = shadowBrush,
-                    topLeft = Offset(x = min(edge, outer), y = inset),
-                    size = Size(width = width, height = size.height - 2 * inset),
-                    alpha = alpha
-                )
+                drawRect(brush = stripBrush, topLeft = strip.topLeft, size = strip.size, alpha = alpha)
+                topCorner?.run { draw(alpha) }
+                bottomCorner?.run { draw(alpha) }
             }
         }
     }
