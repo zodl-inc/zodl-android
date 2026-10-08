@@ -1,0 +1,38 @@
+package co.electriccoin.zcash.ui.design.util
+
+import androidx.compose.runtime.Composable
+
+/**
+ * How a full screen handles system back. The toolbar back arrow always calls [onBack].
+ */
+sealed interface BackNavigation {
+    val onBack: () -> Unit
+
+    /**
+     * No back handler is installed, so system back and the predictive back gesture are the NavHost's own pop,
+     * which previews the previous screen while the gesture runs. [onBack] must therefore be equivalent to a
+     * plain pop of the back stack; any extra work belongs to the ViewModel's onCleared.
+     */
+    data class PredictiveBack(
+        override val onBack: () -> Unit
+    ) : BackNavigation
+
+    /**
+     * A back handler is installed and calls [onBack], which may do nothing (back is blocked) or anything other
+     * than a plain pop. System back then shows no predictive back preview.
+     */
+    data class BackHandler(
+        override val onBack: () -> Unit
+    ) : BackNavigation
+}
+
+/**
+ * Installs the system back handling described by [back] for a full screen. Call it once per screen with the
+ * screen state's back; a null [back] installs nothing.
+ */
+@Composable
+fun ScreenBack(back: BackNavigation?) {
+    if (back is BackNavigation.BackHandler) {
+        androidx.activity.compose.BackHandler { back.onBack() }
+    }
+}
