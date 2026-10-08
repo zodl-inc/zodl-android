@@ -10,8 +10,10 @@ sealed interface BackNavigation {
 
     /**
      * No back handler is installed, so system back and the predictive back gesture are the NavHost's own pop,
-     * which previews the previous screen while the gesture runs. [onBack] must therefore be equivalent to a
-     * plain pop of the back stack; any extra work belongs to the ViewModel's onCleared.
+     * which previews the previous screen while the gesture runs, and the ViewModel is not called. [onBack], which
+     * only the toolbar back arrow calls, must therefore navigate like a plain pop of the back stack, and any work
+     * that must also happen on the gesture belongs somewhere the pop reaches, such as onCleared or the next entry
+     * into the flow.
      */
     data class PredictiveBack(
         override val onBack: () -> Unit
