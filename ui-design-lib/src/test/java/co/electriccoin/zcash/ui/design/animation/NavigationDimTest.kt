@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class NavigationDimTest {
     @Test
@@ -32,12 +33,29 @@ class NavigationDimTest {
     }
 
     @Test
-    fun darkThemeDimsWithGray() {
-        assertEquals(ScreenAnimation.NAV_DIM_DARK_COLOR, navigationDimColor(isDarkTheme = true))
+    fun lightThemeDimsWithBlack() {
+        assertEquals(Color.Black, navigationDimColor(NavigationTheme.LIGHT))
     }
 
     @Test
-    fun lightThemeDimsWithBlack() {
-        assertEquals(Color.Black, navigationDimColor(isDarkTheme = false))
+    fun darkThemeDimsWithGray() {
+        assertEquals(ScreenAnimation.NAV_DIM_DARK_COLOR, navigationDimColor(NavigationTheme.DARK))
+    }
+
+    @Test
+    fun pureBlackThemeDimsWithLighterGray() {
+        val color = navigationDimColor(NavigationTheme.PURE_BLACK)
+        assertEquals(ScreenAnimation.NAV_DIM_PURE_BLACK_COLOR, color)
+        assertTrue(color.alpha < ScreenAnimation.NAV_DIM_DARK_COLOR.alpha)
+    }
+
+    @Test
+    fun edgeShadowIsGrayOnlyOnPureBlack() {
+        assertEquals(Color.Black, navigationEdgeShadowColor(NavigationTheme.LIGHT))
+        assertEquals(Color.Black, navigationEdgeShadowColor(NavigationTheme.DARK))
+        assertEquals(
+            ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_COLOR,
+            navigationEdgeShadowColor(NavigationTheme.PURE_BLACK)
+        )
     }
 }

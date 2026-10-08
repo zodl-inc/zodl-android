@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /**
  * The shadow around one leading corner of the sliding screen: a radial gradient centred on the corner arc's centre
- * that is transparent inside the arc, black on it and transparent again [shadowWidth] further out, drawn over the
+ * that is transparent inside the arc, [color] on it and transparent again [shadowWidth] further out, drawn over the
  * quadrant left of (right of, in RTL) and above (below, for the bottom corner) that centre. Its falloff matches the
  * straight strip where the two meet, so the shadow runs on around the corner without a seam and also fills the gap
  * between the arc and the screen bounds.
@@ -22,7 +22,8 @@ internal class EdgeShadowCorner(
     radius: Float,
     shadowWidth: Float,
     isLtr: Boolean,
-    isTop: Boolean
+    isTop: Boolean,
+    color: Color
 ) {
     val bounds =
         navigationEdgeCornerBounds(
@@ -39,7 +40,7 @@ internal class EdgeShadowCorner(
             val stop = navigationEdgeCornerStop(radius = arcRadius, shadowWidth = shadowWidth)
             Brush.radialGradient(
                 stop to Color.Transparent,
-                stop to Color.Black,
+                stop to color,
                 1f to Color.Transparent,
                 center = navigationEdgeCornerCenter(size = size, radius = radius, isLtr = isLtr, isTop = isTop),
                 radius = arcRadius + shadowWidth
