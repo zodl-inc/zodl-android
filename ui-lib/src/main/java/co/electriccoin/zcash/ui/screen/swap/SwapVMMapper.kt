@@ -46,6 +46,7 @@ internal class SwapVMMapper {
     fun createState(
         internalState: InternalState,
         callbacks: SwapStateCallbacks,
+        back: BackNavigation,
     ): SwapState {
         val state = SwapInternalState(internalState)
         val textFieldState =
@@ -78,7 +79,7 @@ internal class SwapVMMapper {
                     state = state,
                     onAddressChange = callbacks.onAddressChange
                 ),
-            back = BackNavigation.BackHandler(callbacks.onBack),
+            back = back,
             swapInfoButton =
                 IconButtonState(
                     co.electriccoin.zcash.ui.design.R.drawable.ic_info,
@@ -693,11 +694,10 @@ internal fun BigDecimal.convertZecToZatoshi(): Zatoshi =
 
 /**
  * The [SwapVM] callbacks wired into [SwapState]. Bundled into a named type so [SwapVMMapper.createState]
- * stays a 2-arg call — adding/reordering a callback can't silently misroute the others (the VM tests
+ * keeps one parameter for them — adding/reordering a callback can't silently misroute the others (the VM tests
  * capture this object and match callbacks by name, not positional index).
  */
 internal data class SwapStateCallbacks(
-    val onBack: () -> Unit,
     val onSwapInfoClick: () -> Unit,
     val onSwapAssetPickerClick: () -> Unit,
     val onSwapCurrencyTypeClick: (BigDecimal?) -> Unit,

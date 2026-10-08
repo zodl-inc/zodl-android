@@ -13,6 +13,7 @@ class NavigateToNearPayUseCase(
     // private val navigateToError: NavigateToErrorUseCase
 ) {
     operator fun invoke() {
+        swapRepository.startSession()
         swapRepository.requestRefreshAssets()
         navigationRouter.forward(PayArgs)
         // try {

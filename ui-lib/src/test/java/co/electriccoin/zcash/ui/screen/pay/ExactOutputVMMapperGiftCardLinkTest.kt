@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.GiftCardSecretFixture
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.every
 import io.mockk.mockk
@@ -52,7 +53,7 @@ class ExactOutputVMMapperGiftCardLinkTest {
     @Test
     fun giftCardLinkShowsErrorAndDisablesReview() {
         GiftCardSecretFixture.all.forEach { (name, link) ->
-            val state = mapper.createState(internalState(address = link), callbacks)
+            val state = mapper.createState(internalState(address = link), callbacks, BackNavigation.PredictiveBack {})
 
             assertEquals(stringRes(R.string.swap_error_giftCardLink), state.address.error, name)
             assertFalse(state.primaryButton?.isEnabled ?: true, name)
@@ -62,7 +63,12 @@ class ExactOutputVMMapperGiftCardLinkTest {
     @Test
     fun ordinaryAddressKeepsReviewEnabled() {
         GiftCardSecretFixture.ordinaryAddresses.forEach { address ->
-            val state = mapper.createState(internalState(address = address), callbacks)
+            val state =
+                mapper.createState(
+                    internalState(address = address),
+                    callbacks,
+                    BackNavigation.PredictiveBack {}
+                )
 
             assertNull(state.address.error, address)
             assertTrue(state.primaryButton?.isEnabled == true, address)
@@ -84,7 +90,12 @@ class ExactOutputVMMapperGiftCardLinkTest {
                     blockchain = SwapAssetTestFixture.blockchain("btc")
                 )
 
-            val state = mapper.createState(internalState(address = "", selectedABContact = contact), callbacks)
+            val state =
+                mapper.createState(
+                    internalState(address = "", selectedABContact = contact),
+                    callbacks,
+                    BackNavigation.PredictiveBack {}
+                )
 
             assertFalse(state.primaryButton?.isEnabled ?: true, name)
         }
@@ -109,7 +120,6 @@ class ExactOutputVMMapperGiftCardLinkTest {
 
     private val callbacks =
         ExactOutputStateCallbacks(
-            onBack = {},
             onSwapInfoClick = {},
             onSwapAssetPickerClick = {},
             onSlippageClick = {},

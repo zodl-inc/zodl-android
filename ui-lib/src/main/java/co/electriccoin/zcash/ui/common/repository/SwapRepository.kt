@@ -38,10 +38,22 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 interface SwapRepository {
     val assets: StateFlow<SwapAssetsData>
 
     val quote: StateFlow<SwapQuoteData?>
+
+    /**
+     * The id of the swap session started last by [startSession]. A Swap or Pay screen captures it when it
+     * opens, so the cleanup it runs once it is gone ([clearIfSession]) cannot wipe a session opened after it.
+     */
+    val sessionId: Long
+
+    /**
+     * Starts a new swap session, made current for [clearIfSession]; call it before opening a Swap or Pay screen.
+     */
+    fun startSession()
 
     fun requestRefreshAssets()
 
@@ -83,6 +95,12 @@ interface SwapRepository {
     suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata): SwapQuoteStatus
 
     fun clear()
+
+    /**
+     * Calls [clear] only while [sessionId] is still the current session, so a screen closed after a newer session
+     * started leaves that session alone.
+     */
+    fun clearIfSession(sessionId: Long)
 
     fun clearQuote()
 }
@@ -139,7 +157,17 @@ class SwapRepositoryImpl(
 
     private var refreshSession: AssetsRefreshSession? = null
 
+    @Volatile
+    override var sessionId: Long = 0L
+        private set
+
     private var requestQuoteJob: Job? = null
+
+    override fun startSession() {
+        synchronized(this) {
+            sessionId++
+        }
+    }
 
     override fun requestRefreshAssets() {
         getOrStartRefreshAssetsSession(keepRefreshing = true)
@@ -528,6 +556,14 @@ class SwapRepositoryImpl(
             if (it.data == null) SwapAssetsData() else it.copy(isLoading = false, error = null)
         }
         clearQuote()
+    }
+
+    override fun clearIfSession(sessionId: Long) {
+        synchronized(this) {
+            if (sessionId == this.sessionId) {
+                clear()
+            }
+        }
     }
 
     override fun clearQuote() {

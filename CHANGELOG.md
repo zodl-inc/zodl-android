@@ -37,7 +37,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   arrow and with the system back gesture.
 - The back swipe on a bottom sheet now slides the sheet down with your finger and fades the dim behind it; letting
   go closes the sheet, a cancelled swipe brings it back. Sheets that cannot be closed with back, such as the cancel
-  prompt while a Swap or Pay quote is loading, keep their current behaviour.
+  prompt while a Swap or Pay quote is loading, keep their current behaviour, and the back swipe on the Swap and Pay
+  form now previews the previous screen too.
 
 ### Fixed:
 

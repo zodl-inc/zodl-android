@@ -89,6 +89,12 @@ internal class SwapVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
+    private val swapSessionId = swapRepository.sessionId
+
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(navigationRouter::back)
+
     val cancelState =
         isCancelStateVisible
             .map { isVisible ->
@@ -107,7 +113,7 @@ internal class SwapVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        back = BackNavigation.BackHandler(::onBack)
+                        back = backHandler
                     )
                 } else {
                     null
@@ -123,8 +129,12 @@ internal class SwapVM(
             internalState,
             getCuratedSwapAssetsUseCase.observe(),
             getSelectedWalletAccount.observe(),
-        ) { state, swapAssets, account ->
-            createState(state.copy(swapAssets = swapAssets, account = account))
+            isCancelStateVisible,
+        ) { state, swapAssets, account, isCancelVisible ->
+            createState(
+                internalState = state.copy(swapAssets = swapAssets, account = account),
+                back = createBack(isRequestingQuote = state.isRequestingQuote, isCancelVisible = isCancelVisible)
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
@@ -160,7 +170,6 @@ internal class SwapVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         SwapStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onSwapInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSwapCurrencyTypeClick = ::onSwapCurrencyTypeClick,
@@ -177,8 +186,24 @@ internal class SwapVM(
             onAddressClick = ::onAddressClick
         )
 
-    private fun createState(internalState: InternalStateImpl): SwapState =
-        swapVMMapper.createState(internalState = internalState, callbacks = callbacks)
+    private fun createState(
+        internalState: InternalStateImpl,
+        back: BackNavigation
+    ): SwapState = swapVMMapper.createState(internalState = internalState, callbacks = callbacks, back = back)
+
+    /**
+     * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
+     * predictive back gesture can preview; the swap state is cleared in [onCleared]. Otherwise [onBack] decides.
+     */
+    private fun createBack(
+        isRequestingQuote: Boolean,
+        isCancelVisible: Boolean
+    ): BackNavigation = if (isRequestingQuote || isCancelVisible) backHandler else predictiveBack
+
+    override fun onCleared() {
+        swapRepository.clearIfSession(swapSessionId)
+        super.onCleared()
+    }
 
     private fun onBalanceButtonClick() {
         // navigationRouter.forward(SpendableBalanceArgs)

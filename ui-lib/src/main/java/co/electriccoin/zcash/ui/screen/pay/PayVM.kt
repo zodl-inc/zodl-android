@@ -87,6 +87,12 @@ internal class PayVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
+    private val swapSessionId = swapRepository.sessionId
+
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(navigationRouter::back)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val isABHintVisible =
         internalState
@@ -114,7 +120,7 @@ internal class PayVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        back = BackNavigation.BackHandler(::onBack)
+                        back = backHandler
                     )
                 } else {
                     null
@@ -128,7 +134,6 @@ internal class PayVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         ExactOutputStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSlippageClick = ::onSlippageClick,
@@ -147,7 +152,8 @@ internal class PayVM(
             getCuratedSwapAssetsUseCase.observe(),
             getSelectedWalletAccount.observe(),
             isABHintVisible,
-        ) { state, swapAssets, account, isABHintVisible ->
+            isCancelStateVisible,
+        ) { state, swapAssets, account, isABHintVisible, isCancelVisible ->
             exactOutputVMMapper.createState(
                 internalState =
                     state.copy(
@@ -155,7 +161,8 @@ internal class PayVM(
                         account = account,
                         isABHintVisible = isABHintVisible
                     ),
-                callbacks = callbacks
+                callbacks = callbacks,
+                back = createBack(isRequestingQuote = state.isRequestingQuote, isCancelVisible = isCancelVisible)
             )
         }.stateIn(
             scope = viewModelScope,
@@ -235,6 +242,20 @@ internal class PayVM(
                 internalState.update { it.copy(slippage = newSlippage) }
             }
         }
+
+    /**
+     * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
+     * predictive back gesture can preview; the swap state is cleared in [onCleared]. Otherwise [onBack] decides.
+     */
+    private fun createBack(
+        isRequestingQuote: Boolean,
+        isCancelVisible: Boolean
+    ): BackNavigation = if (isRequestingQuote || isCancelVisible) backHandler else predictiveBack
+
+    override fun onCleared() {
+        swapRepository.clearIfSession(swapSessionId)
+        super.onCleared()
+    }
 
     private fun onBack() =
         viewModelScope.launch {

@@ -1,5 +1,9 @@
 package co.electriccoin.zcash.ui.screen.swap
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -22,6 +26,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUse
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -44,6 +49,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -280,15 +286,56 @@ class SwapVMTest {
     // region cancel / back flow
 
     @Test
-    fun backCancelsSwapWhenNoQuotePending() =
+    fun baseStepBackIsPredictivePopThatKeepsSwapStateUntilCleared() =
         runTest {
             val harness = harness()
             harness.collectState(this)
 
-            harness.onBack()
+            assertIs<BackNavigation.PredictiveBack>(harness.back).onBack()
 
             assertNull(harness.vm.cancelState.value)
-            coVerify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 1) { harness.navigationRouter.back() }
+            coVerify(exactly = 0) { harness.cancelSwap() }
+            verify(exactly = 0) { harness.swapRepository.clearIfSession(any()) }
+        }
+
+    @Test
+    fun backIsBackHandlerWhileRequestingQuote() =
+        runTest {
+            val harness = harness()
+            harness.collectState(this)
+            harness.makeQuoteHang()
+
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+        }
+
+    @Test
+    fun backStaysBackHandlerWhileCancelSheetIsVisible() =
+        runTest {
+            val harness = harness()
+            harness.collectState(this)
+            val gate = harness.makeQuoteHang()
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+            harness.onBack()
+            gate.complete(Unit)
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+            assertNotNull(harness.vm.cancelState.value)
+        }
+
+    @Test
+    fun leavingTheScreenClearsTheSwapSessionItWasOpenedWith() =
+        runTest {
+            val harness = harness(sessionId = 7L)
+            harness.collectState(this)
+            val store = ViewModelStore()
+            ViewModelProvider.create(store, viewModelFactory { initializer { harness.vm } })[SwapVM::class]
+
+            store.clear()
+
+            verify(exactly = 1) { harness.swapRepository.clearIfSession(7L) }
         }
 
     @Test
@@ -501,6 +548,7 @@ class SwapVMTest {
 
     @Suppress("LongMethod")
     private fun harness(
+        sessionId: Long = 0L,
         preselect: SwapAsset? = SwapAssetTestFixture.asset(),
         slippageResult: BigDecimal? = null,
         assetResult: SwapAsset? = null,
@@ -549,7 +597,10 @@ class SwapVMTest {
             }
         val mapper = mockk<SwapVMMapper>()
         val swapRepository =
-            mockk<SwapRepository>(relaxed = true) { every { this@mockk.assets } returns MutableStateFlow(assets) }
+            mockk<SwapRepository>(relaxed = true) {
+                every { this@mockk.sessionId } returns sessionId
+                every { this@mockk.assets } returns MutableStateFlow(assets)
+            }
 
         val harness =
             Harness(
@@ -559,16 +610,18 @@ class SwapVMTest {
                 requestSwapQuote = requestSwapQuote,
                 cancelSwap = cancelSwap,
                 navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
-                navigationRouter = navigationRouter
+                navigationRouter = navigationRouter,
+                swapRepository = swapRepository
             )
 
         // The VM exposes its callbacks only through SwapVMMapper.createState; capture the callbacks
         // object and pull each handler out by name, so the tests can drive the VM the same way the
         // View would — and adding/reordering a callback can't silently misroute the others.
-        every { mapper.createState(any(), any()) } answers {
+        every { mapper.createState(any(), any(), any()) } answers {
             val callbacks = arg<SwapStateCallbacks>(1)
             harness.capturedState = firstArg()
-            harness.onBack = callbacks.onBack
+            harness.back = arg(2)
+            harness.onBack = harness.back.onBack
             harness.onSwapAssetPickerClick = callbacks.onSwapAssetPickerClick
             harness.onSwapCurrencyTypeClick = callbacks.onSwapCurrencyTypeClick
             harness.onSlippageClick = callbacks.onSlippageClick
@@ -610,9 +663,11 @@ class SwapVMTest {
         val cancelSwap: CancelSwapUseCase,
         val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
         val navigationRouter: NavigationRouter,
+        val swapRepository: SwapRepository,
     ) {
         lateinit var vm: SwapVM
         lateinit var capturedState: InternalState
+        lateinit var back: BackNavigation
         var onBack: () -> Unit = {}
         var onSlippageClick: (BigDecimal?) -> Unit = {}
         var onSwapAssetPickerClick: () -> Unit = {}
