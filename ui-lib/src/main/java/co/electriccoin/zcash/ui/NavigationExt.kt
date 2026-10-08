@@ -28,8 +28,8 @@ inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
 }
 
 /**
- * Registers a full-screen destination like [composable], dims it while a navigation transition covers it and
- * draws a soft shadow on its leading edge while it slides over another screen.
+ * Registers a full-screen destination like [composable], dims it while a navigation transition covers it, and
+ * draws a soft shadow on its leading edge and rounds its corners while it slides over another screen.
  * Sheets and dialogs bring their own window scrim and keep using [dialogComposable].
  */
 inline fun <reified T : Any> NavGraphBuilder.screenComposable(
@@ -59,7 +59,10 @@ fun NavGraphBuilder.screenComposable(
     }
 }
 
-/** Container of a screen destination that draws the navigation dim and edge shadow around the screen's content. */
+/**
+ * Container of a screen destination that draws the navigation dim, edge shadow and rounded corners around the
+ * screen's content.
+ */
 @PublishedApi
 @Composable
 internal fun NavigationScreen(

@@ -31,6 +31,12 @@ object ScreenAnimation {
     /** Alpha of that shadow's black at the screen edge; it fades to transparent across [NAV_EDGE_SHADOW_WIDTH]. */
     const val NAV_EDGE_SHADOW_ALPHA = 0.13f
 
+    /**
+     * Corner radius of the sliding screen when the display does not report its own: below API 31, or 0 as on
+     * emulators.
+     */
+    val NAV_CORNER_FALLBACK_RADIUS = 16.dp
+
     fun AnimatedContentTransitionScope<NavBackStackEntry>.enterTransition() =
         slideIntoContainer(
             towards = AnimatedContentTransitionScope.SlideDirection.Start,
