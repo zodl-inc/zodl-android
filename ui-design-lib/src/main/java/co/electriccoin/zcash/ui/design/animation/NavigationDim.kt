@@ -20,11 +20,11 @@ import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
  */
 @Composable
 fun Modifier.navigationDim(scope: AnimatedVisibilityScope): Modifier {
-    val direction = LocalNavigationDirection.current
+    val isPop = rememberSegmentIsPop(scope)
     val dim by scope.transition.animateFloat(
         transitionSpec = { ScreenAnimation.screenSpring() },
         label = "navigationDim"
-    ) { state -> navigationDimAmount(state = state, isPop = direction.isPop) }
+    ) { state -> navigationDimAmount(state = state, isPop = isPop) }
     return drawWithContent {
         drawContent()
         if (dim > 0f) {

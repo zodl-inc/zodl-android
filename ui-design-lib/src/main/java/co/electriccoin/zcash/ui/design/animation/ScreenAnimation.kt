@@ -66,7 +66,7 @@ object ScreenAnimation {
         )
 
     /**
-     * The spec of every screen transition, shared by the slides, [navigationDim] and [navigationEdgeShadow]: an
+     * The spec of every screen transition, shared by the slides, [navigationDim] and [navigationSlidingEdge]: an
      * iOS-like spring without bounce. Only [visibilityThreshold] differs per animated type.
      */
     internal fun <T> screenSpring(visibilityThreshold: T? = null): SpringSpec<T> =

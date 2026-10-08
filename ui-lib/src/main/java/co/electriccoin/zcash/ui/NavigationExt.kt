@@ -13,7 +13,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import co.electriccoin.zcash.ui.design.animation.navigationDim
-import co.electriccoin.zcash.ui.design.animation.navigationEdgeShadow
+import co.electriccoin.zcash.ui.design.animation.navigationSlidingEdge
 import kotlin.reflect.KType
 
 inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
@@ -70,7 +70,7 @@ internal fun NavigationScreen(
     content: @Composable () -> Unit
 ) {
     Box(
-        modifier = Modifier.navigationEdgeShadow(scope).navigationDim(scope),
+        modifier = Modifier.navigationSlidingEdge(scope).navigationDim(scope),
         propagateMinConstraints = true
     ) {
         content()
