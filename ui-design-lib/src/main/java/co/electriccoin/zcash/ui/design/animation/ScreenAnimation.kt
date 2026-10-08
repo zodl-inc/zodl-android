@@ -32,10 +32,10 @@ object ScreenAnimation {
     val NAV_DIM_DARK_COLOR = Color.Gray
 
     /**
-     * Colour of that overlay on the pure black theme: the same gray at a lower opacity, because on pure black any
-     * lift reads stronger.
+     * Alpha of the [NAV_DIM_DARK_COLOR] overlay on the pure black theme, stronger than [NAV_DIM_AMOUNT] so the gray
+     * lift stays visible on black.
      */
-    val NAV_DIM_PURE_BLACK_COLOR = Color.Gray.copy(alpha = 0.6f)
+    const val NAV_DIM_PURE_BLACK_AMOUNT = 0.2f
 
     /** Colour the edge shadow fades from on the pure black theme, where a black shadow would not show. */
     val NAV_EDGE_SHADOW_PURE_BLACK_COLOR = Color.Gray

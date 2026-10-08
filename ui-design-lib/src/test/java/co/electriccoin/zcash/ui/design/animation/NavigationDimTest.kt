@@ -43,10 +43,17 @@ class NavigationDimTest {
     }
 
     @Test
-    fun pureBlackThemeDimsWithLighterGray() {
-        val color = navigationDimColor(NavigationTheme.PURE_BLACK)
-        assertEquals(ScreenAnimation.NAV_DIM_PURE_BLACK_COLOR, color)
-        assertTrue(color.alpha < ScreenAnimation.NAV_DIM_DARK_COLOR.alpha)
+    fun pureBlackThemeDimsWithStrongerGray() {
+        assertEquals(ScreenAnimation.NAV_DIM_DARK_COLOR, navigationDimColor(NavigationTheme.PURE_BLACK))
+        assertTrue(navigationDimMaxAmount(NavigationTheme.PURE_BLACK) > navigationDimMaxAmount(NavigationTheme.DARK))
+        assertEquals(
+            ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT,
+            navigationDimAmount(
+                state = EnterExitState.PostExit,
+                isPop = false,
+                maxAmount = ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT
+            )
+        )
     }
 
     @Test
