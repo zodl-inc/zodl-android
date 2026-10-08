@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
@@ -21,9 +22,14 @@ object ScreenAnimation {
 
     /**
      * Alpha of the black overlay on the screen that a navigation transition covers: the old screen on push and the
-     * revealed screen on pop. The same value applies in dark mode.
+     * revealed screen on pop. The same value applies in dark mode, where the overlay is [NAV_DIM_DARK_COLOR].
      */
     const val NAV_DIM_AMOUNT = 0.1f
+
+    /**
+     * Colour of that overlay on a dark theme: a mid gray that washes the covered screen out instead of darkening it.
+     */
+    val NAV_DIM_DARK_COLOR = Color.Gray
 
     /** Width of the soft shadow drawn just outside the leading edge of the screen that slides over the other one. */
     val NAV_EDGE_SHADOW_WIDTH = 14.dp

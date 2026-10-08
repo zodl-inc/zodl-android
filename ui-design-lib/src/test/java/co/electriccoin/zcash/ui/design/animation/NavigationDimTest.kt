@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.design.animation
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.ui.graphics.Color
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -28,5 +29,15 @@ class NavigationDimTest {
     fun popKeepsTheLeavingScreenUndimmed() {
         assertEquals(0f, navigationDimAmount(state = EnterExitState.Visible, isPop = true))
         assertEquals(0f, navigationDimAmount(state = EnterExitState.PostExit, isPop = true))
+    }
+
+    @Test
+    fun darkThemeDimsWithGray() {
+        assertEquals(ScreenAnimation.NAV_DIM_DARK_COLOR, navigationDimColor(isDarkTheme = true))
+    }
+
+    @Test
+    fun lightThemeDimsWithBlack() {
+        assertEquals(Color.Black, navigationDimColor(isDarkTheme = false))
     }
 }
