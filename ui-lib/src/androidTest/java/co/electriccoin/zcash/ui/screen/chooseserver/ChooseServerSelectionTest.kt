@@ -359,6 +359,8 @@ private object FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit

@@ -44,10 +44,10 @@ interface NavigationRouter {
 
     /**
      * Pop every screen above the first [route] found on the backstack, keeping [route] itself, then add [routes] to
-     * backstack, so that a pop from the first of them lands on [route]. Regular destinations only.
+     * backstack, so that a pop from the first of them lands on [route]. When [route] is not on the backstack, the
+     * first of [routes] replaces the current screen instead, as [replace] does. Regular destinations only.
      */
-    fun backToAndForward(route: KClass<*>, vararg routes: Any) =
-        custom { NavigationCommand.BackToAndForward(route, routes.toList()) }
+    fun backToAndForward(route: KClass<*>, vararg routes: Any)
 
     fun custom(block: (NavBackStackEntry?) -> NavigationCommand?)
 

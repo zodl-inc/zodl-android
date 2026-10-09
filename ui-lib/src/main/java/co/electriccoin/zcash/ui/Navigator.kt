@@ -69,12 +69,16 @@ class NavigatorImpl(
     @SuppressLint("RestrictedApi")
     @OptIn(InternalSerializationApi::class)
     private fun backToAndForward(command: NavigationCommand.BackToAndForward) {
-        val popUpToId = command.route.serializer().generateHashCode()
+        val target =
+            backToAndForwardPopUpTarget(
+                backStackDestinationIds = navController.currentBackStack.value.map { it.destination.id },
+                routeDestinationId = command.route.serializer().generateHashCode()
+            )
         command.routes.forEachIndexed { index, route ->
             navController.executeNavigation(route = route) {
-                if (index == 0) {
-                    popUpTo(popUpToId) {
-                        inclusive = false
+                if (index == 0 && target != null) {
+                    popUpTo(target.destinationId) {
+                        inclusive = target.inclusive
                     }
                 }
             }
@@ -279,3 +283,27 @@ class NavigatorImpl(
             .open(activity)
     }
 }
+
+/**
+ * The entry a back stack pop stops at: the topmost entry of [destinationId], kept unless [inclusive].
+ */
+internal data class PopUpTarget(
+    val destinationId: Int,
+    val inclusive: Boolean
+)
+
+/**
+ * Where [NavigationRouter.backToAndForward] pops to before adding its routes: back to the route's destination
+ * [routeDestinationId], kept, when it is on the back stack; otherwise only the current entry is removed, so the
+ * first added route replaces the screen that navigated, as [NavigationRouter.replace] would. Null for an empty
+ * back stack.
+ */
+internal fun backToAndForwardPopUpTarget(
+    backStackDestinationIds: List<Int>,
+    routeDestinationId: Int
+): PopUpTarget? =
+    if (routeDestinationId in backStackDestinationIds) {
+        PopUpTarget(destinationId = routeDestinationId, inclusive = false)
+    } else {
+        backStackDestinationIds.lastOrNull()?.let { PopUpTarget(destinationId = it, inclusive = true) }
+    }
