@@ -14,6 +14,10 @@ sealed interface BackNavigation {
      * only the toolbar back arrow calls, must therefore navigate like a plain pop of the back stack, and any work
      * that must also happen on the gesture belongs somewhere the pop reaches, such as onCleared or the next entry
      * into the flow.
+     *
+     * On a sheet, [onBack] runs after the sheet has slid out with the gesture, so it must dismiss the sheet:
+     * turn the in-screen sheet state null or pop the sheet destination. A sheet back that may keep the sheet
+     * open must be a [BackHandler].
      */
     data class PredictiveBack(
         override val onBack: () -> Unit

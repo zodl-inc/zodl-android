@@ -85,6 +85,12 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
                     onScrimChange = { fraction -> hostWindow?.setSheetScrim(fraction = fraction) },
                     onDismissedByBack = { sheetWindow?.setWindowAnimations(0) }
                 )
+                SheetBackRecoveryEffect(
+                    predictiveBack = predictiveBack,
+                    sheetKey = it,
+                    onScrimChange = { fraction -> hostWindow?.setSheetScrim(fraction = fraction) },
+                    onRestored = { sheetWindow?.setWindowAnimations(R.style.ZashiBottomSheetDialogAnimation) }
+                )
                 BottomSheetWindowAnimationEffect()
                 content(
                     it,
@@ -130,7 +136,8 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
  * exit animation is a no-op there. The dim is handled separately on the host window, so this slide
  * is translate-only (the sheet moves, the dim stays put and fades). A sheet that left through a
  * predictive back gesture has its window animation cleared before its back runs, so its window
- * leaves without an exit animation.
+ * leaves without an exit animation; a sheet that its back kept open gets the animation back once it
+ * has slid back in.
  */
 @Composable
 private fun BottomSheetWindowAnimationEffect() {

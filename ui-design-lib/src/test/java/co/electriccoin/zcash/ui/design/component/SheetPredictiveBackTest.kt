@@ -49,4 +49,12 @@ class SheetPredictiveBackTest {
         assertFalse(isSheetSettledOpen(currentValue = SheetValue.Expanded, targetValue = SheetValue.Hidden))
         assertFalse(isSheetSettledOpen(currentValue = SheetValue.Hidden, targetValue = SheetValue.Hidden))
     }
+
+    @Test
+    fun onlyASheetStillShownAfterACompletedBackGestureIsStuck() {
+        assertTrue(isSheetStuckAfterBack(isDismissed = true, isShown = true))
+        assertFalse(isSheetStuckAfterBack(isDismissed = true, isShown = false))
+        assertFalse(isSheetStuckAfterBack(isDismissed = false, isShown = true))
+        assertFalse(isSheetStuckAfterBack(isDismissed = false, isShown = false))
+    }
 }

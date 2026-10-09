@@ -8,6 +8,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -73,6 +75,30 @@ internal fun SheetBackHandler(
                     throw e
                 }
             }
+        }
+    }
+}
+
+/**
+ * Brings back a sheet that left through a completed back gesture but is still shown for the same [sheetKey]
+ * [SHEET_BACK_GRACE_MILLIS] later, because its back kept it open. The sheet slides back in and its back handling
+ * works again, so it never stays as an invisible window that swallows touches and back. A null [sheetKey] means
+ * the sheet is being hidden and is left alone. [onRestored] runs once the sheet is back in place.
+ */
+@Composable
+internal fun SheetBackRecoveryEffect(
+    predictiveBack: SheetPredictiveBackState,
+    sheetKey: Any?,
+    onScrimChange: (Float) -> Unit,
+    onRestored: () -> Unit = {},
+) {
+    val currentOnScrimChange by rememberUpdatedState(onScrimChange)
+    val currentOnRestored by rememberUpdatedState(onRestored)
+    LaunchedEffect(predictiveBack.isDismissed, sheetKey) {
+        if (isSheetStuckAfterBack(isDismissed = predictiveBack.isDismissed, isShown = sheetKey != null)) {
+            delay(SHEET_BACK_GRACE_MILLIS)
+            predictiveBack.restore { currentOnScrimChange(it) }
+            currentOnRestored()
         }
     }
 }
@@ -173,6 +199,16 @@ internal class SheetPredictiveBackState {
         scope.launch { slideBackIn(onScrimChange) }
     }
 
+    /**
+     * Slides a sheet that left through a completed back gesture back in, for a sheet whose back kept it open.
+     */
+    suspend fun restore(onScrimChange: (Float) -> Unit) {
+        if (isDismissed) {
+            slideBackIn(onScrimChange)
+            isDismissed = false
+        }
+    }
+
     private suspend fun slideBackIn(onScrimChange: (Float) -> Unit) {
         progressAnimatable.animateTo(
             targetValue = 0f,
@@ -211,5 +247,15 @@ internal fun sheetPredictiveBackScrimFraction(
     progress: Float
 ): Float = openFraction * (1f - progress.coerceIn(0f, 1f))
 
+/**
+ * Whether a sheet that [isDismissed] through a completed back gesture is stuck: it is still [isShown], so its back
+ * did not dismiss it.
+ */
+internal fun isSheetStuckAfterBack(
+    isDismissed: Boolean,
+    isShown: Boolean
+): Boolean = isDismissed && isShown
+
+internal const val SHEET_BACK_GRACE_MILLIS = 500L
 private const val RELEASE_DURATION_MILLIS = 180
 private const val CANCEL_DURATION_MILLIS = 200

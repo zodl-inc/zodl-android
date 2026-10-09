@@ -30,7 +30,7 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
  * the hide animation. Its [ModalBottomSheetState.back] handles system back, a tap outside and drag-to-dismiss.
  * After a completed predictive back the sheet stays off screen until it leaves the composition, so the hide that
  * follows the state turning null only resets the sheet state for the next show. A new non-null state arriving
- * instead brings the sheet back up.
+ * instead brings the sheet back up, and so does the same state still being shown a moment later.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +78,12 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
         }
     }
 
+    SheetBackRecoveryEffect(
+        predictiveBack = predictiveBack,
+        sheetKey = state,
+        onScrimChange = {}
+    )
+
     LaunchedEffect(state) {
         if (state == null) {
             sheetState.hide()
@@ -109,6 +115,11 @@ fun rememberInScreenModalBottomSheetState(
  * The state of a shown sheet. [back] handles system back, a tap outside and drag-to-dismiss: a
  * [BackNavigation.PredictiveBack] sheet follows the back gesture and dismisses through its back, a
  * [BackNavigation.BackHandler] sheet calls its back on every back press, which may keep the sheet open.
+ *
+ * The back of a [BackNavigation.PredictiveBack] sheet must dismiss it, by turning the in-screen sheet state null
+ * or by popping the sheet destination, because the sheet has already slid out when the back runs. A back that
+ * may keep the sheet open, because it is guarded or does nothing, must be a [BackNavigation.BackHandler]. A
+ * sheet that is still shown a moment after its back ran slides back in.
  */
 interface ModalBottomSheetState {
     val back: BackNavigation
