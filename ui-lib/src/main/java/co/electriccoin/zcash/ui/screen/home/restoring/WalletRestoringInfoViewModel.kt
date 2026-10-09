@@ -18,6 +18,8 @@ class WalletRestoringInfoViewModel(
     walletSnapshotDataSource: WalletSnapshotDataSource,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         walletSnapshotDataSource
             .observe()
@@ -30,7 +32,7 @@ class WalletRestoringInfoViewModel(
 
     private fun createState(snapshot: WalletSnapshot?) =
         WalletRestoringInfoState(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             info =
                 stringRes(R.string.smartBanner_help_restore_warning)
                     .takeIf { snapshot?.isSpendable in listOf(null, false) }

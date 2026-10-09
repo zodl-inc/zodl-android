@@ -36,6 +36,8 @@ internal class VKDetailVM(
     private val biometricRepository: BiometricRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val key = MutableStateFlow<String?>(null)
 
     private val isRevealed = MutableStateFlow(false)
@@ -82,7 +84,7 @@ internal class VKDetailVM(
             disclaimer = stringRes(disclaimerRes(tab)),
             secondaryButton = createShareButton(isRevealed),
             primaryButton = createRevealButton(isRevealed),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun createContent(

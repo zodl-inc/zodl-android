@@ -13,10 +13,12 @@ class CrashReportOptInViewModel(
     private val navigationRouter: NavigationRouter,
     private val crashReportingStorageProvider: CrashReportingStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd)
+
     val state: StateFlow<CrashReportOptInState> =
         MutableStateFlow(
             CrashReportOptInState(
-                back = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd),
+                back = predictiveBack,
                 onOptInClick = ::optInExchangeRateUsd,
                 onOptOutClick = ::onSkipClick
             )

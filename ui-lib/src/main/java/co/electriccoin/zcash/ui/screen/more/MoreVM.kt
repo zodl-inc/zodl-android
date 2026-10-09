@@ -32,12 +32,14 @@ class MoreVM(
     private val navigateToVoting: NavigateToVotingUseCase,
     private val votingSettingsEntry: VotingSettingsEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<MoreState> = MutableStateFlow(createState())
 
     private fun createState() =
         MoreState(
             version = stringRes(R.string.settings_version, getVersionInfo().versionName),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             items =
                 listOfNotNull(
                     ListItemState(

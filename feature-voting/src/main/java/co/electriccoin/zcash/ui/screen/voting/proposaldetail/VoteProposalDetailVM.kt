@@ -55,6 +55,10 @@ class VoteProposalDetailVM(
     private val precomputeVotingSnapshotBundles: PrecomputeVotingSnapshotBundlesUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val dismissUnverifiedPollWarningBack = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val unansweredSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val unverifiedPollWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val selectedAccountUuid: Flow<String> =
@@ -129,7 +133,7 @@ class VoteProposalDetailVM(
             unansweredSheet = unansweredSheetState?.takeIf { !pollEnded },
             showPollEndedSheet = pollEnded && !args.isReadOnly,
             unverifiedPollWarningSheet = unverifiedSheet,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             onNext = { onNext(proposals, proposalIndex, drafts, accountUuid, round) },
             onViewMore = {
                 navigationRouter.forward(
@@ -357,7 +361,7 @@ class VoteProposalDetailVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = { proceedFromUnverifiedPollWarning(round) }
                 ),
-            back = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning),
+            back = dismissUnverifiedPollWarningBack,
             style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING
         )
 

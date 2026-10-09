@@ -50,6 +50,8 @@ class AdvancedSettingsVM(
     private val migrationGate: MigrationGate,
     private val migrationNavigator: MigrationNavigator,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val versionInfo by lazy { getVersionInfo() }
 
     private val restartAvailable = MutableStateFlow(false)
@@ -84,7 +86,7 @@ class AdvancedSettingsVM(
         val hasKeystoneAccount = accounts?.any { it is co.electriccoin.zcash.ui.common.model.KeystoneAccount } == true
         val restoring = walletRestoringState == WalletRestoringState.RESTORING
         return AdvancedSettingsState(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             items =
                 listOfNotNull(
                     ListItemState(

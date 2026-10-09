@@ -18,6 +18,8 @@ class MigrationSuccessVM(
     private val viewTransactionDetail: ViewTransactionDetailAfterSuccessfulProposalUseCase,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val closeLce = mutableLce<Unit>()
 
     val state: StateFlow<LceState<MigrationSuccessState>> =
@@ -25,7 +27,7 @@ class MigrationSuccessVM(
             MigrationSuccessState(
                 onViewTransaction = args.txId?.let { txId -> { viewTransactionDetail(txId) } },
                 onClose = ::onClose,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).withLce(closeLce, errorStateMapper::mapToState)
             .stateIn(this)

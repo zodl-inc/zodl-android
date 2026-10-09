@@ -53,6 +53,8 @@ class MigrationScheduledVM(
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
     private val synchronizerProvider: SynchronizerProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val loadLce = mutableLce<LiveMigrationSnapshot?>()
 
     // True while a completed Keystone batch's accumulated signatures are still being applied,
@@ -184,7 +186,7 @@ class MigrationScheduledVM(
                     duration = stringRes(formatMigrationDuration(span)),
                     backgroundHint = backgroundHint,
                     onDone = ::onDone,
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }.withLce(loadLce, errorStateMapper::mapToState)
             .stateIn(this)

@@ -37,6 +37,8 @@ class ReceiveVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToRequestZec: NavigateToRequestZecUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val expandedIndex = MutableStateFlow(0)
 
     internal val state =
@@ -60,7 +62,7 @@ class ReceiveVM(
                         ),
                     ),
                 isLoading = false,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -69,7 +71,7 @@ class ReceiveVM(
                 ReceiveState(
                     items = null,
                     isLoading = true,
-                    back = BackNavigation.PredictiveBack(::onBack)
+                    back = predictiveBack
                 )
         )
 

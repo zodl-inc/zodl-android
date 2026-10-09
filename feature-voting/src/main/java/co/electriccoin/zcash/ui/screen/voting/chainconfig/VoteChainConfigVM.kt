@@ -33,6 +33,12 @@ class VoteChainConfigVM(
     private val navigationRouter: NavigationRouter,
     private val copyToClipboard: CopyToClipboardUseCase,
 ) : ViewModel() {
+    private val cancelEditorBack = BackNavigation.PredictiveBack(::onCancelEditor)
+
+    private val dismissErrorBack = BackNavigation.PredictiveBack(::dismissError)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val editorDraft = MutableStateFlow<EditorDraft?>(null)
     private val errorSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val isValidating = MutableStateFlow(false)
@@ -60,7 +66,7 @@ class VoteChainConfigVM(
                         isEnabled = !isValidating,
                         onClick = ::onBack
                     ),
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 onAddCustom = ::onAddCustom
             )
         }.stateIn(this)
@@ -324,7 +330,7 @@ class VoteChainConfigVM(
                 secondaryText = null,
                 primaryStyle = ButtonStyle.PRIMARY,
                 onPrimary = ::dismissError,
-                back = BackNavigation.PredictiveBack(::dismissError),
+                back = dismissErrorBack,
             )
     }
 
@@ -402,7 +408,7 @@ class VoteChainConfigVM(
                     isEnabled = !isValidating,
                     onClick = ::onCancelEditor
                 ),
-            back = BackNavigation.PredictiveBack(::onCancelEditor)
+            back = cancelEditorBack
         )
 
     private companion object {

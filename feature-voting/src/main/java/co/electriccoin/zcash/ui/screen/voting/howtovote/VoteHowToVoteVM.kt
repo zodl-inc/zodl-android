@@ -25,6 +25,8 @@ class VoteHowToVoteVM(
     private val hasSeenHowToVoteKeystone: HasSeenHowToVoteKeystoneStorageProvider,
     private val getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val mutableState =
         MutableStateFlow<LceState<VoteHowToVoteState>>(
             LceState(content = null, isLoading = true)
@@ -68,7 +70,7 @@ class VoteHowToVoteVM(
                                     style = ButtonStyle.PRIMARY,
                                     onClick = ::onContinue
                                 ),
-                            back = BackNavigation.PredictiveBack(::onBack)
+                            back = predictiveBack
                         ),
                     isLoading = false
                 )

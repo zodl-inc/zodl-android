@@ -53,6 +53,10 @@ class RequestVM(
     private val navigationRouter: NavigationRouter,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     companion object {
         private const val MAX_ZCASH_SUPPLY = 21_000_000
         private const val DEFAULT_MEMO = ""
@@ -105,7 +109,7 @@ class RequestVM(
                         zcashCurrency = getZcashCurrency(),
                         onAmount = { onAmount(resolveExchangeRateValue(exchangeRateUsd), it) },
                         onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        back = BackNavigation.PredictiveBack(::onBack),
+                        back = predictiveBack,
                     ) { onNextClick(walletAddress, zip321BuildUriUseCase, exchangeRateUsd) }
                 }
 
@@ -120,7 +124,7 @@ class RequestVM(
                         request = request,
                         onMemo = { onMemo(it) },
                         onDone = { onMemoDone(walletAddress.address, zip321BuildUriUseCase) },
-                        back = BackNavigation.BackHandler(::onBack),
+                        back = backHandler,
                         zcashCurrency = getZcashCurrency(),
                     )
                 }
@@ -152,7 +156,7 @@ class RequestVM(
                                 )
                             }
                         },
-                        back = BackNavigation.BackHandler(::onBack),
+                        back = backHandler,
                         onClose = ::onClose,
                         zcashCurrency = getZcashCurrency(),
                     )

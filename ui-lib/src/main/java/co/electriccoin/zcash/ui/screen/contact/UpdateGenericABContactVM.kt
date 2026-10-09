@@ -47,6 +47,8 @@ class UpdateGenericABContactVM(
     private val validateZashiABContactAddress: ValidateZashiABContactAddressUseCase,
     private val validateSwapABContactAddress: ValidateSwapABContactAddressUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val zcashBlockchain = blockchainProvider.getZcashBlockchain()
 
     private val originalContact = MutableStateFlow<EnhancedABContact?>(null)
@@ -237,7 +239,7 @@ class UpdateGenericABContactVM(
                 chain = blockchainPicker,
                 negativeButton = deleteButton,
                 positiveButton = saveButton,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

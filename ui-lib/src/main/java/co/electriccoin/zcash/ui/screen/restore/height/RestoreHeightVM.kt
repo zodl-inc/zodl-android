@@ -29,6 +29,8 @@ class RestoreHeightVM(
     private val restoreHeight: RestoreHeight,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val blockHeightText = MutableStateFlow(NumberTextFieldInnerState())
 
     val state: StateFlow<BlockHeightState> =
@@ -54,7 +56,7 @@ class RestoreHeightVM(
         return BlockHeightState(
             title = stringRes(R.string.root_existingWallet_restore),
             logo = null,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             dialogButton =
                 IconButtonState(
                     icon = R.drawable.ic_help,

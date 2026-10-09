@@ -35,6 +35,8 @@ class SelectKeystoneAccountViewModel(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val accounts = parseKeystoneUrToZashiAccounts(args.ur)
     private val account = accounts.accounts.firstOrNull()
 
@@ -72,7 +74,7 @@ class SelectKeystoneAccountViewModel(
         address: String?
     ): SelectKeystoneAccountState =
         SelectKeystoneAccountState(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             title = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_title),
             subtitle = stringRes(co.electriccoin.zcash.ui.R.string.keystone_addHWWallet_desc),
             items =

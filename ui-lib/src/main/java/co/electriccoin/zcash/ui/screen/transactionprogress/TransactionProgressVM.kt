@@ -52,6 +52,8 @@ class TransactionProgressVM(
     private val sendEmail: SendEmailUseCase,
     private val copyToClipboard: CopyToClipboardUseCase
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onCloseClick)
+
     val state: StateFlow<TransactionProgressState?> =
         combine(observeTransactionProposal(), observeTransactionSubmitState()) { proposal, submitState ->
             when (submitState) {
@@ -87,7 +89,7 @@ class TransactionProgressVM(
 
     private fun createFundsStuckState(result: SubmitResult.Partial): TransactionProgressState =
         TransactionProgressState(
-            back = BackNavigation.BackHandler(::onCloseClick),
+            back = backHandler,
             background = ERROR,
             title = stringRes(R.string.transaction_failedSend),
             subtitle = stringRes(R.string.send_confirmation_multiple_trx_failure_text).withStyle(),
@@ -153,7 +155,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            back = BackNavigation.BackHandler(::onCloseClick),
+            back = backHandler,
             background = SUCCESS,
             title =
                 if (proposal is ShieldTransactionProposal) {
@@ -261,7 +263,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            back = BackNavigation.BackHandler(::onCloseClick),
+            back = backHandler,
             background = PENDING,
             title =
                 when (proposal) {
@@ -370,7 +372,7 @@ class TransactionProgressVM(
         result: SubmitResult.NonResubmittableError
     ): TransactionProgressState =
         TransactionProgressState(
-            back = BackNavigation.BackHandler(::onCloseClick),
+            back = backHandler,
             background = ERROR,
             title =
                 if (proposal is ShieldTransactionProposal) {

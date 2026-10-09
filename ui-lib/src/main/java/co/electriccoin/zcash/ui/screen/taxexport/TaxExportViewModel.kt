@@ -25,6 +25,8 @@ class TaxExportViewModel(
     private val exportTax: ExportTaxUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<TaxExportState> =
         getSelectedWalletAccount
             .observe()
@@ -44,7 +46,7 @@ class TaxExportViewModel(
                     hapticFeedbackType = HapticFeedbackType.Confirm,
                     onClick = ::onExportClick
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             text =
                 stringRes(
                     R.string.taxExport_desc,

@@ -34,6 +34,8 @@ class SwapAssetPickerVM(
     private val filterSwapAssets: FilterSwapAssetsUseCase,
     private val swapRepository: SwapRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val searchText = MutableStateFlow("")
 
     private val searchTextFieldState = searchText.map { createTextFieldState(it) }
@@ -96,7 +98,7 @@ class SwapAssetPickerVM(
                         )
                     }
                 },
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             search = search,
             title = stringRes(R.string.swap_select_token)
         )

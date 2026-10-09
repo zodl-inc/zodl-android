@@ -38,6 +38,10 @@ class SignKeystoneTransactionVM(
     private val cancelKeystoneProposalFlow: CancelProposalFlowUseCase,
     private val sharePCZT: SharePCZTUseCase
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onCloseBottomSheetClick)
+
     private var encoder: UREncoder? = null
 
     private val isBottomSheetVisible = MutableStateFlow(false)
@@ -49,7 +53,7 @@ class SignKeystoneTransactionVM(
             .map { isVisible ->
                 if (isVisible) {
                     SignKeystoneTransactionBottomSheetState(
-                        back = BackNavigation.PredictiveBack(::onCloseBottomSheetClick),
+                        back = predictiveBack,
                         positiveButton =
                             ButtonState(
                                 text = stringRes(R.string.keystoneTransactionReject_goBack),
@@ -109,7 +113,7 @@ class SignKeystoneTransactionVM(
                         text = stringRes("Share PCZT"),
                         onClick = ::onSharePCZTClick
                     ).takeIf { BuildConfig.DEBUG },
-                back = BackNavigation.BackHandler(::onBack),
+                back = backHandler,
             )
         }.stateIn(
             scope = viewModelScope,

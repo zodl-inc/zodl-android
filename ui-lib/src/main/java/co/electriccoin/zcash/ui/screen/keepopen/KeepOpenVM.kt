@@ -27,6 +27,8 @@ class KeepOpenVM(
     private val isKeepScreenOnDuringRestoreProvider: IsKeepScreenOnDuringRestoreProvider,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isChecked = MutableStateFlow(true)
 
     val state =
@@ -53,7 +55,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
                             onClick = ::onButtonClick,
                         ),
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }
 
@@ -70,7 +72,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
                             onClick = ::onButtonClick,
                         ),
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }
 
@@ -88,7 +90,7 @@ class KeepOpenVM(
                             onClick = ::onButtonClick,
                         ),
                     buttonTestTag = KeepOpenTag.OK_BTN,
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }
         }

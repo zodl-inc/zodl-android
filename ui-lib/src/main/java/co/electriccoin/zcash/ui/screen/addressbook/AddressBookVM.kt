@@ -29,6 +29,8 @@ class AddressBookVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToScanGenericAddressUseCase: NavigateToScanGenericAddressUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         getAddressBookContacts
             .observe(zcashContactsOnly = false)
@@ -57,7 +59,7 @@ class AddressBookVM(
                             )
                         )
                     }.orEmpty(),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

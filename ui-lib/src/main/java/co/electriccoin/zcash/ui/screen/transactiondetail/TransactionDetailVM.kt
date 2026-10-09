@@ -78,6 +78,8 @@ class TransactionDetailVM(
     private val mapper: CommonTransactionDetailMapper,
     private val getSwapMessage: SwapSupportMapper,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val log = loggableNot("TransactionDetailVM")
     private val transaction =
         getTransactionDetailById
@@ -95,7 +97,7 @@ class TransactionDetailVM(
             .mapLatest { transaction ->
                 var info = createTransactionInfoState(transaction)
                 TransactionDetailState(
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     info = info,
                     header = createTransactionHeaderState(transaction, info),
                     primaryButton = createPrimaryButtonState(transaction),
@@ -140,7 +142,7 @@ class TransactionDetailVM(
 
     private fun createEmptyState(): TransactionDetailState =
         TransactionDetailState(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             bookmarkButton = null,
             header =
                 TransactionDetailHeaderState(

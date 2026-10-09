@@ -21,13 +21,15 @@ class MigrationHowItWorksVM(
     private val errorStateMapper: ErrorMapperUseCase,
     private val getMigrationPrivacyOrReviewDestination: GetMigrationPrivacyOrReviewDestinationUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val lce = mutableLce<Unit>()
 
     val state: StateFlow<LceState<MigrationHowItWorksState>> =
         flowOf(
             MigrationHowItWorksState(
                 onContinue = ::onContinue,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

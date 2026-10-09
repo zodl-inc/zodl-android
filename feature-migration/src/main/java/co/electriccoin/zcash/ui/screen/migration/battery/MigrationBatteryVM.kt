@@ -18,6 +18,8 @@ class MigrationBatteryVM(
     private val errorStateMapper: ErrorMapperUseCase,
     private val isBackgroundExecutionAvailableProvider: IsBackgroundExecutionAvailableProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val lce = mutableLce<Unit>()
 
     init {
@@ -42,7 +44,7 @@ class MigrationBatteryVM(
                 onAllow = ::onAllow,
                 onSkip = ::onSkip,
                 onAutoSkip = ::onAutoSkip,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

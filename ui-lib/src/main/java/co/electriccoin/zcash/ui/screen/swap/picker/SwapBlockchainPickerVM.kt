@@ -36,6 +36,8 @@ class SwapBlockchainPickerVM(
     private val swapRepository: SwapRepository,
     ensureSwapAssetsLoaded: EnsureSwapAssetsLoadedUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     init {
         // Ensure assets are loaded even if user hasn't visited swap screen before
         viewModelScope.launch {
@@ -113,7 +115,7 @@ class SwapBlockchainPickerVM(
                         )
                     }
                 },
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             search = search,
             title = stringRes(R.string.swapAndPay_addressBookSelectChain)
         )

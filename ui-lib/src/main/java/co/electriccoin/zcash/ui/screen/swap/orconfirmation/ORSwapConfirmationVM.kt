@@ -47,6 +47,8 @@ class ORSwapConfirmationVM(
     private val saveORSwap: SaveORSwapUseCase,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     private val _dialogState = MutableStateFlow<ErrorState?>(null)
     val dialogState = _dialogState.asStateFlow()
 
@@ -56,7 +58,7 @@ class ORSwapConfirmationVM(
             .map { it.quote }
             .map { quote ->
                 ORSwapConfirmationState(
-                    back = BackNavigation.BackHandler(::onBack),
+                    back = backHandler,
                     info =
                         IconButtonState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_info,

@@ -37,6 +37,8 @@ class SwapSlippageVM(
     private val args: SwapSlippageArgs,
     private val navigateToSlippage: NavigateToSlippageUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val fiatAmount = args.fiatAmount?.toBigDecimal()
 
     private val slippageSelection: MutableStateFlow<BigDecimal?> =
@@ -136,7 +138,7 @@ class SwapSlippageVM(
         info = slippageInfoState,
         warning = slippageWarning,
         primary = confirmButtonState,
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
     )
 
     private fun createButtonState(amount: BigDecimal?) =

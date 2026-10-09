@@ -12,10 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 class KeystoneConnectVM(
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<KeystoneConnectState> =
         MutableStateFlow(
             KeystoneConnectState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 onContinueClick = ::onContinue,
                 onViewKeystoneTutorialClicked = ::onViewKeystoneTutorial,
             )

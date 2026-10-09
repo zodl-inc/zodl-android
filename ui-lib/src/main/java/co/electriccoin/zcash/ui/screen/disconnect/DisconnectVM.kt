@@ -26,6 +26,10 @@ class DisconnectVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val cancelConfirmationBack = BackNavigation.PredictiveBack(::onCancelConfirmation)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<KeystoneAccount>()
     private val confirmationDialogFlow = MutableStateFlow<ZashiConfirmationState?>(null)
     private val disconnectLce = mutableLce<Unit>()
@@ -83,7 +87,7 @@ class DisconnectVM(
                     onClick = { onDisconnectClick(keystoneAccount) }
                 ),
             confirmationDialog = confirmationDialog,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
         )
 
     private fun onBack() = navigationRouter.back()
@@ -99,7 +103,7 @@ class DisconnectVM(
             primaryText = stringRes(R.string.disconnectHWWallet_title),
             secondaryText = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
             onPrimary = { onConfirmDisconnect(keystoneAccount) },
-            back = BackNavigation.PredictiveBack(::onCancelConfirmation),
+            back = cancelConfirmationBack,
         )
 
     private fun onConfirmDisconnect(keystoneAccount: KeystoneAccount) {

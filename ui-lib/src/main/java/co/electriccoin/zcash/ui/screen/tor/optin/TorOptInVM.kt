@@ -13,10 +13,12 @@ class TorOptInVM(
     private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<TorOptInState> =
         MutableStateFlow(
             TorOptInState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 onEnableClick = ::onOptInClick,
                 onSkipClick = ::onSkipClick
             )

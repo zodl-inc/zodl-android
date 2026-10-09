@@ -39,6 +39,8 @@ class RestoreSeedVM(
     private val navigationRouter: NavigationRouter,
     private val validateSeed: ValidateSeedUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val suggestions =
         flow {
             val result = withContext(Dispatchers.IO) { Mnemonics.getCachedWords(Locale.ENGLISH.language) }
@@ -133,7 +135,7 @@ class RestoreSeedVM(
                             word.copy(isError = !seedValidations[index])
                         }
             ),
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
         dialogButton =
             IconButtonState(
                 icon = R.drawable.ic_help,

@@ -23,6 +23,8 @@ class ExchangeRateUnavailableVM(
     private val optInExchangeRate: OptInExchangeRateUseCase,
     exchangeRateRepository: ExchangeRateRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onContinueInZec)
+
     private val expectedCurrency =
         (exchangeRateRepository.state.value as? ExchangeRateState.Data)?.expectedCurrency ?: FiatCurrency.USD
 
@@ -48,7 +50,7 @@ class ExchangeRateUnavailableVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = ::onContinueInZec
                 ),
-            back = BackNavigation.PredictiveBack(::onContinueInZec),
+            back = predictiveBack,
         )
 
     private fun onSwitchToUsd() {

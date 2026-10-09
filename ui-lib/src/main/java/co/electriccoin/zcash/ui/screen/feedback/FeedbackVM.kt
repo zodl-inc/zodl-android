@@ -24,6 +24,8 @@ class FeedbackVM(
     private val sendSupportEmail: SendSupportEmailUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val feedback = MutableStateFlow("")
     private val selectedEmoji = MutableStateFlow(FeedbackEmoji.FIFTH)
     private val isDialogShown = MutableStateFlow(false)
@@ -31,7 +33,7 @@ class FeedbackVM(
     val state =
         combine(feedback, selectedEmoji) { feedbackText, emoji ->
             FeedbackState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 emojiState =
                     FeedbackEmojiState(
                         selection = emoji,

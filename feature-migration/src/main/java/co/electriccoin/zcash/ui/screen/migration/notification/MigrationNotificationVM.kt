@@ -23,6 +23,8 @@ class MigrationNotificationVM(
     private val errorStateMapper: ErrorMapperUseCase,
     private val context: Context,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val lce = mutableLce<Unit>()
 
     init {
@@ -53,7 +55,7 @@ class MigrationNotificationVM(
                 onAllow = ::onAllow,
                 onSkip = ::onSkip,
                 onAutoSkip = ::onAutoSkip,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

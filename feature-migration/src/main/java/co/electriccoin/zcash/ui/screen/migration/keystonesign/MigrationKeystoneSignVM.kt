@@ -39,6 +39,8 @@ class MigrationKeystoneSignVM(
     private val pendingKeystonePczts: PendingKeystoneMigrationPcztsRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onReject)
+
     private val qrParts = MutableStateFlow<List<String>?>(null)
     private val qrFrameIndex = MutableStateFlow(0)
 
@@ -245,7 +247,7 @@ class MigrationKeystoneSignVM(
                     ),
                 negativeButton =
                     ButtonState(text = stringRes(DesignR.string.migrationKeystoneSign_reject), onClick = ::onReject),
-                back = BackNavigation.BackHandler(::onReject),
+                back = backHandler,
             )
         }
 

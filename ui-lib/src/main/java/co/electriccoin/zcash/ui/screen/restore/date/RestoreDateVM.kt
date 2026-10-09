@@ -33,6 +33,8 @@ class RestoreDateVM(
     private val application: Application,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     @Suppress("MagicNumber")
     private val selection = MutableStateFlow(WalletFixture.SAPLING_ACTIVATION_YEAR_MONTH)
     private val estimateLce = mutableLce<Unit>()
@@ -60,7 +62,7 @@ class RestoreDateVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoButtonClick,
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             onYearMonthChange = ::onYearMonthChange,
             selection = selection
         )

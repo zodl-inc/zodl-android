@@ -37,6 +37,8 @@ class MigrationTransferInvalidVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val loadLce = mutableLce<Unit>()
     private val restartLce = mutableLce<Unit>()
 
@@ -96,7 +98,7 @@ class MigrationTransferInvalidVM(
             remainingCount = affectedIndices.size.takeIf { it > 0 } ?: (total - completed),
             invalidRange = stringRes(rangeText),
             onContinue = ::onContinue,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
         )
     }
 

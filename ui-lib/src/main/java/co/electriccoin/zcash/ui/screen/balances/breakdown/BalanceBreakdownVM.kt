@@ -30,6 +30,8 @@ class BalanceBreakdownVM(
     exchangeRateRepository: ExchangeRateRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<BalanceBreakdownState?> =
         combine(
             getBalancePools.observe(),
@@ -65,7 +67,7 @@ class BalanceBreakdownVM(
                     text = stringRes(R.string.balance_breakdown_got_it),
                     onClick = ::onBack
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
         )
     }
 

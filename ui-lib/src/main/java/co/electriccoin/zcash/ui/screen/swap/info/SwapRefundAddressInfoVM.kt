@@ -15,6 +15,8 @@ class SwapRefundAddressInfoVM(
     private val blockchainProvider: BlockchainProvider,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapRefundAddressInfoState?> = MutableStateFlow(createState()).asStateFlow()
 
     private fun createState(): SwapRefundAddressInfoState {
@@ -31,7 +33,7 @@ class SwapRefundAddressInfoVM(
                 } else {
                     stringRes(R.string.swap_refund_address_info_message_empty)
                 },
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
     }
 

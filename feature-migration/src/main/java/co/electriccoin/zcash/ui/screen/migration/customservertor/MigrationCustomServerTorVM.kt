@@ -24,6 +24,8 @@ class MigrationCustomServerTorVM(
     private val navigationRouter: NavigationRouter,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<MigrationCustomServerTorState?> =
         flowOf(
             MigrationCustomServerTorState(
@@ -39,7 +41,7 @@ class MigrationCustomServerTorVM(
                     },
                 onContinueWithoutTor = ::onContinueWithoutTor,
                 onSwitchServer = ::onSwitchServer,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).stateIn(
             scope = viewModelScope,

@@ -18,6 +18,8 @@ class CrashReportingViewModel(
     private val navigationRouter: NavigationRouter,
     private val crashReportingStorageProvider: CrashReportingStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isAnalyticsEnabled = crashReportingStorageProvider.observe()
 
     val state: StateFlow<CrashReportingOptInState?> =
@@ -25,7 +27,7 @@ class CrashReportingViewModel(
             .map { currentOptInState ->
                 CrashReportingOptInState.new(
                     isOptedIn = currentOptInState == true,
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     onSaveClicked = {
                         onSaveClicked(it)
                         onBack()

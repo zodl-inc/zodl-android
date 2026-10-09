@@ -34,6 +34,8 @@ internal class TransactionFiltersVM(
     getTransactionFilters: GetTransactionFiltersUseCase,
     private val applyTransactionFilters: ApplyTransactionFiltersUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val selectedFilters = MutableStateFlow(getTransactionFilters())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,7 +103,7 @@ internal class TransactionFiltersVM(
                                 }
                             }
                         },
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     primaryButton =
                         ButtonState(
                             text = stringRes(R.string.filter_apply),

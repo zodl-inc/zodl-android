@@ -49,6 +49,8 @@ class ActivityHistoryVM(
     private val restoreTimestampDataSource: RestoreTimestampDataSource,
     private val updateSwapActivityMetadata: UpdateSwapActivityMetadataUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val search =
         transactionFilterRepository.fulltextFilter
             .map {
@@ -178,7 +180,7 @@ class ActivityHistoryVM(
                 }.flatten()
 
         return ActivityHistoryState.Data(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             items = items,
             filterButton =
                 IconButtonState(
@@ -203,7 +205,7 @@ class ActivityHistoryVM(
 
     private fun createLoadingState(filtersSize: Int) =
         ActivityHistoryState.Loading(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             filterButton =
                 IconButtonState(
                     icon =
@@ -220,7 +222,7 @@ class ActivityHistoryVM(
 
     private fun createEmptyState(filtersSize: Int) =
         ActivityHistoryState.Empty(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             filterButton =
                 IconButtonState(
                     icon =

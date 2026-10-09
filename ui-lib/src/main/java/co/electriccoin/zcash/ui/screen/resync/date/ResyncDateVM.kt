@@ -35,6 +35,8 @@ class ResyncDateVM(
     private val getResyncDataFromHeight: GetResyncDataFromHeightUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<YearMonth>()
     private val estimateLce = mutableLce<Unit>()
     private val selectionOverride = MutableStateFlow<YearMonth?>(null)
@@ -79,7 +81,7 @@ class ResyncDateVM(
                 icon = R.drawable.ic_help,
                 onClick = ::onInfoClick,
             ),
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
         onYearMonthChange = ::onYearMonthChange,
         selection = selection
     )

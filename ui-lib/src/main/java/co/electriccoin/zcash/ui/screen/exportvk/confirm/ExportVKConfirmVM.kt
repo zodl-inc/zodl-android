@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.update
 internal class ExportVKConfirmVM(
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val checked = MutableStateFlow(setOf<Int>())
 
     val state =
@@ -54,7 +56,7 @@ internal class ExportVKConfirmVM(
                     isEnabled = checked.size == CONSENT_TITLES.size,
                     onClick = ::onExportClick
                 ),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun onCheckboxClick(index: Int) =

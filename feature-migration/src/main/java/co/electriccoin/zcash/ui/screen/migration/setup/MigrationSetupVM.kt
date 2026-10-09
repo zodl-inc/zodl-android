@@ -39,6 +39,8 @@ class MigrationSetupVM(
     private val errorStateMapper: ErrorMapperUseCase,
     private val getMigrationPrivacyOrReviewDestination: GetMigrationPrivacyOrReviewDestinationUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val accountLce = mutableLce<Zatoshi>()
     private val selectedMode = MutableStateFlow(MigrationMode.AUTOMATIC)
     private val isKeystoneAccount = getSelectedWalletAccount.observe().map { it is KeystoneAccount }
@@ -73,7 +75,7 @@ class MigrationSetupVM(
         onModeChange = { selectedMode.value = it },
         onFindOutMore = ::onFindOutMore,
         onConfirm = ::onConfirm,
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
     )
 
     private fun fiatAmount(zatoshi: Zatoshi, exchangeRateState: ExchangeRateState): StringResource? {

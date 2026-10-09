@@ -34,6 +34,8 @@ class KeystoneDateVM(
     private val application: Application,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val selection = MutableStateFlow(WalletFixture.SAPLING_ACTIVATION_YEAR_MONTH)
     private val estimateLce = mutableLce<Unit>()
 
@@ -66,7 +68,7 @@ class KeystoneDateVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoClick,
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             onYearMonthChange = ::onYearMonthChange,
             secondaryButtonTestTag = KeystoneDateTag.ENTER_MANUALLY_BTN,
         )

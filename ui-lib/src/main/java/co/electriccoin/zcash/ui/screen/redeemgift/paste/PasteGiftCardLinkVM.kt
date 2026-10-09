@@ -22,6 +22,8 @@ class PasteGiftCardLinkVM(
     private val clearClipboard: ClearClipboardUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     /** The field's text as entered. */
     private val text = MutableStateFlow("")
 
@@ -48,7 +50,7 @@ class PasteGiftCardLinkVM(
             onPasteClick = ::onPasteClick,
             onClearClick = ::onClearClick,
             onContinueClick = ::onContinueClick,
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
     }
 

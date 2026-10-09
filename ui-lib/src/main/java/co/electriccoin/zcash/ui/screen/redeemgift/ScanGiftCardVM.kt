@@ -25,13 +25,15 @@ class ScanGiftCardVM(
     private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val mutableState =
         MutableStateFlow(
             ScanGiftCardState(
                 validation = ScanValidationState.NONE,
                 invalidQrText = stringRes(R.string.redeemGift_scan_invalid),
                 infoText = if (args.isFromExternalLink) stringRes(R.string.redeemGift_scan_externalLink) else null,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         )
 

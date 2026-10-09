@@ -23,6 +23,8 @@ class CurrencyConversionPickerVM(
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
     private val fiatCurrencyRepository: FiatCurrencyRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     init {
         fiatCurrencyRepository.ensureLoaded()
     }
@@ -74,7 +76,7 @@ class CurrencyConversionPickerVM(
                         CurrencyConversionPickerDataState.Loading
                     }
                 },
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun onCurrencyClick(currency: FiatCurrency) =

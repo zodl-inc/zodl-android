@@ -32,6 +32,8 @@ class AddZashiABContactVM(
     private val saveContact: SaveABContactUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
     private val contactName = MutableStateFlow("")
     private val isSavingContact = MutableStateFlow(false)
@@ -143,7 +145,7 @@ class AddZashiABContactVM(
                 chain = null,
                 negativeButton = null,
                 positiveButton = saveButton,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

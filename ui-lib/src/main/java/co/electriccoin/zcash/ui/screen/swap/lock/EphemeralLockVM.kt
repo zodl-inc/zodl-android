@@ -30,6 +30,8 @@ internal class EphemeralLockVM(
     private val zashiProposalRepository: ZashiProposalRepository,
     private val keystoneProposalRepository: KeystoneProposalRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<EphemeralLockState?> =
         observeProposal
             .filterSend()
@@ -65,7 +67,7 @@ internal class EphemeralLockVM(
                             text = stringRes("Confirm Transaction"),
                             onClick = ::onSubmitClick
                         ),
-                    back = BackNavigation.PredictiveBack(::onBack)
+                    back = predictiveBack
                 )
             }.stateIn(
                 scope = viewModelScope,

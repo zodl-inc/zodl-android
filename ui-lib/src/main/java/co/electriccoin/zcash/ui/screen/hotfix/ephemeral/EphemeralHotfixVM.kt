@@ -24,6 +24,8 @@ class EphemeralHotfixVM(
     private val navigationRouter: NavigationRouter,
     private val fixEphemeralAddressUseCase: FixEphemeralAddressUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val text = MutableStateFlow(args.address)
 
     private val isError = MutableStateFlow(false)
@@ -54,7 +56,7 @@ class EphemeralHotfixVM(
                         "This operation requires Tor Protection. " +
                             "Please enable it in the Advanced Settings."
                     ).takeIf { isTorEnabled != true },
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 title = stringRes("Discover Funds"),
                 message =
                     stringRes(

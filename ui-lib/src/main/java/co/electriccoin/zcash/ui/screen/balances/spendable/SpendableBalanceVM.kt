@@ -34,6 +34,8 @@ class SpendableBalanceVM(
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         combine(
             accountDataSource.selectedAccount,
@@ -62,7 +64,7 @@ class SpendableBalanceVM(
             title = stringRes(R.string.balances_spendableBalance_title),
             message = createMessage(balances, transactions),
             positive = createPositiveButton(balances),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             rows = createInfoRows(balances, transactions),
             shieldButton = createShieldButtonState(balances)
         )

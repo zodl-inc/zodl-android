@@ -29,6 +29,8 @@ internal class ThemeDarkLookVM(
     private val isOledEnabledStorageProvider: IsOledEnabledStorageProvider,
     private val setAppearanceMode: SetAppearanceModeUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var storedMode = AppearanceMode.SYSTEM
 
     private var storedOledEnabled = false
@@ -69,7 +71,7 @@ internal class ThemeDarkLookVM(
                     isEnabled = isSaveEnabled(oledEnabled),
                     hapticFeedbackType = HapticFeedbackType.Confirm
                 ),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     /**

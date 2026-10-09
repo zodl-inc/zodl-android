@@ -48,6 +48,8 @@ class SwapDetailVM(
     private val mapper: CommonTransactionDetailMapper,
     private val getSwapMessage: SwapSupportMapper,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapDetailState?> =
         getReloadableSwapQuote
             .observe(args.depositAddress)
@@ -97,7 +99,7 @@ class SwapDetailVM(
                         stringRes(R.string.deposits_info)
                             .takeIf { swapData.status?.status == PENDING },
                     primaryButton = createPrimaryButtonState(swapData, swapData.error),
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }.stateIn(
                 scope = viewModelScope,

@@ -13,11 +13,13 @@ class ThirdPartyScanViewModel(
     private val rescanQr: RescanQrUseCase,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         MutableStateFlow(
             ThirdPartyScanState(
                 onScanClick = ::onScanClick,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         ).asStateFlow()
 

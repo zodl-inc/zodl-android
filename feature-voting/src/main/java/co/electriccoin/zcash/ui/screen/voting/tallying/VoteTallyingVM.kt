@@ -29,6 +29,8 @@ class VoteTallyingVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val roundLce = mutableLce<VotingRound>()
 
     init {
@@ -73,7 +75,7 @@ class VoteTallyingVM(
             roundTitle = stringRes(round.title),
             endedLabel = stringRes(formatter.format(round.votingEnd)),
             proposalCount = stringRes(round.proposals.size.toString()),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
         )
     }
 

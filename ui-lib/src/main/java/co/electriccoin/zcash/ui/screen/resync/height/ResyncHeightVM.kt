@@ -30,6 +30,8 @@ class ResyncHeightVM(
     private val confirmResync: ConfirmResyncUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val blockHeightText = MutableStateFlow(NumberTextFieldInnerState())
     private val confirmLce = mutableLce<Unit>()
 
@@ -52,7 +54,7 @@ class ResyncHeightVM(
         return BlockHeightState(
             title = stringRes(R.string.resyncWallet_title),
             logo = null,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             dialogButton =
                 IconButtonState(
                     icon = R.drawable.ic_help,

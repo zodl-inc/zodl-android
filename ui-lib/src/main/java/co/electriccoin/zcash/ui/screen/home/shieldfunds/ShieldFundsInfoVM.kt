@@ -30,6 +30,8 @@ class ShieldFundsInfoVM(
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<ShieldFundsInfoState?> =
         combine(
             getSelectedWalletAccount.observe(),
@@ -37,7 +39,7 @@ class ShieldFundsInfoVM(
         ) { account, infoEnabled ->
             val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 primaryButton =
                     ButtonState(
                         onClick = ::onShieldClick,

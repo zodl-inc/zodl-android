@@ -21,6 +21,8 @@ class DebugDBVM(
     private val navigationRouter: NavigationRouter,
     private val executeDebugDBQuery: ExecuteDebugDBQueryUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val output = MutableStateFlow<String?>(null)
 
     private val query = MutableStateFlow("")
@@ -51,7 +53,7 @@ class DebugDBVM(
                 text = stringRes("Execute"),
                 onClick = ::onExecuteClick
             ),
-        back = BackNavigation.PredictiveBack(::onBack)
+        back = predictiveBack
     )
 
     private fun onBack() = navigationRouter.back()

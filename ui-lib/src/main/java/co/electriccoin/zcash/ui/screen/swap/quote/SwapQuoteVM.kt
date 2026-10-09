@@ -51,6 +51,8 @@ internal class SwapQuoteVM(
     private val submitProposal: SubmitProposalUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBackDuringError)
+
     val state: StateFlow<SwapQuoteState?> =
         combine(
             swapRepository.quote.filterNotNull(),
@@ -148,7 +150,7 @@ internal class SwapQuoteVM(
                         },
                     onClick = ::onEditPaymentClick
                 ),
-            back = BackNavigation.PredictiveBack(::onBackDuringError)
+            back = predictiveBack
         )
     }
 

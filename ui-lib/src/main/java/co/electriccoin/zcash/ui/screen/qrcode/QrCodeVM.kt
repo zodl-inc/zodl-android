@@ -31,6 +31,8 @@ class QrCodeVM(
     private val navigationRouter: NavigationRouter,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     internal val state =
         observeSelectedWalletAccount
             .require()
@@ -64,7 +66,7 @@ class QrCodeVM(
                                 )
                             }
                         },
-                        back = BackNavigation.PredictiveBack(::onBack),
+                        back = predictiveBack,
                         qrCodeType =
                             when (account) {
                                 is KeystoneAccount -> QrCodeType.KEYSTONE

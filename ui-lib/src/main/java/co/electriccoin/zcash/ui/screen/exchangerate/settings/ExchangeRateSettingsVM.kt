@@ -34,6 +34,8 @@ internal class ExchangeRateSettingsVM(
     private val preferredFiatProvider: PreferredFiatProvider,
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var isOptedInOriginal = false
 
     private var selectedCurrencyOriginal: FiatCurrency? = null
@@ -88,7 +90,7 @@ internal class ExchangeRateSettingsVM(
                 isEnabled = isOptedIn != isOptedInOriginal || selectedCurrency != selectedCurrencyOriginal,
                 hapticFeedbackType = HapticFeedbackType.Confirm
             ),
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
         info =
             when {
                 !VersionInfo.IS_CMC_AVAILABLE -> null

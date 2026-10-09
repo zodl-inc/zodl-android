@@ -29,6 +29,8 @@ class ExchangeRateOptInVM(
     private val preferredFiatProvider: PreferredFiatProvider,
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd)
+
     private val selectedCurrency = MutableStateFlow<FiatCurrency?>(null)
 
     val state: StateFlow<ExchangeRateOptInState?> =
@@ -59,7 +61,7 @@ class ExchangeRateOptInVM(
                 } else {
                     null
                 },
-            back = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd),
+            back = predictiveBack,
             onEnableClick = ::optInExchangeRateUsd,
             onSkipClick = ::onSkipClick
         )

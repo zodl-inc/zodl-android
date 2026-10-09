@@ -47,6 +47,8 @@ class DebugVM(
     private val navigationRouter: NavigationRouter,
     private val simulateSeedNotRelevant: SimulateSeedNotRelevantUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val confirmationDialog = MutableStateFlow<ZashiConfirmationState?>(null)
 
     private val items =
@@ -105,7 +107,7 @@ class DebugVM(
         confirmationDialog
             .map { dialog ->
                 DebugState(
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     items = items,
                     confirmationDialog = dialog,
                 )
@@ -114,7 +116,7 @@ class DebugVM(
                 started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
                 initialValue =
                     DebugState(
-                        back = BackNavigation.PredictiveBack(::onBack),
+                        back = predictiveBack,
                         items = items,
                         confirmationDialog = null
                     ),

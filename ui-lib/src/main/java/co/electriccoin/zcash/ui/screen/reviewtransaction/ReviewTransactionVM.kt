@@ -56,6 +56,8 @@ class ReviewTransactionVM(
     private val navigationRouter: NavigationRouter,
     private val submitProposal: SubmitProposalUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     private val isReceiverExpanded = MutableStateFlow(false)
 
     private val orchardWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
@@ -200,7 +202,7 @@ class ReviewTransactionVM(
                 style = orchardPrivacyWarningButtonStyle(transactionProposal.proposal.usesOrchardInputs()),
                 onClick = ::onConfirmClick
             ),
-        back = BackNavigation.BackHandler(::onBack),
+        back = backHandler,
     )
 
     private fun createZip321State(
@@ -271,7 +273,7 @@ class ReviewTransactionVM(
                     },
                 onClick = ::onConfirmClick
             ),
-        back = BackNavigation.BackHandler(::onBack),
+        back = backHandler,
     )
 
     private fun onExpandReceiverClick() = isReceiverExpanded.update { !it }

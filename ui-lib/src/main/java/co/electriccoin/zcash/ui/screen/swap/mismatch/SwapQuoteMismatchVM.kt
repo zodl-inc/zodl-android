@@ -18,6 +18,8 @@ class SwapQuoteMismatchVM(
     private val navigationRouter: NavigationRouter,
     private val sendEmailUseCase: SendEmailUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapQuoteMismatchState?> =
         MutableStateFlow<SwapQuoteMismatchState?>(
             SwapQuoteMismatchState(
@@ -38,7 +40,7 @@ class SwapQuoteMismatchVM(
                         text = stringRes(R.string.send_report),
                         onClick = ::onReport
                     ),
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         ).asStateFlow()
 

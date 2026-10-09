@@ -53,6 +53,8 @@ class VoteConfirmSubmissionVM(
     private val submitVotes: SubmitVotesUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::dismissFailureSheet)
+
     private val blockableBack = BlockableBackNavigation(::onBack)
 
     private val statusFlow = MutableStateFlow<VoteSubmissionStatus>(VoteSubmissionStatus.Idle)
@@ -551,7 +553,7 @@ class VoteConfirmSubmissionVM(
                 } else {
                     null
                 },
-            back = BackNavigation.PredictiveBack(::dismissFailureSheet),
+            back = predictiveBack,
         )
     }
 

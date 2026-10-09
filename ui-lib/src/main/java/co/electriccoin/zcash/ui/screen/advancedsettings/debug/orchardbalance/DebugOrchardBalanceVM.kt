@@ -24,6 +24,8 @@ class DebugOrchardBalanceVM(
     private val mockBalanceRepository: MockOrchardBalanceRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val zecInput = MutableStateFlow("")
     private val error = MutableStateFlow<String?>(null)
 
@@ -49,7 +51,7 @@ class DebugOrchardBalanceVM(
                 onValueChange = ::onZecInputChanged,
             ),
         setBalance = ButtonState(text = stringRes("Set Balance"), onClick = ::onSetBalanceClick),
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
     )
 
     private fun onZecInputChanged(newValue: String) {

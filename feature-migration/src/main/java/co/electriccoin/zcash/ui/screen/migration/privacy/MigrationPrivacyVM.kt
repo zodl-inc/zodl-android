@@ -25,6 +25,8 @@ class MigrationPrivacyVM(
     private val navigationRouter: NavigationRouter,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     // Always shown with Tor defaulted ON, independent of the global setting's actual current
     // value — the sheet is only ever reached when the global setting is off, but the migration's
     // own choice still starts from the privacy-preferred default rather than mirroring that off
@@ -48,7 +50,7 @@ class MigrationPrivacyVM(
                             onClick = { onTorToggle(!tor) },
                         ),
                     onConfirm = ::onConfirm,
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                 )
             }.stateIn(
                 scope = viewModelScope,

@@ -18,6 +18,8 @@ class TorSettingsVM(
     private val navigationRouter: NavigationRouter,
     private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         isTorEnabledUseCase
             .observe()
@@ -25,7 +27,7 @@ class TorSettingsVM(
                 TorSettingsState(
                     isOptedIn = isEnabled,
                     onSaveClick = ::onOptInClick,
-                    back = BackNavigation.PredictiveBack(::onBack)
+                    back = predictiveBack
                 )
             }.stateIn(
                 scope = viewModelScope,

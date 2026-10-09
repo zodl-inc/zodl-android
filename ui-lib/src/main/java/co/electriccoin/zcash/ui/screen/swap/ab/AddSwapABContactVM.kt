@@ -39,6 +39,8 @@ class AddSwapABContactVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
     private val contactName = MutableStateFlow("")
     private val selectedBlockchain = MutableStateFlow<SwapBlockchain?>(null)
@@ -170,7 +172,7 @@ class AddSwapABContactVM(
                 chain = picker,
                 negativeButton = null,
                 positiveButton = saveButton,
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

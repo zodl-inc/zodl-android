@@ -68,6 +68,14 @@ class VoteProposalListVM(
     private val getVersionInfo: GetVersionInfoProvider,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val dismissIneligibleErrorSheetBack = BackNavigation.PredictiveBack(::dismissIneligibleErrorSheet)
+
+    private val dismissPreparationErrorSheetBack = BackNavigation.PredictiveBack(::dismissPreparationErrorSheet)
+
+    private val dismissWalletSyncingSheetBack = BackNavigation.PredictiveBack(::dismissWalletSyncingSheet)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val preparationErrorSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     val ineligibleSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     val walletSyncingSheet = MutableStateFlow<ZashiConfirmationState?>(null)
@@ -139,7 +147,7 @@ class VoteProposalListVM(
                 onViewMore = null,
                 proposals = null,
                 ctaButton = null,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
 
     val state: StateFlow<LceState<VoteProposalListState>> =
@@ -268,7 +276,7 @@ class VoteProposalListVM(
                     style = ButtonStyle.TERTIARY,
                     onClick = ::goBackFromPreparationErrorSheet
                 ),
-            back = BackNavigation.PredictiveBack(::dismissPreparationErrorSheet)
+            back = dismissPreparationErrorSheetBack
         )
     }
 
@@ -296,7 +304,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissIneligibleErrorSheet,
-            back = BackNavigation.PredictiveBack(::dismissIneligibleErrorSheet),
+            back = dismissIneligibleErrorSheetBack,
         )
 
     private fun dismissWalletSyncingSheet() {
@@ -311,7 +319,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissWalletSyncingSheet,
-            back = BackNavigation.PredictiveBack(::dismissWalletSyncingSheet),
+            back = dismissWalletSyncingSheetBack,
         )
 
     private fun buildIneligibleMessage(
@@ -392,7 +400,7 @@ class VoteProposalListVM(
                 },
             proposals = proposals.map { buildProposalRow(it, displayedChoices, round.id) },
             ctaButton = buildCtaButton(mode, proposals, displayedChoices, round.id),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             onRoundTitleLongClick =
                 if (mode == VoteProposalListMode.VOTING && getVersionInfo().isDebuggable) {
                     { fillAllProposalsWithFirstOption(round.id, proposals) }

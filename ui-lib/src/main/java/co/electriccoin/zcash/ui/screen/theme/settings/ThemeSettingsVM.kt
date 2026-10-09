@@ -28,6 +28,8 @@ internal class ThemeSettingsVM(
     private val appearanceModeStorageProvider: AppearanceModeStorageProvider,
     private val setAppearanceMode: SetAppearanceModeUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var storedMode = AppearanceMode.SYSTEM
 
     private val selectedMode = MutableStateFlow<AppearanceMode?>(null)
@@ -65,7 +67,7 @@ internal class ThemeSettingsVM(
                     isEnabled = selectedMode != storedMode,
                     hapticFeedbackType = HapticFeedbackType.Confirm
                 ),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun onBack() = navigationRouter.back()

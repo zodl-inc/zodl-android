@@ -32,6 +32,8 @@ class WalletBackupInfoViewModel(
     private val navigationRouter: NavigationRouter,
     private val remindWalletBackupLater: RemindWalletBackupLaterUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isConsentChecked = MutableStateFlow(false)
 
     private val lockoutDuration =
@@ -53,7 +55,7 @@ class WalletBackupInfoViewModel(
             walletBackupConsentStorageProvider.observe().take(1)
         ) { lockout, isConsentChecked, isConsentSaved ->
             WalletBackupInfoState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 secondaryButton =
                     ButtonState(
                         text = stringRes(R.string.general_remind_me_in, stringRes(lockout.res)),

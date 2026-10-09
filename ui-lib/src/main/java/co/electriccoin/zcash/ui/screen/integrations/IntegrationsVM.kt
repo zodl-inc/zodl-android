@@ -39,6 +39,8 @@ class IntegrationsVM(
     getKeystoneStatus: GetKeystoneStatusUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isRestoring = getWalletRestoringState.observe().map { it == WalletRestoringState.RESTORING }
 
     val state =
@@ -72,7 +74,7 @@ class IntegrationsVM(
                 selectedAccount is KeystoneAccount -> stringRes(R.string.integrations_disabled_info_flexa)
                 else -> null
             },
-        back = BackNavigation.PredictiveBack(::onBack),
+        back = predictiveBack,
         items =
             listOfNotNull(
                 ListItemState(

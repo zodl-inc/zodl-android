@@ -28,6 +28,8 @@ class SyncErrorVM(
     private val synchronizerProvider: SynchronizerProvider,
     isTorEnabledUseCase: IsTorEnabledUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SyncErrorState> =
         isTorEnabledUseCase
             .observe()
@@ -74,7 +76,7 @@ class SyncErrorVM(
                     text = stringRes(R.string.sync_error_contact_support),
                     onClick = ::sendReportClick
                 ),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun onTryAgainClick() {

@@ -36,6 +36,8 @@ class ResyncEstimationVM(
     private val confirmResync: ConfirmResyncUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<YearMonth>()
     private val confirmLce = mutableLce<Unit>()
 
@@ -85,7 +87,7 @@ class ResyncEstimationVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoClick,
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             blockHeightText = stringResByNumber(args.blockHeight, 0),
             copyButton =
                 ButtonState(

@@ -36,6 +36,8 @@ class SelectABRecipientVM(
     private val observeContactPicked: ObserveABContactPickedUseCase,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         combine(
             getAddressBookContacts.observe(zcashContactsOnly = true),
@@ -116,7 +118,7 @@ class SelectABRecipientVM(
         return AddressBookState(
             isLoading = contacts == null,
             items = accountItems + addressBookItems,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -149,7 +151,7 @@ class SelectABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

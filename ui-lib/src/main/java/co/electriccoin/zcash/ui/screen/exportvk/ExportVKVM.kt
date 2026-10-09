@@ -31,6 +31,8 @@ internal class ExportVKVM(
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val selected = MutableStateFlow<VKType?>(null)
 
     val state =
@@ -73,7 +75,7 @@ internal class ExportVKVM(
                 isEnabled = selected != null && availability[selected] == true,
                 onClick = ::onContinueClick
             ),
-        back = BackNavigation.PredictiveBack(::onBack)
+        back = predictiveBack
     )
 
     private fun onOptionClick(type: VKType) = selected.update { type }

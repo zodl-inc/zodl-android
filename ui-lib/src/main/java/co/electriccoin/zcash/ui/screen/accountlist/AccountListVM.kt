@@ -29,6 +29,8 @@ class AccountListVM(
     private val selectWalletAccount: SelectWalletAccountUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     @Suppress("SpreadOperator")
     val state =
         getWalletAccounts
@@ -74,7 +76,7 @@ class AccountListVM(
                 AccountListState(
                     items = items,
                     isLoading = accounts == null,
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     addWalletButton =
                         ButtonState(
                             text = stringRes(co.electriccoin.zcash.ui.R.string.keystone_connect),

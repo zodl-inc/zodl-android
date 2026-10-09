@@ -41,6 +41,8 @@ class WalletBackupViewModel(
     private val remindWalletBackupLater: RemindWalletBackupLaterUseCase,
     private val biometricRepository: BiometricRepository
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val lockoutDuration =
         walletBackupMessageUseCase
             .observe()
@@ -140,7 +142,7 @@ class WalletBackupViewModel(
                             ),
                         onClick = null,
                     ),
-                back = BackNavigation.PredictiveBack(::onBack)
+                back = predictiveBack
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT), null)
 

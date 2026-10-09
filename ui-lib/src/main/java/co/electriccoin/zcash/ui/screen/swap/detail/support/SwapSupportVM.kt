@@ -24,6 +24,8 @@ class SwapSupportVM(
     private val navigationRouter: NavigationRouter,
     private val sendEmailUseCase: SendEmailUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapSupportState?> =
         getReloadableSwapQuote
             .observe(args.depositAddress)
@@ -36,7 +38,7 @@ class SwapSupportVM(
                             text = stringRes(R.string.reportSwap_report),
                             onClick = { onReportIssue(swapData) }
                         ),
-                    back = BackNavigation.PredictiveBack(::onBack)
+                    back = predictiveBack
                 )
             }.stateIn(
                 scope = viewModelScope,

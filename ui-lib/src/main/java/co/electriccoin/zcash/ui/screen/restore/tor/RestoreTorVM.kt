@@ -26,6 +26,8 @@ class RestoreTorVM(
     private val restoreWallet: RestoreWalletUseCase,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isChecked = MutableStateFlow(false)
     private val restoreLce = mutableLce<Unit>()
 
@@ -55,7 +57,7 @@ class RestoreTorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
                     onClick = ::onBack,
                 ),
-            back = BackNavigation.PredictiveBack(::onBack)
+            back = predictiveBack
         )
 
     private fun onBack() = navigationRouter.back()

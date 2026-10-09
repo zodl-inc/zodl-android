@@ -25,6 +25,8 @@ class SwapRefundWarningVM(
     private val args: SwapRefundWarningArgs,
     private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onCancelClick)
+
     private val isChecked = MutableStateFlow(false)
 
     val state: StateFlow<SwapRefundWarningState> =
@@ -60,7 +62,7 @@ class SwapRefundWarningVM(
                     text = stringRes(R.string.swap_refund_warning_continue),
                     onClick = ::onContinueClick
                 ),
-            back = BackNavigation.PredictiveBack(::onCancelClick)
+            back = predictiveBack
         )
 
     private fun onCheckboxClick() = isChecked.update { !it }

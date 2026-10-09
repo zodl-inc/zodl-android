@@ -33,6 +33,8 @@ class SelectSwapABRecipientVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToScanAddress: NavigateToScanGenericAddressUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         getAddressBookSwapContacts
             .observe()
@@ -62,7 +64,7 @@ class SelectSwapABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

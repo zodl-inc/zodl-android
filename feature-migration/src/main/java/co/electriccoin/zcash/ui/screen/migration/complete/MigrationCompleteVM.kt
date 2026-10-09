@@ -67,6 +67,8 @@ class MigrationCompleteVM(
     private val migrationScheduler: MigrationScheduler,
     private val migrationNotifier: MigrationNotifier,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private data class Summary(
         val totalTransferred: Long,
         val totalCount: Int,
@@ -198,7 +200,7 @@ class MigrationCompleteVM(
             onMigrateAnyway = { migrateAnywayLce.guardLoading(::onMigrateAnyway) },
             onLockBalance = { lockLce.guardLoading(::onLockBalance) },
             onHelp = ::onHelp,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             failureSheet =
                 failure?.let {
                     MigrationTransferFailureState(

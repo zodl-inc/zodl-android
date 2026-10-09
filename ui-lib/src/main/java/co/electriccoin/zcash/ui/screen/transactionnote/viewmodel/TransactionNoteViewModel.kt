@@ -34,6 +34,8 @@ internal class TransactionNoteViewModel(
     private val createOrUpdateTransactionNote: CreateOrUpdateTransactionNoteUseCase,
     private val deleteTransactionNote: DeleteTransactionNoteUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val noteText = MutableStateFlow("")
     private val foundNote = MutableStateFlow<String?>(null)
 
@@ -53,7 +55,7 @@ internal class TransactionNoteViewModel(
         val noteTextNormalized = noteText.trim()
         val isNoteTextTooLong = noteText.length > MAX_NOTE_LENGTH
         return TransactionNoteState(
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             title =
                 if (foundNote == null) {
                     stringRes(R.string.annotation_addArticle)

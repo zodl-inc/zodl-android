@@ -24,12 +24,14 @@ class MigrationTorFailureVM(
     private val pendingMigrationTorFailureDecisionRepository: PendingMigrationTorFailureDecisionRepository,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<MigrationTorFailureState?> =
         flowOf(
             MigrationTorFailureState(
                 onContinueWithoutTor = ::onContinueWithoutTor,
                 onTryAgain = ::onTryAgain,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).stateIn(
             scope = viewModelScope,

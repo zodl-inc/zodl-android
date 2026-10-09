@@ -50,6 +50,14 @@ class SignKeystoneVotingVM(
     private val skipRemainingKeystoneBundles: SkipRemainingKeystoneBundlesUseCase,
     private val votingRecoveryRepository: VotingRecoveryRepository,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onCancelClick)
+
+    private val closeBottomSheetBack = BackNavigation.PredictiveBack(::onCloseBottomSheetClick)
+
+    private val closeSkipBottomSheetBack = BackNavigation.PredictiveBack(::onCloseSkipBottomSheetClick)
+
+    private val dismissScanNoticeBack = BackNavigation.PredictiveBack(::onDismissScanNotice)
+
     private var signingBundle: VotingKeystoneSigningBundle? = null
     private val selectedAccountUuid =
         observeSelectedWalletAccount
@@ -91,7 +99,7 @@ class SignKeystoneVotingVM(
             .map { isVisible ->
                 if (isVisible) {
                     SignKeystoneTransactionBottomSheetState(
-                        back = BackNavigation.PredictiveBack(::onCloseBottomSheetClick),
+                        back = closeBottomSheetBack,
                         positiveButton =
                             ButtonState(
                                 text = stringRes(R.string.keystoneTransactionReject_goBack),
@@ -132,7 +140,7 @@ class SignKeystoneVotingVM(
                 val awaitingWeight = bundleWeights.drop(signedCount).sum()
 
                 AuthorizeVoteSignKeystoneState(
-                    back = BackNavigation.BackHandler(::onCancelClick),
+                    back = backHandler,
                     accountInfo =
                         ZashiAccountInfoListItemState(
                             icon = wallet.icon,
@@ -312,7 +320,7 @@ class SignKeystoneVotingVM(
                     signedWeight.toVotingWeightLabel(),
                     skippedWeight.toVotingWeightLabel()
                 ),
-            back = BackNavigation.PredictiveBack(::onCloseSkipBottomSheetClick),
+            back = closeSkipBottomSheetBack,
             skipButton =
                 ButtonState(
                     text = stringRes(R.string.sign_keystone_voting_skip_remaining_confirm),
@@ -340,7 +348,7 @@ class SignKeystoneVotingVM(
             secondaryText = null,
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::onDismissScanNotice,
-            back = BackNavigation.PredictiveBack(::onDismissScanNotice)
+            back = dismissScanNoticeBack
         )
 
     private fun onDismissScanNotice() {

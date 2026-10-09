@@ -81,6 +81,12 @@ class VoteCoinholderPollingVM(
     private val warmVotingPirProofs: WarmVotingPirProofsUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val dismissConfigErrorSheetBack = BackNavigation.PredictiveBack(::dismissConfigErrorSheet)
+
+    private val dismissUnverifiedPollWarningBack = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val roundsLce = mutableLce<List<VotingRound>>(Lce(loading = true))
     private val screenRefreshPending = MutableStateFlow(true)
     private val configRefreshPending = MutableStateFlow(false)
@@ -149,7 +155,7 @@ class VoteCoinholderPollingVM(
     private val initialLoadingState: VoteCoinholderPollingState
         get() =
             VoteCoinholderPollingState(
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
                 onRefresh = ::refreshVotingData,
                 onConfigSettings = ::onConfigSettings,
                 isInitialLoading = true,
@@ -264,7 +270,7 @@ class VoteCoinholderPollingVM(
                                     )
                             )
                         },
-                    back = BackNavigation.PredictiveBack(::onBack),
+                    back = predictiveBack,
                     onRefresh = ::refreshVotingData,
                     onConfigSettings = ::onConfigSettings,
                 )
@@ -746,7 +752,7 @@ class VoteCoinholderPollingVM(
             secondaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::refreshVotingData,
             onSecondary = ::onBack,
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
         )
 
     private fun buildConfigErrorSheet(rawMessage: String) =
@@ -766,7 +772,7 @@ class VoteCoinholderPollingVM(
                     style = ButtonStyle.TERTIARY,
                     onClick = ::goBackFromConfigErrorSheet
                 ),
-            back = BackNavigation.PredictiveBack(::dismissConfigErrorSheet)
+            back = dismissConfigErrorSheetBack
         )
 
     private fun dismissConfigErrorSheet() {
@@ -835,7 +841,7 @@ class VoteCoinholderPollingVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = ::proceedFromUnverifiedPollWarning
                 ),
-            back = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning),
+            back = dismissUnverifiedPollWarningBack,
             style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING
         )
 

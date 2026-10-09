@@ -14,11 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
 class MigrationLockExplainerVM(
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<MigrationLockExplainerState?> =
         MutableStateFlow(
             MigrationLockExplainerState(
                 onGotIt = ::onBack,
-                back = BackNavigation.PredictiveBack(::onBack),
+                back = predictiveBack,
             )
         ).asStateFlow()
 

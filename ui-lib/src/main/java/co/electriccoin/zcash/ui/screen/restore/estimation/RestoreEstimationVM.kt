@@ -22,6 +22,8 @@ class RestoreEstimationVM(
     private val navigationRouter: NavigationRouter,
     private val copyToClipboard: CopyToClipboardUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<EstimatedBlockHeightState> = MutableStateFlow(createState()).asStateFlow()
 
     private fun createState() =
@@ -33,7 +35,7 @@ class RestoreEstimationVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoButtonClick,
                 ),
-            back = BackNavigation.PredictiveBack(::onBack),
+            back = predictiveBack,
             blockHeightText = stringResByNumber(args.blockHeight, 0),
             copyButton =
                 ButtonState(
