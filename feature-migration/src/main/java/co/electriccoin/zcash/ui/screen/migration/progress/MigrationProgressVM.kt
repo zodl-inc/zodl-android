@@ -29,6 +29,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveMigrationLiveReadoutUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -50,6 +51,8 @@ class MigrationProgressVM(
     private val exchangeRateRepository: ExchangeRateRepository,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val sendLce = mutableLce<Unit>()
 
     val state: StateFlow<LceState<MigrationProgressState>> =
@@ -189,7 +192,7 @@ class MigrationProgressVM(
                     )
                 },
             isComplete = snapshot.isComplete,
-            back = if (isSending) BackNavigation.BackHandler {} else BackNavigation.PredictiveBack(::onBack),
+            back = blockableBack.blockedWhile(isSending),
             onDone = if (snapshot.isComplete) ::onDone else null,
         )
     }

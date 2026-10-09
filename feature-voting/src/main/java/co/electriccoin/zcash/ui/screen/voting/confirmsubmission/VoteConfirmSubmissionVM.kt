@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.signkeystone.SignKeystoneVotingArgs
@@ -52,6 +53,8 @@ class VoteConfirmSubmissionVM(
     private val submitVotes: SubmitVotesUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val statusFlow = MutableStateFlow<VoteSubmissionStatus>(VoteSubmissionStatus.Idle)
     private val isFailureSheetVisible = MutableStateFlow(false)
     private val activeSubmissionIncludesAuthorizationProgress = MutableStateFlow<Boolean?>(null)
@@ -266,11 +269,7 @@ class VoteConfirmSubmissionVM(
                         }
                 ),
             back =
-                if (status.isInFlight()) {
-                    BackNavigation.BackHandler {}
-                } else {
-                    BackNavigation.PredictiveBack(::onBack)
-                }
+                blockableBack.blockedWhile(status.isInFlight())
         )
     }
 

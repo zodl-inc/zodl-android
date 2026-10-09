@@ -14,7 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.CreateKeystoneAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneUrToZashiAccountsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
-import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectkeystone.date.KeystoneDateArgs
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +27,8 @@ class KeystoneNewOrActiveVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val accounts = parseKeystoneUrToZashiAccounts(args.ur)
     private val createAccountLce = mutableLce<Unit>()
 
@@ -50,11 +52,7 @@ class KeystoneNewOrActiveVM(
                             onClick = ::onActiveDeviceClick,
                         ),
                     back =
-                        if (lce.loading) {
-                            BackNavigation.BackHandler {}
-                        } else {
-                            BackNavigation.PredictiveBack(::onBack)
-                        },
+                        blockableBack.blockedWhile(lce.loading),
                 )
             }.withLce(createAccountLce, errorStateMapper::mapToState)
             .stateIn(this)

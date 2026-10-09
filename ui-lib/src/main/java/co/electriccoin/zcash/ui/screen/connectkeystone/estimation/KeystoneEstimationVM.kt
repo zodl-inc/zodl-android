@@ -15,7 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneUrToZashiAccountsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
-import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByNumber
 import co.electriccoin.zcash.ui.screen.common.EstimatedBlockHeightState
@@ -30,6 +30,8 @@ class KeystoneEstimationVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val accounts = parseKeystoneUrToZashiAccounts(args.ur)
     private val createAccountLce = mutableLce<Unit>()
 
@@ -49,7 +51,7 @@ class KeystoneEstimationVM(
                 icon = R.drawable.ic_help,
                 onClick = ::onInfoClick,
             ),
-        back = if (isLoading) BackNavigation.BackHandler {} else BackNavigation.PredictiveBack(::onBack),
+        back = blockableBack.blockedWhile(isLoading),
         blockHeightText = stringResByNumber(args.blockHeight, 0),
         copyButton =
             ButtonState(

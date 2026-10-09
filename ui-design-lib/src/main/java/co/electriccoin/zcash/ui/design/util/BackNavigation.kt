@@ -33,6 +33,21 @@ sealed interface BackNavigation {
 }
 
 /**
+ * The back of a screen that blocks back while it is busy: [blockedWhile] gives a [BackNavigation.BackHandler]
+ * that does nothing while blocked and a [BackNavigation.PredictiveBack] calling [onBack] otherwise. Both are built
+ * once, so a ViewModel that keeps one instance hands its state the same back on every emission.
+ */
+class BlockableBackNavigation(
+    onBack: () -> Unit
+) {
+    private val blocked: BackNavigation = BackNavigation.BackHandler {}
+
+    private val predictive: BackNavigation = BackNavigation.PredictiveBack(onBack)
+
+    fun blockedWhile(isBlocked: Boolean): BackNavigation = if (isBlocked) blocked else predictive
+}
+
+/**
  * Installs the system back handling described by [back] for a full screen. Call it once per screen with the
  * screen state's back; a null [back] installs nothing.
  */

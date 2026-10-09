@@ -20,7 +20,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDeci
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
-import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
@@ -49,6 +49,8 @@ class MigrationSendingVM(
     private val pendingMigrationTorFailureStorageProvider: PendingMigrationTorFailureStorageProvider,
     private val migrationDriveOnce: MigrationDriveOnce,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val sendLce = mutableLce<Unit>()
     private val failure = MutableStateFlow<SendFailure?>(null)
 
@@ -102,11 +104,7 @@ class MigrationSendingVM(
                         )
                     },
                 back =
-                    if (f == null) {
-                        BackNavigation.BackHandler {}
-                    } else {
-                        BackNavigation.PredictiveBack(::onBack)
-                    },
+                    blockableBack.blockedWhile(f == null),
             )
         }.withLce(sendLce, errorStateMapper::mapToState)
             .stateIn(this)

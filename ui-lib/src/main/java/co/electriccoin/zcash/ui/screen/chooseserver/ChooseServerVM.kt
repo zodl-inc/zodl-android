@@ -23,7 +23,7 @@ import co.electriccoin.zcash.ui.common.usecase.RefreshFastestServersUseCase
 import co.electriccoin.zcash.ui.design.component.AlertDialogState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
-import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +49,8 @@ class ChooseServerVM(
     private val navigationRouter: NavigationRouter,
     private val getAutomaticEndpoint: GetAutomaticEndpointUseCase
 ) : AndroidViewModel(application) {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val innerState =
         MutableStateFlow(InnerState(availableServers = lightWalletEndpointProvider.getEndpoints()))
 
@@ -65,11 +67,7 @@ class ChooseServerVM(
                 saveButton = createSaveButton(local, persisted),
                 dialogState = inner.dialogState,
                 back =
-                    if (local.isSaveInProgress) {
-                        BackNavigation.BackHandler {}
-                    } else {
-                        BackNavigation.PredictiveBack(::onBack)
-                    }
+                    blockableBack.blockedWhile(local.isSaveInProgress)
             )
         }.stateIn(
             scope = viewModelScope,

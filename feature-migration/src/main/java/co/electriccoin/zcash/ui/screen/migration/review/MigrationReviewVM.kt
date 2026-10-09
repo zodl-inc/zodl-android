@@ -49,6 +49,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -85,6 +86,8 @@ class MigrationReviewVM(
     private val submitProposal: SubmitProposalUseCase,
     private val synchronizerProvider: SynchronizerProvider,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     // proposeImmediateMigration() now returns an ordinary send-max Proposal (bypassing the
     // migration engine entirely — see OrchardMigrationSdk's kdoc), which carries no amount or
     // destination of its own (only totalFeeRequired()/transactionCount()); the amount shown is
@@ -494,7 +497,7 @@ class MigrationReviewVM(
      * (e.g. NothingToMigrate on propose) has no state and therefore no handler, so back still pops it.
      */
     private fun backNavigation(isBusy: Boolean): BackNavigation =
-        if (isBusy) BackNavigation.BackHandler {} else BackNavigation.PredictiveBack(::onBack)
+        blockableBack.blockedWhile(isBusy)
 
     // Only ever called for AUTOMATIC (createImmediateState hardcodes its own single-row label
     // instead — a raw send-max Proposal carries no per-transfer schedule to derive one from).
