@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.ClearSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
@@ -244,8 +245,8 @@ internal class PayVM(
     /**
      * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
      * predictive back gesture can preview. The toolbar arrow runs [CancelSwapUseCase], whose return to the root is
-     * that same pop because only Home opens this screen; the gesture skips the clear, so the next swap session
-     * clears the swap state when it starts. Otherwise [onBack] decides.
+     * that same pop because only Home opens this screen; on the gesture, [ClearSwapSessionUseCase] ends the swap
+     * session when this screen leaves the back stack. Otherwise [onBack] decides.
      */
     private fun createBack(
         isRequestingQuote: Boolean,

@@ -12,8 +12,8 @@ sealed interface BackNavigation {
      * No back handler is installed, so system back and the predictive back gesture are the NavHost's own pop,
      * which previews the previous screen while the gesture runs, and the ViewModel is not called. [onBack], which
      * only the toolbar back arrow calls, must therefore navigate like a plain pop of the back stack, and any work
-     * that must also happen on the gesture belongs somewhere the pop reaches, such as onCleared or the next entry
-     * into the flow.
+     * that must also happen on the gesture belongs somewhere the pop reaches, such as an observer of the screen
+     * leaving the back stack or the next entry into the flow.
      *
      * On a sheet, [onBack] runs after the sheet has slid out with the gesture, so it must dismiss the sheet:
      * turn the in-screen sheet state null or pop the sheet destination. A sheet back that may keep the sheet

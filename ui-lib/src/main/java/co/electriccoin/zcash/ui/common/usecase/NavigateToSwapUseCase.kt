@@ -13,9 +13,8 @@ class NavigateToSwapUseCase(
     // private val navigateToError: NavigateToErrorUseCase
 ) {
     /**
-     * Starts a fresh swap session and opens the Swap form. The swap state is cleared first because a back
-     * gesture on the form pops it without running [CancelSwapUseCase], which would otherwise leave the previous
-     * session's quote and asset refresh behind.
+     * Starts a fresh swap session and opens the Swap form. The swap state is cleared first, so nothing of a
+     * previous session is left behind even if it ended without [CancelSwapUseCase] or [ClearSwapSessionUseCase].
      */
     operator fun invoke() {
         swapRepository.clear()

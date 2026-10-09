@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
+import co.electriccoin.zcash.ui.common.usecase.ClearSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
@@ -33,6 +34,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
+ * Ends the swap session as soon as the Swap or Pay form leaves the back stack, see [ClearSwapSessionUseCase].
+ *
  * Also opens the gift card scanner for a gift card link that arrived from outside the app. Such a link can arrive
  * before there is a wallet, or before the wallet graph is shown (cold start, onboarding); MainActivity only records
  * that one arrived (the link itself is discarded), and the scanner opens once the wallet graph is up, so the user
@@ -53,6 +56,7 @@ fun RootNavGraph(
     val migrationAppHooks = koinInject<MigrationAppHooks>()
     val giftCardLinkStore = koinInject<GiftCardLinkStore>()
     val navigateToRedeemGiftCard = koinInject<NavigateToRedeemGiftCardUseCase>()
+    val clearSwapSession = koinInject<ClearSwapSessionUseCase>()
     val navController = LocalNavController.current
     val activity = LocalActivity.current
     val navigator: Navigator =
@@ -82,6 +86,12 @@ fun RootNavGraph(
                 is CustomNavigationCommand -> navigator.executeCommand(it)
                 is NavigationCommand -> navigator.executeCommand(it)
             }
+        }
+    }
+
+    LaunchedEffect(navController) {
+        navController.collectRoutesLeavingBackStack(watched = ClearSwapSessionUseCase.SWAP_FORM_ROUTES) {
+            clearSwapSession()
         }
     }
 
