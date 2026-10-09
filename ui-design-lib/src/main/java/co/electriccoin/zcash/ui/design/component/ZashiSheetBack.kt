@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.design.component
 
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -61,15 +59,19 @@ internal fun SheetBackHandler(
             val isSettled = isSheetSettledOpen(sheetState.currentValue, sheetState.targetValue)
             BackHandler(enabled = !isSettled && !predictiveBack.isActive) { back.onBack() }
             PredictiveBackHandler(enabled = isSettled && !predictiveBack.isDismissed) { events ->
-                predictiveBack.onBackGesture(
-                    events = events,
-                    scope = scope,
-                    onScrimChange = { currentOnScrimChange(it) },
-                    onBack = {
-                        currentOnDismissedByBack()
-                        currentBack.onBack()
+                predictiveBack.onGestureStart()
+                try {
+                    events.collect { event ->
+                        predictiveBack.onGestureProgress(event.progress)
+                        currentOnScrimChange(predictiveBack.scrimFraction)
                     }
-                )
+                    predictiveBack.onGestureRelease { currentOnScrimChange(it) }
+                    currentOnDismissedByBack()
+                    currentBack.onBack()
+                } catch (e: CancellationException) {
+                    predictiveBack.onGestureCancel(scope) { currentOnScrimChange(it) }
+                    throw e
+                }
             }
         }
     }
@@ -134,38 +136,51 @@ internal class SheetPredictiveBackState {
         isActive = false
     }
 
-    suspend fun onBackGesture(
-        events: Flow<BackEventCompat>,
-        scope: CoroutineScope,
-        onScrimChange: (Float) -> Unit,
-        onBack: () -> Unit,
-    ) {
+    /**
+     * Starts following a back gesture.
+     */
+    fun onGestureStart() {
         isActive = true
-        try {
-            events.collect { event ->
-                progressAnimatable.snapTo(event.progress)
-                onScrimChange(scrimFraction)
-            }
-            progressAnimatable.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = RELEASE_DURATION_MILLIS)
-            ) {
-                onScrimChange(scrimFraction)
-            }
-            isDismissed = true
-            onBack()
-        } catch (e: CancellationException) {
-            scope.launch {
-                progressAnimatable.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = CANCEL_DURATION_MILLIS)
-                ) {
-                    onScrimChange(scrimFraction)
-                }
-                isActive = false
-            }
-            throw e
+    }
+
+    /**
+     * Moves the sheet to the back gesture's [progress].
+     */
+    suspend fun onGestureProgress(progress: Float) {
+        progressAnimatable.snapTo(progress)
+    }
+
+    /**
+     * Finishes sliding the sheet out after the back gesture was released; the sheet is then dismissed.
+     */
+    suspend fun onGestureRelease(onScrimChange: (Float) -> Unit) {
+        progressAnimatable.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = RELEASE_DURATION_MILLIS)
+        ) {
+            onScrimChange(scrimFraction)
         }
+        isDismissed = true
+    }
+
+    /**
+     * Slides the sheet back up in [scope] after the back gesture was cancelled.
+     */
+    fun onGestureCancel(
+        scope: CoroutineScope,
+        onScrimChange: (Float) -> Unit
+    ) {
+        scope.launch { slideBackIn(onScrimChange) }
+    }
+
+    private suspend fun slideBackIn(onScrimChange: (Float) -> Unit) {
+        progressAnimatable.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = CANCEL_DURATION_MILLIS)
+        ) {
+            onScrimChange(scrimFraction)
+        }
+        isActive = false
     }
 }
 
