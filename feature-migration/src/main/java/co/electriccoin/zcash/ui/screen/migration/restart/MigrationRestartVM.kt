@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.component.destructive
 import co.electriccoin.zcash.ui.common.model.LceState
 import co.electriccoin.zcash.ui.common.model.groupLce
+import co.electriccoin.zcash.ui.common.model.guardLoading
 import co.electriccoin.zcash.ui.common.model.mutableLce
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
@@ -16,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.RestartMigrationUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,10 @@ class MigrationRestartVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
+    private val dismissConfirmationBack = BackNavigation.PredictiveBack(::onDismissConfirmation)
+
     private data class Summary(
         val completed: Int,
         val total: Int,
@@ -60,16 +66,17 @@ class MigrationRestartVM(
     }
 
     val state: StateFlow<LceState<MigrationRestartState>> =
-        combine(summaryFlow, confirmationDialogFlow) { summary, dialog ->
-            summary?.let { createState(it, dialog) }
+        combine(summaryFlow, confirmationDialogFlow, restartLce.state) { summary, dialog, restart ->
+            summary?.let { createState(it, dialog, isRestarting = restart.loading) }
         }.withLce(groupLce(loadLce, restartLce), errorStateMapper::mapToState)
             .stateIn(this)
 
     private fun createState(
         summary: Summary,
         dialog: ZashiConfirmationState?,
+        isRestarting: Boolean,
     ) = MigrationRestartState(
-        back = BackNavigation.PredictiveBack(navigationRouter::back),
+        back = blockableBack.blockedWhile(isRestarting),
         body = stringRes(DesignR.string.restartMigration_body),
         migratedLabel = stringRes(DesignR.string.restartMigration_summaryMigratedLabel),
         migratedValue =
@@ -98,9 +105,11 @@ class MigrationRestartVM(
                     ),
                 primaryText = stringRes(DesignR.string.restartMigration_confirmPrimary),
                 onPrimary = ::onConfirmRestart,
-                back = BackNavigation.PredictiveBack(::onDismissConfirmation),
+                back = dismissConfirmationBack,
             )
     }
+
+    private fun onBack() = restartLce.guardLoading { navigationRouter.back() }
 
     private fun onDismissConfirmation() {
         confirmationDialogFlow.value = null
