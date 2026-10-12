@@ -33,16 +33,22 @@ object ScreenAnimation {
     val NAV_DIM_DARK_COLOR = Color.Gray
 
     /**
-     * Alpha of the black overlay on the pure black theme, stronger than [NAV_DIM_AMOUNT] so the covered screen's
-     * content visibly darkens against the black background.
+     * Alpha of the black overlay on the pure black theme, well above [NAV_DIM_AMOUNT] so the covered screen's content
+     * visibly darkens against the black background.
      */
-    const val NAV_DIM_PURE_BLACK_AMOUNT = 0.2f
+    const val NAV_DIM_PURE_BLACK_AMOUNT = 0.4f
 
     /** Width of the soft shadow drawn just outside the leading edge of the screen that slides over the other one. */
     val NAV_EDGE_SHADOW_WIDTH = 14.dp
 
     /** Alpha of that shadow's black at the screen edge; it fades to transparent across [NAV_EDGE_SHADOW_WIDTH]. */
     const val NAV_EDGE_SHADOW_ALPHA = 0.13f
+
+    /**
+     * Alpha of the edge shadow's black on the pure black theme, well above [NAV_EDGE_SHADOW_ALPHA] so the shadow
+     * still reads over the darkened covered screen.
+     */
+    const val NAV_EDGE_SHADOW_PURE_BLACK_ALPHA = 0.4f
 
     /**
      * Corner radius of the sliding screen when the display does not report its own: below API 31, or 0 as on

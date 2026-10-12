@@ -53,6 +53,7 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
     val view = LocalView.current
     val density = LocalDensity.current
     val displayCornerRadius = remember(view, density) { DisplayCornerRadius(view) }
+    val shadowMaxAlpha = navigationEdgeShadowMaxAlpha(currentNavigationTheme())
     val travel by scope.transition.animateFloat(
         transitionSpec = { ScreenAnimation.screenSpring() },
         label = "navigationSlidingEdge"
@@ -122,7 +123,7 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
             } else {
                 drawContent()
             }
-            val alpha = navigationEdgeShadowAlpha(currentTravel)
+            val alpha = navigationEdgeShadowAlpha(travel = currentTravel, maxAlpha = shadowMaxAlpha)
             if (alpha > 0f) {
                 drawRect(brush = stripBrush, topLeft = strip.topLeft, size = strip.size, alpha = alpha)
                 topCorner?.run { draw(alpha) }
@@ -187,8 +188,9 @@ internal fun navigationSlidingEdgeTravel(state: EnterExitState, isPop: Boolean):
         EnterExitState.PostExit -> if (isPop) 1f else 0f
     }
 
-/** Shadow alpha at [travel]: 0 at rest, rising to [NAV_EDGE_SHADOW_ALPHA] over [SLIDE_EDGE_RAMP_TRAVEL]. */
-internal fun navigationEdgeShadowAlpha(travel: Float): Float = NAV_EDGE_SHADOW_ALPHA * slideEdgeRamp(travel)
+/** Shadow alpha at [travel]: 0 at rest, rising to [maxAlpha] over [SLIDE_EDGE_RAMP_TRAVEL]. */
+internal fun navigationEdgeShadowAlpha(travel: Float, maxAlpha: Float = NAV_EDGE_SHADOW_ALPHA): Float =
+    maxAlpha * slideEdgeRamp(travel)
 
 /** Corner radius at [travel]: 0 at rest, so a resting screen is never clipped, rising to [displayRadius]. */
 internal fun navigationCornerRadius(travel: Float, displayRadius: Float): Float = displayRadius * slideEdgeRamp(travel)

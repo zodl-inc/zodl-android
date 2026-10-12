@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.luminance
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_DARK_COLOR
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT
+import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_EDGE_SHADOW_ALPHA
+import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_ALPHA
 import co.electriccoin.zcash.ui.design.theme.LocalOledEnabled
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 
@@ -40,6 +42,13 @@ internal fun navigationDimMaxAmount(theme: NavigationTheme): Float =
     when (theme) {
         NavigationTheme.LIGHT, NavigationTheme.DARK -> NAV_DIM_AMOUNT
         NavigationTheme.PURE_BLACK -> NAV_DIM_PURE_BLACK_AMOUNT
+    }
+
+/** Alpha of the edge shadow's black at the edge of a screen sliding fully over the other one. */
+internal fun navigationEdgeShadowMaxAlpha(theme: NavigationTheme): Float =
+    when (theme) {
+        NavigationTheme.LIGHT, NavigationTheme.DARK -> NAV_EDGE_SHADOW_ALPHA
+        NavigationTheme.PURE_BLACK -> NAV_EDGE_SHADOW_PURE_BLACK_ALPHA
     }
 
 /** Luminance of the theme's primary background below which the theme counts as dark. */

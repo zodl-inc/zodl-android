@@ -55,4 +55,14 @@ class NavigationDimTest {
             )
         )
     }
+
+    @Test
+    fun pureBlackThemeShadowsStronger() {
+        assertEquals(ScreenAnimation.NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowMaxAlpha(NavigationTheme.LIGHT))
+        assertEquals(ScreenAnimation.NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowMaxAlpha(NavigationTheme.DARK))
+        assertEquals(
+            ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_ALPHA,
+            navigationEdgeShadowMaxAlpha(NavigationTheme.PURE_BLACK)
+        )
+    }
 }
