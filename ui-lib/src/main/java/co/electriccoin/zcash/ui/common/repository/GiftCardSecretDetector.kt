@@ -22,7 +22,7 @@ import java.text.Normalizer
  * False positives are acceptable: no real swap or Zcash address contains a gift card host or a gift card key's
  * human-readable part, so text that does is refused rather than risk sending a spending secret off the device.
  */
-internal object GiftCardSecretDetector {
+object GiftCardSecretDetector {
     /** What any gift card link or key contains, reduced like the text: lower case letters and digits only. */
     private val MARKERS =
         listOf(

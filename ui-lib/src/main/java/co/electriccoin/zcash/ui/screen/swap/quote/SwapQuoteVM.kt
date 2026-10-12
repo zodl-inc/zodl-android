@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedExcep
 import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
@@ -52,6 +53,7 @@ internal class SwapQuoteVM(
     private val swapQuoteSuccessMapper: SwapQuoteVMMapper,
     private val submitProposal: SubmitProposalUseCase,
     private val navigationRouter: NavigationRouter,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
     val state: StateFlow<SwapQuoteState?> =
         combine(
@@ -100,7 +102,7 @@ internal class SwapQuoteVM(
         val message =
             when (quote.exception) {
                 is GiftCardAddressNotAllowedException -> {
-                    stringRes(R.string.swap_error_giftCardLink)
+                    giftResources.swapLinkError()
                 }
 
                 is QuoteLowAmountException if quote.exception.amountFormatted != null -> {

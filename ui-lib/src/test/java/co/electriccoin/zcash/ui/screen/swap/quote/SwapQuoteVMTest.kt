@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -132,6 +133,7 @@ class SwapQuoteVMTest {
             swapQuoteSuccessMapper = SwapQuoteVMMapper(),
             submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            giftResources = FakeGiftResources,
         )
 
     private fun zashi(isSelected: Boolean = true) =

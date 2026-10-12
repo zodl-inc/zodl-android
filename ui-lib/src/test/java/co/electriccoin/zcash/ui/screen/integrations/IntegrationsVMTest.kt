@@ -5,6 +5,8 @@ import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -92,7 +94,7 @@ class IntegrationsVMTest {
             val items = assertNotNull(vm.state.value).items
             assertEquals(3, items.size)
             assertEquals(R.string.settings_flexa, items[0].title.resourceId())
-            assertEquals(R.string.integrations_redeemGift, items[1].title.resourceId())
+            assertEquals(FakeGiftResources.integrationsEntryTitle(), items[1].title)
         }
 
     private fun vm(selectedAccount: WalletAccount) =
@@ -110,6 +112,8 @@ class IntegrationsVMTest {
                     every { observe() } returns MutableStateFlow(Status.DISABLED)
                 },
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            giftNavigator = FakeGiftNavigator(),
+            giftResources = FakeGiftResources,
         )
 
     private fun zashi() =

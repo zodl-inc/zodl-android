@@ -3,8 +3,8 @@ package co.electriccoin.zcash.ui.screen.scan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.gift.GiftNavigator
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
@@ -21,7 +21,7 @@ internal class ScanZashiAddressVM(
     private val zip321ParseUriValidationUseCase: Zip321ParseUriValidationUseCase,
     private val onAddressScanned: OnAddressScannedUseCase,
     private val zip321Scanned: OnZip321ScannedUseCase,
-    private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
+    private val giftNavigator: GiftNavigator,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
 
@@ -37,7 +37,7 @@ internal class ScanZashiAddressVM(
         viewModelScope.launch {
             mutex.withLock {
                 if (!hasBeenScannedSuccessfully) {
-                    if (navigateToRedeemGiftCard.isGiftCardLink(result)) {
+                    if (giftNavigator.isGiftCardLink(result)) {
                         onGiftCardScanned(result)
                         return@withLock
                     }
@@ -70,7 +70,7 @@ internal class ScanZashiAddressVM(
     private fun onGiftCardScanned(link: String) {
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
-        navigateToRedeemGiftCard.replaceWithRedeem(link.trim())
+        giftNavigator.replaceWithRedeem(link.trim())
     }
 
     private fun onInvalidScan() {

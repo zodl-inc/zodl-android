@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftNavigator
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -22,7 +24,6 @@ import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.flexa.Flexa
 import co.electriccoin.zcash.ui.screen.more.MoreArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
@@ -34,6 +35,8 @@ class IntegrationsVM(
     getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
     getFlexaStatus: GetFlexaStatusUseCase,
     private val navigationRouter: NavigationRouter,
+    private val giftNavigator: GiftNavigator,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
     private val isRestoring = getWalletRestoringState.observe().map { it == WalletRestoringState.RESTORING }
 
@@ -97,9 +100,9 @@ class IntegrationsVM(
                     onClick = ::onFlexaClicked
                 ).takeIf { flexaStatus != UNAVAILABLE },
                 ListItemState(
-                    title = stringRes(R.string.integrations_redeemGift),
-                    subtitle = stringRes(R.string.integrations_redeemGift_subtitle),
-                    bigIcon = imageRes(R.drawable.ic_integrations_gift),
+                    title = giftResources.integrationsEntryTitle(),
+                    subtitle = giftResources.integrationsEntrySubtitle(),
+                    bigIcon = giftResources.integrationsEntryIcon(),
                     onClick = ::onRedeemGiftClick
                 ),
                 ListItemState(
@@ -118,5 +121,5 @@ class IntegrationsVM(
 
     private fun onMoreClick() = navigationRouter.forward(MoreArgs)
 
-    private fun onRedeemGiftClick() = navigationRouter.replace(ScanGiftCardArgs())
+    private fun onRedeemGiftClick() = giftNavigator.openScanner()
 }

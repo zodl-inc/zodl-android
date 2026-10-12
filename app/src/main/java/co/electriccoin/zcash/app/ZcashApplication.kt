@@ -19,6 +19,7 @@ import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.spackle.StrictModeCompat
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.spackle.process.ProcessNameCompat
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationNotifier
 import co.electriccoin.zcash.ui.common.repository.ApplicationStateRepository
@@ -29,7 +30,6 @@ import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
-import co.electriccoin.zcash.ui.common.usecase.SweepOrphanedGiftCardWalletsUseCase
 import co.electriccoin.zcash.voting.di.featureVotingModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +53,7 @@ class ZcashApplication : CoroutineApplication() {
     private val migrationNotifier: MigrationNotifier by inject()
     private val observeSeedMismatch: ObserveSeedMismatchUseCase by inject()
     private val observeKeepScreenOnSyncSession: ObserveKeepScreenOnSyncSessionUseCase by inject()
-    private val sweepOrphanedGiftCardWallets: SweepOrphanedGiftCardWalletsUseCase by inject()
+    private val giftAppHooks: GiftAppHooks by inject()
 
     override fun onCreate() {
         super.onCreate()
@@ -102,7 +102,7 @@ class ZcashApplication : CoroutineApplication() {
         walletRepository.init()
         applicationScope.launch { observeSeedMismatch() }
         applicationScope.launch { observeKeepScreenOnSyncSession() }
-        applicationScope.launch { sweepOrphanedGiftCardWallets() }
+        applicationScope.launch { giftAppHooks.sweepOrphanedWallets() }
     }
 
     /**

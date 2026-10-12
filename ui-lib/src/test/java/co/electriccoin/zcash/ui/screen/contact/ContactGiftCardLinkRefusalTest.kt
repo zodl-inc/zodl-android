@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.screen.contact
 
 import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.AddressBookContact
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
@@ -18,7 +18,6 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateContactNameResult
 import co.electriccoin.zcash.ui.common.usecase.ValidateGenericABContactNameUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateSwapABContactAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseCase
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -103,7 +102,8 @@ class ContactGiftCardLinkRefusalTest {
                     validateGenericABContactName = validateName,
                     saveABContact = SaveABContactUseCase(addressBookRepository, navigationRouter),
                     navigationRouter = navigationRouter,
-                    navigateToSelectSwapBlockchain = mockk(relaxed = true)
+                    navigateToSelectSwapBlockchain = mockk(relaxed = true),
+                    giftResources = FakeGiftResources,
                 )
             val state = observe(vm.state)
             state().walletAddress.onValueChange(GiftCardSecretFixture.LINK)
@@ -133,7 +133,8 @@ class ContactGiftCardLinkRefusalTest {
                     navigationRouter = navigationRouter,
                     navigateToSelectSwapBlockchain = mockk<NavigateToSelectSwapBlockchainUseCase>(relaxed = true),
                     validateZashiABContactAddress = validateZashiAddress,
-                    validateSwapABContactAddress = validateSwapAddress
+                    validateSwapABContactAddress = validateSwapAddress,
+                    giftResources = FakeGiftResources,
                 )
             val state = observe(vm.state)
             state().walletAddress.onValueChange(GiftCardSecretFixture.LINK)
@@ -154,7 +155,7 @@ class ContactGiftCardLinkRefusalTest {
     }
 
     private fun assertRefused(state: ABContactState) {
-        assertEquals(stringRes(R.string.contact_error_giftCardLink), state.walletAddress.error)
+        assertEquals(FakeGiftResources.contactLinkError(), state.walletAddress.error)
         assertFalse(state.positiveButton.isLoading, "the save button stops loading")
         assertFalse(state.positiveButton.isEnabled, "the refused link cannot be saved again")
         verify(exactly = 0) { navigationRouter.back() }

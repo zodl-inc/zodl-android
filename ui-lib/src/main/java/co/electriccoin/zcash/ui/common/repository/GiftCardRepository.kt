@@ -106,29 +106,6 @@ interface GiftCardRepository {
 }
 
 /**
- * Prefixes of the links the redeem flow accepts. Only the shape is checked here; the SDK parses the link.
- */
-internal object GiftCardLinkPrefixes {
-    const val ZODL = "https://gift.zodl.com/#"
-
-    /** The same host written without the `/` that browsers insert before the fragment. */
-    const val ZODL_BARE = "https://gift.zodl.com#"
-    const val VIZOR = "https://link.vizor.cash/payment-links/open#"
-
-    val all = listOf(ZODL, ZODL_BARE, VIZOR)
-
-    fun matches(value: String): Boolean {
-        val trimmed = value.trim()
-        return all.any { trimmed.startsWith(it, ignoreCase = true) }
-    }
-
-    fun isStartOfAny(value: String): Boolean {
-        val trimmed = value.trim()
-        return all.any { it.startsWith(trimmed, ignoreCase = true) }
-    }
-}
-
-/**
  * Sessions live in [scope], which outlives every screen. A session's card stays held in [GiftCardDataSource] and its
  * card wallet on disk until the session closes it; closing the card in the data source erases the card wallet and
  * wipes the card's key. [dismiss] closes the card and forgets the session at once.

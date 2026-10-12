@@ -2,7 +2,7 @@ package co.electriccoin.zcash.ui.screen.scan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
+import co.electriccoin.zcash.ui.common.gift.GiftNavigator
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
@@ -17,7 +17,7 @@ internal class ScanGenericAddressVM(
     private val args: ScanGenericAddressArgs,
     private val parseZip321: Zip321ParseUriValidationUseCase,
     private val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
-    private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
+    private val giftNavigator: GiftNavigator,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
 
@@ -33,7 +33,7 @@ internal class ScanGenericAddressVM(
         viewModelScope.launch {
             mutex.withLock {
                 if (!hasBeenScannedSuccessfully) {
-                    if (navigateToRedeemGiftCard.isGiftCardLink(result)) {
+                    if (giftNavigator.isGiftCardLink(result)) {
                         onGiftCardScanned(result)
                         return@withLock
                     }
@@ -52,7 +52,7 @@ internal class ScanGenericAddressVM(
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
         navigateToScanAddress.onScanRedirected(args)
-        navigateToRedeemGiftCard.replaceWithRedeem(link.trim())
+        giftNavigator.replaceWithRedeem(link.trim())
     }
 
     private suspend fun onAddressScanned(result: String) {

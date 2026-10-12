@@ -225,7 +225,7 @@ private fun Content(state: TransactionProgressState, modifier: Modifier = Modifi
 
 /** The [title] of a progress screen, in [style]. */
 @Composable
-internal fun TransactionProgressTitle(
+fun TransactionProgressTitle(
     title: StringResource,
     style: TextStyle = ZashiTypography.header5
 ) {
@@ -239,7 +239,7 @@ internal fun TransactionProgressTitle(
 
 /** The centered [subtitle] of a progress screen. */
 @Composable
-internal fun TransactionProgressSubtitle(subtitle: StyledStringResource) {
+fun TransactionProgressSubtitle(subtitle: StyledStringResource) {
     Text(
         fontWeight = FontWeight.Normal,
         style = ZashiTypography.textSm,
@@ -252,7 +252,7 @@ internal fun TransactionProgressSubtitle(subtitle: StyledStringResource) {
 
 /** The image of a progress screen, or the progress animation for [ImageResource.Loading]. */
 @Composable
-internal fun TransactionProgressImage(imageResource: ImageResource) {
+fun TransactionProgressImage(imageResource: ImageResource) {
     when (imageResource) {
         is ImageResource.ByDrawable -> {
             Image(

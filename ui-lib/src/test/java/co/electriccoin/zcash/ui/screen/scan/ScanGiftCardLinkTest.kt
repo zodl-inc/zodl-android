@@ -1,14 +1,12 @@
 package co.electriccoin.zcash.ui.screen.scan
 
+import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import io.mockk.confirmVerified
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -27,20 +25,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
- * The address scanners hand a scanned gift card link to the redeem flow by id only: the link never reaches the
- * ZIP-321 or address parsers, nor the caller as an address.
+ * The address scanners hand a scanned gift card link to the gift card flow: the link never reaches the ZIP-321 or
+ * address parsers, nor the caller as an address. How the gift card flow then opens the redeem screen is covered on its
+ * side of [co.electriccoin.zcash.ui.common.gift.GiftNavigator].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScanGiftCardLinkTest {
     private lateinit var dispatcher: TestDispatcher
 
-    private val store = GiftCardLinkStoreImpl()
-
     private val router = RecordingNavigationRouter()
 
-    private val navigateToRedeemGiftCard = navigateToRedeemGiftCard(store, router)
+    private val giftNavigator = FakeGiftNavigator()
 
     private val zip321Parser = mockk<Zip321ParseUriValidationUseCase>()
 
@@ -68,15 +66,15 @@ class ScanGiftCardLinkTest {
                     zip321ParseUriValidationUseCase = zip321Parser,
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             vm.onScanned(" $LINK\n")
             advanceUntilIdle()
 
             assertEquals(ScanValidationState.VALID, vm.state.value)
-            val args = assertIs<RedeemGiftArgs>(router.replacedRoutes.single())
-            assertEquals(LINK, store.take(args.linkId))
+            assertEquals(listOf(LINK), giftNavigator.redeemedLinks)
+            assertTrue(router.replacedRoutes.isEmpty())
             confirmVerified(zip321Parser, synchronizerProvider, onAddressScanned, onZip321Scanned)
         }
 
@@ -92,7 +90,7 @@ class ScanGiftCardLinkTest {
                     args = scanArgs,
                     parseZip321 = zip321Parser,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             vm.onScanned(LINK)
@@ -100,8 +98,7 @@ class ScanGiftCardLinkTest {
 
             assertNull(scan.await())
             assertEquals(ScanValidationState.VALID, vm.state.value)
-            val args = assertIs<RedeemGiftArgs>(router.replacedRoutes.single())
-            assertEquals(LINK, store.take(args.linkId))
+            assertEquals(listOf(LINK), giftNavigator.redeemedLinks)
             assertEquals(0, router.backCount)
             confirmVerified(zip321Parser)
         }

@@ -1,5 +1,11 @@
 package co.electriccoin.zcash.di
 
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
+import co.electriccoin.zcash.ui.common.gift.GiftNavigator
+import co.electriccoin.zcash.ui.common.gift.GiftResources
+import co.electriccoin.zcash.ui.common.gift.InAppGiftAppHooks
+import co.electriccoin.zcash.ui.common.gift.InAppGiftNavigator
+import co.electriccoin.zcash.ui.common.gift.InAppGiftResources
 import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFulltextFiltersUseCase
@@ -324,4 +330,7 @@ val useCaseModule =
         factoryOf(::ReadClipboardTextUseCase)
         factoryOf(::ClearClipboardUseCase)
         factoryOf(::SweepOrphanedGiftCardWalletsUseCase)
+        singleOf(::InAppGiftNavigator) bind GiftNavigator::class
+        singleOf(::InAppGiftAppHooks) bind GiftAppHooks::class
+        singleOf(::InAppGiftResources) bind GiftResources::class
     }
