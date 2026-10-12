@@ -11,6 +11,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
+import co.electriccoin.zcash.ui.design.animation.NavigationTheme
+import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT
+import co.electriccoin.zcash.ui.design.animation.currentNavigationTheme
 import kotlin.math.abs
 
 /**
@@ -25,15 +28,27 @@ private fun View.findDialogWindow(): Window? =
         .firstOrNull()
         ?.window
 
+/** Opacity of the dim behind a fully open sheet on the enclosing theme; see [sheetScrimMaxAmount]. */
+@Composable
+internal fun currentSheetScrimMaxAmount(): Float = sheetScrimMaxAmount(currentNavigationTheme())
+
 /**
- * Lets the window dim whatever lies behind it, in proportion to [fraction], the share of the sheet on screen.
- * Every attribute write relayouts the window, so writes that would change nothing are skipped.
+ * Opacity of the dim behind a fully open sheet on [theme]: as dark as the navigation dim on the pure black theme,
+ * where the lighter default barely shows, and [SCRIM_DIM_AMOUNT] elsewhere.
  */
-internal fun Window.setSheetScrim(fraction: Float) {
+internal fun sheetScrimMaxAmount(theme: NavigationTheme): Float =
+    if (theme == NavigationTheme.PURE_BLACK) NAV_DIM_PURE_BLACK_AMOUNT else SCRIM_DIM_AMOUNT
+
+/**
+ * Lets the window dim whatever lies behind it, in proportion to [fraction], the share of the sheet on screen, up to
+ * [maxAmount] for a fully open sheet. Every attribute write relayouts the window, so writes that would change
+ * nothing are skipped.
+ */
+internal fun Window.setSheetScrim(fraction: Float, maxAmount: Float) {
     if (attributes.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND == 0) {
         addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     }
-    val dimAmount = SCRIM_DIM_AMOUNT * fraction
+    val dimAmount = maxAmount * fraction
     if (abs(attributes.dimAmount - dimAmount) >= DIM_AMOUNT_TOLERANCE) {
         setDimAmount(dimAmount)
     }
@@ -78,6 +93,6 @@ internal fun sheetOpenFraction(
  * view darkens a white screen to #CCCCCC (black at 0.2, measured on the iOS 26.5 simulator), rather than
  * Material3's default scrim of 0.32.
  */
-private const val SCRIM_DIM_AMOUNT = 0.2f
+internal const val SCRIM_DIM_AMOUNT = 0.2f
 
 private const val DIM_AMOUNT_TOLERANCE = 0.001f

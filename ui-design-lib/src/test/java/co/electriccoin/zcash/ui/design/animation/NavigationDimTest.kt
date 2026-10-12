@@ -3,6 +3,8 @@ package co.electriccoin.zcash.ui.design.animation
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.graphics.Color
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
+import co.electriccoin.zcash.ui.design.component.SCRIM_DIM_AMOUNT
+import co.electriccoin.zcash.ui.design.component.sheetScrimMaxAmount
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -64,5 +66,12 @@ class NavigationDimTest {
             ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_ALPHA,
             navigationEdgeShadowMaxAlpha(NavigationTheme.PURE_BLACK)
         )
+    }
+
+    @Test
+    fun pureBlackSheetDimMatchesNavigationDim() {
+        assertEquals(SCRIM_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.LIGHT))
+        assertEquals(SCRIM_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.DARK))
+        assertEquals(ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT, sheetScrimMaxAmount(NavigationTheme.PURE_BLACK))
     }
 }

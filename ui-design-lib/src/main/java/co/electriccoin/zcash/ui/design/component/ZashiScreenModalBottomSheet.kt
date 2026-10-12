@@ -55,13 +55,17 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
     val hostWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
 
     val predictiveBack = rememberSheetPredictiveBackState(state != null)
+    val scrimMaxAmount = currentSheetScrimMaxAmount()
     DisposableEffect(hostWindow) {
         hostWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         hostWindow?.setWindowAnimations(R.style.ZashiBottomSheetScrimAnimation)
         onDispose { }
     }
     SideEffect {
-        hostWindow?.setSheetScrim(fraction = if (state != null) predictiveBack.scrimFraction else 0f)
+        hostWindow?.setSheetScrim(
+            fraction = if (state != null) predictiveBack.scrimFraction else 0f,
+            maxAmount = scrimMaxAmount
+        )
     }
 
     state?.let {
@@ -75,20 +79,24 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
             content = {
                 SheetOpenFractionTracker { fraction ->
                     predictiveBack.onOpenFraction(fraction)
-                    hostWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction)
+                    hostWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction, maxAmount = scrimMaxAmount)
                 }
                 val sheetWindow = currentDialogWindow()
                 SheetBackHandler(
                     back = it.back,
                     sheetState = sheetState,
                     predictiveBack = predictiveBack,
-                    onScrimChange = { fraction -> hostWindow?.setSheetScrim(fraction = fraction) },
+                    onScrimChange = { fraction ->
+                        hostWindow?.setSheetScrim(fraction = fraction, maxAmount = scrimMaxAmount)
+                    },
                     onDismissedByBack = { sheetWindow?.setWindowAnimations(0) }
                 )
                 SheetBackRecoveryEffect(
                     predictiveBack = predictiveBack,
                     sheetKey = it,
-                    onScrimChange = { fraction -> hostWindow?.setSheetScrim(fraction = fraction) },
+                    onScrimChange = { fraction ->
+                        hostWindow?.setSheetScrim(fraction = fraction, maxAmount = scrimMaxAmount)
+                    },
                     onRestored = { sheetWindow?.setWindowAnimations(R.style.ZashiBottomSheetDialogAnimation) }
                 )
                 BottomSheetWindowAnimationEffect()
