@@ -74,9 +74,10 @@ internal fun sheetOpenFraction(
 }
 
 /**
- * Matches Material3's BottomSheetDefaults.ScrimColor (scrim at 0.32 opacity); FLAG_DIM_BEHIND draws black, so
- * the dim amount alone reproduces the default scrim.
+ * Opacity of the black FLAG_DIM_BEHIND dim behind a fully open sheet. Matches the iOS system sheet, whose dimming
+ * view darkens a white screen to #CCCCCC (black at 0.2, measured on the iOS 26.5 simulator), rather than
+ * Material3's default scrim of 0.32.
  */
-private const val SCRIM_DIM_AMOUNT = 0.32f
+private const val SCRIM_DIM_AMOUNT = 0.2f
 
 private const val DIM_AMOUNT_TOLERANCE = 0.001f
