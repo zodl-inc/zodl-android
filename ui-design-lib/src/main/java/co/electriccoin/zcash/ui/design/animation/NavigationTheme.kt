@@ -32,8 +32,8 @@ internal fun currentNavigationTheme(): NavigationTheme =
 /** Colour of the dim over the covered screen. */
 internal fun navigationDimColor(theme: NavigationTheme): Color =
     when (theme) {
-        NavigationTheme.LIGHT -> Color.Black
-        NavigationTheme.DARK, NavigationTheme.PURE_BLACK -> NAV_DIM_DARK_COLOR
+        NavigationTheme.LIGHT, NavigationTheme.PURE_BLACK -> Color.Black
+        NavigationTheme.DARK -> NAV_DIM_DARK_COLOR
     }
 
 /** Alpha of the dim over a fully covered screen. */

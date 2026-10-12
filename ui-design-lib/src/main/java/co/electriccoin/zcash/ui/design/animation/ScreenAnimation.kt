@@ -27,13 +27,14 @@ object ScreenAnimation {
     const val NAV_DIM_AMOUNT = 0.1f
 
     /**
-     * Colour of that overlay on a dark theme: a mid gray that washes the covered screen out instead of darkening it.
+     * Colour of that overlay on the dark theme: a mid gray that washes the covered screen out instead of darkening it.
+     * The pure black theme keeps the black overlay.
      */
     val NAV_DIM_DARK_COLOR = Color.Gray
 
     /**
-     * Alpha of the [NAV_DIM_DARK_COLOR] overlay on the pure black theme, stronger than [NAV_DIM_AMOUNT] so the gray
-     * lift stays visible on black.
+     * Alpha of the black overlay on the pure black theme, stronger than [NAV_DIM_AMOUNT] so the covered screen's
+     * content visibly darkens against the black background.
      */
     const val NAV_DIM_PURE_BLACK_AMOUNT = 0.2f
 

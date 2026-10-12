@@ -43,8 +43,8 @@ class NavigationDimTest {
     }
 
     @Test
-    fun pureBlackThemeDimsWithStrongerGray() {
-        assertEquals(ScreenAnimation.NAV_DIM_DARK_COLOR, navigationDimColor(NavigationTheme.PURE_BLACK))
+    fun pureBlackThemeDimsWithStrongerBlack() {
+        assertEquals(Color.Black, navigationDimColor(NavigationTheme.PURE_BLACK))
         assertTrue(navigationDimMaxAmount(NavigationTheme.PURE_BLACK) > navigationDimMaxAmount(NavigationTheme.DARK))
         assertEquals(
             ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT,
