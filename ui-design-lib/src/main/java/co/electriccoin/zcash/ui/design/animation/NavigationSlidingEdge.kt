@@ -53,7 +53,6 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
     val view = LocalView.current
     val density = LocalDensity.current
     val displayCornerRadius = remember(view, density) { DisplayCornerRadius(view) }
-    val shadowColor = navigationEdgeShadowColor(currentNavigationTheme())
     val travel by scope.transition.animateFloat(
         transitionSpec = { ScreenAnimation.screenSpring() },
         label = "navigationSlidingEdge"
@@ -66,7 +65,7 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
         val outer = if (isLtr) -width else size.width + width
         val stripBrush =
             Brush.horizontalGradient(
-                colors = listOf(shadowColor, Color.Transparent),
+                colors = listOf(Color.Black, Color.Transparent),
                 startX = edge,
                 endX = outer
             )
@@ -83,7 +82,7 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
                 shadowWidth = width,
                 isLtr = isLtr,
                 isTop = isTop,
-                color = shadowColor
+                color = Color.Black
             )
 
         onDrawWithContent {

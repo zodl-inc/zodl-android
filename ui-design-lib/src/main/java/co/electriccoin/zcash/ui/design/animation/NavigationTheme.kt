@@ -6,13 +6,12 @@ import androidx.compose.ui.graphics.luminance
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_DARK_COLOR
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT
-import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_COLOR
 import co.electriccoin.zcash.ui.design.theme.LocalOledEnabled
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 
 /**
- * The theme a navigation transition draws its dim and edge shadow for: black shades work on a light theme, but
- * barely show on a dark one, and not at all on the pure black one.
+ * The theme a navigation transition draws its dim for: black on the light and pure black themes, a gray lift on the
+ * dark one, where a light black dim barely shows.
  */
 internal enum class NavigationTheme {
     LIGHT,
@@ -41,13 +40,6 @@ internal fun navigationDimMaxAmount(theme: NavigationTheme): Float =
     when (theme) {
         NavigationTheme.LIGHT, NavigationTheme.DARK -> NAV_DIM_AMOUNT
         NavigationTheme.PURE_BLACK -> NAV_DIM_PURE_BLACK_AMOUNT
-    }
-
-/** Colour the edge shadow of the sliding screen fades from. */
-internal fun navigationEdgeShadowColor(theme: NavigationTheme): Color =
-    when (theme) {
-        NavigationTheme.LIGHT, NavigationTheme.DARK -> Color.Black
-        NavigationTheme.PURE_BLACK -> NAV_EDGE_SHADOW_PURE_BLACK_COLOR
     }
 
 /** Luminance of the theme's primary background below which the theme counts as dark. */

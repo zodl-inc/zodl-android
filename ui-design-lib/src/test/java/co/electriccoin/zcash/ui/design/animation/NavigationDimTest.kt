@@ -55,14 +55,4 @@ class NavigationDimTest {
             )
         )
     }
-
-    @Test
-    fun edgeShadowIsGrayOnlyOnPureBlack() {
-        assertEquals(Color.Black, navigationEdgeShadowColor(NavigationTheme.LIGHT))
-        assertEquals(Color.Black, navigationEdgeShadowColor(NavigationTheme.DARK))
-        assertEquals(
-            ScreenAnimation.NAV_EDGE_SHADOW_PURE_BLACK_COLOR,
-            navigationEdgeShadowColor(NavigationTheme.PURE_BLACK)
-        )
-    }
 }
