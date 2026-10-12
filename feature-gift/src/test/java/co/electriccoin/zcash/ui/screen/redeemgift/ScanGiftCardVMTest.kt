@@ -1,6 +1,6 @@
 package co.electriccoin.zcash.ui.screen.redeemgift
 
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.gift.R
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs

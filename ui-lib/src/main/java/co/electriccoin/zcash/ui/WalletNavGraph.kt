@@ -9,6 +9,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
 import androidx.navigation.toRoute
+import co.electriccoin.zcash.ui.common.gift.GiftNavContributor
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavContributor
 import co.electriccoin.zcash.ui.common.migration.MigrationNavContributor
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
@@ -136,12 +137,6 @@ import co.electriccoin.zcash.ui.screen.receive.info.ShieldedAddressInfoArgs
 import co.electriccoin.zcash.ui.screen.receive.info.ShieldedAddressInfoScreen
 import co.electriccoin.zcash.ui.screen.receive.info.TransparentAddressInfoArgs
 import co.electriccoin.zcash.ui.screen.receive.info.TransparentAddressInfoScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkScreen
 import co.electriccoin.zcash.ui.screen.request.RequestArgs
 import co.electriccoin.zcash.ui.screen.request.RequestScreen
 import co.electriccoin.zcash.ui.screen.restore.info.AndroidSeedInfo
@@ -340,9 +335,6 @@ fun NavGraphBuilder.walletNavGraph(
         dialogComposable<BalanceBreakdownArgs> { BalanceBreakdownScreen() }
         composable<CrashReportOptIn> { AndroidCrashReportOptIn() }
         composable<ThirdPartyScan> { AndroidThirdPartyScan() }
-        composable<ScanGiftCardArgs> { ScanGiftCardScreen(it.toRoute()) }
-        composable<PasteGiftCardLinkArgs> { PasteGiftCardLinkScreen() }
-        composable<RedeemGiftArgs> { RedeemGiftScreen(it.toRoute()) }
         dialogComposable<SwapAssetPickerArgs> { SwapAssetPickerScreen(it.toRoute()) }
         dialogComposable<SwapBlockchainPickerArgs> { SwapBlockchainPickerScreen(it.toRoute()) }
         dialogComposable<CurrencyConversionPickerArgs> { CurrencyConversionPickerScreen(it.toRoute()) }
@@ -394,6 +386,9 @@ fun NavGraphBuilder.walletNavGraph(
             it.contribute(this)
         }
         org.koin.mp.KoinPlatform.getKoin().getAll<LedgerNavContributor>().forEach {
+            it.contribute(this)
+        }
+        org.koin.mp.KoinPlatform.getKoin().getAll<GiftNavContributor>().forEach {
             it.contribute(this)
         }
     }

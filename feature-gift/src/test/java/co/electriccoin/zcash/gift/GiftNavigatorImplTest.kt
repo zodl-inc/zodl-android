@@ -1,7 +1,10 @@
-package co.electriccoin.zcash.ui.screen.redeemgift
+package co.electriccoin.zcash.gift
 
-import co.electriccoin.zcash.ui.common.gift.InAppGiftNavigator
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
+import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
+import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftArgs
+import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
+import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,15 +12,16 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The gift card flow's side of the address scanners' hand-over: a link is recognised by its shape and reaches the
- * redeem screen by id only, so it never ends up in a navigation route.
+ * The gift card flow's side of the address scanners' hand-over (ui-lib's ScanGiftCardLinkTest covers the scanners'
+ * side): a link is recognised by its shape and reaches the redeem screen by id only, so it never ends up in a
+ * navigation route.
  */
-class GiftNavigatorTest {
+class GiftNavigatorImplTest {
     private val store = GiftCardLinkStoreImpl()
 
     private val router = RecordingNavigationRouter()
 
-    private val navigator = InAppGiftNavigator(router, navigateToRedeemGiftCard(store, router))
+    private val navigator = GiftNavigatorImpl(router, navigateToRedeemGiftCard(store, router))
 
     @Test
     fun giftCardLinksAreRecognised() {

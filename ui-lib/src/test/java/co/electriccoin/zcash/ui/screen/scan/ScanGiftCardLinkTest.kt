@@ -1,12 +1,12 @@
 package co.electriccoin.zcash.ui.screen.scan
 
 import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
+import co.electriccoin.zcash.ui.common.gift.RecordingNavigationRouter
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
-import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
 import io.mockk.confirmVerified
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers

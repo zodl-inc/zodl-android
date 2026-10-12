@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.gift.R
 import co.electriccoin.zcash.ui.common.model.GiftCardException
 import co.electriccoin.zcash.ui.common.model.GiftCardRedemption
 import co.electriccoin.zcash.ui.common.model.GiftCardStatus

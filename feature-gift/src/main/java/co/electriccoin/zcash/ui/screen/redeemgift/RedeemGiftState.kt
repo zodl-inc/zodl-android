@@ -3,7 +3,7 @@ package co.electriccoin.zcash.ui.screen.redeemgift
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.gift.R
 import co.electriccoin.zcash.ui.common.model.GIFT_CARD_MEMO_SEPARATOR
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle

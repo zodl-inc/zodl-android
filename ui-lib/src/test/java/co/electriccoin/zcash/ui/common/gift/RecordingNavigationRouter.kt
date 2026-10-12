@@ -1,4 +1,4 @@
-package co.electriccoin.zcash.ui.screen.redeemgift
+package co.electriccoin.zcash.ui.common.gift
 
 import androidx.navigation.NavBackStackEntry
 import co.electriccoin.zcash.ui.BaseNavigationCommand
@@ -7,9 +7,12 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.reflect.KClass
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
+/**
+ * Records the navigation commands it is given. Twin of feature-gift's
+ * `co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter` test fixture, without its gift card route
+ * checks.
+ */
 internal class RecordingNavigationRouter : NavigationRouter {
     var backCount = 0
         private set
@@ -20,16 +23,6 @@ internal class RecordingNavigationRouter : NavigationRouter {
 
     /** Every [replaceFrom] call: the route popped back to, inclusive, and the routes added in its place. */
     val replacedFrom = mutableListOf<Pair<KClass<*>, List<Any>>>()
-
-    /**
-     * The redeem screens that replaced the gift card flow's screens from the gift card scanner on, one per
-     * [replaceFrom] call; fails on any other [replaceFrom] call.
-     */
-    fun redeemReplacingGiftCardScan(): List<RedeemGiftArgs> =
-        replacedFrom.map { (route, routes) ->
-            assertEquals(ScanGiftCardArgs::class, route)
-            assertIs<RedeemGiftArgs>(routes.single())
-        }
 
     override fun forward(vararg routes: Any) {
         forwardedRoutes.addAll(routes)

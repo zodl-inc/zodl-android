@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.common.gift.FakeGiftAppHooks
-import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
+import co.electriccoin.zcash.ui.common.gift.RecordingNavigationRouter
 import co.electriccoin.zcash.ui.screen.scan.thirdparty.ThirdPartyScan
 import kotlin.test.Test
 import kotlin.test.assertEquals

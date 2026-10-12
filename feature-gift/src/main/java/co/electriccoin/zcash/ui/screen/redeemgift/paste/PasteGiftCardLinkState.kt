@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.screen.redeemgift.paste
 
 import androidx.compose.runtime.Immutable
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.gift.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.TextFieldState
