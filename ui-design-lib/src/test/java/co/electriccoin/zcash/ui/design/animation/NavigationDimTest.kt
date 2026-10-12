@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.design.animation
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.graphics.Color
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_AMOUNT
+import co.electriccoin.zcash.ui.design.component.SCRIM_DARK_DIM_AMOUNT
 import co.electriccoin.zcash.ui.design.component.SCRIM_DIM_AMOUNT
 import co.electriccoin.zcash.ui.design.component.SCRIM_PURE_BLACK_DIM_AMOUNT
 import co.electriccoin.zcash.ui.design.component.sheetScrimMaxAmount
@@ -72,7 +73,7 @@ class NavigationDimTest {
     @Test
     fun pureBlackSheetDimIsDarkerThanNavigationDim() {
         assertEquals(SCRIM_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.LIGHT))
-        assertEquals(SCRIM_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.DARK))
+        assertEquals(SCRIM_DARK_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.DARK))
         assertEquals(SCRIM_PURE_BLACK_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.PURE_BLACK))
         assertTrue(sheetScrimMaxAmount(NavigationTheme.PURE_BLACK) > ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT)
     }

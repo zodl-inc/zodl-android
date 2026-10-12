@@ -32,11 +32,15 @@ private fun View.findDialogWindow(): Window? =
 internal fun currentSheetScrimMaxAmount(): Float = sheetScrimMaxAmount(currentNavigationTheme())
 
 /**
- * Opacity of the dim behind a fully open sheet on [theme]: [SCRIM_PURE_BLACK_DIM_AMOUNT] on the pure black theme,
- * where the lighter default barely shows, and [SCRIM_DIM_AMOUNT] elsewhere.
+ * Opacity of the dim behind a fully open sheet on [theme]: the dark themes dim harder than the light one, where a
+ * black dim already shows clearly.
  */
 internal fun sheetScrimMaxAmount(theme: NavigationTheme): Float =
-    if (theme == NavigationTheme.PURE_BLACK) SCRIM_PURE_BLACK_DIM_AMOUNT else SCRIM_DIM_AMOUNT
+    when (theme) {
+        NavigationTheme.LIGHT -> SCRIM_DIM_AMOUNT
+        NavigationTheme.DARK -> SCRIM_DARK_DIM_AMOUNT
+        NavigationTheme.PURE_BLACK -> SCRIM_PURE_BLACK_DIM_AMOUNT
+    }
 
 /**
  * Lets the window dim whatever lies behind it, in proportion to [fraction], the share of the sheet on screen, up to
@@ -88,11 +92,13 @@ internal fun sheetOpenFraction(
 }
 
 /**
- * Opacity of the black FLAG_DIM_BEHIND dim behind a fully open sheet on the light and dark themes: darker than the
- * iOS system sheet (black at 0.2) and Material3's default scrim (0.32), so a sheet stands out from the screen
- * behind it.
+ * Opacity of the black FLAG_DIM_BEHIND dim behind a fully open sheet on the light theme. Matches the iOS system
+ * sheet, whose dimming view darkens a white screen to #CCCCCC (black at 0.2, measured on the iOS 26.5 simulator).
  */
-internal const val SCRIM_DIM_AMOUNT = 0.4f
+internal const val SCRIM_DIM_AMOUNT = 0.2f
+
+/** Opacity of that dim on the dark theme, where the light theme's amount barely shows. */
+internal const val SCRIM_DARK_DIM_AMOUNT = 0.4f
 
 /**
  * Opacity of the dim behind a fully open sheet on the pure black theme: darker than the pure black navigation dim,
