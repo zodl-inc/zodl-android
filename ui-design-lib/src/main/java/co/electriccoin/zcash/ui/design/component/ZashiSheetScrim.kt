@@ -88,11 +88,11 @@ internal fun sheetOpenFraction(
 }
 
 /**
- * Opacity of the black FLAG_DIM_BEHIND dim behind a fully open sheet. Matches the iOS system sheet, whose dimming
- * view darkens a white screen to #CCCCCC (black at 0.2, measured on the iOS 26.5 simulator), rather than
- * Material3's default scrim of 0.32.
+ * Opacity of the black FLAG_DIM_BEHIND dim behind a fully open sheet on the light and dark themes: darker than the
+ * iOS system sheet (black at 0.2) and Material3's default scrim (0.32), so a sheet stands out from the screen
+ * behind it.
  */
-internal const val SCRIM_DIM_AMOUNT = 0.2f
+internal const val SCRIM_DIM_AMOUNT = 0.4f
 
 /**
  * Opacity of the dim behind a fully open sheet on the pure black theme: darker than the pure black navigation dim,
