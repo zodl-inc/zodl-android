@@ -12,7 +12,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import co.electriccoin.zcash.ui.design.animation.NavigationTheme
-import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT
 import co.electriccoin.zcash.ui.design.animation.currentNavigationTheme
 import kotlin.math.abs
 
@@ -33,11 +32,11 @@ private fun View.findDialogWindow(): Window? =
 internal fun currentSheetScrimMaxAmount(): Float = sheetScrimMaxAmount(currentNavigationTheme())
 
 /**
- * Opacity of the dim behind a fully open sheet on [theme]: as dark as the navigation dim on the pure black theme,
+ * Opacity of the dim behind a fully open sheet on [theme]: [SCRIM_PURE_BLACK_DIM_AMOUNT] on the pure black theme,
  * where the lighter default barely shows, and [SCRIM_DIM_AMOUNT] elsewhere.
  */
 internal fun sheetScrimMaxAmount(theme: NavigationTheme): Float =
-    if (theme == NavigationTheme.PURE_BLACK) NAV_DIM_PURE_BLACK_AMOUNT else SCRIM_DIM_AMOUNT
+    if (theme == NavigationTheme.PURE_BLACK) SCRIM_PURE_BLACK_DIM_AMOUNT else SCRIM_DIM_AMOUNT
 
 /**
  * Lets the window dim whatever lies behind it, in proportion to [fraction], the share of the sheet on screen, up to
@@ -94,5 +93,11 @@ internal fun sheetOpenFraction(
  * Material3's default scrim of 0.32.
  */
 internal const val SCRIM_DIM_AMOUNT = 0.2f
+
+/**
+ * Opacity of the dim behind a fully open sheet on the pure black theme: darker than the pure black navigation dim,
+ * so a sheet stands out further from the black screen behind it.
+ */
+internal const val SCRIM_PURE_BLACK_DIM_AMOUNT = 0.65f
 
 private const val DIM_AMOUNT_TOLERANCE = 0.001f
