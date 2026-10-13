@@ -14,7 +14,8 @@ import co.electriccoin.zcash.ui.design.component.listitem.checkbox.ZashiExpanded
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
-import co.electriccoin.zcash.ui.screen.connectkeystone.neworactive.KeystoneNewOrActiveArgs
+import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
+import co.electriccoin.zcash.ui.screen.connecthw.neworactive.HWNewOrActiveArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.selectkeystoneaccount.SelectKeystoneAccount
@@ -123,5 +124,6 @@ class SelectKeystoneAccountViewModel(
 
     private fun onBack() = navigationRouter.back()
 
-    private fun onConfirmClick() = navigationRouter.forward(KeystoneNewOrActiveArgs(args.ur))
+    private fun onConfirmClick() =
+        navigationRouter.forward(HWNewOrActiveArgs(HWWalletEnrollment.Keystone(args.ur)))
 }
