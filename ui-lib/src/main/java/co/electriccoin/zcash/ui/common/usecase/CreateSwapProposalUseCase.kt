@@ -8,7 +8,10 @@ import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
+import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
@@ -45,7 +48,8 @@ class CreateSwapProposalUseCase(
 ) {
     /**
      * Clears every proposal holder, then builds the proposal of [quote]. On failure it clears [swapRepository]'s
-     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds or error screen.
+     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds or error screen. A build
+     * cancelled midway clears every proposal too, so a proposal whose PCZT was never created cannot be confirmed.
      *
      * @return whether the proposal was built.
      */
@@ -56,6 +60,7 @@ class CreateSwapProposalUseCase(
             createProposal(quote)
             true
         } catch (e: CancellationException) {
+            clearProposals()
             throw e
         } catch (_: TexUnsupportedOnKSException) {
             swapRepository.clearQuote()
@@ -82,6 +87,30 @@ class CreateSwapProposalUseCase(
         keystoneProposalRepository.clear()
         ledgerProposalPipeline.clear()
     }
+
+    /**
+     * Whether the selected account already holds the whole deposit proposal of [quote]: one that pays it and, for a
+     * Keystone or Ledger account, whose PCZT was created.
+     */
+    suspend fun isBuilt(quote: SwapQuote): Boolean =
+        when (accountDataSource.getSelectedAccount()) {
+            is KeystoneAccount -> {
+                keystoneProposalRepository.transactionProposal.value.isDepositOf(quote) &&
+                    keystoneProposalRepository.getProposalPCZT() != null
+            }
+
+            is LedgerAccount -> {
+                ledgerProposalPipeline.transactionProposal.value.isDepositOf(quote) &&
+                    ledgerProposalPipeline.getProposalPCZT() != null
+            }
+
+            is ZashiAccount -> {
+                zashiProposalRepository.transactionProposal.value.isDepositOf(quote)
+            }
+        }
+
+    private fun TransactionProposal?.isDepositOf(quote: SwapQuote): Boolean =
+        (this as? SwapTransactionProposal)?.pays(quote) == true
 
     @Suppress("ThrowsCount")
     private suspend fun createProposal(quote: SwapQuote) {

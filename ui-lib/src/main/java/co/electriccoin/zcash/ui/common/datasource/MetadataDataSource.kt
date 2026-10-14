@@ -50,6 +50,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param slippage the slippage tolerance the swap was quoted with, in percent.
  * @param deadline the time after which the provider no longer honours the deposit.
  * @param affiliateFee the affiliate fee of the swap, in units of the origin asset.
+ * @param amountInFormatted the amount sent, in units of the origin asset.
+ * @param destinationAddress the address the user receives the swapped asset at.
  */
 data class SwapTrackingMetadata(
     val depositTxId: String? = null,
@@ -58,6 +60,8 @@ data class SwapTrackingMetadata(
     val slippage: BigDecimal? = null,
     val deadline: Instant? = null,
     val affiliateFee: BigDecimal? = null,
+    val amountInFormatted: BigDecimal? = null,
+    val destinationAddress: String? = null,
 )
 
 /**
@@ -270,6 +274,8 @@ class MetadataDataSourceImpl(
                                             slippage = tracking.slippage,
                                             deadline = tracking.deadline,
                                             affiliateFee = tracking.affiliateFee,
+                                            amountInFormatted = tracking.amountInFormatted,
+                                            destinationAddress = tracking.destinationAddress,
                                         )
                                     }
                         ),

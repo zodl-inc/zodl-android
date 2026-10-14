@@ -63,6 +63,8 @@ internal class SwapQuoteVM(
 ) : ViewModel() {
     private var selectProviderJob: Job? = null
 
+    private var selectingProvider: SwapProvider? = null
+
     val state: StateFlow<SwapQuoteState?> =
         combine(
             swapRepository.quote.filterNotNull(),
@@ -117,9 +119,15 @@ internal class SwapQuoteVM(
             onSelectProvider = ::onSelectProvider
         )
 
-    /** Waits for the previous selection to stop before the next one starts, so two never build proposals at once. */
+    /**
+     * A tap on the provider whose selection is still running is ignored, so it cannot cancel that selection's
+     * proposal build. A tap on another provider waits for the running selection to stop before it starts, so two
+     * never build proposals at once.
+     */
     private fun onSelectProvider(provider: SwapProvider) {
         val previous = selectProviderJob
+        if (previous?.isActive == true && selectingProvider == provider) return
+        selectingProvider = provider
         selectProviderJob =
             viewModelScope.launch {
                 previous?.cancelAndJoin()

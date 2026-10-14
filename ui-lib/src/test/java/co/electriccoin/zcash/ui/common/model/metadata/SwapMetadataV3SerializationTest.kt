@@ -30,6 +30,8 @@ class SwapMetadataV3SerializationTest {
         assertNull(record.slippage)
         assertNull(record.deadline)
         assertNull(record.affiliateFee)
+        assertNull(record.amountInFormatted)
+        assertNull(record.destinationAddress)
         assertEquals("t1neardeposit", record.swapKey)
     }
 
@@ -37,7 +39,17 @@ class SwapMetadataV3SerializationTest {
     fun aRecordWithoutTrackingFieldsEncodesNoneOfThem() {
         val encoded = Json.encodeToString(Json.decodeFromString<SwapMetadataV3>(LEGACY_RECORD))
 
-        listOf("depositTxId", "chainId", "swapId", "slippage", "deadline", "affiliateFee", "swapKey").forEach {
+        listOf(
+            "depositTxId",
+            "chainId",
+            "swapId",
+            "slippage",
+            "deadline",
+            "affiliateFee",
+            "amountInFormatted",
+            "destinationAddress",
+            "swapKey"
+        ).forEach {
             assertFalse(encoded.contains("\"$it\""), "$it must not be written: $encoded")
         }
     }
@@ -56,6 +68,8 @@ class SwapMetadataV3SerializationTest {
                     slippage = BigDecimal("2"),
                     deadline = Instant.ofEpochMilli(1_800_000_000_000),
                     affiliateFee = BigDecimal("0.001"),
+                    amountInFormatted = BigDecimal("0.1"),
+                    destinationAddress = "bc1qdestination",
                 )
 
         assertEquals(record, Json.decodeFromString<SwapMetadataV3>(Json.encodeToString(record)))

@@ -198,6 +198,67 @@ class SwapQuoteVMTest {
             assertEquals(listOf("maya started", "maya stopped", "near started"), events)
         }
 
+    /**
+     * A second tap on the provider whose selection is still building its proposal is ignored: cancelling that
+     * build would leave Confirm loading with no rebuild to follow.
+     */
+    @Test
+    fun aDoubleTapWhileTheSelectionIsBuildingIsIgnored() =
+        runTest {
+            val events = mutableListOf<String>()
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
+            coEvery { selectSwapProvider(SwapProvider.MAYA) } coAnswers {
+                events += "maya started"
+                try {
+                    awaitCancellation()
+                } finally {
+                    events += "maya stopped"
+                }
+            }
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    otherQuotes = listOf(quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")),
+                    selectSwapProvider = selectSwapProvider
+                )
+            collect(vm)
+            val maya =
+                assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
+                    .rows
+                    .first { it.provider == SwapProvider.MAYA }
+
+            maya.onClick()
+            maya.onClick()
+
+            assertEquals(listOf("maya started"), events)
+            coVerify(exactly = 1) { selectSwapProvider(SwapProvider.MAYA) }
+        }
+
+    /** Once the selection finished, tapping the same provider again runs it again, so a missing build is redone. */
+    @Test
+    fun aTapAfterTheSelectionFinishedRunsItAgain() =
+        runTest {
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>(relaxed = true)
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    otherQuotes = listOf(quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")),
+                    selectSwapProvider = selectSwapProvider
+                )
+            collect(vm)
+            val maya =
+                assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
+                    .rows
+                    .first { it.provider == SwapProvider.MAYA }
+
+            maya.onClick()
+            maya.onClick()
+
+            coVerify(exactly = 2) { selectSwapProvider(SwapProvider.MAYA) }
+        }
+
     private fun quote(provider: SwapProvider, depositAddress: String) =
         FakeSwapQuote(
             destinationAsset = destinationAsset,

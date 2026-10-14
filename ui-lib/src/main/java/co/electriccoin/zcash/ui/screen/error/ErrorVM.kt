@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.SwapProposalStaleException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.LedgerOperationUnsupportedException
@@ -154,15 +155,18 @@ class ErrorVM(
 
     /**
      * [LedgerOperationUnsupportedException] is a product limitation, not a failure — it gets its
-     * own copy instead of the generic title plus a stack trace, and so does [SwapQuoteExpiredException], which
-     * only asks for a new quote.
+     * own copy instead of the generic title plus a stack trace, and so do [SwapQuoteExpiredException] and
+     * [SwapProposalStaleException], which only ask for a new quote.
      */
     private fun createGeneralErrorState(args: ErrorArgs.General) =
         ErrorState(
             title =
                 when (args.exception) {
                     is LedgerOperationUnsupportedException -> stringRes(R.string.ledger_unsupported_title)
-                    is SwapQuoteExpiredException -> stringRes(R.string.swapAndPay_quoteUnavailable)
+
+                    is SwapQuoteExpiredException,
+                    is SwapProposalStaleException -> stringRes(R.string.swapAndPay_quoteUnavailable)
+
                     else -> stringRes(R.string.error_general_title)
                 },
             message =
@@ -171,7 +175,8 @@ class ErrorVM(
                         stringRes(R.string.ledger_unsupported_message)
                     }
 
-                    is SwapQuoteExpiredException -> {
+                    is SwapQuoteExpiredException,
+                    is SwapProposalStaleException -> {
                         stringRes(R.string.swap_quoteUnavailableSwap)
                     }
 

@@ -294,6 +294,8 @@ class MetadataRepositoryImpl(
             slippage = slippage,
             deadline = deadline,
             affiliateFee = affiliateFee,
+            amountInFormatted = amountInFormatted,
+            destinationAddress = destinationAddress,
         )
     }
 
@@ -436,6 +438,8 @@ data class TransactionSwapMetadata(
     val slippage: BigDecimal? = null,
     val deadline: Instant? = null,
     val affiliateFee: BigDecimal? = null,
+    val amountInFormatted: BigDecimal? = null,
+    val destinationAddress: String? = null,
 ) {
     /** The identity of this swap; see [swapMetadataKey]. */
     val swapKey: String

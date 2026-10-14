@@ -68,6 +68,7 @@ class CommonTransactionDetailMapper {
         }
     }
 
+    /** The origin side stays unset, as while loading, when the status knows no amount sent. */
     fun createTransactionDetailQuoteHeaderState(
         swap: SwapQuoteStatus?,
         originAsset: SwapAsset?,
@@ -76,16 +77,22 @@ class CommonTransactionDetailMapper {
         if (swap == null || originAsset == null || destinationAsset == null) {
             return SwapQuoteHeaderState(null, null)
         }
+        val amountIn = swap.amountInFormatted
+        val amountInUsd = swap.amountInUsd
         return SwapQuoteHeaderState(
             from =
-                SwapTokenAmountState(
-                    bigIcon = originAsset.swapQuoteTokenIcon(),
-                    smallIcon = originAsset.swapQuoteChainIcon(isShielded = true),
-                    amount = stringResByNumber(swap.amountInFormatted),
-                    fiatAmount = stringResByDynamicCurrencyNumber(swap.amountInUsd, FiatCurrency.USD.symbol),
-                    token = stringRes(originAsset.tokenTicker),
-                    chain = originAsset.chainName
-                ),
+                if (amountIn != null && amountInUsd != null) {
+                    SwapTokenAmountState(
+                        bigIcon = originAsset.swapQuoteTokenIcon(),
+                        smallIcon = originAsset.swapQuoteChainIcon(isShielded = true),
+                        amount = stringResByNumber(amountIn),
+                        fiatAmount = stringResByDynamicCurrencyNumber(amountInUsd, FiatCurrency.USD.symbol),
+                        token = stringRes(originAsset.tokenTicker),
+                        chain = originAsset.chainName
+                    )
+                } else {
+                    null
+                },
             to =
                 SwapTokenAmountState(
                     bigIcon = destinationAsset.swapQuoteTokenIcon(),

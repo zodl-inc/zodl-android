@@ -76,6 +76,14 @@ class SwapAggregatorRepositoryImpl(
 
     private var slowProviderJob: Job? = null
 
+    /**
+     * Identifies the current round; [startRound] bumps it under [roundLock], so a slow-provider watcher of an
+     * earlier round that is already past its last suspension point cannot apply its timeout to this one.
+     */
+    private var round = 0L
+
+    private val roundLock = Any()
+
     override val assets: StateFlow<SwapAssetsData> =
         combine(swapRepositories.values.map { it.assets }) { snapshots -> mergeAssets(snapshots.toList()) }
             .stateIn(
@@ -205,28 +213,39 @@ class SwapAggregatorRepositoryImpl(
     }
 
     private fun startRound() {
-        slowProviderJob?.cancel()
-        slowProviderJob = null
-        selectedProvider.update { null }
-        roundError.update { null }
-        timedOut.update { emptyMap() }
+        synchronized(roundLock) {
+            round++
+            slowProviderJob?.cancel()
+            slowProviderJob = null
+            selectedProvider.update { null }
+            roundError.update { null }
+            timedOut.update { emptyMap() }
+        }
     }
 
     /**
      * Once [SLOW_PROVIDER_TIMEOUT] has passed and one of the [providers] asked offered a quote, settles each one
      * still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
-     * keeps waiting for whichever provider answers first.
+     * keeps waiting for whichever provider answers first, and the watcher ends once no provider is loading. The
+     * timeout is applied only while the round it was started for is still current.
      */
     private fun watchSlowProviders(mode: SwapMode, providers: List<SwapProvider>) {
         if (providers.size < 2) return
+        val watchedRound = synchronized(roundLock) { round }
         slowProviderJob =
             scope.launch {
                 delay(SLOW_PROVIDER_TIMEOUT)
                 val repositories =
                     providers.mapNotNull { provider -> swapRepositories[provider]?.let { provider to it } }
-                combine(repositories.map { (_, repository) -> repository.quote }) { it.toList() }
-                    .first { results -> results.any { it is SwapQuoteData.Success } }
-                    .forEachIndexed { index, result ->
+                val results =
+                    combine(repositories.map { (_, repository) -> repository.quote }) { it.toList() }
+                        .first { results ->
+                            results.any { it is SwapQuoteData.Success } || results.none { it == SwapQuoteData.Loading }
+                        }
+                if (results.none { it is SwapQuoteData.Success }) return@launch
+                synchronized(roundLock) {
+                    if (round != watchedRound) return@launch
+                    results.forEachIndexed { index, result ->
                         if (result == SwapQuoteData.Loading) {
                             val (provider, repository) = repositories[index]
                             val timeout = SwapQuoteData.Error(mode, SwapQuoteTimeoutException())
@@ -234,6 +253,7 @@ class SwapAggregatorRepositoryImpl(
                             repository.clearQuote()
                         }
                     }
+                }
             }
     }
 

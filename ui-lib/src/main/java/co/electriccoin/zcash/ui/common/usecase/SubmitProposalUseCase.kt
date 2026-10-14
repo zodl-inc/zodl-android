@@ -51,10 +51,20 @@ class SubmitProposalUseCase(
      * Submit Zashi proposal and navigate to Transaction Progress screen, navigate to Keystone PCZT flow, or open
      * the Ledger sign sheet over the confirmation screen. A swap deposit that does not pay the quote on screen,
      * such as one tapped right after another provider was picked and before its proposal was rebuilt, is ignored;
-     * one whose quote has expired is stopped by [ExpiredSwapQuoteGuardUseCase] instead.
+     * one whose quote has expired is stopped by [ExpiredSwapQuoteGuardUseCase] instead. Both are checked before
+     * the biometric prompt, so the user is never asked to authenticate a deposit that cannot go out, and the guard
+     * runs again once the prompt is passed, because the user can sit on it past the quote deadline.
      */
     suspend operator fun invoke() {
         try {
+            val account = accountDataSource.getSelectedAccount()
+            val proposal =
+                when (account) {
+                    is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
+                    is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
+                    is ZashiAccount -> zashiProposalRepository.getTransactionProposal()
+                }
+            if (isStopped(proposal)) return
             biometricRepository.requestBiometrics(
                 request =
                     BiometricRequest(
@@ -65,17 +75,6 @@ class SubmitProposalUseCase(
                             )
                     )
             )
-            val account = accountDataSource.getSelectedAccount()
-            val proposal =
-                when (account) {
-                    is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
-                    is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
-                    is ZashiAccount -> zashiProposalRepository.getTransactionProposal()
-                }
-            if (proposal is SwapTransactionProposal && !expiredSwapQuoteGuard.paysSelectedQuote(proposal)) {
-                Twig.warn { "Swap deposit confirmed for a quote that is no longer selected; ignored" }
-                return
-            }
             if (expiredSwapQuoteGuard(proposal)) return
             if (proposal is SwapTransactionProposal) {
                 val selectedSwapAsset = proposal.quote.destinationAsset
@@ -105,6 +104,18 @@ class SubmitProposalUseCase(
             // do nothing
         }
     }
+
+    /**
+     * Whether [proposal] must not go out: a swap deposit that no longer pays the selected quote is ignored, and one
+     * whose quote has expired is stopped by [ExpiredSwapQuoteGuardUseCase].
+     */
+    private suspend fun isStopped(proposal: TransactionProposal): Boolean =
+        if (proposal is SwapTransactionProposal && !expiredSwapQuoteGuard.paysSelectedQuote(proposal)) {
+            Twig.warn { "Swap deposit confirmed for a quote that is no longer selected; ignored" }
+            true
+        } else {
+            expiredSwapQuoteGuard(proposal)
+        }
 
     private fun submitZashiProposal(proposal: TransactionProposal) {
         scope.launch {

@@ -74,9 +74,9 @@ fun SwapInfoView(state: SwapInfoState) {
 
 /** Every swap provider's logo, each after the first overlapping the one before it. */
 @Composable
-private fun OverlappingProviderIcons(icons: List<ImageResource>) {
+private fun OverlappingProviderIcons(icons: List<ImageResource.ByDrawable>) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        icons.filterIsInstance<ImageResource.ByDrawable>().forEachIndexed { index, icon ->
+        icons.forEachIndexed { index, icon ->
             if (index == 0) {
                 Image(painterResource(icon.resource), contentDescription = null)
             } else {
@@ -99,4 +99,4 @@ private fun OverlappingProviderIcons(icons: List<ImageResource>) {
 
 @PreviewScreens
 @Composable
-private fun Preview() = ZcashTheme { SwapInfoView(state = SwapInfoState(onBack = {}, onLearnMoreClick = {})) }
+private fun Preview() = ZcashTheme { SwapInfoView(state = SwapInfoState.preview) }

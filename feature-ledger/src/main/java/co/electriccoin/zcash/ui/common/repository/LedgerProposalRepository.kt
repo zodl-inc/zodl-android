@@ -102,8 +102,6 @@ interface LedgerProposalRepository : LedgerProposalPipeline {
     fun failSignedSessionWithoutProposal()
 
     suspend fun submit(): SubmitResult
-
-    fun getProposalPCZT(): Pczt?
 }
 
 @Suppress("TooManyFunctions")

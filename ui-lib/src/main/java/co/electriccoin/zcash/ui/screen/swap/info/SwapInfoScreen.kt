@@ -1,23 +1,17 @@
 package co.electriccoin.zcash.ui.screen.swap.info
 
 import androidx.compose.runtime.Composable
-import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.screen.ExternalUrl
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
-import org.koin.compose.koinInject
+import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun SwapInfoScreen() {
-    val navigationRouter = koinInject<NavigationRouter>()
-    val state =
-        SwapInfoState(
-            onBack = { navigationRouter.back() },
-            onLearnMoreClick = { navigationRouter.replace(ExternalUrl(LEARN_MORE_URL)) }
-        )
+    val vm = koinViewModel<SwapInfoVM>()
+    val state by vm.state.collectAsStateWithLifecycle()
     SwapInfoView(state)
 }
 
 @Serializable
 data object SwapInfoArgs
-
-private const val LEARN_MORE_URL = "https://support.zodl.com/article/26-swapping-into-zec"

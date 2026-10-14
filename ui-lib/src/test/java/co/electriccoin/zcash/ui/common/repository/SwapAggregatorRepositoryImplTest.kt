@@ -359,6 +359,31 @@ class SwapAggregatorRepositoryImplTest {
             timed.cancelScope()
         }
 
+    /**
+     * Once every provider settled without a quote the watcher ends instead of staying parked, so a quote that
+     * shows up later for the round never times the other provider out.
+     */
+    @Test
+    fun theWatcherEndsWhenEveryProviderSettledWithoutAQuote() =
+        runTest {
+            val timed = timedAggregator()
+            val composite = CompositeSwapAsset(listOf(nearBtc, mayaBtc))
+            timed.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, composite, BigDecimal("2"))
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+            advanceTimeBy(16.seconds)
+            runCurrent()
+
+            maya.quoteFlow.value = SwapQuoteData.Loading
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            advanceTimeBy(60.seconds)
+            runCurrent()
+
+            assertEquals(0, maya.clearQuoteCallCount)
+            assertEquals(SwapQuoteData.Loading, maya.quoteFlow.value)
+            timed.cancelScope()
+        }
+
     /** A new round drops the previous round's timeouts. */
     @Test
     fun aNewRoundClearsTheTimeoutsOfThePreviousOne() =

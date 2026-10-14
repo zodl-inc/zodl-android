@@ -44,6 +44,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
@@ -226,27 +227,58 @@ class SwapkitSwapDataSourceTest {
             assertFailsWith<SwapSizeExceededException> { requestQuote() }
         }
 
-    /** The memo names the buy token by its bare `CHAIN.TICKER`, as live Maya memos do, against the loaded catalog. */
+    /**
+     * The memo names the buy token by its bare `CHAIN.TICKER`, as live Maya memos do. A quote requested before the
+     * catalog loaded loads `/tokens` itself to check it, once.
+     */
     @Test
-    fun aBareTokenMemoIsAcceptedOnceTheCatalogLoaded() =
+    fun aBareTokenMemoIsCheckedAgainstACatalogLoadedOnDemand() =
         runBlocking<Unit> {
             val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
-            coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
-                SwapkitTokensResponseDto(
-                    tokens =
-                        listOf(
-                            SwapkitTokenDto(chain = "ZEC", identifier = "ZEC.ZEC", decimals = 8),
-                            SwapkitTokenDto(chain = "ETH", identifier = ETH_USDC, decimals = 6),
-                        )
-                )
-            coEvery { swapkitApiProvider.getPrices(any()) } returns emptyList()
             val memo = "=:ETH.USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-            givenQuote(routes = listOf(route().copy(buyAsset = ETH_USDC)), swap = swapResponse(memo = memo))
+            givenQuote(
+                routes = listOf(route().copy(buyAsset = ETH_USDC)),
+                swap = swapResponse(memo = memo),
+                catalog = listOf("ZEC.ZEC", ETH_USDC)
+            )
+
+            assertEquals(memo, requestQuote(destinationAsset = usdc).depositMemo)
+            assertEquals(memo, requestQuote(destinationAsset = usdc).depositMemo)
+
+            coVerify(exactly = 1) { swapkitApiProvider.getSupportedTokens("MAYACHAIN") }
+        }
+
+    /** Two tokens of one chain and ticker make a bare `CHAIN.TICKER` memo ambiguous, which is a mismatch. */
+    @Test
+    fun aBareTokenMemoNamingSeveralCatalogAssetsIsAMismatch() =
+        runBlocking<Unit> {
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            val memo = "=:ETH.USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+            givenQuote(
+                routes = listOf(route().copy(buyAsset = ETH_USDC)),
+                swap = swapResponse(memo = memo),
+                catalog = listOf("ZEC.ZEC", ETH_USDC, "ETH.USDC-0XOTHER")
+            )
 
             assertFailsWith<SwapQuoteMismatchException> { requestQuote(destinationAsset = usdc) }
+        }
 
-            dataSource.getSupportedTokens()
-            assertEquals(memo, requestQuote(destinationAsset = usdc).depositMemo)
+    /**
+     * Without a catalog the memo cannot be verified, so the quote is unusable: never a mismatch, which would be
+     * reported as one and win over another provider's real error.
+     */
+    @Test
+    fun anEmptyCatalogMakesTheQuoteUnusableNotAMismatch() =
+        runBlocking<Unit> {
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            val memo = "=:ETH.USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+            givenQuote(
+                routes = listOf(route().copy(buyAsset = ETH_USDC)),
+                swap = swapResponse(memo = memo),
+                catalog = emptyList()
+            )
+
+            assertFailsWith<SwapQuoteUnusableException> { requestQuote(destinationAsset = usdc) }
         }
 
     @Test
@@ -354,9 +386,12 @@ class SwapkitSwapDataSourceTest {
             assertEquals(BigDecimal("0.1"), status.depositedAmountFormatted)
         }
 
-    /** A deposit still unseen an hour past its deadline will never be swapped: the swap failed, which is final. */
+    /**
+     * A deposit still unseen an hour past its deadline is reported as expired, not failed: the memo has no expiry
+     * and Maya may still execute it. Expired is terminal; the detail screen checks the status again when opened.
+     */
     @Test
-    fun aDepositUnseenPastTheDeadlineAndGraceFailed() =
+    fun aDepositUnseenPastTheDeadlineAndGraceExpired() =
         runBlocking<Unit> {
             givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
             val deadline = Instant.ofEpochSecond(EXPIRATION)
@@ -366,8 +401,41 @@ class SwapkitSwapDataSourceTest {
 
             now = (deadline + Duration.ofMinutes(61)).toKotlinInstant()
             val status = dataSource.checkSwapStatus(metadata(deadline), listOf(zec, btc))
-            assertEquals(SwapStatus.FAILED, status.status)
+            assertEquals(SwapStatus.EXPIRED, status.status)
             assertEquals(true, status.status.isTerminal)
+        }
+
+    /** A deposit `/track` has not seen yet shows the amount sent and the recipient saved with the swap. */
+    @Test
+    fun anUnseenDepositShowsTheSavedAmountAndRecipient() =
+        runBlocking<Unit> {
+            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+
+            val status =
+                dataSource.checkSwapStatus(
+                    metadata().copy(amountInFormatted = BigDecimal("0.1"), destinationAddress = DESTINATION),
+                    supportedTokens = listOf(zec, btc)
+                )
+
+            assertEquals(BigDecimal("0.1"), status.amountInFormatted)
+            assertEquals(0, BigDecimal("3").compareTo(status.amountInUsd))
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+        }
+
+    /**
+     * A record saved without them leaves the amount sent and the recipient unset, never zero or Maya's deposit
+     * address.
+     */
+    @Test
+    fun anUnseenDepositWithoutSavedValuesLeavesThemUnset() =
+        runBlocking<Unit> {
+            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+
+            val status = dataSource.checkSwapStatus(metadata(), supportedTokens = listOf(zec, btc))
+
+            assertNull(status.amountInFormatted)
+            assertNull(status.amountInUsd)
+            assertNull(status.destinationAddress)
         }
 
     private fun givenTrack(response: SwapkitTrackResponseDto) {
@@ -409,9 +477,17 @@ class SwapkitSwapDataSourceTest {
     private fun givenQuote(
         routes: List<SwapkitRouteDto> = listOf(route()),
         swap: SwapkitSwapResponseDto = swapResponse(),
+        catalog: List<String> = listOf("ZEC.ZEC", "BTC.BTC"),
     ) {
         coEvery { swapkitApiProvider.requestQuote(any()) } returns SwapkitQuoteResponseDto(routes = routes)
         coEvery { swapkitApiProvider.buildSwap(any()) } returns swap
+        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
+            SwapkitTokensResponseDto(
+                tokens =
+                    catalog.map { identifier ->
+                        SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
+                    }
+            )
     }
 
     private fun route(providers: List<String> = listOf("MAYACHAIN_STREAMING")) =

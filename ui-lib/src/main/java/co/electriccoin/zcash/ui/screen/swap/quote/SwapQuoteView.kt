@@ -536,93 +536,12 @@ fun SwapQuoteInfo(
 
 @PreviewScreens
 @Composable
-private fun SuccessPreview() =
-    ZcashTheme {
-        SwapQuoteView(
-            state =
-                SwapQuoteState.Success(
-                    from =
-                        SwapTokenAmountState(
-                            bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                            smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_shielded),
-                            amount = stringRes("0.0000004214"),
-                            fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
-                            chain = stringRes("Chain"),
-                            token = stringRes("Token")
-                        ),
-                    to =
-                        SwapTokenAmountState(
-                            bigIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
-                            smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
-                            amount = stringRes("0.0000004214"),
-                            fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
-                            chain = stringRes("Chain"),
-                            token = stringRes("Token")
-                        ),
-                    items =
-                        listOf(
-                            SwapQuoteInfoItem(
-                                description = stringRes("Pay from"),
-                                title = stringRes("Zodl").withStyle(),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("Pay to"),
-                                title = stringResByAddress("Asdwae12easdasd"),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("ZEC transaction fee"),
-                                title = stringRes(Zatoshi(1231234)).withStyle(),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("Max slippage 1%"),
-                                title = stringRes(Zatoshi(1231234)).withStyle(),
-                                subtitle = stringResByDynamicCurrencyNumber(23, "$").withStyle()
-                            )
-                        ),
-                    amount =
-                        SwapQuoteInfoItem(
-                            description = stringRes("Total amount"),
-                            title = stringRes(Zatoshi(123213)).withStyle(),
-                            subtitle = stringResByDynamicCurrencyNumber(12312, "$").withStyle()
-                        ),
-                    primaryButton =
-                        ButtonState(
-                            text = stringRes("Confirm"),
-                            onClick = {}
-                        ),
-                    onBack = {},
-                    rotateIcon = false,
-                    providerIcon = imageRes(R.drawable.ic_provider_near),
-                    infoText = stringRes("Total amount includes max slippage of 0.5%."),
-                    title = stringRes("Pay now")
-                )
-        )
-    }
+private fun SuccessPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.preview) }
 
 @PreviewScreens
 @Composable
-private fun ErrorPreview() =
-    ZcashTheme {
-        SwapQuoteView(
-            state =
-                SwapQuoteState.Error(
-                    icon = imageRes(R.drawable.ic_zec_round_full),
-                    title = stringRes("Title"),
-                    subtitle = stringRes("Subtitle"),
-                    negativeButton =
-                        ButtonState(
-                            text = stringRes("Negative"),
-                            onClick = {}
-                        ),
-                    positiveButton =
-                        ButtonState(
-                            text = stringRes("Positive"),
-                            onClick = {}
-                        ),
-                    onBack = {}
-                )
-        )
-    }
+private fun ComparisonPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewComparison) }
+
+@PreviewScreens
+@Composable
+private fun ErrorPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewError) }

@@ -133,6 +133,13 @@ data class SwapMetadataV3(
     @SerialName("affiliateFee")
     @Serializable(BigDecimalSerializer::class)
     val affiliateFee: BigDecimal? = null,
+    /** The amount sent, in units of the origin asset. */
+    @SerialName("amountInFormatted")
+    @Serializable(BigDecimalSerializer::class)
+    val amountInFormatted: BigDecimal? = null,
+    /** The address the user receives the swapped asset at. */
+    @SerialName("destinationAddress")
+    val destinationAddress: String? = null,
 ) {
     @Transient
     val totalFeesUsd: BigDecimal = checkNotNull(totalFeesUsdInternal ?: totalUSDFeesInternal)

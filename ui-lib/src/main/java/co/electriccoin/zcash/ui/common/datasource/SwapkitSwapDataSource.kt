@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui.common.datasource
 
 import cash.z.ecc.android.sdk.model.Memo
 import co.electriccoin.zcash.spackle.Twig
-import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
@@ -64,16 +63,15 @@ class SwapkitSwapDataSource(
 ) : SwapDataSource {
     /**
      * The identifiers of every asset the last [getSupportedTokens] listed, which tell the memo guard whether a
-     * memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded, so such
-     * a memo is rejected until then.
+     * memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded; a quote
+     * requested before then loads it itself (see [requireCatalogAssetIds]).
      */
     @Volatile
     private var catalogAssetIds: Set<String> = emptySet()
 
     override suspend fun getSupportedTokens(): List<SwapAsset> =
         withContext(Dispatchers.Default) {
-            val listed = swapkitApiProvider.getSupportedTokens(config.tokensNamespace).tokens
-            catalogAssetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
+            val listed = loadCatalog()
             val tokens =
                 listed
                     .filterNot { token -> config.excludedIdentifierPrefixes.any { token.identifier.startsWith(it) } }
@@ -81,6 +79,22 @@ class SwapkitSwapDataSource(
             val prices = loadPrices(tokens.map { it.identifier })
             tokens.map { buildSwapAsset(it, prices[it.identifier]) }
         }
+
+    private suspend fun loadCatalog(): List<SwapkitTokenDto> {
+        val listed = swapkitApiProvider.getSupportedTokens(config.tokensNamespace).tokens
+        catalogAssetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
+        return listed
+    }
+
+    /**
+     * The catalog the memo guard checks against, loading `/tokens` when no list has loaded yet. Without a catalog
+     * a memo naming its token by a bare `CHAIN.TICKER` cannot be verified, so the quote is unusable rather than
+     * reported as a mismatch.
+     */
+    private suspend fun requireCatalogAssetIds(): Set<String> {
+        if (catalogAssetIds.isEmpty()) loadCatalog()
+        return catalogAssetIds.ifEmpty { throw SwapQuoteUnusableException("the asset catalog is empty") }
+    }
 
     private suspend fun loadPrices(identifiers: List<String>): Map<String, BigDecimal> =
         if (identifiers.isEmpty()) {
@@ -244,7 +258,7 @@ class SwapkitSwapDataSource(
             destinationAddress = destinationAddress,
             refundAddress = refundAddress,
             minAmountOutFormatted = minAmountOutFormatted,
-            catalogAssetIds = catalogAssetIds
+            catalogAssetIds = requireCatalogAssetIds()
         )
 
         val metaPrices =
@@ -310,8 +324,12 @@ class SwapkitSwapDataSource(
      * Tracks the deposit by its transaction id. `/track` echoes neither the quote nor its USD prices, so the
      * slippage, the deadline and the affiliate fee come from [swapMetadata] and the USD values from the loaded
      * asset prices. A deposit `/track` has not seen yet answers `not_started` with blank assets and a zero amount:
-     * the status is then built from [swapMetadata], and every missing field keeps the quoted value. A deposit still
-     * unseen once the persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed is reported as failed.
+     * the status is then built from [swapMetadata], and every missing field keeps the saved value, or stays unset
+     * when none was saved. A deposit still unseen once the persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has
+     * passed is reported as expired rather than failed: the memo carries no expiry, so the provider may still
+     * execute it. Expired is terminal, so background polling stops, but the transaction detail screen checks the
+     * status again whenever it is opened and saves what `/track` reports then, so a late swap still ends up shown
+     * as completed or refunded.
      */
     override suspend fun checkSwapStatus(
         swapMetadata: TransactionSwapMetadata,
@@ -334,7 +352,7 @@ class SwapkitSwapDataSource(
         val deadline = swapMetadata.statusDeadline()
         val status = mapStatus(response.status, deadline)
         val depositedAmount = response.fromAmount.positive()
-        val amountIn = depositedAmount ?: BigDecimal.ZERO
+        val amountIn = depositedAmount ?: swapMetadata.amountInFormatted
         val amountOut = response.toAmount.positive() ?: swapMetadata.amountOutFormatted
 
         return SwapkitSwapQuoteStatus(
@@ -342,13 +360,11 @@ class SwapkitSwapDataSource(
             destinationAsset = destinationAsset,
             depositAddress = addressResolver.depositAddress(swapMetadata.depositAddress, originAsset),
             destinationAddress =
-                response.toAddress
-                    .nonBlank()
-                    ?.let { addressResolver.destinationAddress(it, originAsset) }
-                    ?: DynamicSwapAddress(swapMetadata.depositAddress),
+                (response.toAddress.nonBlank() ?: swapMetadata.destinationAddress)
+                    ?.let { addressResolver.destinationAddress(it, originAsset) },
             status = status,
             amountInFormatted = amountIn,
-            amountInUsd = amountIn.toUsd(originAsset),
+            amountInUsd = amountIn?.toUsd(originAsset),
             amountOutFormatted = amountOut,
             amountOutUsd = amountOut.toUsd(destinationAsset),
             amountInFee = swapMetadata.affiliateFee ?: BigDecimal.ZERO,
@@ -383,7 +399,7 @@ class SwapkitSwapDataSource(
             "refunded" -> SwapStatus.REFUNDED
             "failed" -> SwapStatus.FAILED
             "swapping" -> SwapStatus.PROCESSING
-            STATUS_NOT_STARTED if clock.now() > deadline + UNSEEN_DEPOSIT_GRACE -> SwapStatus.FAILED
+            STATUS_NOT_STARTED if clock.now() > deadline + UNSEEN_DEPOSIT_GRACE -> SwapStatus.EXPIRED
             else -> SwapStatus.PENDING
         }
 

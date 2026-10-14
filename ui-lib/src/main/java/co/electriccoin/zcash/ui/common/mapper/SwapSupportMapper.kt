@@ -48,7 +48,7 @@ class SwapSupportMapper {
             }
 
             SwapStatus.INCOMPLETE_DEPOSIT -> {
-                createIncompleteDepositMessage(quoteStatus)
+                quoteStatus.amountInFormatted?.let { createIncompleteDepositMessage(quoteStatus, it) }
             }
 
             SwapStatus.PROCESSING -> {
@@ -97,9 +97,12 @@ class SwapSupportMapper {
             null
         }
 
-    private fun createIncompleteDepositMessage(quoteStatus: SwapQuoteStatus): ZashiMessageState {
+    private fun createIncompleteDepositMessage(
+        quoteStatus: SwapQuoteStatus,
+        amountInFormatted: BigDecimal
+    ): ZashiMessageState {
         val missingAmount =
-            (quoteStatus.amountInFormatted - (quoteStatus.depositedAmountFormatted ?: BigDecimal.ZERO))
+            (amountInFormatted - (quoteStatus.depositedAmountFormatted ?: BigDecimal.ZERO))
                 .coerceAtLeast(BigDecimal.ZERO)
 
         val deadline =

@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
@@ -39,16 +40,49 @@ class SelectSwapProviderUseCaseTest {
             }
         }
 
-    /** Tapping the provider already shown keeps its proposal; nothing is dropped or rebuilt. */
+    /** Tapping the provider already shown keeps its fully built proposal; nothing is dropped or rebuilt. */
     @Test
     fun tappingTheShownProviderChangesNothing() =
         runBlocking {
             val repository = repository(shown = mayaQuote, afterSelection = mayaQuote)
+            coEvery { createSwapProposal.isBuilt(mayaQuote) } returns true
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
             coVerify(exactly = 0) { createSwapProposal.clearProposals() }
             coVerify(exactly = 0) { repository.selectProvider(any()) }
+            coVerify(exactly = 0) { createSwapProposal(any(), any()) }
+        }
+
+    /**
+     * The shown provider's proposal is missing or half built, as after a selection cancelled midway or a Keystone
+     * or Ledger proposal still without its PCZT: tapping it again rebuilds the proposal instead of leaving Confirm
+     * loading.
+     */
+    @Test
+    fun tappingTheShownProviderRebuildsAProposalThatIsNotFullyBuilt() =
+        runBlocking {
+            val repository = repository(shown = mayaQuote, afterSelection = mayaQuote)
+            coEvery { createSwapProposal.isBuilt(mayaQuote) } returns false
+
+            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
+
+            coVerifyOrder {
+                createSwapProposal.clearProposals()
+                createSwapProposal(mayaQuote, repository)
+            }
+        }
+
+    /** A swap into ZEC needs no proposal, so tapping its provider again builds nothing. */
+    @Test
+    fun tappingTheShownProviderOfASwapIntoZecChangesNothing() =
+        runBlocking {
+            val intoZec = quote(SwapProvider.NEAR, destinationAsset = SwapAssetTestFixture.zecAsset())
+            val repository = repository(shown = intoZec, afterSelection = intoZec)
+
+            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.NEAR)
+
+            coVerify(exactly = 0) { createSwapProposal.clearProposals() }
             coVerify(exactly = 0) { createSwapProposal(any(), any()) }
         }
 

@@ -1,5 +1,7 @@
 package co.electriccoin.zcash.ui.screen.swap.quote
 
+import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
@@ -7,6 +9,11 @@ import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import co.electriccoin.zcash.ui.design.util.imageRes
+import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.util.stringResByAddress
+import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
+import co.electriccoin.zcash.ui.design.util.withStyle
 
 internal sealed interface SwapQuoteState : ModalBottomSheetState {
     data class Success(
@@ -32,6 +39,124 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
         val positiveButton: ButtonState,
         override val onBack: () -> Unit,
     ) : SwapQuoteState
+
+    @Suppress("MagicNumber")
+    companion object {
+        val preview: Success = preview(comparison = null)
+
+        /** A quote offered by NEAR and Maya, with the Breakdown and Comparison tabs. */
+        val previewComparison: Success =
+            preview(
+                comparison =
+                    SwapQuoteComparisonState(
+                        breakdownTab = stringRes(R.string.swapAndPay_breakdown),
+                        comparisonTab = stringRes(R.string.swapAndPay_comparison),
+                        providerHeader = stringRes(R.string.swapAndPay_provider),
+                        amountHeader = stringRes(R.string.swapAndPay_youGet),
+                        rows =
+                            listOf(
+                                previewProviderRow(
+                                    provider = SwapProvider.NEAR,
+                                    icon = R.drawable.ic_provider_near,
+                                    name = R.string.swapAndPay_providerNear,
+                                    amount = "0.00731",
+                                    isSelected = true
+                                ),
+                                previewProviderRow(
+                                    provider = SwapProvider.MAYA,
+                                    icon = R.drawable.ic_provider_maya,
+                                    name = R.string.swapAndPay_providerMaya,
+                                    amount = "0.00728",
+                                    isSelected = false
+                                ),
+                            ),
+                    )
+            )
+
+        val previewError: Error =
+            Error(
+                icon = imageRes(R.drawable.ic_zec_round_full),
+                title = stringRes("Title"),
+                subtitle = stringRes("Subtitle"),
+                negativeButton = ButtonState(text = stringRes("Negative"), onClick = {}),
+                positiveButton = ButtonState(text = stringRes("Positive"), onClick = {}),
+                onBack = {}
+            )
+
+        private fun preview(comparison: SwapQuoteComparisonState?) =
+            Success(
+                from =
+                    SwapTokenAmountState(
+                        bigIcon = imageRes(R.drawable.ic_zec_round_full),
+                        smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_shielded),
+                        amount = stringRes("0.0000004214"),
+                        fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
+                        chain = stringRes("Chain"),
+                        token = stringRes("Token")
+                    ),
+                to =
+                    SwapTokenAmountState(
+                        bigIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
+                        smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
+                        amount = stringRes("0.0000004214"),
+                        fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
+                        chain = stringRes("Chain"),
+                        token = stringRes("Token")
+                    ),
+                items =
+                    listOf(
+                        SwapQuoteInfoItem(
+                            description = stringRes("Pay from"),
+                            title = stringRes("Zodl").withStyle(),
+                            subtitle = null
+                        ),
+                        SwapQuoteInfoItem(
+                            description = stringRes("Pay to"),
+                            title = stringResByAddress("Asdwae12easdasd"),
+                            subtitle = null
+                        ),
+                        SwapQuoteInfoItem(
+                            description = stringRes("ZEC transaction fee"),
+                            title = stringRes(Zatoshi(1231234)).withStyle(),
+                            subtitle = null
+                        ),
+                        SwapQuoteInfoItem(
+                            description = stringRes("Max slippage 1%"),
+                            title = stringRes(Zatoshi(1231234)).withStyle(),
+                            subtitle = stringResByDynamicCurrencyNumber(23, "$").withStyle()
+                        )
+                    ),
+                amount =
+                    SwapQuoteInfoItem(
+                        description = stringRes("Total amount"),
+                        title = stringRes(Zatoshi(123213)).withStyle(),
+                        subtitle = stringResByDynamicCurrencyNumber(12312, "$").withStyle()
+                    ),
+                primaryButton = ButtonState(text = stringRes("Confirm"), onClick = {}),
+                onBack = {},
+                rotateIcon = false,
+                providerIcon = imageRes(R.drawable.ic_provider_near),
+                infoText = stringRes("Total amount includes max slippage of 0.5%."),
+                title = stringRes("Pay now"),
+                comparison = comparison
+            )
+
+        private fun previewProviderRow(
+            provider: SwapProvider,
+            icon: Int,
+            name: Int,
+            amount: String,
+            isSelected: Boolean
+        ) = SwapProviderQuoteState(
+            provider = provider,
+            icon = imageRes(icon),
+            name = stringRes(name),
+            amount = stringResByDynamicCurrencyNumber(amount.toBigDecimal(), "BTC"),
+            fiatAmount = stringResByDynamicCurrencyNumber(amount.toBigDecimal() * 100_000.toBigDecimal(), "$"),
+            isSelected = isSelected,
+            onClick = {}
+        )
+    }
 }
 
 data class SwapQuoteInfoItem(

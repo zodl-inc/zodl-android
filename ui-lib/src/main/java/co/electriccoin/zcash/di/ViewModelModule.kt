@@ -85,6 +85,7 @@ import co.electriccoin.zcash.ui.screen.swap.ab.AddSwapABContactVM
 import co.electriccoin.zcash.ui.screen.swap.ab.SelectSwapABRecipientVM
 import co.electriccoin.zcash.ui.screen.swap.detail.SwapDetailVM
 import co.electriccoin.zcash.ui.screen.swap.detail.support.SwapSupportVM
+import co.electriccoin.zcash.ui.screen.swap.info.SwapInfoVM
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoVM
 import co.electriccoin.zcash.ui.screen.swap.lock.EphemeralLockVM
 import co.electriccoin.zcash.ui.screen.swap.mismatch.SwapQuoteMismatchVM
@@ -285,6 +286,7 @@ val viewModelModule =
         viewModelOf(::SwapSupportVM)
         viewModelOf(::SwapQuoteMismatchVM)
         viewModelOf(::SwapRefundAddressInfoVM)
+        viewModelOf(::SwapInfoVM)
         viewModelOf(::ScreenTimeoutVM)
         viewModelOf(::EphemeralHotfixVM)
         viewModelOf(::EnhancementHotfixVM)
