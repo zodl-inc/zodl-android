@@ -227,14 +227,15 @@ val viewModelModule =
         }
         viewModel {
             val nearRepository = get<SwapRepository>(named(SwapProvider.NEAR))
+            val aggregatorRepository = get<SwapRepository>()
             PayVM(
                 getCuratedSwapAssetsUseCase = get { parametersOf(nearRepository) },
                 getSelectedWalletAccount = get(),
                 swapRepository = nearRepository,
-                cancelSwap = get { parametersOf(nearRepository) },
+                cancelSwap = get { parametersOf(aggregatorRepository) },
                 navigationRouter = get(),
-                requestSwapQuote = get { parametersOf(nearRepository) },
-                navigateToSwapQuoteIfAvailable = get { parametersOf(nearRepository) },
+                requestSwapQuote = get { parametersOf(aggregatorRepository) },
+                navigateToSwapQuoteIfAvailable = get { parametersOf(aggregatorRepository) },
                 exactOutputVMMapper = get(),
                 navigateToScanAddress = get(),
                 navigateToSelectSwapRecipient = get(),
@@ -255,6 +256,7 @@ val viewModelModule =
                 cancelSwap = get { parametersOf(get<SwapRepository>()) },
                 swapQuoteSuccessMapper = get(),
                 submitProposal = get(),
+                selectSwapProvider = get(),
                 navigationRouter = get(),
             )
         }

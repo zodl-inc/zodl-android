@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.repository
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -195,5 +196,5 @@ class SwapRepositoryAssetRefreshTest {
     private fun TestScope.repository(
         dataSource: SwapDataSource,
         cache: SwapAssetCacheProvider = mockk(relaxed = true)
-    ) = SwapRepositoryImpl(dataSource, cache).apply { scope = backgroundScope }
+    ) = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = backgroundScope }
 }

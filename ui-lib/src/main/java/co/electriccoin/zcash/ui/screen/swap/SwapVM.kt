@@ -10,8 +10,11 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_FROM_ZEC
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_INTO_ZEC
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
+import co.electriccoin.zcash.ui.common.model.canSwap
+import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.model.toSwapMode
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
@@ -136,16 +139,22 @@ internal class SwapVM(
             val asset = getPreselectedSwapAsset()
             val currentAssets = swapRepository.assets.value ?: SwapAssetsData()
             val resolvedAsset =
-                currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
+                currentAssets.data?.firstOrNull { it.swapMergeKey == asset.swapMergeKey }
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
-            internalState.update { if (it.swapAsset == null) it.copy(swapAsset = resolvedAsset) else it }
+            internalState.update {
+                if (it.swapAsset == null) {
+                    it.copy(swapAsset = resolvedAsset?.takeIf { asset -> it.swapDirection.canSwap(asset) })
+                } else {
+                    it
+                }
+            }
         }
         viewModelScope.launch {
             swapRepository.assets.filterNotNull().collect { assets ->
                 val catalog = assets.data ?: return@collect
                 internalState.update { state ->
                     val selected = state.swapAsset ?: return@update state
-                    val refreshed = catalog.firstOrNull { it.assetId == selected.assetId }
+                    val refreshed = catalog.firstOrNull { it.swapMergeKey == selected.swapMergeKey }
                     when {
                         refreshed == selected -> state
                         refreshed != null -> state.copy(swapAsset = refreshed)
@@ -184,14 +193,17 @@ internal class SwapVM(
         // navigationRouter.forward(SpendableBalanceArgs)
     }
 
+    /** Switching to a swap into ZEC drops a selected asset only a sell-ZEC provider quotes. */
     private fun onChangeButtonClick() {
         internalState.update {
+            val swapDirection =
+                when (it.swapDirection) {
+                    SWAP_FROM_ZEC -> SWAP_INTO_ZEC
+                    SWAP_INTO_ZEC -> SWAP_FROM_ZEC
+                }
             it.copy(
-                swapDirection =
-                    when (it.swapDirection) {
-                        SWAP_FROM_ZEC -> SWAP_INTO_ZEC
-                        SWAP_INTO_ZEC -> SWAP_FROM_ZEC
-                    }
+                swapDirection = swapDirection,
+                swapAsset = it.swapAsset?.takeIf { asset -> swapDirection.canSwap(asset) }
             )
         }
     }
@@ -228,8 +240,9 @@ internal class SwapVM(
             val matchingAssets =
                 getCuratedSwapAssetsUseCase()
                     .data
-                    ?.filter { asset -> asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) }
-                    .orEmpty()
+                    ?.filter { asset ->
+                        asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) && SWAP_INTO_ZEC.canSwap(asset)
+                    }.orEmpty()
             internalState.update { it.copy(swapAsset = matchingAssets.singleOrNull()) }
         }
     }
@@ -366,6 +379,10 @@ internal class SwapVM(
     private fun onAddressChange(new: String) =
         internalState.update { it.copy(selectedContact = null, addressText = new) }
 
+    /**
+     * A swap into ZEC picks from NEAR's assets alone, the only provider that buys ZEC; the pick is then matched
+     * to the aggregated asset, so switching the direction back still quotes every provider.
+     */
     private fun onSwapAssetPickerClick() =
         viewModelScope.launch {
             val asset =
@@ -373,10 +390,15 @@ internal class SwapVM(
                     onlyChainTicker =
                         internalState.value.selectedContact
                             ?.blockchain
-                            ?.chainTicker
+                            ?.chainTicker,
+                    provider = SwapProvider.NEAR.takeIf { internalState.value.swapDirection == SWAP_INTO_ZEC }
                 )
             if (asset != null) {
-                internalState.update { it.copy(swapAsset = asset) }
+                val aggregated =
+                    swapRepository.assets.value
+                        ?.data
+                        ?.firstOrNull { it.swapMergeKey == asset.swapMergeKey }
+                internalState.update { it.copy(swapAsset = aggregated ?: asset) }
             }
         }
 }

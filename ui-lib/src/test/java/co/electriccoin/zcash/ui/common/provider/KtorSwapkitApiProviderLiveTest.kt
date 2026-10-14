@@ -1,17 +1,23 @@
 package co.electriccoin.zcash.ui.common.provider
 
+import cash.z.ecc.android.sdk.model.Memo
+import co.electriccoin.zcash.ui.common.datasource.parseSwapkitSwapMemo
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
  * LIVE integration test against the real SwapKit / Maya (`MAYACHAIN_STREAMING`) API. Skipped unless
  * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs in CI. Maya quotes vary
- * with pool depth, so assertions only check the response shape. `/v3/swap` requires a **production** key and
- * a transparent `t1…` on the ZEC side (see `docs/SwapKit API (Maya DEX).md` §3/§7).
+ * with pool depth, so assertions only check the response shape. `/v3/swap` is always called with
+ * `disableBuildTx`, so nothing is ever signed or broadcast (see `docs/SwapKit API (Maya DEX).md`).
  */
 class KtorSwapkitApiProviderLiveTest {
     private val provider = KtorSwapkitApiProvider(realHttpClientProvider())
@@ -57,10 +63,12 @@ class KtorSwapkitApiProviderLiveTest {
 
     /**
      * Quotes first because the route binds the source/destination addresses (`/v3/swap` rejects a route with
-     * placeholder addresses as `invalidRoute`); the routeId is valid ~60s, so the swap is built right after.
+     * placeholder addresses as `invalidRoute`), then builds the swap right after with `disableBuildTx`, so no
+     * transaction is built and no funds move. A unified source address makes the deposit a shielded send to
+     * the provider's unified address carrying the swap memo, whose refund is the source address.
      */
     @Test
-    fun buildSwapZecToBtcReturnsTargetAddressAndMemo() =
+    fun buildSwapFromUnifiedAddressReturnsShieldedMemoDeposit() =
         runBlocking {
             assumeLiveApiTestsEnabled()
 
@@ -73,7 +81,7 @@ class KtorSwapkitApiProviderLiveTest {
                             sellAmount = "0.1",
                             slippage = 2.0,
                             providers = listOf("MAYACHAIN_STREAMING"),
-                            sourceAddress = T_ADDRESS,
+                            sourceAddress = UA_ADDRESS,
                             destinationAddress = BTC_ADDRESS
                         )
                     ).routes
@@ -84,13 +92,33 @@ class KtorSwapkitApiProviderLiveTest {
                 provider.buildSwap(
                     SwapkitSwapRequestDto(
                         routeId = routeId,
-                        sourceAddress = T_ADDRESS,
+                        sourceAddress = UA_ADDRESS,
                         destinationAddress = BTC_ADDRESS
                     )
                 )
 
-            assertTrue(swap.targetAddress.isNotBlank(), "a Maya vault deposit address must be returned")
-            assertTrue(!swap.memo.isNullOrBlank(), "the Maya swap memo must be returned")
+            assertEquals("transferWithMemo", swap.txHint)
+            assertTrue(swap.shieldedMemo?.unifiedAddress?.startsWith("u1") == true, "a deposit UA must be returned")
+            assertTrue(!swap.swapId.isNullOrBlank(), "a swap id must be returned")
+            assertTrue(swap.expiration != null, "an expiration must be returned")
+            val memo = assertNotNull(swap.memo, "the swap memo must be returned")
+            assertTrue(Memo.isWithinMaxLength(memo), "the memo must fit a shielded output")
+            val parsed = assertNotNull(parseSwapkitSwapMemo(memo), "the memo must be a swap instruction: $memo")
+            assertEquals(BTC_ADDRESS, parsed.destination)
+            assertEquals(UA_ADDRESS, parsed.refund)
+        }
+
+    /** `/track` is keyed by the deposit transaction hash; an unknown hash is reported as such. */
+    @Test
+    fun trackAnUnknownDepositHashIsRejected() =
+        runBlocking {
+            assumeLiveApiTestsEnabled()
+
+            val error =
+                assertFailsWith<ResponseWithSwapkitErrorException> {
+                    provider.track(SwapkitTrackRequestDto(hash = "0".repeat(64), chainId = "zcash"))
+                }
+            assertEquals("txNotFound", error.error.error)
         }
 
     private fun zecToBtcQuoteRequest() =

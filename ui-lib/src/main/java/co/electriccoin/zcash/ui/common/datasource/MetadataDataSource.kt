@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.metadata.MetadataSimpleSwapAssetV3
 import co.electriccoin.zcash.ui.common.model.metadata.MetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.SwapMetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.SwapsMetadataV3
+import co.electriccoin.zcash.ui.common.model.metadata.swapMetadataKey
 import co.electriccoin.zcash.ui.common.provider.MetadataProvider
 import co.electriccoin.zcash.ui.common.provider.MetadataStorageProvider
 import co.electriccoin.zcash.ui.common.provider.SimpleSwapAssetProvider
@@ -40,6 +41,26 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
+ * The optional tracking details of a swap record. Every field stays null for a provider that does not report
+ * it, and on records written before the field existed.
+ *
+ * @param depositTxId the id of the deposit transaction, in display byte order.
+ * @param chainId the chain id the provider tracks [depositTxId] on.
+ * @param swapId the provider's id of the swap.
+ * @param slippage the slippage tolerance the swap was quoted with, in percent.
+ * @param deadline the time after which the provider no longer honours the deposit.
+ * @param affiliateFee the affiliate fee of the swap, in units of the origin asset.
+ */
+data class SwapTrackingMetadata(
+    val depositTxId: String? = null,
+    val chainId: String? = null,
+    val swapId: String? = null,
+    val slippage: BigDecimal? = null,
+    val deadline: Instant? = null,
+    val affiliateFee: BigDecimal? = null,
+)
+
+/**
  * Every update returns whether the change was written to disk. A false result means the edit was
  * not saved, because the storage is read-only for this read or the write failed.
  */
@@ -58,6 +79,11 @@ interface MetadataDataSource {
 
     suspend fun markTxMemoAsRead(txId: String, key: MetadataKey): Boolean
 
+    /**
+     * Adds the swap, or replaces the record with the same [swapMetadataKey]: the deposit transaction id for a
+     * provider with a shared deposit address, the deposit address otherwise.
+     */
+    @Suppress("LongParameterList")
     suspend fun markTxAsSwap(
         depositAddress: String,
         provider: String,
@@ -68,11 +94,13 @@ interface MetadataDataSource {
         mode: SwapMode,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
-        key: MetadataKey
+        key: MetadataKey,
+        tracking: SwapTrackingMetadata = SwapTrackingMetadata(),
     ): Boolean
 
+    /** Updates the swap whose [SwapMetadataV3.swapKey] is [swapKey]. */
     suspend fun updateSwap(
-        depositAddress: String,
+        swapKey: String,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
@@ -203,8 +231,11 @@ class MetadataDataSourceImpl(
         mode: SwapMode,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
-        key: MetadataKey
+        key: MetadataKey,
+        tracking: SwapTrackingMetadata,
     ) = mutex.withLock {
+        val swapKey =
+            swapMetadataKey(provider = provider, depositAddress = depositAddress, depositTxId = tracking.depositTxId)
         updateMetadata(
             key = key,
             transform = { metadata ->
@@ -213,7 +244,7 @@ class MetadataDataSourceImpl(
                         metadata.swaps.copy(
                             swapIds =
                                 metadata.swaps.swapIds
-                                    .replaceOrAdd(predicate = { it.depositAddress == depositAddress }) {
+                                    .replaceOrAdd(predicate = { it.swapKey == swapKey }) {
                                         SwapMetadataV3(
                                             depositAddress = depositAddress,
                                             lastUpdated = Instant.now(),
@@ -233,6 +264,12 @@ class MetadataDataSourceImpl(
                                             exactInput = mode == EXACT_INPUT,
                                             status = status,
                                             amountOutFormatted = amountOutFormatted,
+                                            depositTxId = tracking.depositTxId,
+                                            chainId = tracking.chainId,
+                                            swapId = tracking.swapId,
+                                            slippage = tracking.slippage,
+                                            deadline = tracking.deadline,
+                                            affiliateFee = tracking.affiliateFee,
                                         )
                                     }
                         ),
@@ -242,7 +279,7 @@ class MetadataDataSourceImpl(
     }
 
     override suspend fun updateSwap(
-        depositAddress: String,
+        swapKey: String,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
@@ -259,7 +296,7 @@ class MetadataDataSourceImpl(
                             metadata.swaps.copy(
                                 swapIds =
                                     metadata.swaps.swapIds
-                                        .update(predicate = { it.depositAddress == depositAddress }) {
+                                        .update(predicate = { it.swapKey == swapKey }) {
                                             it.copy(
                                                 status = status,
                                                 amountOutFormatted = amountOutFormatted,
@@ -809,7 +846,7 @@ private fun AccountMetadataV3.merge(other: AccountMetadataV3, otherIsNewer: Bool
  */
 private fun SwapsMetadataV3.merge(other: SwapsMetadataV3, otherIsNewer: Boolean): SwapsMetadataV3 =
     SwapsMetadataV3(
-        swapIds = swapIds.mergeById(other.swapIds, idOf = { it.depositAddress }, lastUpdatedOf = { it.lastUpdated }),
+        swapIds = swapIds.mergeById(other.swapIds, idOf = { it.swapKey }, lastUpdatedOf = { it.lastUpdated }),
         lastUsedAssetHistory =
             (if (otherIsNewer) other.lastUsedAssetHistory else lastUsedAssetHistory)
                 .take(MAX_SWAP_ASSETS_IN_HISTORY)

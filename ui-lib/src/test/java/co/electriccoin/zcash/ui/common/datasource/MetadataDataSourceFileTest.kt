@@ -189,7 +189,7 @@ class MetadataDataSourceFileTest {
             markSwap(dataSource, provider = "second", mode = SwapMode.EXACT_INPUT)
             val markedAt = storedSwaps().swapIds.single().lastUpdated
             dataSource.updateSwap(
-                depositAddress = "deposit",
+                swapKey = "deposit",
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_OUTPUT,
@@ -198,7 +198,7 @@ class MetadataDataSourceFileTest {
                 key = key
             )
             dataSource.updateSwap(
-                depositAddress = "unknown",
+                swapKey = "unknown",
                 amountOutFormatted = BigDecimal.ONE,
                 status = SwapStatus.FAILED,
                 mode = SwapMode.EXACT_INPUT,
@@ -215,6 +215,34 @@ class MetadataDataSourceFileTest {
             assertEquals(BigDecimal.TEN, swap.amountOutFormatted)
             assertEquals(false, swap.exactInput)
             assertEquals("btc", swap.toAsset.token)
+        }
+
+    /**
+     * Every Maya swap deposits to the same vault address, so Maya swaps are told apart, replaced and updated by
+     * their deposit transaction id; two swaps to the vault never overwrite each other.
+     */
+    @Test
+    fun swapsToASharedDepositAddressAreKeptApartByTheirTransaction() =
+        runTest {
+            val dataSource = dataSource()
+
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            markMayaSwap(dataSource, depositTxId = "tx2")
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            dataSource.updateSwap(
+                swapKey = "tx2",
+                amountOutFormatted = BigDecimal.TEN,
+                status = SwapStatus.SUCCESS,
+                mode = SwapMode.EXACT_INPUT,
+                origin = swapAsset("zec", "zec"),
+                destination = swapAsset("btc", "btc"),
+                key = key
+            )
+
+            val swaps = storedSwaps().swapIds
+            assertEquals(listOf("tx1", "tx2"), swaps.map { it.depositTxId })
+            assertEquals(listOf(SwapStatus.PENDING, SwapStatus.SUCCESS), swaps.map { it.status })
+            assertEquals(listOf("zcash", "zcash"), swaps.map { it.chainId })
         }
 
     @Test
@@ -289,6 +317,21 @@ class MetadataDataSourceFileTest {
             amountOutFormatted = BigDecimal.ONE,
             status = SwapStatus.PENDING,
             key = key
+        )
+
+    private suspend fun markMayaSwap(dataSource: MetadataDataSourceImpl, depositTxId: String) =
+        dataSource.markTxAsSwap(
+            depositAddress = "u1mayavault",
+            provider = "maya",
+            origin = swapAsset("zec", "zec"),
+            destination = swapAsset("btc", "btc"),
+            totalFees = Zatoshi(1),
+            totalFeesUsd = BigDecimal.ONE,
+            mode = SwapMode.EXACT_INPUT,
+            amountOutFormatted = BigDecimal.ONE,
+            status = SwapStatus.PENDING,
+            key = key,
+            tracking = SwapTrackingMetadata(depositTxId = depositTxId, chainId = "zcash")
         )
 
     private fun storedSwaps() = read(canonicalName).accountMetadata.swaps

@@ -43,6 +43,7 @@ import kotlin.test.assertNull
  * and deterministically.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class SwapRepositoryImplTest {
     private val testScope = CoroutineScope(UnconfinedTestDispatcher())
 
@@ -58,7 +59,7 @@ class SwapRepositoryImplTest {
 
     /** Builds the repository with its background scope swapped for the eager test scope. */
     private fun repository(dataSource: SwapDataSource): SwapRepositoryImpl =
-        SwapRepositoryImpl(dataSource, mockk(relaxed = true)).apply { scope = testScope }
+        SwapRepositoryImpl(SwapProvider.NEAR, dataSource, mockk(relaxed = true)).apply { scope = testScope }
 
     @Test
     fun refreshDropsZecAndNonPricedAssetsAndExtractsZec() =
@@ -258,11 +259,14 @@ class SwapRepositoryImplTest {
             assertEquals(SwapMode.EXACT_INPUT, result.mode)
         }
 
+    /**
+     * Without a prior refresh there is no ZEC asset, so the request short-circuits: the data source is never
+     * queried and the quote settles to an error instead of staying Loading, which would hang every caller
+     * waiting for it to settle.
+     */
     @Test
-    fun quoteIsNoOpWhenAssetsNotLoaded() =
+    fun quoteFailsWhenAssetsNotLoaded() =
         runTest {
-            // Without a prior refresh there is no ZEC asset, so the request short-circuits: the quote is
-            // left in Loading and the data source is never queried.
             val dataSource = mockk<SwapDataSource>(relaxed = true)
             val repository = repository(dataSource)
 
@@ -274,8 +278,21 @@ class SwapRepositoryImplTest {
                 slippage = BigDecimal("2")
             )
 
-            assertEquals(SwapQuoteData.Loading, repository.quote.value)
+            val result = assertIs<SwapQuoteData.Error>(repository.quote.value)
+            assertIs<SwapAssetsUnavailableException>(result.exception)
             coVerify(exactly = 0) { dataSource.requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun flexQuoteFailsWhenAssetsNotLoaded() =
+        runTest {
+            val repository = repository(mockk<SwapDataSource>(relaxed = true))
+
+            repository.requestFlexInputIntoZec(BigDecimal("1"), "refund", "destination", btc, BigDecimal("2"))
+
+            val result = assertIs<SwapQuoteData.Error>(repository.quote.value)
+            assertIs<SwapAssetsUnavailableException>(result.exception)
+            assertEquals(SwapMode.FLEX_INPUT, result.mode)
         }
 
     // region quote validation — the repo fails the quote closed when it is inconsistent with the request
@@ -424,6 +441,32 @@ class SwapRepositoryImplTest {
             assertEquals(btc, mismatch.destinationAsset)
         }
 
+    /**
+     * A rejection the data source could not attach a provider to is reported against the repository's own
+     * provider, so a rejected Maya quote names Maya on the mismatch sheet, not NEAR.
+     */
+    @Test
+    fun aRejectionWithoutAProviderIsReportedAgainstTheRepositorysProvider() =
+        runTest {
+            val dataSource =
+                mockk<SwapDataSource> {
+                    coEvery { getSupportedTokens() } returns listOf(zec, btc)
+                    coEvery { requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) } throws
+                        SwapQuoteMismatchException.Rejected(
+                            type = SwapQuoteMismatchType.DESTINATION_ASSET,
+                            message = "x"
+                        )
+                }
+            val repository =
+                SwapRepositoryImpl(SwapProvider.MAYA, dataSource, mockk(relaxed = true)).apply { scope = testScope }
+            repository.requestRefreshAssetsOnce()
+
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+
+            val mismatch = assertExactInputError(repository, SwapQuoteMismatchType.DESTINATION_ASSET)
+            assertEquals(SwapProvider.MAYA.value, mismatch.provider)
+        }
+
     /** The flex path sells the selected asset, so the two report assets are the other way around. */
     @Test
     fun flexQuoteMismatchCarriesTheSelectedAssetAsTheOrigin() =
@@ -519,7 +562,7 @@ class SwapRepositoryImplTest {
         val failure = RuntimeException("offline")
         val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } throws failure }
         val cache = mockk<SwapAssetCacheProvider> { coEvery { get() } returns listOf(cachedZec, cachedBtc) }
-        val repository = SwapRepositoryImpl(dataSource, cache).apply { scope = testScope }
+        val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = testScope }
 
         repository.requestRefreshAssets()
 
@@ -534,7 +577,7 @@ class SwapRepositoryImplTest {
         runTest {
             val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } returns listOf(zec, btc) }
             val cache = mockk<SwapAssetCacheProvider>(relaxed = true)
-            val repository = SwapRepositoryImpl(dataSource, cache).apply { scope = testScope }
+            val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = testScope }
 
             repository.requestRefreshAssetsOnce()
 
@@ -571,12 +614,13 @@ class SwapRepositoryImplTest {
                 }
             val repository = loadedRepository(dataSource)
 
-            val result = repository.checkSwapStatus(swapMetadata())
+            val metadata = swapMetadata()
+            val result = repository.checkSwapStatus(metadata)
 
             assertEquals(status, result)
             // The repo supplies the tokens itself: the priced list plus the separately-kept ZEC asset.
             coVerify(exactly = 1) {
-                dataSource.checkSwapStatus(depositAddress = "deposit-address", supportedTokens = listOf(btc, zec))
+                dataSource.checkSwapStatus(swapMetadata = metadata, supportedTokens = listOf(btc, zec))
             }
         }
 
@@ -595,12 +639,13 @@ class SwapRepositoryImplTest {
                 }
             val repository = repository(dataSource) // assets not loaded yet
 
-            val result = repository.checkSwapStatus(swapMetadata())
+            val metadata = swapMetadata()
+            val result = repository.checkSwapStatus(metadata)
 
             assertEquals(status, result)
             coVerify(exactly = 1) { dataSource.getSupportedTokens() } // refreshed once on demand
             coVerify(exactly = 1) {
-                dataSource.checkSwapStatus(depositAddress = "deposit-address", supportedTokens = listOf(btc, zec))
+                dataSource.checkSwapStatus(swapMetadata = metadata, supportedTokens = listOf(btc, zec))
             }
         }
 

@@ -1,11 +1,14 @@
 package co.electriccoin.zcash.ui.screen.swap
 
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -22,9 +25,12 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUse
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
+import co.electriccoin.zcash.ui.design.util.imageRes
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -476,7 +482,62 @@ class SwapVMTest {
 
             harness.onSwapAssetPickerClick()
 
-            coVerify { harness.navigateToSwapAssetPicker(onlyChainTicker = "eth") }
+            coVerify { harness.navigateToSwapAssetPicker(onlyChainTicker = "eth", provider = SwapProvider.NEAR) }
+        }
+
+    /** Only NEAR buys ZEC, so a swap into ZEC picks from NEAR's assets; a swap from ZEC picks from every provider. */
+    @Test
+    fun theAssetPickerOffersOnlyNearAssetsForASwapIntoZec() =
+        runTest {
+            val harness = harness()
+            harness.collectState(this)
+
+            harness.onSwapAssetPickerClick()
+            harness.onChangeButtonClick()
+            harness.onSwapAssetPickerClick()
+
+            coVerifyOrder {
+                harness.navigateToSwapAssetPicker(onlyChainTicker = null, provider = SwapProvider.NEAR)
+                harness.navigateToSwapAssetPicker(onlyChainTicker = null, provider = null)
+            }
+        }
+
+    /** A swap into ZEC never keeps an asset only Maya quotes, neither preselected nor after switching. */
+    @Test
+    fun switchingToASwapIntoZecDropsAMayaOnlyAsset() =
+        runTest {
+            val mayaOnly =
+                CompositeSwapAsset(
+                    listOf(
+                        SwapkitSwapAsset(
+                            provider = SwapProvider.MAYA,
+                            tokenTicker = "cacao",
+                            tokenName = stringRes("CACAO"),
+                            tokenIcon = imageRes(0),
+                            blockchain = SwapAssetTestFixture.blockchain("maya"),
+                            usdPrice = BigDecimal.ONE,
+                            assetId = "MAYA.CACAO",
+                            decimals = 10,
+                        )
+                    )
+                )
+            val harness =
+                harness(
+                    preselect = mayaOnly,
+                    assetResult = mayaOnly,
+                    assets = SwapAssetTestFixture.assetsData(data = listOf(mayaOnly))
+                )
+            harness.collectState(this)
+            assertNull(harness.capturedState.swapAsset, "a Maya-only asset is never preselected for a swap into ZEC")
+            harness.onChangeButtonClick()
+            harness.onSwapAssetPickerClick()
+            assertEquals(SwapDirection.SWAP_FROM_ZEC, harness.capturedState.swapDirection)
+            assertEquals(mayaOnly, harness.capturedState.swapAsset)
+
+            harness.onChangeButtonClick()
+
+            assertEquals(SwapDirection.SWAP_INTO_ZEC, harness.capturedState.swapDirection)
+            assertNull(harness.capturedState.swapAsset)
         }
 
     @Test
@@ -515,7 +576,7 @@ class SwapVMTest {
             }
         val navigateToSwapAssetPicker =
             mockk<NavigateToSwapAssetPickerUseCase> {
-                coEvery { this@mockk.invoke(any()) } returns assetResult
+                coEvery { this@mockk.invoke(any(), any()) } returns assetResult
             }
         val navigateToSelectSwapRecipient =
             mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }

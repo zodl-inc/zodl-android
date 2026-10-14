@@ -6,7 +6,7 @@ import co.electriccoin.zcash.preference.model.entry.PreferenceKey
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
-import co.electriccoin.zcash.ui.common.model.swapkit.MayaSwapAsset
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -91,7 +91,7 @@ class SwapAssetCacheProviderTest {
             assertEquals(nearAsset.assetId, restoredNear.assetId)
             assertIs<NearSwapAsset>(restoredNear)
             assertEquals(mayaAsset.assetId, restoredMaya.assetId)
-            assertIs<MayaSwapAsset>(restoredMaya)
+            assertIs<SwapkitSwapAsset>(restoredMaya)
             assertEquals(
                 setOf(
                     SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR),

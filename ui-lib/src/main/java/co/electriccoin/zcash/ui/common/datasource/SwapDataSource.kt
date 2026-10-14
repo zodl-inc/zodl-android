@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import io.ktor.client.plugins.ResponseException
 import java.math.BigDecimal
 
@@ -32,8 +33,15 @@ interface SwapDataSource {
     @Throws(ResponseException::class)
     suspend fun submitDepositTransaction(txHash: String, depositAddress: String)
 
+    /**
+     * Looks up the status of the persisted swap [swapMetadata]: by its deposit address for a provider that
+     * gives every swap its own, by its deposit transaction for one whose deposit address is shared.
+     */
     @Throws(ResponseException::class, AssetNotFoundException::class)
-    suspend fun checkSwapStatus(depositAddress: String, supportedTokens: List<SwapAsset>): SwapQuoteStatus
+    suspend fun checkSwapStatus(
+        swapMetadata: TransactionSwapMetadata,
+        supportedTokens: List<SwapAsset>
+    ): SwapQuoteStatus
 }
 
 class QuoteLowAmountException(
@@ -47,6 +55,31 @@ class QuoteLowAmountException(
  * fragment, so it must never reach a swap provider. The message deliberately names neither the link nor any address.
  */
 class GiftCardAddressNotAllowedException : Exception("A gift card link cannot be used as a swap address")
+
+/** No route serves the requested pair at the requested amount. */
+class SwapRouteNotFoundException(
+    cause: Throwable? = null
+) : Exception("No swap route was found", cause)
+
+/** The provider rejected one of the addresses of the request; [code] is its error code. */
+class SwapAddressRejectedException(
+    val code: String,
+    cause: Throwable? = null
+) : Exception("The swap provider rejected an address ($code)", cause)
+
+/**
+ * The provider answered with a quote that cannot be executed safely, such as one without a deposit target or
+ * with a deposit memo that cannot be checked. The quote is never offered.
+ */
+class SwapQuoteUnusableException(
+    reason: String
+) : Exception("The swap quote cannot be used: $reason")
+
+/** No provider serves the selected pair in the requested direction. */
+class SwapPairUnsupportedException : Exception("No swap provider serves this pair")
+
+/** The quote's deadline passed before its deposit was signed or broadcast; the swap has to be quoted again. */
+class SwapQuoteExpiredException : Exception("The swap quote has expired")
 
 class AssetNotFoundException(
     tokenId: String

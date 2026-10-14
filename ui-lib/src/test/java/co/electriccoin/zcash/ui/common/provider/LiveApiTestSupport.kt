@@ -16,17 +16,14 @@ internal const val UA_ADDRESS =
         "k24f23slg7xsftm9ckmsszhs7s6gjrcqdgrre3whzc2ak6572drqqzglf9qy6wsdhj73h" +
         "gu3gj3hy93f5q52083hgeka0q4tthr6l9usn78hx"
 
-internal const val T_ADDRESS = "t1RNB28HgrbvcuVxH1rsA2oB82MeqUHvG56"
-
 internal const val NEAR_RECIPIENT = "test.near"
 
 /**
- * BTC payout for the Maya buildSwap test (the buy side). The default is a well-known example address that
- * SwapKit's screening will likely reject as a "dummy"; override it with a real BTC address you control via
- * the `ZCASH_LIVE_BTC_ADDRESS` env var. With `disableBuildTx` no funds ever move.
+ * BTC payout for the Maya buildSwap test (the buy side): the genesis block address by default, which SwapKit
+ * accepts; override it with the `ZCASH_LIVE_BTC_ADDRESS` env var. With `disableBuildTx` no funds ever move.
  */
 internal val BTC_ADDRESS: String =
-    System.getenv("ZCASH_LIVE_BTC_ADDRESS") ?: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"
+    System.getenv("ZCASH_LIVE_BTC_ADDRESS") ?: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
 
 /**
  * Gate for the live swap-API integration tests ([KtorNearApiProviderLiveTest], [KtorSwapkitApiProviderLiveTest]).

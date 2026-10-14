@@ -458,6 +458,16 @@ sealed interface SwapTransactionProposal : SendTransactionProposal {
         get() = quote.getTotalFeesUsd(proposal)
 }
 
+/**
+ * Whether this proposal pays [quote]: built for the same provider, to the same deposit address and for the same
+ * exact input. A proposal of another quote, such as the one the quote screen showed before the user picked a
+ * different provider, must never be confirmed under [quote].
+ */
+fun SwapTransactionProposal.pays(quote: SwapQuote): Boolean =
+    this.quote.provider == quote.provider &&
+        destination.address == quote.depositAddress.address &&
+        BigDecimal(amount.value).compareTo(quote.amountIn) == 0
+
 data class ShieldTransactionProposal(
     override val proposal: Proposal,
 ) : TransactionProposal

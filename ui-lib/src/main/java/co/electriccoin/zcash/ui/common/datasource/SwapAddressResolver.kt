@@ -43,6 +43,16 @@ class SwapAddressResolver(
     suspend fun refundAddress(address: String, originAsset: SwapAsset): SwapAddress =
         if (originAsset.isZCashAsset) zcashSwapAddress(address) else DynamicSwapAddress(address)
 
+    /**
+     * A provider's deposit address that must be a unified address, so the deposit pays its Orchard receiver;
+     * anything else fails closed with [SwapQuoteUnusableException].
+     */
+    suspend fun requireUnifiedAddress(address: String): ZcashSwapAddress =
+        when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
+            AddressType.Unified -> ZcashShieldedSwapAddress(address)
+            else -> throw SwapQuoteUnusableException("the deposit address is not a unified address")
+        }
+
     private suspend fun zcashSwapAddress(address: String): ZcashSwapAddress =
         when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
             AddressType.Unified,

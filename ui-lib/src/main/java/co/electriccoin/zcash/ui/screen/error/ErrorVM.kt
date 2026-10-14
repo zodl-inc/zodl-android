@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.LedgerOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -153,24 +154,33 @@ class ErrorVM(
 
     /**
      * [LedgerOperationUnsupportedException] is a product limitation, not a failure — it gets its
-     * own copy instead of the generic title plus a stack trace.
+     * own copy instead of the generic title plus a stack trace, and so does [SwapQuoteExpiredException], which
+     * only asks for a new quote.
      */
     private fun createGeneralErrorState(args: ErrorArgs.General) =
         ErrorState(
             title =
-                if (args.exception is LedgerOperationUnsupportedException) {
-                    stringRes(R.string.ledger_unsupported_title)
-                } else {
-                    stringRes(R.string.error_general_title)
+                when (args.exception) {
+                    is LedgerOperationUnsupportedException -> stringRes(R.string.ledger_unsupported_title)
+                    is SwapQuoteExpiredException -> stringRes(R.string.swapAndPay_quoteUnavailable)
+                    else -> stringRes(R.string.error_general_title)
                 },
             message =
-                if (args.exception is LedgerOperationUnsupportedException) {
-                    stringRes(R.string.ledger_unsupported_message)
-                } else {
-                    stringRes(
-                        R.string.error_general_message,
-                        stringRes(args.exception.stackTraceToString().take(STACKTRACE_LIMIT))
-                    )
+                when (args.exception) {
+                    is LedgerOperationUnsupportedException -> {
+                        stringRes(R.string.ledger_unsupported_message)
+                    }
+
+                    is SwapQuoteExpiredException -> {
+                        stringRes(R.string.swap_quoteUnavailableSwap)
+                    }
+
+                    else -> {
+                        stringRes(
+                            R.string.error_general_message,
+                            stringRes(args.exception.stackTraceToString().take(STACKTRACE_LIMIT))
+                        )
+                    }
                 },
             positive =
                 ButtonState(

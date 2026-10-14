@@ -533,7 +533,7 @@ class MetadataDataSourceTest {
             every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
 
             dataSource().updateSwap(
-                depositAddress = "s1",
+                swapKey = "s1",
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_INPUT,
@@ -779,7 +779,7 @@ class MetadataDataSourceTest {
             assertFalse(dataSource.markTxMemoAsRead("tx1", key))
             assertFalse(
                 dataSource.updateSwap(
-                    depositAddress = "s1",
+                    swapKey = "s1",
                     amountOutFormatted = BigDecimal.ONE,
                     status = SwapStatus.SUCCESS,
                     mode = SwapMode.EXACT_INPUT,

@@ -5,15 +5,21 @@ import kotlinx.serialization.Serializable
 /**
  * Discriminates the swap liquidity provider a [SwapQuote] / swap came from. [value] is the stable,
  * persisted token written into `TransactionSwapMetadata.provider` (a String) — keep it stable so existing
- * metadata keeps resolving. It is intentionally decoupled from the SwapKit API provider strings:
- * [MAYA] maps to the `MAYACHAIN_STREAMING` quote provider and the `MAYACHAIN` `/tokens` namespace.
+ * metadata keeps resolving, and it also names the provider's asset cache. It is intentionally decoupled from
+ * the SwapKit API provider strings: a SwapKit-routed provider's quote provider ids and `/tokens` namespace
+ * live in its `SwapkitProviderConfig`.
  */
 @Serializable
 enum class SwapProvider(
-    val value: String
+    val value: String,
+    /**
+     * Whether every swap deposits to the same provider address. Such a provider's swaps are told apart by
+     * their deposit transaction id, never by the deposit address.
+     */
+    val isDepositAddressShared: Boolean,
 ) {
-    NEAR("near"),
-    MAYA("maya"),
+    NEAR("near", isDepositAddressShared = false),
+    MAYA("maya", isDepositAddressShared = true),
     ;
 
     companion object {

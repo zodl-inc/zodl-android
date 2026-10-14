@@ -24,7 +24,7 @@ import kotlin.test.assertNull
 
 /**
  * [GetSwapStatusUseCase.invoke] emits the first non-loading [SwapQuoteStatusData]: it looks up the
- * stored metadata for the deposit address and — when present — hands it to
+ * stored metadata for the swap key and — when present — hands it to
  * [SwapRepository.checkSwapStatus] (which validates the returned assets against it), then persists the
  * latest status to metadata and surfaces it. A missing metadata entry or a status-lookup failure is
  * surfaced as an error state with metadata left untouched. The stored-metadata/returned-asset mismatch
@@ -39,7 +39,8 @@ class GetSwapStatusUseCaseTest {
         runTest {
             val metadataRepository =
                 mockk<MetadataRepository>(relaxed = true) {
-                    coEvery { getSwapMetadata("deposit") } returns mockk<TransactionSwapMetadata>()
+                    coEvery { getSwapMetadata("deposit") } returns
+                        mockk<TransactionSwapMetadata> { every { swapKey } returns "deposit" }
                 }
             val status = swapStatusResult()
             val swapRepository =
@@ -54,12 +55,45 @@ class GetSwapStatusUseCaseTest {
             assertEquals(status, result.status)
             verify(exactly = 1) {
                 metadataRepository.updateSwap(
-                    depositAddress = "deposit",
+                    swapKey = "deposit",
                     amountOutFormatted = BigDecimal("1.23"),
                     status = SwapStatus.SUCCESS,
                     mode = SwapMode.EXACT_INPUT,
                     origin = btc,
                     destination = zec
+                )
+            }
+        }
+
+    /**
+     * A swap to a shared deposit address is looked up and updated by its deposit transaction id, never by the
+     * shared address, so the status of one swap cannot overwrite another swap to the same address.
+     */
+    @Test
+    fun aSwapToASharedDepositAddressIsUpdatedByItsTransactionId() =
+        runTest {
+            val metadata =
+                mockk<TransactionSwapMetadata> {
+                    every { swapKey } returns "deposittxid"
+                    every { depositAddress } returns "u1sharedvault"
+                }
+            val metadataRepository =
+                mockk<MetadataRepository>(relaxed = true) {
+                    coEvery { getSwapMetadata("deposittxid") } returns metadata
+                }
+            val status = swapStatusResult(origin = zec, destination = btc)
+            val swapRepository = mockk<SwapRepository> { coEvery { checkSwapStatus(metadata) } returns status }
+
+            GetSwapStatusUseCase(metadataRepository, swapRepository).invoke("deposittxid")
+
+            verify(exactly = 1) {
+                metadataRepository.updateSwap(
+                    swapKey = "deposittxid",
+                    amountOutFormatted = BigDecimal("1.23"),
+                    status = SwapStatus.SUCCESS,
+                    mode = SwapMode.EXACT_INPUT,
+                    origin = zec,
+                    destination = btc
                 )
             }
         }

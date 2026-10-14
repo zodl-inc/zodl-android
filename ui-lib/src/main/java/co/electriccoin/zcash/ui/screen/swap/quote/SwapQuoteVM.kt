@@ -10,12 +10,14 @@ import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedExcep
 import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
@@ -24,12 +26,14 @@ import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -53,8 +57,11 @@ internal class SwapQuoteVM(
     private val cancelSwap: CancelSwapUseCase,
     private val swapQuoteSuccessMapper: SwapQuoteVMMapper,
     private val submitProposal: SubmitProposalUseCase,
+    private val selectSwapProvider: SelectSwapProviderUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private var selectProviderJob: Job? = null
+
     val state: StateFlow<SwapQuoteState?> =
         combine(
             swapRepository.quote.filterNotNull(),
@@ -85,6 +92,10 @@ internal class SwapQuoteVM(
             }.launchIn(viewModelScope)
     }
 
+    /**
+     * Only a proposal that pays the quote on screen is shown and can be confirmed; while it is still being
+     * built for a newly selected provider, the screen shows the quote without one.
+     */
     private fun createState(
         proposal: TransactionProposal?,
         quote: SwapQuoteData.Success,
@@ -92,7 +103,12 @@ internal class SwapQuoteVM(
         account: WalletAccount
     ): SwapQuoteState.Success =
         swapQuoteSuccessMapper.createState(
-            state = SwapQuoteInternalState(proposal as? SwapTransactionProposal, quote.quote, account),
+            state =
+                SwapQuoteInternalState(
+                    proposal = (proposal as? SwapTransactionProposal)?.takeIf { it.pays(quote.quote) },
+                    quote = quote.quote,
+                    account = account
+                ),
             successQuotes = quotes?.filterIsInstance<SwapQuoteData.Success>()?.map { it.quote }.orEmpty(),
             onBack = ::onBack,
             onSubmitQuoteClick = ::onSubmitQuoteClick,
@@ -100,7 +116,10 @@ internal class SwapQuoteVM(
             onSelectProvider = ::onSelectProvider
         )
 
-    private fun onSelectProvider(provider: SwapProvider) = swapRepository.selectProvider(provider)
+    private fun onSelectProvider(provider: SwapProvider) {
+        selectProviderJob?.cancel()
+        selectProviderJob = viewModelScope.launch { selectSwapProvider(provider) }
+    }
 
     private fun onNavigateToOnRampSwap() = navigationRouter.forward(ORSwapConfirmationArgs)
 
@@ -175,11 +194,20 @@ internal class SwapQuoteVM(
     private fun onCancelPaymentClick() = cancelSwap()
 }
 
+/**
+ * @param proposal the deposit proposal of [quote], or null while none that pays it exists yet.
+ */
 internal data class SwapQuoteInternalState(
     val proposal: SwapTransactionProposal?,
     val quote: SwapQuote,
     val account: WalletAccount,
 ) {
+    /**
+     * Whether Confirm can be pressed: a swap into ZEC needs no proposal, every other quote needs the proposal
+     * that pays it.
+     */
+    val isConfirmable: Boolean = quote.destinationAsset.isZCashAsset || proposal != null
+
     val total: BigDecimal = quote.getTotal(proposal?.proposal)
     val totalUsd: BigDecimal = quote.getTotalUsd(proposal?.proposal)
     val totalFees = quote.affiliateFee

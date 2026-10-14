@@ -13,14 +13,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * Polls the status of the persisted swap identified by `swapKey`: its
+ * [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey], which is the deposit address of a
+ * NEAR swap and the deposit transaction id of a swap to a shared deposit address.
+ */
 class GetSwapStatusUseCase(
     private val metadataRepository: MetadataRepository,
     private val swapRepository: SwapRepository,
 ) {
-    suspend operator fun invoke(depositAddress: String) = observe(depositAddress).first { !it.isLoading }
+    suspend operator fun invoke(swapKey: String) = observe(swapKey).first { !it.isLoading }
 
     @Suppress("TooGenericExceptionCaught", "LoopWithTooManyJumpStatements")
-    fun observe(depositAddress: String): Flow<SwapQuoteStatusData> =
+    fun observe(swapKey: String): Flow<SwapQuoteStatusData> =
         channelFlow {
             val data = MutableStateFlow(SwapQuoteStatusData())
 
@@ -29,7 +34,7 @@ class GetSwapStatusUseCase(
             }
 
             launch {
-                val expectedMetadata = metadataRepository.getSwapMetadata(depositAddress)
+                val expectedMetadata = metadataRepository.getSwapMetadata(swapKey)
 
                 if (expectedMetadata == null) {
                     data.update {
@@ -45,7 +50,7 @@ class GetSwapStatusUseCase(
                     try {
                         val result = swapRepository.checkSwapStatus(expectedMetadata)
                         metadataRepository.updateSwap(
-                            depositAddress = depositAddress,
+                            swapKey = expectedMetadata.swapKey,
                             amountOutFormatted = result.amountOutFormatted,
                             status = result.status,
                             mode = result.mode,

@@ -51,30 +51,30 @@ class UpdateSwapActivityMetadataUseCase(
 
     operator fun invoke(activity: ActivityData) {
         scope.launch {
-            val depositAddress =
+            val swapKey =
                 when (activity) {
                     is ActivityData.BySwap -> {
-                        activity.swap.depositAddress
+                        activity.swap.swapKey
                             .takeIf { !activity.swap.status.isTerminal }
                     }
 
                     is ActivityData.ByTransaction -> {
                         activity.metadata.swapMetadata
-                            ?.depositAddress
+                            ?.swapKey
                             ?.takeIf { !activity.metadata.swapMetadata.status.isTerminal }
                     }
                 }
 
-            if (depositAddress != null) {
+            if (swapKey != null) {
                 val request =
                     pipelineCacheSemaphore.withLock {
-                        val found = pipelineCache.find { it.depositAddress == depositAddress }?.also { it.close() }
+                        val found = pipelineCache.find { it.swapKey == swapKey }?.also { it.close() }
                         Request(
-                            depositAddress = depositAddress,
+                            swapKey = swapKey,
                             timestamp = found?.timestamp,
                         )
                     }
-                Twig.debug { "Activities: queue $depositAddress" }
+                Twig.debug { "Activities: queue $swapKey" }
                 pipeline.send(request)
             }
         }
@@ -92,7 +92,7 @@ class UpdateSwapActivityMetadataUseCase(
             scope.launch {
                 for (item in pipeline) {
                     pipelineSemaphore.withLock {
-                        val depositAddress = item.depositAddress
+                        val swapKey = item.swapKey
                         if (item.timestamp != null) {
                             val timeSinceLastAttempt = Clock.System.now() - item.timestamp
                             if (timeSinceLastAttempt < 15.seconds) {
@@ -101,23 +101,23 @@ class UpdateSwapActivityMetadataUseCase(
                             }
                         }
 
-                        val swapMetadata = metadataRepository.getSwapMetadata(depositAddress)
+                        val swapMetadata = metadataRepository.getSwapMetadata(swapKey)
                         if (swapMetadata != null && !swapMetadata.status.isTerminal) {
-                            Twig.debug { "Activities: consuming $depositAddress" }
+                            Twig.debug { "Activities: consuming $swapKey" }
                             val apiRequestTimestamp = Clock.System.now()
-                            val quoteStatus = getSwapStatus(depositAddress)
+                            val quoteStatus = getSwapStatus(swapKey)
                             pipelineCacheSemaphore.withLock { item.close() }
                             if (quoteStatus.status?.status?.isTerminal != true) {
-                                when (pipelineCache.lastOrNull()?.depositAddress) {
+                                when (pipelineCache.lastOrNull()?.swapKey) {
                                     null,
-                                    depositAddress -> {
-                                        requeue(depositAddress, apiRequestTimestamp)
+                                    swapKey -> {
+                                        requeue(swapKey, apiRequestTimestamp)
                                         Twig.debug { "Activities: delaying 5..15 seconds" }
                                         delay((5..15).random().seconds)
                                     }
 
                                     else -> {
-                                        requeue(depositAddress, apiRequestTimestamp)
+                                        requeue(swapKey, apiRequestTimestamp)
                                         Twig.debug { "Activities: delaying 0.5..1.5 seconds" }
                                         delay((500..1500).random().milliseconds)
                                     }
@@ -130,13 +130,13 @@ class UpdateSwapActivityMetadataUseCase(
             }
     }
 
-    private fun requeue(depositAddress: String, timestamp: Instant) {
+    private fun requeue(swapKey: String, timestamp: Instant) {
         scope.launch {
-            Twig.debug { "Activities: requeue $depositAddress" }
+            Twig.debug { "Activities: requeue $swapKey" }
             pipeline.send(
                 pipelineCacheSemaphore.withLock {
                     Request(
-                        depositAddress = depositAddress,
+                        swapKey = swapKey,
                         timestamp = timestamp
                     )
                 }
@@ -145,11 +145,11 @@ class UpdateSwapActivityMetadataUseCase(
     }
 
     private inner class Request(
-        val depositAddress: String,
+        val swapKey: String,
         val timestamp: Instant?
     ) : AutoCloseable {
         init {
-            val found = pipelineCache.find { it.depositAddress == depositAddress }
+            val found = pipelineCache.find { it.swapKey == swapKey }
             if (found != null) pipelineCache.remove(found)
             pipelineCache.add(this)
         }

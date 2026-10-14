@@ -164,7 +164,7 @@ class SwapkitApiProviderTest {
         runBlocking {
             responseBody = TRACK_BODY
 
-            val response = provider.track(SwapkitTrackRequestDto(depositAddress = "t1deposit"))
+            val response = provider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash"))
 
             val request = requests.single()
             assertEquals(HttpMethod.Post, request.method)

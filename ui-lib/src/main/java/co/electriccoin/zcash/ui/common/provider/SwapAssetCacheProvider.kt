@@ -7,7 +7,7 @@ import co.electriccoin.zcash.preference.model.entry.StringPreferenceDefault
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
-import co.electriccoin.zcash.ui.common.model.swapkit.MayaSwapAsset
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,7 +20,7 @@ interface SwapAssetCacheProvider {
 
 /**
  * Caches the asset metadata of one [swapProvider]. Each provider gets its own preference key, so the
- * NEAR and Maya repositories never overwrite each other's catalog; NEAR keeps the original key so
+ * provider repositories never overwrite each other's catalog; NEAR keeps the original key so
  * existing installs keep their cache.
  */
 class SwapAssetCacheProviderImpl(
@@ -80,8 +80,9 @@ class SwapAssetCacheProviderImpl(
                 )
             }
 
-            SwapProvider.MAYA -> {
-                MayaSwapAsset(
+            else -> {
+                SwapkitSwapAsset(
+                    provider = swapProvider,
                     tokenTicker = tokenTicker,
                     tokenName = tokenNameProvider.getName(tokenTicker),
                     tokenIcon = tokenIconProvider.getIcon(tokenTicker),
@@ -103,12 +104,15 @@ class SwapAssetCacheProviderImpl(
 
     internal companion object {
         private const val NEAR_CACHE_KEY = "swap_asset_metadata_cache_v1"
-        private const val MAYA_CACHE_KEY = "swap_asset_metadata_cache_maya_v1"
 
+        /**
+         * NEAR keeps the original key; every other provider is keyed by its persisted [SwapProvider.value]
+         * (`swap_asset_metadata_cache_maya_v1` for Maya).
+         */
         fun cacheKey(swapProvider: SwapProvider): String =
             when (swapProvider) {
                 SwapProvider.NEAR -> NEAR_CACHE_KEY
-                SwapProvider.MAYA -> MAYA_CACHE_KEY
+                else -> "swap_asset_metadata_cache_${swapProvider.value}_v1"
             }
     }
 }

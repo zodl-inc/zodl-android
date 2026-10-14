@@ -23,6 +23,14 @@ interface SwapAsset {
         get() = blockchain.chainIcon
 }
 
+/**
+ * A [SwapAsset] quoted by exactly one [SwapProvider]. Every provider-specific asset type implements it, so the
+ * aggregation layer routes a sub-asset to its provider without knowing the concrete type.
+ */
+interface ProviderSwapAsset : SwapAsset {
+    val provider: SwapProvider
+}
+
 fun SwapAsset.isSame(
     token: String,
     chain: String

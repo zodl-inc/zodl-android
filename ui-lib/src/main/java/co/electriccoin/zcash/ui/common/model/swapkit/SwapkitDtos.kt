@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import java.math.BigDecimal
 
-/** Response of `GET /tokens?provider=MAYACHAIN`. */
+/** Response of `GET /tokens?provider=<namespace>`. */
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitTokensResponseDto(
@@ -140,41 +140,61 @@ data class SwapkitSwapRequestDto(
     @SerialName("routeId") val routeId: String,
     @SerialName("sourceAddress") val sourceAddress: String,
     @SerialName("destinationAddress") val destinationAddress: String,
-    /** Zodl skips the PSBT/balance work it cannot do for shielded Zcash; only `targetAddress` + `memo` are used. */
+    /** Zodl skips the PSBT/balance work it cannot do for shielded Zcash; it builds the deposit itself. */
     @SerialName("disableBuildTx") val disableBuildTx: Boolean = true,
     @SerialName("disableBalanceCheck") val disableBalanceCheck: Boolean = true,
 )
 
+/**
+ * Response of `POST /v3/swap`. For a shielded Zcash source the deposit is a shielded send to
+ * [shieldedMemo]`.unifiedAddress` carrying [memo] as its memo ([txHint] `transferWithMemo`); [targetAddress] and
+ * [inboundAddress] name the provider's shared transparent vault and are never deposited to.
+ */
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitSwapResponseDto(
     @SerialName("swapId") val swapId: String? = null,
-    @SerialName("targetAddress") val targetAddress: String,
+    @SerialName("routeId") val routeId: String? = null,
+    @SerialName("targetAddress") val targetAddress: String? = null,
     @SerialName("inboundAddress") val inboundAddress: String? = null,
     @SerialName("memo") val memo: String? = null,
-    /**
-     * Epoch "valid until": Maya will not accept a deposit broadcast after this (~60s + leeway). Used as the
-     * swap deadline.
-     */
+    @SerialName("shieldedMemo") val shieldedMemo: SwapkitShieldedMemoDto? = null,
+    @SerialName("txHint") val txHint: String? = null,
+    /** Epoch seconds after which the provider no longer honours the deposit (about 75 minutes out). */
     @SerialName("expiration")
     @Serializable(LenientBigDecimalSerializer::class)
     val expiration: BigDecimal? = null,
+    @SerialName("sellAmount")
+    @Serializable(LenientBigDecimalSerializer::class)
+    val sellAmount: BigDecimal? = null,
     @SerialName("expectedBuyAmount")
     @Serializable(LenientBigDecimalSerializer::class)
     val expectedBuyAmount: BigDecimal? = null,
     @SerialName("expectedBuyAmountMaxSlippage")
     @Serializable(LenientBigDecimalSerializer::class)
     val expectedBuyAmountMaxSlippage: BigDecimal? = null,
+    @SerialName("fees") val fees: List<SwapkitFeeDto>? = null,
+    @SerialName("totalSlippageBps") val totalSlippageBps: Double? = null,
     @SerialName("meta") val meta: SwapkitMetaDto? = null,
 )
 
-/** Request body of `POST /track`. */
+/** The shielded deposit target of a swap from a shielded Zcash source: the provider's unified address. */
+@JsonIgnoreUnknownKeys
+@Serializable
+data class SwapkitShieldedMemoDto(
+    @SerialName("unifiedAddress") val unifiedAddress: String? = null,
+    @SerialName("uivk") val uivk: String? = null,
+)
+
+/**
+ * Request body of `POST /track`, keyed by the deposit transaction. A deposit address cannot key it: the
+ * provider's vault is shared by every swap, and `/track` answers `depositChannelNotFound` for it.
+ */
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitTrackRequestDto(
-    @SerialName("hash") val hash: String? = null,
-    @SerialName("chainId") val chainId: String? = null,
-    @SerialName("depositAddress") val depositAddress: String? = null,
+    @SerialName("hash") val hash: String,
+    @SerialName("chainId") val chainId: String,
 )
 
 @JsonIgnoreUnknownKeys

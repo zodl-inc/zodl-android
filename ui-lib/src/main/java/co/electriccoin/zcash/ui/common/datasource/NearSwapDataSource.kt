@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.provider.NearApiProvider
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.util.loggableNot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -188,7 +189,11 @@ class NearSwapDataSource(
         )
     }
 
-    override suspend fun checkSwapStatus(depositAddress: String, supportedTokens: List<SwapAsset>): SwapQuoteStatus {
+    override suspend fun checkSwapStatus(
+        swapMetadata: TransactionSwapMetadata,
+        supportedTokens: List<SwapAsset>
+    ): SwapQuoteStatus {
+        val depositAddress = swapMetadata.depositAddress
         val response = this.nearApiProvider.checkSwapStatus(depositAddress)
         val originAsset =
             findAssetByEchoedId(supportedTokens, response.quoteResponse.quoteRequest.originAsset)

@@ -859,7 +859,7 @@
     <string name="coinVote_delegationSigning_memo" tools:ignore="MissingTranslation" translatable="false">Memo</string>
 
     <!-- ===== swap ===== -->
-    <string name="swap_info_message">Swap %1$s with any supported coin or token.\n\nZodl is a %2$s-only wallet, so you\'ll need a valid wallet address for the asset you\'re swapping to.\n\nSwapping to %3$s requires a valid refund address from your source wallet.</string>
+    <string name="swap_info_message">Swap between %1$s and any NEAR-supported coin or token.\n\nIf swapping TO %2$s, you will send funds from a third-party wallet and provide an address where funds can be refunded.\n\nRefunds only apply to swaps of $300 or more. Swaps under $300 aren\'t eligible for a refund if the wrong asset is sent, or sent on the wrong network.\n\nIf swapping FROM %3$s, you must provide a valid address for the asset you are swapping to.\n\nQuotes may come from several swap providers.</string>
     <string name="swap_info_learn_more">Learn more</string>
     <string name="swapAndPay_help_swapWith">Swap with</string>
     <string name="swap_select_token">Select Token</string>
@@ -879,7 +879,7 @@
     <string name="swapAndPay_to">To</string>
     <string name="swapAndPay_rate">Rate</string>
     <string name="swap_zec_exchange_rate">1 %1$s = %2$s</string>
-    <string name="swapAndPay_slippageTolerance">Price flexibility</string>
+    <string name="swapAndPay_slippageTolerance">Slippage tolerance</string>
     <string name="swapAndPay_canceltitle">Are you sure?</string>
     <string name="swapAndPay_cancelMsg">If you leave this screen, all the information you entered will be lost.</string>
     <string name="swapAndPay_cancelSwap">Cancel swap</string>

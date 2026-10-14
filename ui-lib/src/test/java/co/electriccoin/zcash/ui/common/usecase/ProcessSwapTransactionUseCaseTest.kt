@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -22,6 +23,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /**
  * [ProcessSwapTransactionUseCase] records a freshly-submitted swap: it writes the swap metadata
@@ -105,10 +108,59 @@ class ProcessSwapTransactionUseCaseTest {
                     any(),
                     any(),
                     any(),
+                    any(),
                     any()
                 )
             }
             coVerify(exactly = 0) { fx.swapRepository.submitDepositTransaction(any(), any()) }
+        }
+
+    /**
+     * A Maya swap is keyed by its deposit transaction, Maya's vault being shared by every swap, so the record
+     * keeps that transaction id and the quote details `/track` cannot echo.
+     */
+    @Test
+    fun savesTheDepositTransactionAndTrackingDetailsOfAMayaSwap() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(listOf("deposittxid")))
+
+            coVerify(exactly = 1) {
+                fx.metadataRepository.markTxAsSwap(
+                    depositAddress = "deposit-address",
+                    provider = "maya",
+                    origin = origin,
+                    destination = destinationAsset,
+                    totalFees = Zatoshi(1000),
+                    totalFeesUsd = BigDecimal("0.5"),
+                    amountOutFormatted = BigDecimal("1.23"),
+                    mode = SwapMode.EXACT_INPUT,
+                    status = SwapStatus.PENDING,
+                    tracking =
+                        SwapTrackingMetadata(
+                            depositTxId = "deposittxid",
+                            chainId = "zcash",
+                            swapId = "swap-id",
+                            slippage = BigDecimal("2"),
+                            deadline = DEADLINE.toJavaInstant(),
+                            affiliateFee = BigDecimal("0.001"),
+                        )
+                )
+            }
+        }
+
+    /** Without a deposit transaction there is nothing to track a Maya swap by, so nothing is saved. */
+    @Test
+    fun aMayaSwapWithoutATransactionIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(emptyList()))
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            }
         }
 
     @Test
@@ -131,11 +183,16 @@ class ProcessSwapTransactionUseCaseTest {
             }
         }
 
-    private suspend fun swapProposal(): SwapTransactionProposal {
+    private suspend fun swapProposal(swapProvider: SwapProvider = SwapProvider.NEAR): SwapTransactionProposal {
         val walletAddress = WalletAddress.Unified.new("deposit-address")
         val quote =
             mockk<SwapQuote> {
-                every { provider } returns SwapProvider.NEAR
+                every { provider } returns swapProvider
+                every { swapId } returns "swap-id"
+                every { trackingChainId } returns "zcash"
+                every { slippage } returns BigDecimal("2")
+                every { deadline } returns DEADLINE
+                every { affiliateFee } returns BigDecimal("0.001")
                 every { originAsset } returns origin
                 every { destinationAsset } returns this@ProcessSwapTransactionUseCaseTest.destinationAsset
                 every { amountOutFormatted } returns BigDecimal("1.23")
@@ -147,6 +204,10 @@ class ProcessSwapTransactionUseCaseTest {
             every { totalFees } returns Zatoshi(1000)
             every { totalFeesUsd } returns BigDecimal("0.5")
         }
+    }
+
+    private companion object {
+        val DEADLINE = Instant.fromEpochSeconds(1_800_000_000)
     }
 
     private class Fixtures {

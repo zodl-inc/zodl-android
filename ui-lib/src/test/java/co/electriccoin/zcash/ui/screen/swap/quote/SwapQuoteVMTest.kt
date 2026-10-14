@@ -2,13 +2,21 @@ package co.electriccoin.zcash.ui.screen.swap.quote
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.Memo
+import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.WalletAddress
+import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZashiAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
@@ -18,9 +26,11 @@ import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -37,11 +47,14 @@ import kotlinx.coroutines.test.setMain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.math.BigDecimal
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * The ViewModel-level counterpart of [SwapQuoteVMMapperTest]: the "Swap from" / "Pay from" row of a
@@ -104,35 +117,106 @@ class SwapQuoteVMTest {
             .resourceId()
     }
 
-    private fun vm(account: WalletAccount) =
-        SwapQuoteVM(
-            observeProposal =
-                mockk {
-                    every { observeNullable() } returns flowOf(null)
-                },
-            observeSelectedWalletAccount =
-                mockk {
-                    every { require() } returns flowOf(account)
-                },
-            applicationStateProvider =
-                mockk<ApplicationStateProvider> {
-                    every { observeOnForeground() } returns emptyFlow()
-                },
-            swapRepository =
-                mockk<SwapAggregatorRepository>(relaxed = true) {
-                    val success =
-                        SwapQuoteData.Success(
-                            quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT)
-                        )
-                    every { quote } returns MutableStateFlow(success)
-                    every { quotes } returns MutableStateFlow(listOf(success))
-                },
-            cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true),
-            cancelSwap = mockk<CancelSwapUseCase>(relaxed = true),
-            swapQuoteSuccessMapper = SwapQuoteVMMapper(),
-            submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
-            navigationRouter = mockk<NavigationRouter>(relaxed = true),
+    /** A NEAR proposal left over from before the user picked Maya can never be confirmed under the Maya quote. */
+    @Test
+    fun aProposalOfAnotherProviderCannotBeConfirmed() =
+        runTest {
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val nearProposal = proposal(quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"))
+            val vm = vm(account = zashi(), shownQuote = mayaQuote, proposal = nearProposal)
+            collect(vm)
+
+            val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+            assertFalse(button.isEnabled)
+            assertTrue(button.isLoading)
+        }
+
+    @Test
+    fun theProposalOfTheShownQuoteCanBeConfirmed() =
+        runTest {
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val vm = vm(account = zashi(), shownQuote = mayaQuote, proposal = proposal(mayaQuote))
+            collect(vm)
+
+            val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+            assertTrue(button.isEnabled)
+            assertFalse(button.isLoading)
+        }
+
+    /** Picking another provider in the comparison rebuilds the proposal for that provider's quote. */
+    @Test
+    fun selectingAProviderRebuildsTheProposal() =
+        runTest {
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>(relaxed = true)
+            val nearQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = nearQuote,
+                    otherQuotes = listOf(mayaQuote),
+                    selectSwapProvider = selectSwapProvider
+                )
+            collect(vm)
+
+            val comparison = assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
+            comparison.first { it.provider == SwapProvider.MAYA }.onClick()
+
+            coVerify(exactly = 1) { selectSwapProvider(SwapProvider.MAYA) }
+        }
+
+    private fun quote(provider: SwapProvider, depositAddress: String) =
+        FakeSwapQuote(
+            destinationAsset = destinationAsset,
+            mode = SwapMode.EXACT_INPUT,
+            provider = provider,
+            depositAddress = DynamicSwapAddress(depositAddress),
+            amountIn = BigDecimal("150"),
         )
+
+    private suspend fun proposal(quote: FakeSwapQuote) =
+        ExactInputSwapTransactionProposal(
+            destination = WalletAddress.Unified.new(quote.depositAddress.address),
+            amount = Zatoshi(150),
+            memo = Memo(""),
+            proposal = mockk<Proposal>(relaxed = true),
+            quote = quote,
+        )
+
+    @Suppress("LongParameterList")
+    private fun vm(
+        account: WalletAccount,
+        shownQuote: FakeSwapQuote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT),
+        otherQuotes: List<FakeSwapQuote> = emptyList(),
+        proposal: TransactionProposal? = null,
+        selectSwapProvider: SelectSwapProviderUseCase = mockk(relaxed = true),
+    ) = SwapQuoteVM(
+        observeProposal =
+            mockk {
+                every { observeNullable() } returns flowOf(proposal)
+            },
+        observeSelectedWalletAccount =
+            mockk {
+                every { require() } returns flowOf(account)
+            },
+        applicationStateProvider =
+            mockk<ApplicationStateProvider> {
+                every { observeOnForeground() } returns emptyFlow()
+            },
+        swapRepository =
+            mockk<SwapAggregatorRepository>(relaxed = true) {
+                val success = SwapQuoteData.Success(quote = shownQuote)
+                every { quote } returns MutableStateFlow(success)
+                every { quotes } returns
+                    MutableStateFlow(listOf(success) + otherQuotes.map { SwapQuoteData.Success(quote = it) })
+            },
+        cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true),
+        cancelSwap = mockk<CancelSwapUseCase>(relaxed = true),
+        swapQuoteSuccessMapper = SwapQuoteVMMapper(),
+        submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
+        selectSwapProvider = selectSwapProvider,
+        navigationRouter = mockk<NavigationRouter>(relaxed = true),
+    )
 
     private fun zashi(isSelected: Boolean = true) =
         ZashiAccount(

@@ -140,4 +140,4 @@ private const val DEFAULT_CONNECT_TIMEOUT_MILLIS = 15_000L
 
 // Credential-bearing headers redacted from logs even in debug. The shared client also serves the
 // CMC quote API (X-CMC_PRO_API_KEY) and the voting helper (X-Helper-Token).
-private val SANITIZED_HEADERS = setOf(HttpHeaders.Authorization, "X-CMC_PRO_API_KEY", "X-Helper-Token")
+private val SANITIZED_HEADERS = setOf(HttpHeaders.Authorization, "X-CMC_PRO_API_KEY", "X-Helper-Token", "x-api-key")

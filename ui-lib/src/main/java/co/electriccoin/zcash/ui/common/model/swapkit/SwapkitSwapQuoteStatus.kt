@@ -9,12 +9,13 @@ import java.math.BigDecimal
 import java.time.Instant
 
 /**
- * A [SwapQuoteStatus] built in `MayaSwapDataSource.checkSwapStatus` from `/track` + loaded assets. Maya's
- * `/track` echoes neither the quote nor any USD/slippage, so Phase 1 derives USD from the loaded asset prices
- * and leaves slippage/fee at zero (Phase 2 persists those to metadata at submit and reconstructs them here).
- * [isSlippageRealized] is always false — Maya never returns a realized-slippage figure.
+ * A [SwapQuoteStatus] built in `SwapkitSwapDataSource.checkSwapStatus` from `/track`, the loaded assets and the
+ * persisted swap metadata. `/track` echoes neither the quote nor any USD or slippage figure, so the USD values
+ * come from the loaded asset prices and [maxSlippage], [amountInFee], [timestamp] and [deadline] from the
+ * metadata saved when the deposit was sent. [isSlippageRealized] is always false: SwapKit never reports a
+ * realized slippage.
  */
-data class MayaSwapQuoteStatus(
+data class SwapkitSwapQuoteStatus(
     override val originAsset: SwapAsset,
     override val destinationAsset: SwapAsset,
     override val depositAddress: SwapAddress,

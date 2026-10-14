@@ -1,12 +1,14 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.spackle.Twig
+import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import kotlinx.coroutines.yield
+import kotlin.time.toJavaInstant
 
 class ProcessSwapTransactionUseCase(
     private val metadataRepository: MetadataRepository,
@@ -14,7 +16,7 @@ class ProcessSwapTransactionUseCase(
     // private val ephemeralAddressRepository: EphemeralAddressRepository,
 ) {
     suspend operator fun invoke(transactionProposal: SwapTransactionProposal, result: SubmitResult) {
-        saveSwapToMetadata(transactionProposal)
+        saveSwapToMetadata(transactionProposal, result)
         // invalidateEphemeralAddress(result)
         submitDepositTransactions(transactionProposal, result)
     }
@@ -31,7 +33,19 @@ class ProcessSwapTransactionUseCase(
     //     }
     // }
 
-    private suspend fun saveSwapToMetadata(transactionProposal: SwapTransactionProposal) {
+    /**
+     * Saves the swap. A provider whose deposit address every swap shares is tracked by the deposit transaction
+     * alone, so its record also keeps that transaction id (the last transaction of the proposal, the one paying
+     * the deposit address) and the quote details its status lookup cannot echo; it is not saved when no
+     * transaction was created. NEAR records keep the deposit address as their key and leave those fields null.
+     */
+    private suspend fun saveSwapToMetadata(transactionProposal: SwapTransactionProposal, result: SubmitResult) {
+        val quote = transactionProposal.quote
+        val depositTxId = result.txIds.lastOrNull { it.isNotEmpty() }
+        if (depositTxId == null && quote.provider.isDepositAddressShared) {
+            Twig.error { "Swap deposit created no transaction, nothing to track for ${quote.provider}" }
+            return
+        }
         metadataRepository.markTxAsSwap(
             depositAddress = transactionProposal.destination.address,
             provider = transactionProposal.quote.provider.value,
@@ -41,7 +55,20 @@ class ProcessSwapTransactionUseCase(
             origin = transactionProposal.quote.originAsset,
             destination = transactionProposal.quote.destinationAsset,
             mode = transactionProposal.quote.mode,
-            status = SwapStatus.PENDING
+            status = SwapStatus.PENDING,
+            tracking =
+                if (quote.provider.isDepositAddressShared) {
+                    SwapTrackingMetadata(
+                        depositTxId = depositTxId,
+                        chainId = quote.trackingChainId,
+                        swapId = quote.swapId,
+                        slippage = quote.slippage,
+                        deadline = quote.deadline.toJavaInstant(),
+                        affiliateFee = quote.affiliateFee,
+                    )
+                } else {
+                    SwapTrackingMetadata()
+                }
         )
     }
 

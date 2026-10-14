@@ -17,14 +17,16 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
 /**
- * [MayaSwapDataSource.requestQuote] must reject a gift card link given as the recipient or the refund address, in any
- * disguise of [GiftCardSecretFixture], before anything reaches the SwapKit API, just like [NearSwapDataSource].
+ * [SwapkitSwapDataSource.requestQuote] must reject a gift card link given as the recipient or the refund address,
+ * in any disguise of [GiftCardSecretFixture], before anything reaches the SwapKit API, just like
+ * [NearSwapDataSource].
  */
-class MayaSwapDataSourceGiftCardLinkTest {
+class SwapkitSwapDataSourceGiftCardLinkTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
     private val synchronizerProvider = mockk<SynchronizerProvider>()
     private val dataSource =
-        MayaSwapDataSource(
+        SwapkitSwapDataSource(
+            config = SwapkitProviderConfig.MAYA,
             swapkitApiProvider = swapkitApiProvider,
             tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
             tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),

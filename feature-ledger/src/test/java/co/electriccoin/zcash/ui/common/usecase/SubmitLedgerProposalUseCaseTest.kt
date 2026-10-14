@@ -85,6 +85,22 @@ class SubmitLedgerProposalUseCaseTest {
             coVerify(exactly = 1) { fx.processSwapTransaction(proposal, result) }
         }
 
+    /** A swap deposit whose quote expired while the device signed it is never broadcast. */
+    @Test
+    fun anExpiredSwapQuoteIsNotSubmitted() =
+        runTest {
+            val fx = useCase()
+            val proposal = mockk<SwapTransactionProposal>(relaxed = true)
+            fx.givenProposal(proposal)
+            every { fx.expiredSwapQuoteGuard(proposal) } returns true
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.ledgerProposalRepository.submit() }
+            verify(exactly = 0) { fx.swapRepository.clear() }
+            verify(exactly = 0) { fx.navigationRouter.replaceAll(*anyVararg()) }
+        }
+
     @Test
     fun nonSwapProposalsSkipPostProcessing() =
         runTest {
@@ -131,6 +147,7 @@ class SubmitLedgerProposalUseCaseTest {
         val swapRepository = mockk<SwapRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
+        val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
             SubmitLedgerProposalUseCase(
                 ledgerProposalRepository = ledgerProposalRepository,
@@ -138,6 +155,7 @@ class SubmitLedgerProposalUseCaseTest {
                 swapRepository = swapRepository,
                 processSwapTransaction = processSwapTransaction,
                 prefillSend = prefillSend,
+                expiredSwapQuoteGuard = expiredSwapQuoteGuard,
             )
     }
 }

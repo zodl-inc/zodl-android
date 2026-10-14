@@ -225,6 +225,7 @@ class SubmitProposalUseCaseTest {
         val metadataRepository = mockk<MetadataRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
+        val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
             SubmitProposalUseCase(
                 navigationRouter = navigationRouter,
@@ -237,7 +238,8 @@ class SubmitProposalUseCaseTest {
                 swapRepository = swapRepository,
                 metadataRepository = metadataRepository,
                 processSwapTransaction = processSwapTransaction,
-                prefillSend = prefillSend
+                prefillSend = prefillSend,
+                expiredSwapQuoteGuard = expiredSwapQuoteGuard
             )
     }
 }

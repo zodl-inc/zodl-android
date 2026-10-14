@@ -10,22 +10,35 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
-import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.time.Instant
 
 /**
- * A [SwapQuote] built in `MayaSwapDataSource.requestQuote` from `/v3/quote` + `/v3/swap` + request inputs +
- * loaded assets. Maya is exact-input only ([SwapMode.EXACT_INPUT]). Several values NEAR returns directly are
- * derived here: USD amounts from the supplied quote-time prices, base-unit amounts by shifting the formatted
- * decimals, and the affiliate split from the dashboard-configured bps. [deadline] comes from the `/v3/swap`
- * `expiration` epoch (Maya's real "do not broadcast after" time), falling back to `timestamp + 1h15m` if absent.
+ * A [SwapQuote] built in `SwapkitSwapDataSource.requestQuote` from `/v3/quote` + `/v3/swap`, the request inputs
+ * and the loaded assets. SwapKit-routed providers sell ZEC with an exact input ([SwapMode.EXACT_INPUT]): the
+ * wallet sends [amountIn] to [depositAddress], the provider's unified address, with [depositMemo] as the
+ * shielded memo that instructs the swap.
+ *
+ * USD amounts come from the quote-time prices. The provider takes its fees, the affiliate share included, from
+ * the swap itself, so none of them is added to what the wallet sends: [providerFeesUsd] (every itemised fee)
+ * and [affiliateFeeUsd] (the affiliate share of it) are shown in ZEC at [zecExchangeRate] next to the network
+ * fee of the proposal.
+ *
+ * @param providerFeesUsd the USD value of every itemised fee of the quote.
+ * @param affiliateFeeUsd the USD value of the affiliate fees among them.
+ * @param depositMemo the swap instruction memo the deposit carries.
+ * @param swapId the provider's id of the swap, kept for tracking and support.
+ * @param trackingChainId the chain id the provider tracks the deposit transaction on.
+ * @param minAmountOutFormatted the least the destination receives within the slippage tolerance.
  */
-class MayaSwapQuote(
+@Suppress("LongParameterList")
+class SwapkitSwapQuote(
     originUsdPrice: BigDecimal,
     destinationUsdPrice: BigDecimal,
-    affiliateFeeBps: Int,
+    val providerFeesUsd: BigDecimal,
+    override val affiliateFeeUsd: BigDecimal,
+    override val provider: SwapProvider,
     override val originAsset: SwapAsset,
     override val destinationAsset: SwapAsset,
     override val depositAddress: SwapAddress,
@@ -36,16 +49,16 @@ class MayaSwapQuote(
     override val slippage: BigDecimal,
     override val timestamp: Instant,
     override val deadline: Instant,
-    /** The Maya swap-instruction memo from `/v3/swap`. Phase 2 attaches it as the deposit OP_RETURN. */
-    val memo: String?,
+    override val depositMemo: String,
+    override val swapId: String?,
+    override val trackingChainId: String?,
+    val minAmountOutFormatted: BigDecimal,
 ) : SwapQuote {
     init {
         require(amountInFormatted.signum() > 0) {
             "Swap quote has non-positive amountInFormatted=$amountInFormatted"
         }
     }
-
-    override val provider = SwapProvider.MAYA
 
     override val mode = SwapMode.EXACT_INPUT
 
@@ -57,44 +70,24 @@ class MayaSwapQuote(
 
     override val zecExchangeRate: BigDecimal = amountInUsd.divide(amountInFormatted, MathContext.DECIMAL128)
 
-    private val affiliateRate: BigDecimal =
-        BigDecimal(affiliateFeeBps).divide(BigDecimal("10000"), MathContext.DECIMAL128)
+    override val affiliateFee: BigDecimal = affiliateFeeUsd.toZec()
 
-    override val affiliateFee: BigDecimal = amountInFormatted.multiply(affiliateRate, MathContext.DECIMAL128)
+    override val affiliateFeeZatoshi: Zatoshi = affiliateFee.coerceAtLeast(BigDecimal.ZERO).convertZecToZatoshi()
 
-    override val affiliateFeeZatoshi: Zatoshi =
-        when {
-            originAsset.isZCashAsset -> {
-                amountInFormatted
-                    .coerceAtLeast(BigDecimal.ZERO)
-                    .multiply(affiliateRate, MathContext.DECIMAL128)
-                    .convertZecToZatoshi()
-            }
-
-            zecExchangeRate.signum() > 0 -> {
-                amountOutUsd
-                    .coerceAtLeast(BigDecimal.ZERO)
-                    .multiply(affiliateRate, MathContext.DECIMAL128)
-                    .divide(zecExchangeRate, MathContext.DECIMAL128)
-                    .convertZecToZatoshi()
-            }
-
-            else -> {
-                Zatoshi.ZERO
-            }
-        }
-
-    override val affiliateFeeUsd: BigDecimal =
-        amountInUsd.coerceAtLeast(BigDecimal.ZERO).multiply(affiliateRate, MathContext.DECIMAL128)
+    private val providerFeesZatoshi: Zatoshi =
+        providerFeesUsd.toZec().coerceAtLeast(BigDecimal.ZERO).convertZecToZatoshi()
 
     override fun getTotal(proposal: Proposal?) = amountInFormatted + (getZecFee(proposal) ?: BigDecimal.ZERO)
 
     override fun getTotalUsd(proposal: Proposal?) = amountInUsd + getZecFeeUsd(proposal)
 
-    override fun getTotalFeesUsd(proposal: Proposal?) = affiliateFeeUsd + getZecFeeUsd(proposal)
+    override fun getTotalFeesUsd(proposal: Proposal?) = providerFeesUsd + getZecFeeUsd(proposal)
 
     override fun getTotalFeesZatoshi(proposal: Proposal?): Zatoshi =
-        (proposal?.totalFeeRequired() ?: Zatoshi.ZERO) + affiliateFeeZatoshi
+        (proposal?.totalFeeRequired() ?: Zatoshi.ZERO) + providerFeesZatoshi
+
+    private fun BigDecimal.toZec(): BigDecimal =
+        if (zecExchangeRate.signum() > 0) divide(zecExchangeRate, MathContext.DECIMAL128) else BigDecimal.ZERO
 
     private fun getZecFee(proposal: Proposal?): BigDecimal? = proposal?.totalFeeRequired()?.convertZatoshiToZec()
 

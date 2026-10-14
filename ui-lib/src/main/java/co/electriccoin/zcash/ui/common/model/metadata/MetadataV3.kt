@@ -3,6 +3,7 @@
 package co.electriccoin.zcash.ui.common.model.metadata
 
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.serialization.BigDecimalSerializer
 import co.electriccoin.zcash.ui.common.serialization.InstantSerializer
@@ -111,10 +112,47 @@ data class SwapMetadataV3(
     @Serializable(BigDecimalSerializer::class)
     @SerialName("amountOutFormatted")
     val amountOutFormatted: BigDecimal?,
+    /** The id of the deposit transaction, in display byte order. Absent on records written before it existed. */
+    @SerialName("depositTxId")
+    val depositTxId: String? = null,
+    /** The chain id the provider tracks the deposit transaction on. */
+    @SerialName("chainId")
+    val chainId: String? = null,
+    /** The provider's id of the swap. */
+    @SerialName("swapId")
+    val swapId: String? = null,
+    /** The slippage tolerance the swap was quoted with, in percent. */
+    @SerialName("slippage")
+    @Serializable(BigDecimalSerializer::class)
+    val slippage: BigDecimal? = null,
+    /** The time after which the provider no longer honours the deposit. */
+    @SerialName("deadline")
+    @Serializable(InstantSerializer::class)
+    val deadline: Instant? = null,
+    /** The affiliate fee of the swap, in units of the origin asset. */
+    @SerialName("affiliateFee")
+    @Serializable(BigDecimalSerializer::class)
+    val affiliateFee: BigDecimal? = null,
 ) {
     @Transient
     val totalFeesUsd: BigDecimal = checkNotNull(totalFeesUsdInternal ?: totalUSDFeesInternal)
+
+    /** The identity of this swap record; see [swapMetadataKey]. */
+    val swapKey: String
+        get() = swapMetadataKey(provider = provider, depositAddress = depositAddress, depositTxId = depositTxId)
 }
+
+/**
+ * The identity of a swap record. A provider whose deposit address is shared by every swap
+ * ([SwapProvider.isDepositAddressShared]) is keyed by the deposit transaction id; every other provider keeps the
+ * per-swap deposit address it always used.
+ */
+fun swapMetadataKey(
+    provider: String,
+    depositAddress: String,
+    depositTxId: String?
+): String =
+    if (SwapProvider.from(provider).isDepositAddressShared) depositTxId ?: depositAddress else depositAddress
 
 data class MetadataSimpleSwapAssetV3(
     val token: String,

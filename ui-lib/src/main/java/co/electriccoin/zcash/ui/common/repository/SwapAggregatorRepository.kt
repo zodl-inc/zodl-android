@@ -1,14 +1,16 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
+import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
-import co.electriccoin.zcash.ui.common.model.assetFor
-import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
-import co.electriccoin.zcash.ui.common.model.swapkit.MayaSwapAsset
+import co.electriccoin.zcash.ui.common.model.subAssetFor
+import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,16 +22,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 /**
  * Aggregates several provider-specific [SwapRepository]s (NEAR + Maya) behind the same interface. Assets that
  * resolve to the same (chain, ticker) across providers are merged into a single [CompositeSwapAsset]; a quote
  * request fans out to every provider whose composite has a sub-asset for the pair; the better "You get" is
- * auto-selected and [selectProvider] lets the UI override it. See `docs/SwapKit Spec (Maya DEX).md` §9.
+ * auto-selected and [selectProvider] lets the UI override it. See `docs/SwapKit Spec (Maya DEX).md`.
+ *
+ * Only NEAR swaps into ZEC and quotes exact-output payments; every other provider sells ZEC with an exact
+ * input.
  */
 interface SwapAggregatorRepository : SwapRepository {
     /** Per-provider quote results, one entry per provider that was queried; null until the first request. */
@@ -43,14 +48,19 @@ interface SwapAggregatorRepository : SwapRepository {
 class SwapAggregatorRepositoryImpl(
     private val swapRepositories: Map<SwapProvider, SwapRepository>,
     /**
-     * Backs [assets]/[quotes]/[quote]'s `stateIn` sharing. Overridable only so unit tests can inject
-     * an eager test dispatcher at *construction* time — the `stateIn` calls below run during property
-     * initialization, so mutating this after construction (the [SwapRepositoryImpl] pattern) would be
-     * too late to affect them.
+     * Backs [assets]' `stateIn` sharing. Overridable only so unit tests can inject an eager test dispatcher at
+     * *construction* time — the `stateIn` call below runs during property initialization, so mutating this
+     * after construction (the [SwapRepositoryImpl] pattern) would be too late to affect it.
      */
     internal val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) : SwapAggregatorRepository {
     private val selectedProvider = MutableStateFlow<SwapProvider?>(null)
+
+    /**
+     * The aggregate's own result of the current round, set when no provider can serve the request at all so
+     * the round still settles instead of leaving every provider idle.
+     */
+    private val roundError = MutableStateFlow<SwapQuoteData.Error?>(null)
 
     override val assets: StateFlow<SwapAssetsData> =
         combine(swapRepositories.values.map { it.assets }) { snapshots -> mergeAssets(snapshots.toList()) }
@@ -60,15 +70,15 @@ class SwapAggregatorRepositoryImpl(
                 initialValue = mergeAssets(swapRepositories.values.map { it.assets.value })
             )
 
-    /** Per-provider results for providers participating in the current round; `null` if none are. */
+    /**
+     * Per-provider results for providers participating in the current round; `null` if none are. A cold
+     * combine over the providers' state, so a new collector always reads the current round and never a
+     * value replayed from an earlier one.
+     */
     override val quotes: Flow<List<SwapQuoteData>?> =
-        combine(swapRepositories.values.map { it.quote }) { quotes ->
+        combine(swapRepositories.values.map { it.quote } + roundError) { quotes ->
             quotes.filterNotNull().ifEmpty { null }
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = null
-        )
+        }.distinctUntilChanged()
 
     /**
      * Settles only once every participating provider is terminal (Success or Error) — never picks a
@@ -81,11 +91,7 @@ class SwapAggregatorRepositoryImpl(
                 active.any { it is SwapQuoteData.Loading } -> SwapQuoteData.Loading
                 else -> selectQuote(active, selected)
             }
-        }.stateIn(
-            scope = scope,
-            started = SharingStarted.WhileSubscribed(),
-            initialValue = null
-        )
+        }.distinctUntilChanged()
 
     override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
 
@@ -104,16 +110,17 @@ class SwapAggregatorRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        scope.launch {
+        startRound()
+        val requested =
             forEachProvider(destinationAsset) { repository, subAsset ->
                 repository.requestExactInputQuote(amount, address, refundAddress, subAsset, slippage)
             }
-        }
+        if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapPairUnsupportedException()) }
     }
 
     /**
-     * Maya is exact-input only, so EXACT_OUTPUT routes to NEAR exclusively. Every other provider is cleared
-     * first so a stale sub-quote from a prior round cannot leak into this round's aggregate.
+     * Only NEAR quotes exact-output payments, so EXACT_OUTPUT routes to NEAR exclusively. Every other provider is
+     * cleared first so a stale sub-quote from a prior round cannot leak into this round's aggregate.
      */
     override fun requestExactOutputQuote(
         amount: BigDecimal,
@@ -122,14 +129,15 @@ class SwapAggregatorRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        swapRepositories.forEach { (provider, repository) ->
-            if (provider != SwapProvider.NEAR) repository.clearQuote()
-        }
-        val repository = swapRepositories[SwapProvider.NEAR] ?: return
-        val subAsset = subAssetFor(SwapProvider.NEAR, destinationAsset) ?: return
-        repository.requestExactOutputQuote(amount, address, refundAddress, subAsset, slippage)
+        startRound()
+        val requested =
+            requestFromNearOnly(destinationAsset) { repository, subAsset ->
+                repository.requestExactOutputQuote(amount, address, refundAddress, subAsset, slippage)
+            }
+        if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.EXACT_OUTPUT, SwapPairUnsupportedException()) }
     }
 
+    /** Only NEAR swaps into ZEC; every other provider is cleared, as for [requestExactOutputQuote]. */
     override fun requestFlexInputIntoZec(
         amount: BigDecimal,
         refundAddress: String,
@@ -137,11 +145,12 @@ class SwapAggregatorRepositoryImpl(
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        scope.launch {
-            forEachProvider(originAsset) { repository, subAsset ->
+        startRound()
+        val requested =
+            requestFromNearOnly(originAsset) { repository, subAsset ->
                 repository.requestFlexInputIntoZec(amount, refundAddress, destinationAddress, subAsset, slippage)
             }
-        }
+        if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.FLEX_INPUT, SwapPairUnsupportedException()) }
     }
 
     override suspend fun submitDepositTransaction(txId: String, transactionProposal: SwapTransactionProposal) {
@@ -161,48 +170,65 @@ class SwapAggregatorRepositoryImpl(
 
     override fun clear() {
         selectedProvider.update { null }
+        roundError.update { null }
         swapRepositories.values.forEach { it.clear() }
     }
 
     override fun clearQuote() {
         selectedProvider.update { null }
+        roundError.update { null }
         swapRepositories.values.forEach { it.clearQuote() }
     }
 
-    /**
-     * Fans a quote request out to every provider that supports [asset] — in parallel, since each
-     * `request` call is a non-suspending fire-and-forget dispatch that returns as soon as its own
-     * background coroutine is launched. Providers that don't support [asset] are cleared rather
-     * than left alone, so a stale sub-quote from a previous round can't be mistaken for part of
-     * this round once it settles (see [quote]).
-     */
-    private suspend fun forEachProvider(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit) {
-        coroutineScope {
-            swapRepositories
-                .map { (provider, repository) ->
-                    async {
-                        val subAsset = subAssetFor(provider, asset)
-                        if (subAsset != null) request(repository, subAsset) else repository.clearQuote()
-                    }
-                }.awaitAll()
-        }
+    private fun startRound() {
+        selectedProvider.update { null }
+        roundError.update { null }
     }
 
-    /** The provider-specific sub-asset to send to [provider]'s repository, or null if it can't serve the pair. */
-    private fun subAssetFor(provider: SwapProvider, asset: SwapAsset): SwapAsset? =
-        when (asset) {
-            is CompositeSwapAsset -> asset.assetFor(provider)
-            is NearSwapAsset -> asset.takeIf { provider == SwapProvider.NEAR }
-            is MayaSwapAsset -> asset.takeIf { provider == SwapProvider.MAYA }
-            else -> null
+    /**
+     * Fans a quote request out to every provider that supports [asset]. Each `request` is a non-suspending
+     * dispatch that marks its provider [SwapQuoteData.Loading] before returning, so every participant is
+     * Loading by the time this returns. Providers that don't support [asset] are cleared rather than left
+     * alone, so a stale sub-quote from a previous round can't be mistaken for part of this round once it
+     * settles (see [quote]). Returns whether any provider was asked.
+     */
+    private fun forEachProvider(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit): Boolean {
+        var requested = false
+        swapRepositories.forEach { (provider, repository) ->
+            val subAsset = asset.subAssetFor(provider)
+            if (subAsset != null) {
+                request(repository, subAsset)
+                requested = true
+            } else {
+                repository.clearQuote()
+            }
         }
+        return requested
+    }
+
+    /** Asks NEAR alone, clearing every other provider. Returns whether NEAR was asked. */
+    private fun requestFromNearOnly(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit): Boolean {
+        swapRepositories.forEach { (provider, repository) ->
+            if (provider != SwapProvider.NEAR) repository.clearQuote()
+        }
+        val repository = swapRepositories[SwapProvider.NEAR]
+        val subAsset = asset.subAssetFor(SwapProvider.NEAR)
+        if (repository == null || subAsset == null) {
+            repository?.clearQuote()
+            return false
+        }
+        request(repository, subAsset)
+        return true
+    }
 
     /**
      * Picks a winner among fully-settled (non-[SwapQuoteData.Loading]) per-provider results: the user's
      * [selected] provider when it succeeded, otherwise the higher "You get" (received) amount.
      *
      * A [GiftCardAddressNotAllowedException] from any provider wins over every success: the address is
-     * rejected as such, so another provider's quote for it must never be auto-selected.
+     * rejected as such, so another provider's quote for it must never be auto-selected. Without a success, a
+     * quote rejected as a [SwapQuoteMismatchException] is reported ahead of any other error so the mismatch
+     * sheet shows.
      */
     private fun selectQuote(quotes: List<SwapQuoteData>, selected: SwapProvider?): SwapQuoteData? {
         val giftCardError =
@@ -213,35 +239,38 @@ class SwapAggregatorRepositoryImpl(
             selected?.let { provider -> successes.firstOrNull { it.quote.provider == provider } }
                 ?: successes.maxByOrNull { it.quote.amountOutFormatted }
         } else {
-            quotes.firstOrNull { it is SwapQuoteData.Error }
+            val errors = quotes.filterIsInstance<SwapQuoteData.Error>()
+            errors.firstOrNull { it.exception is SwapQuoteMismatchException } ?: errors.firstOrNull()
         }
     }
 
     /**
-     * Settles only once every participating provider is terminal — a `null` snapshot means that
-     * provider will not load assets and is skipped (not waited on); a non-null snapshot still
-     * loading (no `data` yet) blocks the merge until it settles, mirroring [selectQuote].
+     * Merges whatever every provider has loaded so far: a provider still loading or without data never holds
+     * the others back, and the merged snapshot is loading while any provider is. Once none is, an error is kept
+     * only when the merged data has no usable live prices (the MOB-1923 rule each provider repository applies on
+     * its own), so a failed provider never hides another provider's live catalog but the user can still retry
+     * when nothing usable loaded.
      */
     private fun mergeAssets(snapshots: List<SwapAssetsData?>): SwapAssetsData {
         val active = snapshots.filterNotNull()
-        if (active.any { it.data == null && it.isLoading }) {
-            return SwapAssetsData(isLoading = true)
-        }
+        val withData = active.filter { it.data != null }
         val merged =
-            active
-                .flatMap { it.data.orEmpty() }
-                .groupBy { mergeKey(it) }
-                .map { (_, group) -> CompositeSwapAsset(group) }
+            if (withData.isEmpty()) {
+                null
+            } else {
+                withData
+                    .flatMap { it.data.orEmpty() }
+                    .groupBy { it.swapMergeKey }
+                    .map { (_, group) -> CompositeSwapAsset(group) }
+            }
         val zecAssets = active.mapNotNull { it.zecAsset }
-        val anyData = active.any { it.data != null }
-        return SwapAssetsData(
-            data = merged,
-            zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
-            isLoading = false,
-            error = if (anyData) null else active.firstNotNullOfOrNull { it.error }
-        )
+        val result =
+            SwapAssetsData(
+                data = merged,
+                zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
+                isLoading = active.any { it.isLoading },
+            )
+        val isErrorShown = !result.isLoading && !result.hasUsableLivePrices
+        return result.copy(error = active.firstNotNullOfOrNull { it.error }.takeIf { isErrorShown })
     }
-
-    private fun mergeKey(asset: SwapAsset): String =
-        "${asset.chainTicker.lowercase()}:${asset.tokenTicker.lowercase()}"
 }

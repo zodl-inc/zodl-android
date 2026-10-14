@@ -1,6 +1,9 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.model.WalletAddress
+import cash.z.ecc.android.sdk.model.Zatoshi
+import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
@@ -13,6 +16,7 @@ import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
@@ -31,8 +35,10 @@ import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +52,8 @@ import org.junit.Test
 import java.math.BigDecimal
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 /**
  * Coverage of [RequestSwapQuoteUseCase]'s orchestration: for each public request method, both account
@@ -135,9 +143,9 @@ class RequestSwapQuoteUseCaseTest {
                 InsufficientFundsException()
             useCase(swapQuote(originAsset = zec, destinationAsset = btc), ledger()).exactInput()
             assertNavigatedToInsufficientFunds()
-            coVerify(exactly = 1) { ledgerProposalPipeline.clear() }
-            coVerify(exactly = 1) { keystoneProposalRepository.clear() }
-            coVerify(exactly = 1) { zashiProposalRepository.clear() }
+            coVerify(exactly = 2) { ledgerProposalPipeline.clear() }
+            coVerify(exactly = 2) { keystoneProposalRepository.clear() }
+            coVerify(exactly = 2) { zashiProposalRepository.clear() }
         }
 
     @Test
@@ -156,7 +164,7 @@ class RequestSwapQuoteUseCaseTest {
                 TexUnsupportedOnKSException()
             useCase(swapQuote(originAsset = zec, destinationAsset = btc), ledger()).exactInput()
             assertNavigatedToTexUnsupported(isLedger = true)
-            coVerify(exactly = 1) { ledgerProposalPipeline.clear() }
+            coVerify(exactly = 2) { ledgerProposalPipeline.clear() }
         }
 
     @Test
@@ -181,7 +189,7 @@ class RequestSwapQuoteUseCaseTest {
             coEvery { ledgerProposalPipeline.createExactInputSwapProposal(any(), any()) } throws TestException()
             useCase(swapQuote(originAsset = zec, destinationAsset = btc), ledger()).exactInput()
             assertNavigatedToError()
-            coVerify(exactly = 1) { ledgerProposalPipeline.clear() }
+            coVerify(exactly = 2) { ledgerProposalPipeline.clear() }
         }
 
     @Test
@@ -191,6 +199,72 @@ class RequestSwapQuoteUseCaseTest {
             useCase(swapQuote(originAsset = zec, destinationAsset = btc, amountIn = BigDecimal("100.5")), zashi())
                 .exactInput()
             assertNavigatedToError()
+        }
+
+    /**
+     * A Maya quote is paid like any other: the exact input goes to Maya's unified address with the swap memo as
+     * the shielded memo, through each account type's own pipeline, and the quote screen opens once the
+     * proposal exists, so Confirm never waits on a proposal that is never built.
+     */
+    @Test
+    fun exactInputMayaQuoteBuildsTheMemoDepositOnZashi() =
+        runBlocking {
+            val send = slot<ZecSend>()
+            useCase(mayaQuote(), zashi()).exactInput()
+            coVerify { zashiProposalRepository.createExactInputSwapProposal(capture(send), any()) }
+            assertMayaDeposit(send.captured)
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactInputMayaQuoteBuildsTheMemoDepositAndPcztOnKeystone() =
+        runBlocking {
+            val send = slot<ZecSend>()
+            useCase(mayaQuote(), keystone()).exactInput()
+            coVerify { keystoneProposalRepository.createExactInputSwapProposal(capture(send), any()) }
+            coVerify { keystoneProposalRepository.createPCZTFromProposal() }
+            assertMayaDeposit(send.captured)
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactInputMayaQuoteBuildsTheMemoDepositAndPcztOnLedger() =
+        runBlocking {
+            val send = slot<ZecSend>()
+            useCase(mayaQuote(), ledger()).exactInput()
+            coVerify { ledgerProposalPipeline.createExactInputSwapProposal(capture(send), any()) }
+            coVerify { ledgerProposalPipeline.createPCZTFromProposal() }
+            assertMayaDeposit(send.captured)
+            assertForwardedToQuote()
+        }
+
+    /** Every proposal holder is cleared before the new proposal is built, so no stale proposal survives. */
+    @Test
+    fun everyProposalIsClearedBeforeTheNewOneIsBuilt() =
+        runBlocking {
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            coVerifyOrder {
+                ledgerProposalPipeline.clear()
+                zashiProposalRepository.createExactInputSwapProposal(any(), any())
+            }
+            coVerify(exactly = 1) { keystoneProposalRepository.clear() }
+        }
+
+    /** Every request quotes with a fresh shielded address of the account, never a transparent one. */
+    @Test
+    fun everyRequestUsesAFreshShieldedAddress() =
+        runBlocking {
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            verify {
+                swapRepository.requestExactInputQuote(
+                    amount = any(),
+                    address = "destination",
+                    refundAddress = "deposit",
+                    destinationAsset = any(),
+                    slippage = any()
+                )
+            }
+            coVerify(exactly = 1) { accountDataSource.requestNextShieldedAddress() }
         }
 
     // endregion
@@ -296,9 +370,9 @@ class RequestSwapQuoteUseCaseTest {
             useCase(flexQuote(), ledger()).exactInput()
             assertNavigatedToError()
             coVerify(exactly = 0) { ledgerProposalPipeline.createExactInputSwapProposal(any(), any()) }
-            coVerify(exactly = 1) { ledgerProposalPipeline.clear() }
-            coVerify(exactly = 1) { keystoneProposalRepository.clear() }
-            coVerify(exactly = 1) { zashiProposalRepository.clear() }
+            coVerify(exactly = 2) { ledgerProposalPipeline.clear() }
+            coVerify(exactly = 2) { keystoneProposalRepository.clear() }
+            coVerify(exactly = 2) { zashiProposalRepository.clear() }
         }
 
     @Test
@@ -443,11 +517,11 @@ class RequestSwapQuoteUseCaseTest {
         verify(exactly = 0) { navigationRouter.forward(SwapQuoteArgs) }
     }
 
-    private fun zashi(): WalletAccount = mockk<ZashiAccount> { every { transparentAddress } returns "deposit" }
+    private fun zashi(): WalletAccount = mockk<ZashiAccount>()
 
-    private fun keystone(): WalletAccount = mockk<KeystoneAccount> { every { transparentAddress } returns "deposit" }
+    private fun keystone(): WalletAccount = mockk<KeystoneAccount>()
 
-    private fun ledger(): WalletAccount = mockk<LedgerAccount> { every { transparentAddress } returns "deposit" }
+    private fun ledger(): WalletAccount = mockk<LedgerAccount>()
 
     private suspend fun RequestSwapQuoteUseCase.exactInput(selectedAsset: SwapAsset = btc) =
         requestExactInput(
@@ -489,18 +563,25 @@ class RequestSwapQuoteUseCaseTest {
         every { swapRepository.assets } returns
             MutableStateFlow(SwapAssetsData(data = listOf(btc), zecAsset = zec))
 
+        val shieldedAddress = "deposit"
         val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
         val synchronizerProvider = mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns synchronizer }
+        coEvery { accountDataSource.requestNextShieldedAddress() } returns shieldedAddress
         coEvery { accountDataSource.getSelectedAccount() } returns selectedAccount
         return RequestSwapQuoteUseCase(
             navigationRouter = navigationRouter,
-            navigateToErrorUseCase = navigateToError,
             swapRepository = swapRepository,
-            zashiProposalRepository = zashiProposalRepository,
-            keystoneProposalRepository = keystoneProposalRepository,
-            ledgerProposalPipeline = ledgerProposalPipeline,
             accountDataSource = accountDataSource,
-            synchronizerProvider = synchronizerProvider
+            createSwapProposal =
+                CreateSwapProposalUseCase(
+                    navigationRouter = navigationRouter,
+                    navigateToErrorUseCase = navigateToError,
+                    zashiProposalRepository = zashiProposalRepository,
+                    keystoneProposalRepository = keystoneProposalRepository,
+                    ledgerProposalPipeline = ledgerProposalPipeline,
+                    accountDataSource = accountDataSource,
+                    synchronizerProvider = synchronizerProvider
+                )
         )
     }
 
@@ -567,7 +648,34 @@ class RequestSwapQuoteUseCaseTest {
             destinationAddress = destinationAddress
         )
 
+    private fun mayaQuote(): SwapQuote =
+        FakeSwapQuote(
+            originAsset = zec,
+            destinationAsset = btc,
+            mode = SwapMode.EXACT_INPUT,
+            amountIn = BigDecimal("100"),
+            amountInFormatted = BigDecimal("1"),
+            amountOutFormatted = BigDecimal("1"),
+            depositAddress = MAYA_UA,
+            destinationAddress = "destination",
+            refundAddress = "deposit",
+            provider = SwapProvider.MAYA,
+            depositMemo = MAYA_MEMO
+        )
+
+    private fun assertMayaDeposit(send: ZecSend) {
+        assertEquals(MAYA_UA, send.destination.address)
+        assertIs<WalletAddress.Unified>(send.destination)
+        assertEquals(Zatoshi(100), send.amount)
+        assertEquals(MAYA_MEMO, send.memo.value)
+    }
+
     private class TestException : Exception()
 
     // endregion
+
+    private companion object {
+        const val MAYA_UA = "u1mayavault"
+        const val MAYA_MEMO = "=:b:bc1qdest/deposit:714956/3/0:_/nc:15/0"
+    }
 }

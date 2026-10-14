@@ -8,7 +8,6 @@ import co.electriccoin.zcash.ui.common.datasource.FiatCurrencyDataSource
 import co.electriccoin.zcash.ui.common.datasource.FiatCurrencyDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.GiftCardDataSource
 import co.electriccoin.zcash.ui.common.datasource.GiftCardDataSourceImpl
-import co.electriccoin.zcash.ui.common.datasource.MayaSwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.MessageAvailabilityDataSource
 import co.electriccoin.zcash.ui.common.datasource.MessageAvailabilityDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.NearSwapDataSource
@@ -18,6 +17,8 @@ import co.electriccoin.zcash.ui.common.datasource.RestoreTimestampDataSource
 import co.electriccoin.zcash.ui.common.datasource.RestoreTimestampDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.SwapAddressResolver
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
+import co.electriccoin.zcash.ui.common.datasource.SwapkitProviderConfig
+import co.electriccoin.zcash.ui.common.datasource.SwapkitSwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
@@ -46,14 +47,17 @@ val dataSourceModule =
                 addressResolver = get(),
             )
         }
-        single<SwapDataSource>(named(SwapProvider.MAYA)) {
-            MayaSwapDataSource(
-                swapkitApiProvider = get(),
-                tokenIconProvider = get(),
-                tokenNameProvider = get(),
-                blockchainProvider = get(),
-                addressResolver = get(),
-            )
+        SwapkitProviderConfig.ALL.forEach { config ->
+            single<SwapDataSource>(named(config.provider)) {
+                SwapkitSwapDataSource(
+                    config = config,
+                    swapkitApiProvider = get(),
+                    tokenIconProvider = get(),
+                    tokenNameProvider = get(),
+                    blockchainProvider = get(),
+                    addressResolver = get(),
+                )
+            }
         }
         singleOf(::ExchangeRateDataSourceImpl) bind ExchangeRateDataSource::class
         single<FiatCurrencyDataSource> { FiatCurrencyDataSourceImpl(cmcApiProvider = get()) }

@@ -1,0 +1,145 @@
+package co.electriccoin.zcash.ui.common.usecase
+
+import cash.z.ecc.android.sdk.model.Memo
+import cash.z.ecc.android.sdk.model.WalletAddress
+import cash.z.ecc.android.sdk.model.Zatoshi
+import cash.z.ecc.android.sdk.model.ZecSend
+import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
+import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
+import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
+import co.electriccoin.zcash.ui.common.model.KeystoneAccount
+import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
+import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
+import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
+import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
+import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
+import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
+import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
+import kotlinx.coroutines.CancellationException
+import java.math.BigDecimal
+
+/**
+ * Builds the ZEC deposit proposal of a swap quote for the selected account: a send of the quote's exact input to
+ * its deposit address carrying its [SwapQuote.depositMemo], through the Zashi, Keystone (PCZT) or Ledger
+ * pipeline. A provider with a shielded memo deposit is paid at its unified address, so the proposal pays the
+ * address's Orchard receiver, the one a Ledger can sign for.
+ */
+class CreateSwapProposalUseCase(
+    private val navigationRouter: NavigationRouter,
+    private val navigateToErrorUseCase: NavigateToErrorUseCase,
+    private val zashiProposalRepository: ZashiProposalRepository,
+    private val keystoneProposalRepository: KeystoneProposalRepository,
+    private val ledgerProposalPipeline: LedgerProposalPipeline,
+    private val accountDataSource: AccountDataSource,
+    private val synchronizerProvider: SynchronizerProvider,
+) {
+    /**
+     * Clears every proposal holder, then builds the proposal of [quote]. On failure it clears [swapRepository]'s
+     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds or error screen.
+     *
+     * @return whether the proposal was built.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend operator fun invoke(quote: SwapQuote, swapRepository: SwapRepository): Boolean {
+        clearProposals()
+        return try {
+            createProposal(quote)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: TexUnsupportedOnKSException) {
+            swapRepository.clearQuote()
+            clearProposals()
+            val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
+            navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
+            false
+        } catch (_: InsufficientFundsException) {
+            swapRepository.clearQuote()
+            clearProposals()
+            navigationRouter.forward(InsufficientFundsArgs)
+            false
+        } catch (e: Exception) {
+            swapRepository.clearQuote()
+            clearProposals()
+            navigateToErrorUseCase(ErrorArgs.General(e))
+            false
+        }
+    }
+
+    /** Drops the proposal of every account type, so no proposal of an earlier quote can be submitted. */
+    fun clearProposals() {
+        zashiProposalRepository.clear()
+        keystoneProposalRepository.clear()
+        ledgerProposalPipeline.clear()
+    }
+
+    @Suppress("ThrowsCount")
+    private suspend fun createProposal(quote: SwapQuote) {
+        val send =
+            ZecSend(
+                destination = getWalletAddress(quote.depositAddress.address),
+                amount = quote.amountIn.toExactQuoteZatoshi(),
+                memo = Memo(quote.depositMemo.orEmpty()),
+                proposal = null
+            )
+
+        when (accountDataSource.getSelectedAccount()) {
+            is KeystoneAccount -> {
+                when (quote.mode) {
+                    EXACT_INPUT -> keystoneProposalRepository.createExactInputSwapProposal(send, quote)
+                    EXACT_OUTPUT -> keystoneProposalRepository.createExactOutputSwapProposal(send, quote)
+                    FLEX_INPUT -> throw UnsupportedOperationException("Flex input swap not supported")
+                }
+                keystoneProposalRepository.createPCZTFromProposal()
+            }
+
+            is LedgerAccount -> {
+                when (quote.mode) {
+                    EXACT_INPUT -> ledgerProposalPipeline.createExactInputSwapProposal(send, quote)
+                    EXACT_OUTPUT -> ledgerProposalPipeline.createExactOutputSwapProposal(send, quote)
+                    FLEX_INPUT -> throw UnsupportedOperationException("Flex input swap not supported")
+                }
+                ledgerProposalPipeline.createPCZTFromProposal()
+            }
+
+            is ZashiAccount -> {
+                when (quote.mode) {
+                    EXACT_INPUT -> zashiProposalRepository.createExactInputSwapProposal(send, quote)
+                    EXACT_OUTPUT -> zashiProposalRepository.createExactOutputSwapProposal(send, quote)
+                    FLEX_INPUT -> throw UnsupportedOperationException("Flex input swap not supported")
+                }
+            }
+        }
+    }
+
+    private suspend fun getWalletAddress(address: String): WalletAddress =
+        when (val result = synchronizerProvider.getSynchronizer().validateAddress(address)) {
+            AddressType.Shielded -> WalletAddress.Sapling.new(address)
+            AddressType.Tex -> WalletAddress.Tex.new(address)
+            AddressType.Transparent -> WalletAddress.Transparent.new(address)
+            AddressType.Unified -> WalletAddress.Unified.new(address)
+            is AddressType.Invalid -> throw IllegalStateException(result.reason)
+        }
+}
+
+private fun BigDecimal.toExactQuoteZatoshi(): Zatoshi =
+    try {
+        Zatoshi(longValueExact())
+    } catch (e: ArithmeticException) {
+        throw InvalidSwapQuoteAmountException(this, e)
+    }
+
+private class InvalidSwapQuoteAmountException(
+    val amount: BigDecimal,
+    cause: ArithmeticException
+) : IllegalArgumentException("Swap quote amount must be an exact zatoshi value: $amount", cause)

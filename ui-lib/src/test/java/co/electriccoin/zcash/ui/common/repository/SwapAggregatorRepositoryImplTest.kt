@@ -1,13 +1,21 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
+import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
+import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
+import co.electriccoin.zcash.ui.common.model.swapMergeKey
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
+import co.electriccoin.zcash.ui.design.util.imageRes
+import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -139,6 +147,150 @@ class SwapAggregatorRepositoryImplTest {
             val settled = assertIs<SwapQuoteData.Success>(aggregator.quote.first())
             assertEquals(SwapProvider.NEAR, settled.quote.provider)
         }
+
+    /** Every participating provider is Loading by the time the request returns, with no dispatch in between. */
+    @Test
+    fun exactInputFansOutSynchronously() {
+        aggregator.requestExactInputQuote(
+            amount = BigDecimal.ONE,
+            address = "address",
+            refundAddress = "refund",
+            destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+            slippage = BigDecimal("2")
+        )
+
+        assertEquals(SwapQuoteData.Loading, near.quoteFlow.value)
+        assertEquals(SwapQuoteData.Loading, maya.quoteFlow.value)
+    }
+
+    /**
+     * Only NEAR buys ZEC: a swap into ZEC never asks Maya, a stale Maya quote is cleared and cannot replay into
+     * the new round.
+     */
+    @Test
+    fun aSwapIntoZecAsksNearAloneAndNeverReplaysAStaleMayaQuote() =
+        runTest {
+            maya.quoteFlow.value =
+                SwapQuoteData.Success(quote(amountOutFormatted = "999", provider = SwapProvider.MAYA))
+
+            aggregator.requestFlexInputIntoZec(
+                amount = BigDecimal.ONE,
+                refundAddress = "refund",
+                destinationAddress = "destination",
+                originAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+
+            assertNull(maya.quoteFlow.value)
+            assertEquals(SwapQuoteData.Loading, near.quoteFlow.value)
+            assertEquals(SwapQuoteData.Loading, aggregator.quote.first())
+        }
+
+    /** An asset only Maya quotes cannot be bought with: the round settles to an error instead of hanging. */
+    @Test
+    fun aSwapIntoZecOfAMayaOnlyAssetSettlesToAnError() =
+        runTest {
+            aggregator.requestFlexInputIntoZec(
+                amount = BigDecimal.ONE,
+                refundAddress = "refund",
+                destinationAddress = "destination",
+                originAsset = CompositeSwapAsset(listOf(mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+
+            val settled = assertIs<SwapQuoteData.Error>(aggregator.quote.first())
+            assertIs<SwapPairUnsupportedException>(settled.exception)
+            assertEquals(SwapMode.FLEX_INPUT, settled.mode)
+        }
+
+    /** When no provider quotes the selected asset, the round settles to an error instead of hanging. */
+    @Test
+    fun anExactInputNoProviderServesSettlesToAnError() =
+        runTest {
+            val nearOnly =
+                SwapAggregatorRepositoryImpl(swapRepositories = mapOf(SwapProvider.NEAR to near), scope = testScope)
+
+            nearOnly.requestExactInputQuote(
+                amount = BigDecimal.ONE,
+                address = "address",
+                refundAddress = "refund",
+                destinationAsset = CompositeSwapAsset(listOf(mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+
+            val settled = assertIs<SwapQuoteData.Error>(nearOnly.quote.first())
+            assertIs<SwapPairUnsupportedException>(settled.exception)
+            assertNull(near.quoteFlow.value)
+        }
+
+    /** Without a success, a rejected quote is reported ahead of any other error so the mismatch sheet shows. */
+    @Test
+    fun aMismatchIsReportedAheadOfOtherErrors() =
+        runTest {
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            maya.quoteFlow.value =
+                SwapQuoteData.Error(
+                    SwapMode.EXACT_INPUT,
+                    SwapQuoteMismatchException.Rejected(type = SwapQuoteMismatchType.REFUND_ADDRESS, message = "maya")
+                )
+
+            val settled = assertIs<SwapQuoteData.Error>(aggregator.quote.first())
+            assertIs<SwapQuoteMismatchException>(settled.exception)
+        }
+
+    /** A provider still loading never holds back the other's catalog; the merge is loading while any is. */
+    @Test
+    fun assetsMergeWhateverIsLoadedAndStayLoadingWhileAnyProviderIs() =
+        runTest {
+            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
+            maya.assets.value = SwapAssetsData(isLoading = true)
+
+            val merged = aggregator.assets.first { it.data != null }
+
+            assertEquals(listOf("btc:btc"), merged.data?.map { it.swapMergeKey })
+            assertEquals(true, merged.isLoading)
+            assertNull(merged.error)
+        }
+
+    /** A failed provider never hides the other's live catalog behind an error. */
+    @Test
+    fun aFailedProviderKeepsNoErrorWhileAnotherHasLivePrices() =
+        runTest {
+            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
+            maya.assets.value = SwapAssetsData(error = IllegalStateException("maya"))
+
+            val merged = aggregator.assets.first { it.data != null && !it.isLoading }
+
+            assertNull(merged.error)
+        }
+
+    /** Nothing usable loaded: the error is kept so the user can retry (MOB-1923). */
+    @Test
+    fun theErrorIsKeptWhenNoProviderHasLivePrices() =
+        runTest {
+            val failure = IllegalStateException("near")
+            near.assets.value = SwapAssetsData(error = failure)
+            maya.assets.value = SwapAssetsData(error = IllegalStateException("maya"))
+
+            val merged = aggregator.assets.first { it.error != null }
+
+            assertEquals(failure, merged.error)
+            assertNull(merged.data)
+        }
+
+    private val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+
+    private val mayaBtc =
+        SwapkitSwapAsset(
+            provider = SwapProvider.MAYA,
+            tokenTicker = "btc",
+            tokenName = stringRes("BTC"),
+            tokenIcon = imageRes(0),
+            blockchain = SwapAssetTestFixture.blockchain("btc"),
+            usdPrice = BigDecimal("100000"),
+            assetId = "BTC.BTC",
+            decimals = 8,
+        )
 
     private fun quote(amountOutFormatted: String, provider: SwapProvider): SwapQuote =
         FakeSwapQuote(

@@ -53,6 +53,22 @@ class SubmitKSProposalUseCaseTest {
             }
         }
 
+    /** A swap deposit whose quote expired while it was being signed is never broadcast. */
+    @Test
+    fun expiredSwapQuoteIsNotSubmitted() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal()
+            coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
+            every { fx.expiredSwapQuoteGuard(proposal) } returns true
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.keystoneProposalRepository.submit() }
+            verify(exactly = 0) { fx.navigationRouter.replace(TransactionProgressArgs) }
+            verify(exactly = 0) { fx.swapRepository.clear() }
+        }
+
     @Test
     fun nonSwapProposalSubmitsWithoutProcessingSwap() =
         runTest {
@@ -107,13 +123,15 @@ class SubmitKSProposalUseCaseTest {
         val swapRepository = mockk<SwapRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
+        val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
             SubmitKSProposalUseCase(
                 keystoneProposalRepository = keystoneProposalRepository,
                 navigationRouter = navigationRouter,
                 swapRepository = swapRepository,
                 processSwapTransaction = processSwapTransaction,
-                prefillSend = prefillSend
+                prefillSend = prefillSend,
+                expiredSwapQuoteGuard = expiredSwapQuoteGuard
             )
     }
 }

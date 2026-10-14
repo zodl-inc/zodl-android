@@ -68,24 +68,18 @@ val repositoryModule =
         single { EvaluationInterval(minimumInterval = MINIMUM_EVALUATION_INTERVAL) }
         singleOf(::AutomaticServerRepositoryImpl) bind AutomaticServerRepository::class
         single<SwapRepository> { get<SwapAggregatorRepository>() }
-        single<SwapRepository>(named(SwapProvider.NEAR)) {
-            SwapRepositoryImpl(
-                swapDataSource = get<SwapDataSource>(named(SwapProvider.NEAR)),
-                swapAssetCacheProvider = get<SwapAssetCacheProvider>(named(SwapProvider.NEAR)),
-            )
-        }
-        single<SwapRepository>(named(SwapProvider.MAYA)) {
-            SwapRepositoryImpl(
-                swapDataSource = get<SwapDataSource>(named(SwapProvider.MAYA)),
-                swapAssetCacheProvider = get<SwapAssetCacheProvider>(named(SwapProvider.MAYA)),
-            )
+        SwapProvider.entries.forEach { swapProvider ->
+            single<SwapRepository>(named(swapProvider)) {
+                SwapRepositoryImpl(
+                    provider = swapProvider,
+                    swapDataSource = get<SwapDataSource>(named(swapProvider)),
+                    swapAssetCacheProvider = get<SwapAssetCacheProvider>(named(swapProvider)),
+                )
+            }
         }
         single<SwapAggregatorRepository> {
             SwapAggregatorRepositoryImpl(
-                mapOf(
-                    SwapProvider.NEAR to get<SwapRepository>(named(SwapProvider.NEAR)),
-                    SwapProvider.MAYA to get<SwapRepository>(named(SwapProvider.MAYA)),
-                )
+                SwapProvider.entries.associateWith { get<SwapRepository>(named(it)) }
             )
         }
         singleOf(::EphemeralAddressRepositoryImpl) bind EphemeralAddressRepository::class

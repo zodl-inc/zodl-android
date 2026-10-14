@@ -5,7 +5,6 @@ import androidx.annotation.VisibleForTesting
 import co.electriccoin.zcash.crash.android.GlobalCrashReporter
 import co.electriccoin.zcash.ui.common.datasource.AFFILIATE_ADDRESS
 import co.electriccoin.zcash.ui.common.datasource.AssetNotFoundException
-import co.electriccoin.zcash.ui.common.datasource.NEAR_SWAP_PROVIDER
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -13,6 +12,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
@@ -128,8 +128,13 @@ data class SwapAssetsData(
 /** Thrown by [SwapRepository.checkSwapStatus] when the supported-asset list could not be loaded. */
 class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
 
+/**
+ * The quotes and assets of one [provider]. Every quote rejection it reports names [provider] when the data source
+ * had not attached one already.
+ */
 @Suppress("TooManyFunctions")
 class SwapRepositoryImpl(
+    private val provider: SwapProvider,
     private val swapDataSource: SwapDataSource,
     private val swapAssetCacheProvider: SwapAssetCacheProvider,
 ) : SwapRepository {
@@ -327,7 +332,11 @@ class SwapRepositoryImpl(
         quote.update { SwapQuoteData.Loading }
         requestQuoteJob =
             scope.launch {
-                val destinationAsset = assets.value.zecAsset ?: return@launch
+                val destinationAsset = assets.value.zecAsset
+                if (destinationAsset == null) {
+                    quote.update { SwapQuoteData.Error(FLEX_INPUT, SwapAssetsUnavailableException()) }
+                    return@launch
+                }
                 var receivedQuote: SwapQuote? = null
                 try {
                     val result =
@@ -378,7 +387,7 @@ class SwapRepositoryImpl(
                     quote.update {
                         SwapQuoteData.Error(
                             mode = FLEX_INPUT,
-                            exception = e.withQuoteReportContext(receivedQuote, originAsset, destinationAsset)
+                            exception = e.withQuoteReportContext(provider, receivedQuote, originAsset, destinationAsset)
                         )
                     }
                 } catch (e: CancellationException) {
@@ -402,7 +411,11 @@ class SwapRepositoryImpl(
         quote.update { SwapQuoteData.Loading }
         requestQuoteJob =
             scope.launch {
-                val originAsset = assets.value.zecAsset ?: return@launch
+                val originAsset = assets.value.zecAsset
+                if (originAsset == null) {
+                    quote.update { SwapQuoteData.Error(mode, SwapAssetsUnavailableException()) }
+                    return@launch
+                }
                 var receivedQuote: SwapQuote? = null
                 try {
                     val result =
@@ -466,7 +479,7 @@ class SwapRepositoryImpl(
                     quote.update {
                         SwapQuoteData.Error(
                             mode = mode,
-                            exception = e.withQuoteReportContext(receivedQuote, originAsset, destinationAsset)
+                            exception = e.withQuoteReportContext(provider, receivedQuote, originAsset, destinationAsset)
                         )
                     }
                 } catch (e: CancellationException) {
@@ -487,7 +500,7 @@ class SwapRepositoryImpl(
     override suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata): SwapQuoteStatus {
         val result =
             swapDataSource.checkSwapStatus(
-                depositAddress = swapMetadata.depositAddress,
+                swapMetadata = swapMetadata,
                 supportedTokens = getSupportedTokensForStatus()
             )
         requireMatchingAsset(
@@ -618,17 +631,18 @@ private fun requireMatchingAddress(
  * immutable rejection, leaving the thrown one untouched. This is the only place a
  * [SwapQuoteMismatchException.Reported] is built, so every rejection the mismatch sheet sees has all
  * three non-null. The quote only exists once the data source returned it, and whatever the data source
- * already resolved wins; a rejection that never saw a quote is reported against the only provider the app
- * swaps with.
+ * already resolved wins; a rejection that never saw a quote is reported against [repositoryProvider], the
+ * provider the request went to.
  */
 private fun SwapQuoteMismatchException.withQuoteReportContext(
+    repositoryProvider: SwapProvider,
     receivedQuote: SwapQuote?,
     originAsset: SwapAsset,
     destinationAsset: SwapAsset
 ): SwapQuoteMismatchException.Reported =
     withReportContext(
         depositAddress = depositAddress ?: receivedQuote?.depositAddress?.address,
-        provider = provider ?: receivedQuote?.provider?.value ?: NEAR_SWAP_PROVIDER,
+        provider = provider ?: receivedQuote?.provider?.value ?: repositoryProvider.value,
         originAsset = originAsset,
         destinationAsset = destinationAsset
     )

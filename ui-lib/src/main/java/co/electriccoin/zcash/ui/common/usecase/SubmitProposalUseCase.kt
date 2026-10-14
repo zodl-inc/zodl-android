@@ -40,6 +40,7 @@ class SubmitProposalUseCase(
     private val metadataRepository: MetadataRepository,
     private val processSwapTransaction: ProcessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
+    private val expiredSwapQuoteGuard: ExpiredSwapQuoteGuardUseCase,
 ) {
     @set:RestrictTo(RestrictTo.Scope.TESTS)
     @VisibleForTesting
@@ -47,7 +48,8 @@ class SubmitProposalUseCase(
 
     /**
      * Submit Zashi proposal and navigate to Transaction Progress screen, navigate to Keystone PCZT flow, or open
-     * the Ledger sign sheet over the confirmation screen.
+     * the Ledger sign sheet over the confirmation screen. A swap deposit whose quote has expired is stopped by
+     * [ExpiredSwapQuoteGuardUseCase] instead.
      */
     suspend operator fun invoke() {
         try {
@@ -68,6 +70,7 @@ class SubmitProposalUseCase(
                     is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
                     is ZashiAccount -> zashiProposalRepository.getTransactionProposal()
                 }
+            if (expiredSwapQuoteGuard(proposal)) return
             if (proposal is SwapTransactionProposal) {
                 val selectedSwapAsset = proposal.quote.destinationAsset
                 metadataRepository.addSwapAssetToHistory(
