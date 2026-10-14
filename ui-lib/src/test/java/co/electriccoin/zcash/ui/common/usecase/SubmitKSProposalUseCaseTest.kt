@@ -60,7 +60,7 @@ class SubmitKSProposalUseCaseTest {
             val fx = useCase()
             val proposal = swapProposal()
             coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
-            every { fx.expiredSwapQuoteGuard(proposal) } returns true
+            coEvery { fx.expiredSwapQuoteGuard(proposal) } returns true
 
             fx.useCase()
 

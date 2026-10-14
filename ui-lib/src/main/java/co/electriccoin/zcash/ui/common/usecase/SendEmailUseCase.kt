@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import android.content.Context
 import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.common.datasource.NEAR_SWAP_PROVIDER
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
@@ -341,10 +340,10 @@ internal fun submitErrorPreSubmissionDetail(cause: Exception): SubmitErrorPreSub
  * provider id renders as `NEAR`. A provider we carry no copy for falls back to its uppercased id.
  */
 internal fun swapQuoteMismatchProviderLabel(provider: String): StringResource =
-    when (provider.lowercase()) {
-        NEAR_SWAP_PROVIDER -> stringRes(R.string.swap_mismatch_provider_near)
-        SwapProvider.MAYA.value -> stringRes(R.string.swap_mismatch_provider_maya)
-        else -> stringRes(provider.uppercase())
+    when (SwapProvider.entries.firstOrNull { it.value.equals(provider, ignoreCase = true) }) {
+        SwapProvider.NEAR -> stringRes(R.string.swap_mismatch_provider_near)
+        SwapProvider.MAYA -> stringRes(R.string.swap_mismatch_provider_maya)
+        null -> stringRes(provider.uppercase())
     }
 
 /**

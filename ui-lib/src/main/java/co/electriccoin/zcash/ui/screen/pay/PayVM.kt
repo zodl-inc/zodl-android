@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -167,14 +166,14 @@ internal class PayVM(
     init {
         viewModelScope.launch {
             val asset = getPreselectedSwapAsset()
-            val currentAssets = swapRepository.assets.value ?: SwapAssetsData()
+            val currentAssets = swapRepository.assets.value
             val resolvedAsset =
                 currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
             internalState.update { if (it.asset == null) it.withAsset(resolvedAsset) else it }
         }
         viewModelScope.launch {
-            swapRepository.assets.filterNotNull().collect { assets ->
+            swapRepository.assets.collect { assets ->
                 val catalog = assets.data ?: return@collect
                 internalState.update { state ->
                     val selected = state.asset ?: return@update state

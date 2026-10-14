@@ -21,6 +21,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -112,7 +113,14 @@ class KtorSwapkitApiProvider(
                     block(it)
                 } catch (e: ResponseException) {
                     val response = e.response
-                    val error: SwapkitErrorDto? = runCatching { response.body<SwapkitErrorDto?>() }.getOrNull()
+                    val error: SwapkitErrorDto? =
+                        try {
+                            response.body<SwapkitErrorDto?>()
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (_: Exception) {
+                            null
+                        }
                     if (error != null && (error.error != null || error.message != null)) {
                         throw ResponseWithSwapkitErrorException(error = error, cause = e)
                     } else {

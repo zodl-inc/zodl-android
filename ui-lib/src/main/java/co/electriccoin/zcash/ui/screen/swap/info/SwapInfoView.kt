@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
@@ -60,7 +61,7 @@ fun SwapInfoView(state: SwapInfoState) {
                 color = ZashiColors.Text.textPrimary,
             )
             Spacer(10.dp)
-            OverlappingProviderIcons()
+            OverlappingProviderIcons(state.providerIcons)
         }
         Spacer(12.dp)
         Text(
@@ -71,23 +72,28 @@ fun SwapInfoView(state: SwapInfoState) {
     }
 }
 
-/** Every active swap provider's logo, overlapped; swaps aggregate NEAR and Maya quotes. */
+/** Every swap provider's logo, each after the first overlapping the one before it. */
 @Composable
-private fun OverlappingProviderIcons() {
+private fun OverlappingProviderIcons(icons: List<ImageResource>) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.ic_provider_maya), contentDescription = null)
-        Image(
-            modifier =
-                Modifier
-                    .size(28.dp)
-                    .offset(x = (-4).dp)
-                    .clip(CircleShape)
-                    .border(2.dp, ZashiColors.Surfaces.bgPrimary, CircleShape),
-            painter = painterResource(R.drawable.ic_provider_near),
-            contentDescription = null,
-            contentScale = ContentScale.None,
-            alignment = Alignment.Center
-        )
+        icons.filterIsInstance<ImageResource.ByDrawable>().forEachIndexed { index, icon ->
+            if (index == 0) {
+                Image(painterResource(icon.resource), contentDescription = null)
+            } else {
+                Image(
+                    modifier =
+                        Modifier
+                            .size(28.dp)
+                            .offset(x = (-4 * index).dp)
+                            .clip(CircleShape)
+                            .border(2.dp, ZashiColors.Surfaces.bgPrimary, CircleShape),
+                    painter = painterResource(icon.resource),
+                    contentDescription = null,
+                    contentScale = ContentScale.None,
+                    alignment = Alignment.Center
+                )
+            }
+        }
     }
 }
 

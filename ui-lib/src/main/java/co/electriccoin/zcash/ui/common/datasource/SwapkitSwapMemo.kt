@@ -40,7 +40,9 @@ internal fun parseSwapkitSwapMemo(memo: String): SwapkitSwapMemo? {
  * Rejects a quote whose memo would not do what the user asked for. The memo alone instructs the provider, so it
  * must buy [buyAssetId], pay [destinationAddress], refund to [refundAddress] and set a limit no lower than
  * [minAmountOutFormatted], the slippage floor of the quote. The limit is compared in the memo's base units of
- * [SwapkitProviderConfig.memoAmountDecimals], allowing one unit for the provider's rounding.
+ * [SwapkitProviderConfig.memoAmountDecimals], allowing one unit for the provider's rounding. [catalogAssetIds] are
+ * the identifiers of every asset the provider lists, which decide whether a memo naming a token without its
+ * contract still names exactly one asset.
  *
  * @throws SwapQuoteUnusableException when the memo cannot be parsed.
  * @throws SwapQuoteMismatchException.Rejected when a field disagrees with the request.
@@ -53,9 +55,10 @@ internal fun requireSwapkitMemoMatchesRequest(
     destinationAddress: String,
     refundAddress: String,
     minAmountOutFormatted: BigDecimal,
+    catalogAssetIds: Collection<String>,
 ) {
     val parsed = parseSwapkitSwapMemo(memo) ?: throw SwapQuoteUnusableException("the deposit memo is not a swap")
-    if (!memoAssetMatches(parsed.asset, buyAssetId, config)) {
+    if (!memoAssetMatches(parsed.asset, buyAssetId, config, catalogAssetIds)) {
         throw SwapQuoteMismatchException.Rejected(
             type = SwapQuoteMismatchType.DESTINATION_ASSET,
             message = "Swap memo asset mismatch: expected $buyAssetId but the memo buys ${parsed.asset}"
@@ -88,14 +91,22 @@ internal fun requireSwapkitMemoMatchesRequest(
 
 /**
  * The memo names the buy asset by its full identifier, by a short code of [SwapkitProviderConfig.memoAssetShortCodes],
- * or by its identifier with the token contract shortened to a suffix (`ETH.USDC-EB48`).
+ * by its identifier with the token contract shortened to a suffix (`ETH.USDC-EB48`), or by its bare `CHAIN.TICKER`
+ * (`ETH.USDC`). The provider resolves a bare or shortened token to its deepest pool, so a bare `CHAIN.TICKER` is
+ * accepted only while [catalogAssetIds] hold exactly one asset of that chain and ticker.
  */
-private fun memoAssetMatches(memoAsset: String, buyAssetId: String, config: SwapkitProviderConfig): Boolean {
+private fun memoAssetMatches(
+    memoAsset: String,
+    buyAssetId: String,
+    config: SwapkitProviderConfig,
+    catalogAssetIds: Collection<String>,
+): Boolean {
     val shortCode = config.memoAssetShortCodes[memoAsset.lowercase()]
     return when {
         memoAsset.equals(buyAssetId, ignoreCase = true) -> true
         shortCode != null -> shortCode.equals(buyAssetId, ignoreCase = true)
-        else -> memoContractSuffixMatches(memoAsset, buyAssetId)
+        '-' in memoAsset -> memoContractSuffixMatches(memoAsset, buyAssetId)
+        else -> memoChainTickerMatches(memoAsset, buyAssetId, catalogAssetIds)
     }
 }
 
@@ -106,5 +117,15 @@ private fun memoContractSuffixMatches(memoAsset: String, buyAssetId: String): Bo
         memoAsset.substringBefore('-').equals(buyAssetId.substringBefore('-'), ignoreCase = true) &&
         buyContract.endsWith(memoContract, ignoreCase = true)
 }
+
+private fun memoChainTickerMatches(
+    memoAsset: String,
+    buyAssetId: String,
+    catalogAssetIds: Collection<String>,
+): Boolean =
+    memoAsset.equals(buyAssetId.substringBefore('-'), ignoreCase = true) &&
+        catalogAssetIds
+            .map { it.substringBefore('-') }
+            .count { it.equals(memoAsset, ignoreCase = true) } == 1
 
 private val SWAP_MEMO_FUNCTIONS = setOf("=", "SWAP", "S")

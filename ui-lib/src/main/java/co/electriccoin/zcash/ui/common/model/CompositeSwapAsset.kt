@@ -13,7 +13,7 @@ import java.math.BigDecimal
  * property initializer — not a getter — so the values are stable for the lifetime of the instance. [assetId]
  * concatenates the sub-asset ids so two composites are equal iff they wrap the same underlying assets; it
  * changes whenever a provider joins or leaves, so a selection is matched across catalog refreshes by
- * [swapMergeKey] instead.
+ * [findSameAsset] instead.
  */
 data class CompositeSwapAsset(
     val assets: List<SwapAsset>
@@ -51,8 +51,26 @@ fun SwapAsset.subAssetFor(provider: SwapProvider): SwapAsset? =
 fun SwapAsset.isServedBy(provider: SwapProvider): Boolean = subAssetFor(provider) != null
 
 /**
- * The identity the aggregator merges provider assets by: the same (chain, token) pair across providers. Stable
- * across catalog refreshes even when a composite gains or loses a provider.
+ * The identity the aggregator merges provider assets by: the same (chain, token) pair across providers. Two assets
+ * of one provider never merge, even when they share it.
  */
 val SwapAsset.swapMergeKey: String
     get() = "${chainTicker.lowercase()}:${tokenTicker.lowercase()}"
+
+/** The ids of the provider assets this asset stands for: a composite's sub-assets, or the asset itself. */
+val SwapAsset.providerAssetIds: Set<String>
+    get() =
+        when (this) {
+            is CompositeSwapAsset -> assets.mapTo(mutableSetOf()) { it.assetId }
+            else -> setOf(assetId)
+        }
+
+/**
+ * The entry of this catalog that stands for the same asset as [asset]: the one with its id, else the one sharing a
+ * provider asset with it, so a selection survives a composite gaining or losing a provider across refreshes.
+ */
+fun List<SwapAsset>.findSameAsset(asset: SwapAsset): SwapAsset? {
+    val ids = asset.providerAssetIds
+    return firstOrNull { it.assetId == asset.assetId }
+        ?: firstOrNull { candidate -> candidate.providerAssetIds.any { it in ids } }
+}

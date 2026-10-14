@@ -27,7 +27,8 @@ class SubmitKSProposalUseCase(
 
     /**
      * Submit a prepared Keystone proposal and navigate to Transaction Progress screen, unless it is a swap
-     * deposit whose quote expired while it was being signed (see [ExpiredSwapQuoteGuardUseCase]).
+     * deposit whose quote expired while it was being signed or which no longer pays the selected quote (see
+     * [ExpiredSwapQuoteGuardUseCase]).
      */
     suspend operator fun invoke() {
         val proposal = keystoneProposalRepository.getTransactionProposal()

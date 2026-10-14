@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
 import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
+import co.electriccoin.zcash.ui.common.datasource.SwapQuoteTimeoutException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
@@ -12,16 +13,21 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
+import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.math.BigDecimal
 import kotlin.test.AfterTest
@@ -29,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * [SwapAggregatorRepositoryImpl.quote] must only settle once every provider participating in the
@@ -134,7 +141,7 @@ class SwapAggregatorRepositoryImplTest {
             aggregator.requestExactInputQuote(
                 amount = BigDecimal.ONE,
                 address = "address",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = nearOnlyAsset,
                 slippage = BigDecimal("2")
             )
@@ -154,7 +161,7 @@ class SwapAggregatorRepositoryImplTest {
         aggregator.requestExactInputQuote(
             amount = BigDecimal.ONE,
             address = "address",
-            refundAddress = "refund",
+            refundAddress = { "refund" },
             destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
             slippage = BigDecimal("2")
         )
@@ -176,7 +183,7 @@ class SwapAggregatorRepositoryImplTest {
             aggregator.requestFlexInputIntoZec(
                 amount = BigDecimal.ONE,
                 refundAddress = "refund",
-                destinationAddress = "destination",
+                destinationAddress = { "destination" },
                 originAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
                 slippage = BigDecimal("2")
             )
@@ -193,7 +200,7 @@ class SwapAggregatorRepositoryImplTest {
             aggregator.requestFlexInputIntoZec(
                 amount = BigDecimal.ONE,
                 refundAddress = "refund",
-                destinationAddress = "destination",
+                destinationAddress = { "destination" },
                 originAsset = CompositeSwapAsset(listOf(mayaBtc)),
                 slippage = BigDecimal("2")
             )
@@ -213,7 +220,7 @@ class SwapAggregatorRepositoryImplTest {
             nearOnly.requestExactInputQuote(
                 amount = BigDecimal.ONE,
                 address = "address",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = CompositeSwapAsset(listOf(mayaBtc)),
                 slippage = BigDecimal("2")
             )
@@ -278,6 +285,158 @@ class SwapAggregatorRepositoryImplTest {
             assertNull(merged.data)
         }
 
+    /** Each participating provider gets the address source, and Loading is still set synchronously. */
+    @Test
+    fun exactInputHandsEveryProviderTheAddressSource() {
+        val source: SwapZecAddressSource = { provider -> "ua-${provider.value}" }
+
+        aggregator.requestExactInputQuote(
+            amount = BigDecimal.ONE,
+            address = "address",
+            refundAddress = source,
+            destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+            slippage = BigDecimal("2")
+        )
+
+        assertEquals(source, near.lastZecAddress)
+        assertEquals(source, maya.lastZecAddress)
+    }
+
+    /** Maya still loading 15 s in, once NEAR offered a quote, is settled as a timeout so NEAR's quote shows. */
+    @Test
+    fun aSlowProviderTimesOutOnceAnotherOfferedAQuote() =
+        runTest {
+            val timed = timedAggregator()
+            timed.requestExactInputQuote(
+                amount = BigDecimal.ONE,
+                address = "address",
+                refundAddress = { "refund" },
+                destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            advanceTimeBy(14.seconds)
+            runCurrent()
+            assertEquals(SwapQuoteData.Loading, timed.quote.first())
+
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            val settled = assertIs<SwapQuoteData.Success>(timed.quote.first())
+            assertEquals(SwapProvider.NEAR, settled.quote.provider)
+            val mayaResult =
+                timed.quotes
+                    .first()
+                    .orEmpty()
+                    .filterIsInstance<SwapQuoteData.Error>()
+                    .single()
+            assertIs<SwapQuoteTimeoutException>(mayaResult.exception)
+            assertEquals(1, maya.clearQuoteCallCount)
+            timed.cancelScope()
+        }
+
+    /** Without any offered quote the round keeps waiting: a provider erroring fast does not cut the slow one. */
+    @Test
+    fun noProviderTimesOutWhileNoneOfferedAQuote() =
+        runTest {
+            val timed = timedAggregator()
+            timed.requestExactInputQuote(
+                amount = BigDecimal.ONE,
+                address = "address",
+                refundAddress = { "refund" },
+                destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            advanceTimeBy(60.seconds)
+            runCurrent()
+
+            assertEquals(SwapQuoteData.Loading, maya.quoteFlow.value)
+            assertEquals(SwapQuoteData.Loading, timed.quote.first())
+
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.MAYA))
+            assertEquals(SwapProvider.MAYA, assertIs<SwapQuoteData.Success>(timed.quote.first()).quote.provider)
+            timed.cancelScope()
+        }
+
+    /** A new round drops the previous round's timeouts. */
+    @Test
+    fun aNewRoundClearsTheTimeoutsOfThePreviousOne() =
+        runTest {
+            val timed = timedAggregator()
+            val composite = CompositeSwapAsset(listOf(nearBtc, mayaBtc))
+            timed.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, composite, BigDecimal("2"))
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            advanceTimeBy(16.seconds)
+            runCurrent()
+
+            timed.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, composite, BigDecimal("2"))
+
+            assertEquals(listOf(SwapQuoteData.Loading, SwapQuoteData.Loading), timed.quotes.first())
+            timed.cancelScope()
+        }
+
+    /** Two assets of one provider under the same chain and ticker stay apart, and Maya's joins neither. */
+    @Test
+    fun assetsOfOneProviderNeverMergeAndAnAmbiguousGroupStaysApart() =
+        runTest {
+            val usdcA = nearHypercoreUsdc("hypercore-usdc-a")
+            val usdcB = nearHypercoreUsdc("hypercore-usdc-b")
+            val mayaUsdc = mayaAsset(tokenTicker = "usdc", chainTicker = "hypercore", assetId = "HYPERCORE.USDC")
+            near.assets.value = SwapAssetsData(data = listOf(usdcA, usdcB), zecAsset = SwapAssetTestFixture.zecAsset())
+            maya.assets.value = SwapAssetsData(data = listOf(mayaUsdc))
+
+            val merged = aggregator.assets.first { it.data?.size == 3 }
+
+            assertEquals(
+                listOf(listOf(usdcA), listOf(usdcB), listOf(mayaUsdc)),
+                merged.data?.map { (it as CompositeSwapAsset).assets }
+            )
+        }
+
+    /** One asset per provider under the same chain and ticker merges into a single composite. */
+    @Test
+    fun oneAssetPerProviderMergesAcrossProviders() =
+        runTest {
+            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
+            maya.assets.value = SwapAssetsData(data = listOf(mayaBtc))
+
+            val merged = aggregator.assets.first { it.data?.size == 1 && !it.isLoading }
+
+            assertEquals(listOf(nearBtc, mayaBtc), (merged.data?.single() as CompositeSwapAsset).assets)
+        }
+
+    private fun TestScope.timedAggregator(): SwapAggregatorRepositoryImpl =
+        SwapAggregatorRepositoryImpl(
+            swapRepositories = mapOf(SwapProvider.NEAR to near, SwapProvider.MAYA to maya),
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+        )
+
+    private fun SwapAggregatorRepositoryImpl.cancelScope() = scope.cancel()
+
+    private fun nearHypercoreUsdc(assetId: String) =
+        NearSwapAsset(
+            tokenTicker = "usdc",
+            tokenName = stringRes("USDC"),
+            tokenIcon = imageRes(0),
+            usdPrice = BigDecimal.ONE,
+            assetId = assetId,
+            decimals = 6,
+            blockchain = SwapAssetTestFixture.blockchain("hypercore")
+        )
+
+    private fun mayaAsset(tokenTicker: String, chainTicker: String, assetId: String) =
+        SwapkitSwapAsset(
+            provider = SwapProvider.MAYA,
+            tokenTicker = tokenTicker,
+            tokenName = stringRes(tokenTicker.uppercase()),
+            tokenIcon = imageRes(0),
+            blockchain = SwapAssetTestFixture.blockchain(chainTicker),
+            usdPrice = BigDecimal.ONE,
+            assetId = assetId,
+            decimals = 8,
+        )
+
     private val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
 
     private val mayaBtc =
@@ -321,6 +480,9 @@ private class FakeSwapRepository : SwapRepository {
     var clearQuoteCallCount = 0
         private set
 
+    var lastZecAddress: SwapZecAddressSource? = null
+        private set
+
     override fun requestRefreshAssets() = Unit
 
     override suspend fun requestRefreshAssetsOnce() = Unit
@@ -328,30 +490,33 @@ private class FakeSwapRepository : SwapRepository {
     override fun requestExactInputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
+        lastZecAddress = refundAddress
         quoteFlow.value = SwapQuoteData.Loading
     }
 
     override fun requestExactOutputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
+        lastZecAddress = refundAddress
         quoteFlow.value = SwapQuoteData.Loading
     }
 
     override fun requestFlexInputIntoZec(
         amount: BigDecimal,
         refundAddress: String,
-        destinationAddress: String,
+        destinationAddress: SwapZecAddressSource,
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
+        lastZecAddress = destinationAddress
         quoteFlow.value = SwapQuoteData.Loading
     }
 

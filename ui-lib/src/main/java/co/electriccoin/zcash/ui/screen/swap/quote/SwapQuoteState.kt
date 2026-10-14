@@ -19,8 +19,8 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
         val amount: SwapQuoteInfoItem,
         val primaryButton: ButtonState,
         val infoText: StringResource?,
-        /** Per-provider rows for the Comparison tab; null or fewer than 2 entries hides the tabs. */
-        val comparison: List<SwapProviderQuoteState>? = null,
+        /** The Breakdown and Comparison tabs; null hides the tabs and shows the breakdown alone. */
+        val comparison: SwapQuoteComparisonState? = null,
         override val onBack: () -> Unit,
     ) : SwapQuoteState
 
@@ -38,6 +38,18 @@ data class SwapQuoteInfoItem(
     val description: StringResource,
     val title: StyledStringResource,
     val subtitle: StyledStringResource? = null,
+)
+
+/**
+ * The Breakdown/Comparison tabs of a quote offered by several providers (MOB-1396): the tab and column labels and
+ * one row per provider's quote.
+ */
+data class SwapQuoteComparisonState(
+    val breakdownTab: StringResource,
+    val comparisonTab: StringResource,
+    val providerHeader: StringResource,
+    val amountHeader: StringResource,
+    val rows: List<SwapProviderQuoteState>,
 )
 
 /** A single provider's quote shown as a selectable row in the Comparison tab (MOB-1396). */

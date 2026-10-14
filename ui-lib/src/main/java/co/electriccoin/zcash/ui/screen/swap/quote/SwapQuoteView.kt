@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -213,7 +212,7 @@ private fun Success(
             if (comparison != null) {
                 Spacer(24.dp)
                 var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.BREAKDOWN) }
-                SwapQuoteTabRow(selected = tab, onSelect = { tab = it })
+                SwapQuoteTabRow(state = comparison, selected = tab, onSelect = { tab = it })
                 Spacer(20.dp)
                 AnimatedContent(
                     targetState = tab,
@@ -311,7 +310,7 @@ private fun ColumnScope.BreakdownContent(state: SwapQuoteState.Success) {
 
 @Suppress("MagicNumber")
 @Composable
-private fun ComparisonContent(rows: List<SwapProviderQuoteState>) {
+private fun ComparisonContent(state: SwapQuoteComparisonState) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier =
@@ -320,19 +319,19 @@ private fun ComparisonContent(rows: List<SwapProviderQuoteState>) {
                     .padding(horizontal = 4.dp)
         ) {
             Text(
-                text = stringResource(R.string.swapAndPay_provider),
+                text = state.providerHeader.getValue(),
                 style = ZashiTypography.textSm,
                 color = ZashiColors.Text.textTertiary
             )
             Spacer(1f)
             Text(
-                text = stringResource(R.string.swapAndPay_youGet),
+                text = state.amountHeader.getValue(),
                 style = ZashiTypography.textSm,
                 color = ZashiColors.Text.textTertiary
             )
         }
         Spacer(12.dp)
-        rows.forEachIndexed { index, row ->
+        state.rows.forEachIndexed { index, row ->
             if (index != 0) {
                 Spacer(8.dp)
             }
@@ -395,7 +394,11 @@ private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
 
 @Suppress("MagicNumber")
 @Composable
-private fun SwapQuoteTabRow(selected: SwapQuoteTab, onSelect: (SwapQuoteTab) -> Unit) {
+private fun SwapQuoteTabRow(
+    state: SwapQuoteComparisonState,
+    selected: SwapQuoteTab,
+    onSelect: (SwapQuoteTab) -> Unit
+) {
     val spacing = 4.dp
     BoxWithConstraints(
         modifier =
@@ -418,13 +421,13 @@ private fun SwapQuoteTabRow(selected: SwapQuoteTab, onSelect: (SwapQuoteTab) -> 
             horizontalArrangement = Arrangement.spacedBy(spacing)
         ) {
             SwapQuoteTabSegment(
-                text = stringResource(R.string.swapAndPay_breakdown),
+                text = state.breakdownTab.getValue(),
                 selected = selected == SwapQuoteTab.BREAKDOWN,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(SwapQuoteTab.BREAKDOWN) }
             )
             SwapQuoteTabSegment(
-                text = stringResource(R.string.swapAndPay_comparison),
+                text = state.comparisonTab.getValue(),
                 selected = selected == SwapQuoteTab.COMPARISON,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(SwapQuoteTab.COMPARISON) }

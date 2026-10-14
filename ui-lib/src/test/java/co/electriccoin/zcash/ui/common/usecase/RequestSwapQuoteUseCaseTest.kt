@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.SwapZecAddressSource
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
@@ -250,20 +251,48 @@ class RequestSwapQuoteUseCaseTest {
             coVerify(exactly = 1) { keystoneProposalRepository.clear() }
         }
 
-    /** Every request quotes with a fresh shielded address of the account, never a transparent one. */
+    /**
+     * Every provider asked resolves its own fresh shielded address of the account, so no two providers see the
+     * same address; the use case requests none up front.
+     */
     @Test
-    fun everyRequestUsesAFreshShieldedAddress() =
+    fun everyProviderGetsItsOwnFreshShieldedAddress() =
         runBlocking {
+            val source = slot<SwapZecAddressSource>()
             useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
             verify {
                 swapRepository.requestExactInputQuote(
                     amount = any(),
                     address = "destination",
-                    refundAddress = "deposit",
+                    refundAddress = capture(source),
                     destinationAsset = any(),
                     slippage = any()
                 )
             }
+            coVerify(exactly = 0) { accountDataSource.requestNextShieldedAddress() }
+            coEvery { accountDataSource.requestNextShieldedAddress() } returnsMany listOf("ua-1", "ua-2")
+
+            assertEquals("ua-1", source.captured(SwapProvider.NEAR))
+            assertEquals("ua-2", source.captured(SwapProvider.MAYA))
+        }
+
+    /** A swap into ZEC asks NEAR alone, which resolves one fresh shielded address as its destination. */
+    @Test
+    fun aSwapIntoZecResolvesItsDestinationFromTheAccount() =
+        runBlocking {
+            val source = slot<SwapZecAddressSource>()
+            useCase(flexQuote()).flex()
+            verify {
+                swapRepository.requestFlexInputIntoZec(
+                    amount = any(),
+                    refundAddress = "refund",
+                    destinationAddress = capture(source),
+                    originAsset = any(),
+                    slippage = any()
+                )
+            }
+
+            assertEquals("deposit", source.captured(SwapProvider.NEAR))
             coVerify(exactly = 1) { accountDataSource.requestNextShieldedAddress() }
         }
 

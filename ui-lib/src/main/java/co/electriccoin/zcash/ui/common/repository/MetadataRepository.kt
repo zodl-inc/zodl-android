@@ -315,8 +315,12 @@ class MetadataRepositoryImpl(
                 .accountMetadata
                 .swaps
                 .swapIds
-        return (swaps.firstOrNull { it.swapKey == swapKey } ?: swaps.firstOrNull { it.depositAddress == swapKey })
-            ?.toBusinessObject()
+        return (
+            swaps.firstOrNull { it.swapKey == swapKey }
+                ?: swaps.firstOrNull {
+                    it.depositAddress == swapKey && !SwapProvider.from(it.provider).isDepositAddressShared
+                }
+        )?.toBusinessObject()
     }
 
     override fun observeLastUsedAssetHistory(): Flow<Set<SimpleSwapAsset>?> =

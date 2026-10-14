@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
 import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
+import co.electriccoin.zcash.ui.common.datasource.SwapQuoteTimeoutException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -11,27 +12,35 @@ import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.subAssetFor
 import co.electriccoin.zcash.ui.common.model.swapMergeKey
+import co.electriccoin.zcash.ui.common.model.swapProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Aggregates several provider-specific [SwapRepository]s (NEAR + Maya) behind the same interface. Assets that
  * resolve to the same (chain, ticker) across providers are merged into a single [CompositeSwapAsset]; a quote
- * request fans out to every provider whose composite has a sub-asset for the pair; the better "You get" is
- * auto-selected and [selectProvider] lets the UI override it. See `docs/SwapKit Spec (Maya DEX).md`.
+ * request fans out to every provider whose composite has a sub-asset for the pair, each resolving its own ZEC
+ * address; the better "You get" is auto-selected and [selectProvider] lets the UI override it. A provider still
+ * loading [SLOW_PROVIDER_TIMEOUT] into a round, once another one offered a quote, is settled as a
+ * [SwapQuoteTimeoutException] so it cannot hold the offered quote back. See `docs/SwapKit Spec (Maya DEX).md`.
  *
  * Only NEAR swaps into ZEC and quotes exact-output payments; every other provider sells ZEC with an exact
  * input.
@@ -62,6 +71,11 @@ class SwapAggregatorRepositoryImpl(
      */
     private val roundError = MutableStateFlow<SwapQuoteData.Error?>(null)
 
+    /** The providers of the current round settled as a [SwapQuoteTimeoutException], in place of their own result. */
+    private val timedOut = MutableStateFlow<Map<SwapProvider, SwapQuoteData.Error>>(emptyMap())
+
+    private var slowProviderJob: Job? = null
+
     override val assets: StateFlow<SwapAssetsData> =
         combine(swapRepositories.values.map { it.assets }) { snapshots -> mergeAssets(snapshots.toList()) }
             .stateIn(
@@ -76,9 +90,17 @@ class SwapAggregatorRepositoryImpl(
      * value replayed from an earlier one.
      */
     override val quotes: Flow<List<SwapQuoteData>?> =
-        combine(swapRepositories.values.map { it.quote } + roundError) { quotes ->
-            quotes.filterNotNull().ifEmpty { null }
+        combine(
+            combine(swapRepositories.map { (provider, repository) -> repository.quote.providerResult(provider) }) {
+                it.toList()
+            },
+            roundError
+        ) { quotes, error ->
+            (quotes + error).filterNotNull().ifEmpty { null }
         }.distinctUntilChanged()
+
+    private fun Flow<SwapQuoteData?>.providerResult(provider: SwapProvider): Flow<SwapQuoteData?> =
+        combine(this, timedOut) { quote, timeouts -> timeouts[provider] ?: quote }
 
     /**
      * Settles only once every participating provider is terminal (Success or Error) — never picks a
@@ -106,7 +128,7 @@ class SwapAggregatorRepositoryImpl(
     override fun requestExactInputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -115,7 +137,11 @@ class SwapAggregatorRepositoryImpl(
             forEachProvider(destinationAsset) { repository, subAsset ->
                 repository.requestExactInputQuote(amount, address, refundAddress, subAsset, slippage)
             }
-        if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapPairUnsupportedException()) }
+        if (requested.isEmpty()) {
+            roundError.update { SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapPairUnsupportedException()) }
+        } else {
+            watchSlowProviders(SwapMode.EXACT_INPUT, requested)
+        }
     }
 
     /**
@@ -125,7 +151,7 @@ class SwapAggregatorRepositoryImpl(
     override fun requestExactOutputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -141,7 +167,7 @@ class SwapAggregatorRepositoryImpl(
     override fun requestFlexInputIntoZec(
         amount: BigDecimal,
         refundAddress: String,
-        destinationAddress: String,
+        destinationAddress: SwapZecAddressSource,
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -169,20 +195,46 @@ class SwapAggregatorRepositoryImpl(
     }
 
     override fun clear() {
-        selectedProvider.update { null }
-        roundError.update { null }
+        startRound()
         swapRepositories.values.forEach { it.clear() }
     }
 
     override fun clearQuote() {
-        selectedProvider.update { null }
-        roundError.update { null }
+        startRound()
         swapRepositories.values.forEach { it.clearQuote() }
     }
 
     private fun startRound() {
+        slowProviderJob?.cancel()
+        slowProviderJob = null
         selectedProvider.update { null }
         roundError.update { null }
+        timedOut.update { emptyMap() }
+    }
+
+    /**
+     * Once [SLOW_PROVIDER_TIMEOUT] has passed and one of the [providers] asked offered a quote, settles each one
+     * still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
+     * keeps waiting for whichever provider answers first.
+     */
+    private fun watchSlowProviders(mode: SwapMode, providers: List<SwapProvider>) {
+        if (providers.size < 2) return
+        slowProviderJob =
+            scope.launch {
+                delay(SLOW_PROVIDER_TIMEOUT)
+                val repositories =
+                    providers.mapNotNull { provider -> swapRepositories[provider]?.let { provider to it } }
+                combine(repositories.map { (_, repository) -> repository.quote }) { it.toList() }
+                    .first { results -> results.any { it is SwapQuoteData.Success } }
+                    .forEachIndexed { index, result ->
+                        if (result == SwapQuoteData.Loading) {
+                            val (provider, repository) = repositories[index]
+                            val timeout = SwapQuoteData.Error(mode, SwapQuoteTimeoutException())
+                            timedOut.update { it + (provider to timeout) }
+                            repository.clearQuote()
+                        }
+                    }
+            }
     }
 
     /**
@@ -190,21 +242,22 @@ class SwapAggregatorRepositoryImpl(
      * dispatch that marks its provider [SwapQuoteData.Loading] before returning, so every participant is
      * Loading by the time this returns. Providers that don't support [asset] are cleared rather than left
      * alone, so a stale sub-quote from a previous round can't be mistaken for part of this round once it
-     * settles (see [quote]). Returns whether any provider was asked.
+     * settles (see [quote]). Returns the providers asked.
      */
-    private fun forEachProvider(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit): Boolean {
-        var requested = false
-        swapRepositories.forEach { (provider, repository) ->
+    private fun forEachProvider(
+        asset: SwapAsset,
+        request: (SwapRepository, SwapAsset) -> Unit
+    ): List<SwapProvider> =
+        swapRepositories.mapNotNull { (provider, repository) ->
             val subAsset = asset.subAssetFor(provider)
             if (subAsset != null) {
                 request(repository, subAsset)
-                requested = true
+                provider
             } else {
                 repository.clearQuote()
+                null
             }
         }
-        return requested
-    }
 
     /** Asks NEAR alone, clearing every other provider. Returns whether NEAR was asked. */
     private fun requestFromNearOnly(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit): Boolean {
@@ -251,8 +304,7 @@ class SwapAggregatorRepositoryImpl(
      * its own), so a failed provider never hides another provider's live catalog but the user can still retry
      * when nothing usable loaded.
      */
-    private fun mergeAssets(snapshots: List<SwapAssetsData?>): SwapAssetsData {
-        val active = snapshots.filterNotNull()
+    private fun mergeAssets(active: List<SwapAssetsData>): SwapAssetsData {
         val withData = active.filter { it.data != null }
         val merged =
             if (withData.isEmpty()) {
@@ -261,7 +313,7 @@ class SwapAggregatorRepositoryImpl(
                 withData
                     .flatMap { it.data.orEmpty() }
                     .groupBy { it.swapMergeKey }
-                    .map { (_, group) -> CompositeSwapAsset(group) }
+                    .flatMap { (_, group) -> mergeGroup(group) }
             }
         val zecAssets = active.mapNotNull { it.zecAsset }
         val result =
@@ -273,4 +325,22 @@ class SwapAggregatorRepositoryImpl(
         val isErrorShown = !result.isLoading && !result.hasUsableLivePrices
         return result.copy(error = active.firstNotNullOfOrNull { it.error }.takeIf { isErrorShown })
     }
+
+    /**
+     * Merges the assets of one (chain, ticker) across providers only. A provider listing several assets under it
+     * (such as two USDC tokens of one chain) makes the match ambiguous, so the group is then kept apart, one entry
+     * per asset, in catalog order.
+     */
+    private fun mergeGroup(group: List<SwapAsset>): List<CompositeSwapAsset> {
+        val isUnambiguous =
+            group
+                .groupingBy { it.swapProvider }
+                .eachCount()
+                .values
+                .all { it == 1 }
+        return if (isUnambiguous) listOf(CompositeSwapAsset(group)) else group.map { CompositeSwapAsset(listOf(it)) }
+    }
 }
+
+/** How long a round waits for a slow provider once another provider offered a quote. */
+private val SLOW_PROVIDER_TIMEOUT = 15.seconds

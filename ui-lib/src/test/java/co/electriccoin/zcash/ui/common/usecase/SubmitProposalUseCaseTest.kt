@@ -89,6 +89,27 @@ class SubmitProposalUseCaseTest {
             verify(exactly = 0) { fx.prefillSend.clear() }
         }
 
+    /**
+     * A tap on Confirm right after another provider was picked, before its proposal was rebuilt, carries the
+     * proposal of the previous quote: it is ignored, so nothing is signed, submitted or recorded.
+     */
+    @Test
+    fun aSwapProposalThatDoesNotPayTheSelectedQuoteIsIgnored() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal(tokenTicker = "eth", chainTicker = "eth")
+            fx.givenZashi(proposal)
+            coEvery { fx.expiredSwapQuoteGuard.paysSelectedQuote(proposal) } returns false
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { fx.expiredSwapQuoteGuard(any()) }
+            verify(exactly = 0) { fx.metadataRepository.addSwapAssetToHistory(any(), any()) }
+            verify(exactly = 0) { fx.swapRepository.clear() }
+            verify(exactly = 0) { fx.navigationRouter.replace(*anyVararg()) }
+        }
+
     @Test
     fun keystoneNonSwapProposalNavigatesWithoutTouchingHistory() =
         runTest {
@@ -225,7 +246,10 @@ class SubmitProposalUseCaseTest {
         val metadataRepository = mockk<MetadataRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
-        val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
+        val expiredSwapQuoteGuard =
+            mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true) {
+                coEvery { paysSelectedQuote(any()) } returns true
+            }
         val useCase =
             SubmitProposalUseCase(
                 navigationRouter = navigationRouter,

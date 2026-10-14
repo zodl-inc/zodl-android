@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import androidx.annotation.RestrictTo
 import androidx.annotation.VisibleForTesting
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
@@ -48,8 +49,9 @@ class SubmitProposalUseCase(
 
     /**
      * Submit Zashi proposal and navigate to Transaction Progress screen, navigate to Keystone PCZT flow, or open
-     * the Ledger sign sheet over the confirmation screen. A swap deposit whose quote has expired is stopped by
-     * [ExpiredSwapQuoteGuardUseCase] instead.
+     * the Ledger sign sheet over the confirmation screen. A swap deposit that does not pay the quote on screen,
+     * such as one tapped right after another provider was picked and before its proposal was rebuilt, is ignored;
+     * one whose quote has expired is stopped by [ExpiredSwapQuoteGuardUseCase] instead.
      */
     suspend operator fun invoke() {
         try {
@@ -70,6 +72,10 @@ class SubmitProposalUseCase(
                     is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
                     is ZashiAccount -> zashiProposalRepository.getTransactionProposal()
                 }
+            if (proposal is SwapTransactionProposal && !expiredSwapQuoteGuard.paysSelectedQuote(proposal)) {
+                Twig.warn { "Swap deposit confirmed for a quote that is no longer selected; ignored" }
+                return
+            }
             if (expiredSwapQuoteGuard(proposal)) return
             if (proposal is SwapTransactionProposal) {
                 val selectedSwapAsset = proposal.quote.destinationAsset

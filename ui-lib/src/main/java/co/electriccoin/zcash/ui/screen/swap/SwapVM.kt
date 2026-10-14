@@ -14,7 +14,7 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
 import co.electriccoin.zcash.ui.common.model.canSwap
-import co.electriccoin.zcash.ui.common.model.swapMergeKey
+import co.electriccoin.zcash.ui.common.model.findSameAsset
 import co.electriccoin.zcash.ui.common.model.toSwapMode
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
@@ -45,7 +45,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -137,9 +136,9 @@ internal class SwapVM(
     init {
         viewModelScope.launch {
             val asset = getPreselectedSwapAsset()
-            val currentAssets = swapRepository.assets.value ?: SwapAssetsData()
+            val currentAssets = swapRepository.assets.value
             val resolvedAsset =
-                currentAssets.data?.firstOrNull { it.swapMergeKey == asset.swapMergeKey }
+                currentAssets.data?.findSameAsset(asset)
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
             internalState.update {
                 if (it.swapAsset == null) {
@@ -150,11 +149,11 @@ internal class SwapVM(
             }
         }
         viewModelScope.launch {
-            swapRepository.assets.filterNotNull().collect { assets ->
+            swapRepository.assets.collect { assets ->
                 val catalog = assets.data ?: return@collect
                 internalState.update { state ->
                     val selected = state.swapAsset ?: return@update state
-                    val refreshed = catalog.firstOrNull { it.swapMergeKey == selected.swapMergeKey }
+                    val refreshed = catalog.findSameAsset(selected)
                     when {
                         refreshed == selected -> state
                         refreshed != null -> state.copy(swapAsset = refreshed)
@@ -395,9 +394,8 @@ internal class SwapVM(
                 )
             if (asset != null) {
                 val aggregated =
-                    swapRepository.assets.value
-                        ?.data
-                        ?.firstOrNull { it.swapMergeKey == asset.swapMergeKey }
+                    swapRepository.assets.value.data
+                        ?.findSameAsset(asset)
                 internalState.update { it.copy(swapAsset = aggregated ?: asset) }
             }
         }

@@ -36,14 +36,18 @@ class ProcessSwapTransactionUseCase(
     /**
      * Saves the swap. A provider whose deposit address every swap shares is tracked by the deposit transaction
      * alone, so its record also keeps that transaction id (the last transaction of the proposal, the one paying
-     * the deposit address) and the quote details its status lookup cannot echo; it is not saved when no
-     * transaction was created. NEAR records keep the deposit address as their key and leave those fields null.
+     * the deposit address) and the quote details its status lookup cannot echo. Such a record is saved only when
+     * the deposit may have reached the network: a [SubmitResult.Error] created no transaction and a
+     * [SubmitResult.Failure] had every transaction rejected by every server, so no funds moved and there is
+     * nothing to track. A [SubmitResult.Partial] or [SubmitResult.GrpcFailure] is saved: some transaction was
+     * accepted or is still being resubmitted, so the deposit may yet arrive. NEAR records keep the deposit
+     * address as their key and leave those fields null.
      */
     private suspend fun saveSwapToMetadata(transactionProposal: SwapTransactionProposal, result: SubmitResult) {
         val quote = transactionProposal.quote
         val depositTxId = result.txIds.lastOrNull { it.isNotEmpty() }
-        if (depositTxId == null && quote.provider.isDepositAddressShared) {
-            Twig.error { "Swap deposit created no transaction, nothing to track for ${quote.provider}" }
+        if (quote.provider.isDepositAddressShared && (depositTxId == null || result is SubmitResult.Failure)) {
+            Twig.error { "Swap deposit was not broadcast, nothing to track for ${quote.provider}" }
             return
         }
         metadataRepository.markTxAsSwap(

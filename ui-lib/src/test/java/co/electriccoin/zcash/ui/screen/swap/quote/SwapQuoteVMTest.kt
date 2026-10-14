@@ -30,11 +30,13 @@ import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -160,9 +162,40 @@ class SwapQuoteVMTest {
             collect(vm)
 
             val comparison = assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
-            comparison.first { it.provider == SwapProvider.MAYA }.onClick()
+            comparison.rows.first { it.provider == SwapProvider.MAYA }.onClick()
 
             coVerify(exactly = 1) { selectSwapProvider(SwapProvider.MAYA) }
+        }
+
+    /** A new provider tap waits for the previous selection to stop, so two never build proposals at once. */
+    @Test
+    fun aNewSelectionWaitsForThePreviousOneToStop() =
+        runTest {
+            val events = mutableListOf<String>()
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
+            coEvery { selectSwapProvider(SwapProvider.MAYA) } coAnswers {
+                events += "maya started"
+                try {
+                    awaitCancellation()
+                } finally {
+                    events += "maya stopped"
+                }
+            }
+            coEvery { selectSwapProvider(SwapProvider.NEAR) } coAnswers { events += "near started" }
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    otherQuotes = listOf(quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")),
+                    selectSwapProvider = selectSwapProvider
+                )
+            collect(vm)
+            val rows = assertNotNull((vm.state.value as SwapQuoteState.Success).comparison).rows
+
+            rows.first { it.provider == SwapProvider.MAYA }.onClick()
+            rows.first { it.provider == SwapProvider.NEAR }.onClick()
+
+            assertEquals(listOf("maya started", "maya stopped", "near started"), events)
         }
 
     private fun quote(provider: SwapProvider, depositAddress: String) =

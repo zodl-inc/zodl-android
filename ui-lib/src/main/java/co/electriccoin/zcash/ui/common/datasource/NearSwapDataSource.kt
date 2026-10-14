@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.datasource
 import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
@@ -175,7 +176,7 @@ class NearSwapDataSource(
         } catch (e: SwapQuoteMismatchException) {
             throw e.withQuoteContext(
                 depositAddress = response.quote.depositAddress,
-                provider = NEAR_SWAP_PROVIDER
+                provider = SwapProvider.NEAR.value
             )
         }
     }
@@ -233,8 +234,5 @@ class NearSwapDataSource(
 
 const val AFFILIATE_FEE_BPS = 67
 const val AFFILIATE_ADDRESS = "d78abd5477432c9d9c5e32c4a1a0056cd7b8be6580d3c49e1f97185b786592db"
-
-/** The only swap provider the app talks to; the id [NearSwapQuote] reports as its `provider`. */
-internal const val NEAR_SWAP_PROVIDER = "near"
 
 private const val QUOTE_WAITING_TIME = 3000

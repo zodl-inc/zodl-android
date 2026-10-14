@@ -459,14 +459,16 @@ sealed interface SwapTransactionProposal : SendTransactionProposal {
 }
 
 /**
- * Whether this proposal pays [quote]: built for the same provider, to the same deposit address and for the same
- * exact input. A proposal of another quote, such as the one the quote screen showed before the user picked a
- * different provider, must never be confirmed under [quote].
+ * Whether this proposal pays [quote]: built for the same provider, to the same deposit address, for the same exact
+ * input and with the same deposit memo. A provider with a shared deposit address tells its swaps apart by the memo
+ * alone. A proposal of another quote, such as the one the quote screen showed before the user picked a different
+ * provider, must never be confirmed under [quote].
  */
 fun SwapTransactionProposal.pays(quote: SwapQuote): Boolean =
     this.quote.provider == quote.provider &&
         destination.address == quote.depositAddress.address &&
-        BigDecimal(amount.value).compareTo(quote.amountIn) == 0
+        BigDecimal(amount.value).compareTo(quote.amountIn) == 0 &&
+        memo.value == quote.depositMemo.orEmpty()
 
 data class ShieldTransactionProposal(
     override val proposal: Proposal,

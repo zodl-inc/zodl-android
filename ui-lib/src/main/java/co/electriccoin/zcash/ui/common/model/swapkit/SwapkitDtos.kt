@@ -76,7 +76,6 @@ data class SwapkitQuoteRequestDto(
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitQuoteResponseDto(
-    @SerialName("quoteId") val quoteId: String? = null,
     @SerialName("routes") val routes: List<SwapkitRouteDto> = emptyList(),
     @SerialName("error") val error: String? = null,
 )
@@ -98,8 +97,6 @@ data class SwapkitRouteDto(
     @Serializable(LenientBigDecimalSerializer::class)
     val expectedBuyAmountMaxSlippage: BigDecimal? = null,
     @SerialName("fees") val fees: List<SwapkitFeeDto> = emptyList(),
-    @SerialName("expiration") val expiration: String? = null,
-    @SerialName("totalSlippageBps") val totalSlippageBps: Double? = null,
     @SerialName("meta") val meta: SwapkitMetaDto? = null,
 )
 
@@ -147,8 +144,8 @@ data class SwapkitSwapRequestDto(
 
 /**
  * Response of `POST /v3/swap`. For a shielded Zcash source the deposit is a shielded send to
- * [shieldedMemo]`.unifiedAddress` carrying [memo] as its memo ([txHint] `transferWithMemo`); [targetAddress] and
- * [inboundAddress] name the provider's shared transparent vault and are never deposited to.
+ * [shieldedMemo]`.unifiedAddress` carrying [memo] as its memo ([txHint] `transferWithMemo`); [targetAddress] names
+ * the provider's shared transparent vault and is never deposited to.
  */
 @JsonIgnoreUnknownKeys
 @Serializable
@@ -156,7 +153,6 @@ data class SwapkitSwapResponseDto(
     @SerialName("swapId") val swapId: String? = null,
     @SerialName("routeId") val routeId: String? = null,
     @SerialName("targetAddress") val targetAddress: String? = null,
-    @SerialName("inboundAddress") val inboundAddress: String? = null,
     @SerialName("memo") val memo: String? = null,
     @SerialName("shieldedMemo") val shieldedMemo: SwapkitShieldedMemoDto? = null,
     @SerialName("txHint") val txHint: String? = null,
@@ -174,7 +170,6 @@ data class SwapkitSwapResponseDto(
     @Serializable(LenientBigDecimalSerializer::class)
     val expectedBuyAmountMaxSlippage: BigDecimal? = null,
     @SerialName("fees") val fees: List<SwapkitFeeDto>? = null,
-    @SerialName("totalSlippageBps") val totalSlippageBps: Double? = null,
     @SerialName("meta") val meta: SwapkitMetaDto? = null,
 )
 
@@ -183,7 +178,6 @@ data class SwapkitSwapResponseDto(
 @Serializable
 data class SwapkitShieldedMemoDto(
     @SerialName("unifiedAddress") val unifiedAddress: String? = null,
-    @SerialName("uivk") val uivk: String? = null,
 )
 
 /**
@@ -203,7 +197,6 @@ data class SwapkitTrackResponseDto(
     @SerialName("chainId") val chainId: String? = null,
     @SerialName("hash") val hash: String? = null,
     @SerialName("status") val status: String? = null,
-    @SerialName("trackingStatus") val trackingStatus: String? = null,
     @SerialName("fromAsset") val fromAsset: String? = null,
     @SerialName("fromAmount")
     @Serializable(LenientBigDecimalSerializer::class)
@@ -214,7 +207,6 @@ data class SwapkitTrackResponseDto(
     @Serializable(LenientBigDecimalSerializer::class)
     val toAmount: BigDecimal? = null,
     @SerialName("toAddress") val toAddress: String? = null,
-    @SerialName("finalisedAt") val finalisedAt: Long? = null,
 )
 
 @JsonIgnoreUnknownKeys

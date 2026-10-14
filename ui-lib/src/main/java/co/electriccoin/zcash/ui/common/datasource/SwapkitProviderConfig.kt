@@ -4,16 +4,13 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 
 /**
  * Everything that differs between the liquidity providers SwapKit routes, so one [SwapkitSwapDataSource] serves
- * each of them.
+ * each of them. Every such provider sells ZEC with an exact input, paid by a shielded send to the provider's
+ * unified address carrying the swap memo.
  *
  * @param provider the app-side provider the data source's assets and quotes report.
  * @param tokensNamespace the `/tokens?provider=` namespace the asset list is read from.
  * @param quoteProviders the `/v3/quote` provider ids to request; the returned route must carry one of them.
- * @param excludedIdentifierPrefixes asset identifier prefixes the provider lists but cannot route.
- * @param isSellZecOnly whether the provider only sells ZEC, so it never serves a swap into ZEC.
- * @param supportsExactOutput whether the provider quotes exact-output swaps.
- * @param requiresShieldedMemoDeposit whether the deposit is a shielded send to the provider's unified address
- * carrying the swap memo, rather than a plain send to a deposit address.
+ * @param excludedIdentifierPrefixes asset identifier prefixes the wallet does not offer for this provider.
  * @param memoAmountDecimals the decimal precision of the amounts inside the swap memo.
  * @param memoAssetShortCodes the short asset codes a swap memo may name its buy asset by, to the identifier each
  * stands for.
@@ -24,9 +21,6 @@ data class SwapkitProviderConfig(
     val tokensNamespace: String,
     val quoteProviders: List<String>,
     val excludedIdentifierPrefixes: List<String>,
-    val isSellZecOnly: Boolean,
-    val supportsExactOutput: Boolean,
-    val requiresShieldedMemoDeposit: Boolean,
     val memoAmountDecimals: Int,
     val memoAssetShortCodes: Map<String, String>,
     val trackChainId: String,
@@ -34,8 +28,10 @@ data class SwapkitProviderConfig(
     companion object {
         /**
          * Maya Protocol. `/tokens` uses the `MAYACHAIN` namespace, but only the streaming variant is a routable
-         * quote provider (`MAYACHAIN` alone answers `noRoutesFound`). Maya's own `MAYA.*` assets are not
-         * swappable from the wallet. Maya amounts are 1e8 base units whatever the asset's decimals.
+         * quote provider (`MAYACHAIN` alone answers `noRoutesFound`). Maya's own `MAYA.*` assets (CACAO) are
+         * left out of the wallet's offer by product choice. Maya amounts are 1e8 base units whatever the asset's
+         * decimals. The short codes are Maya's shortened native asset names; live memos name CACAO `c`, Maya's
+         * documentation `m`, so both are kept.
          */
         val MAYA =
             SwapkitProviderConfig(
@@ -43,11 +39,20 @@ data class SwapkitProviderConfig(
                 tokensNamespace = "MAYACHAIN",
                 quoteProviders = listOf("MAYACHAIN_STREAMING"),
                 excludedIdentifierPrefixes = listOf("MAYA."),
-                isSellZecOnly = true,
-                supportsExactOutput = false,
-                requiresShieldedMemoDeposit = true,
                 memoAmountDecimals = 8,
-                memoAssetShortCodes = mapOf("b" to "BTC.BTC", "e" to "ETH.ETH"),
+                memoAssetShortCodes =
+                    mapOf(
+                        "a" to "ARB.ETH",
+                        "b" to "BTC.BTC",
+                        "c" to "MAYA.CACAO",
+                        "d" to "DASH.DASH",
+                        "e" to "ETH.ETH",
+                        "k" to "KUJI.KUJI",
+                        "m" to "MAYA.CACAO",
+                        "r" to "THOR.RUNE",
+                        "x" to "XRD.XRD",
+                        "z" to "ZEC.ZEC",
+                    ),
                 trackChainId = "zcash",
             )
 

@@ -19,6 +19,8 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitShieldedMemoDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapQuote
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
@@ -36,11 +38,13 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
@@ -53,6 +57,7 @@ class SwapkitSwapDataSourceTest {
         mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
     private val synchronizerProvider =
         mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
+    private var now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
     private val dataSource =
         SwapkitSwapDataSource(
             config = SwapkitProviderConfig.MAYA,
@@ -60,7 +65,11 @@ class SwapkitSwapDataSourceTest {
             tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
             tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
             blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
-            addressResolver = SwapAddressResolver(synchronizerProvider)
+            addressResolver = SwapAddressResolver(synchronizerProvider),
+            clock =
+                object : Clock {
+                    override fun now() = this@SwapkitSwapDataSourceTest.now
+                }
         )
 
     private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
@@ -85,18 +94,50 @@ class SwapkitSwapDataSourceTest {
             assertEquals(DESTINATION, quote.destinationAddress.address)
         }
 
-    /** Every itemised fee is priced in USD; the affiliate share is reported apart and never charged on input. */
+    /**
+     * Every itemised fee is priced in USD except the inbound one, the ZEC network fee of the deposit the wallet
+     * already pays as the proposal fee; the affiliate share is reported apart and never charged on input.
+     */
     @Test
-    fun feesArePricedFromTheItemisedFees() =
+    fun feesArePricedFromTheItemisedFeesWithoutTheInboundFee() =
         runBlocking<Unit> {
             givenQuote()
 
             val quote = assertIs<SwapkitSwapQuote>(requestQuote())
 
-            assertEquals(0, BigDecimal("1.118").compareTo(quote.providerFeesUsd))
+            assertEquals(0, BigDecimal("1.1").compareTo(quote.providerFeesUsd))
             assertEquals(0, BigDecimal("0.1").compareTo(quote.affiliateFeeUsd))
-            assertEquals(0, BigDecimal("1.118").compareTo(quote.getTotalFeesUsd(null)))
+            assertEquals(0, BigDecimal("1.1").compareTo(quote.getTotalFeesUsd(null)))
             assertEquals(0, BigDecimal("0.1").compareTo(quote.getTotal(null)))
+        }
+
+    /** A fee is priced from the quote's `meta.assets`; one in an asset nobody priced is left out. */
+    @Test
+    fun aFeeIsPricedFromTheQuoteMetaAndAnUnpricedOneIsLeftOut() =
+        runBlocking<Unit> {
+            val fees =
+                listOf(
+                    SwapkitFeeDto(type = "liquidity", amount = BigDecimal("2"), asset = "THOR.RUNE"),
+                    SwapkitFeeDto(type = "outbound", amount = BigDecimal("5"), asset = "ARB.UNPRICED"),
+                )
+            val priced =
+                route().copy(
+                    fees = fees,
+                    meta =
+                        SwapkitMetaDto(
+                            assets =
+                                listOf(
+                                    SwapkitMetaAssetDto(asset = "ZEC.ZEC", price = BigDecimal("30")),
+                                    SwapkitMetaAssetDto(asset = "BTC.BTC", price = BigDecimal("100000")),
+                                    SwapkitMetaAssetDto(asset = "THOR.RUNE", price = BigDecimal("1.5")),
+                                )
+                        )
+                )
+            givenQuote(routes = listOf(priced))
+
+            val quote = assertIs<SwapkitSwapQuote>(requestQuote())
+
+            assertEquals(0, BigDecimal("3").compareTo(quote.providerFeesUsd))
         }
 
     @Test
@@ -168,6 +209,44 @@ class SwapkitSwapDataSourceTest {
             coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("invalidSourceAddress")
             val rejected = assertFailsWith<SwapAddressRejectedException> { requestQuote() }
             assertEquals("invalidSourceAddress", rejected.code)
+
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("swapSizeExceeded")
+            assertFailsWith<SwapSizeExceededException> { requestQuote() }
+
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("rateLimitExceeded")
+            assertFailsWith<SwapRateLimitedException> { requestQuote() }
+        }
+
+    /** A route list carrying only an error code maps it the same way as an error response. */
+    @Test
+    fun aQuoteErrorCodeWithoutRoutesMapsToATypedException() =
+        runBlocking<Unit> {
+            coEvery { swapkitApiProvider.requestQuote(any()) } returns
+                SwapkitQuoteResponseDto(error = "swapSizeExceeded")
+            assertFailsWith<SwapSizeExceededException> { requestQuote() }
+        }
+
+    /** The memo names the buy token by its bare `CHAIN.TICKER`, as live Maya memos do, against the loaded catalog. */
+    @Test
+    fun aBareTokenMemoIsAcceptedOnceTheCatalogLoaded() =
+        runBlocking<Unit> {
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
+                SwapkitTokensResponseDto(
+                    tokens =
+                        listOf(
+                            SwapkitTokenDto(chain = "ZEC", identifier = "ZEC.ZEC", decimals = 8),
+                            SwapkitTokenDto(chain = "ETH", identifier = ETH_USDC, decimals = 6),
+                        )
+                )
+            coEvery { swapkitApiProvider.getPrices(any()) } returns emptyList()
+            val memo = "=:ETH.USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+            givenQuote(routes = listOf(route().copy(buyAsset = ETH_USDC)), swap = swapResponse(memo = memo))
+
+            assertFailsWith<SwapQuoteMismatchException> { requestQuote(destinationAsset = usdc) }
+
+            dataSource.getSupportedTokens()
+            assertEquals(memo, requestQuote(destinationAsset = usdc).depositMemo)
         }
 
     @Test
@@ -235,14 +314,94 @@ class SwapkitSwapDataSourceTest {
             assertEquals(deadline.toKotlinInstant(), status.deadline)
         }
 
-    private suspend fun requestQuote() =
+    /**
+     * A fresh deposit `/track` has not seen answers `not_started` with blank assets and a zero amount: the swap
+     * stays pending with the saved assets and the quoted amount, and polling continues.
+     */
+    @Test
+    fun anUnseenDepositIsPendingWithTheSavedQuote() =
+        runBlocking<Unit> {
+            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+
+            val status = dataSource.checkSwapStatus(metadata(), supportedTokens = listOf(zec, btc))
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals(zec, status.originAsset)
+            assertEquals(btc, status.destinationAsset)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(null, status.depositedAmountFormatted)
+        }
+
+    /** A blank `toAddress` and a zero `toAmount` are missing values: the quoted amount is kept. */
+    @Test
+    fun aBlankAddressAndAZeroAmountKeepTheQuotedValues() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(
+                    status = "swapping",
+                    fromAsset = "ZEC.ZEC",
+                    fromAmount = BigDecimal("0.1"),
+                    toAsset = "BTC.BTC",
+                    toAmount = ZERO,
+                    toAddress = " "
+                )
+            )
+
+            val status = dataSource.checkSwapStatus(metadata(), supportedTokens = listOf(zec, btc))
+
+            assertEquals(SwapStatus.PROCESSING, status.status)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(BigDecimal("0.1"), status.depositedAmountFormatted)
+        }
+
+    /** A deposit still unseen an hour past its deadline will never be swapped: the swap failed, which is final. */
+    @Test
+    fun aDepositUnseenPastTheDeadlineAndGraceFailed() =
+        runBlocking<Unit> {
+            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+            val deadline = Instant.ofEpochSecond(EXPIRATION)
+
+            now = (deadline + Duration.ofMinutes(59)).toKotlinInstant()
+            assertEquals(SwapStatus.PENDING, dataSource.checkSwapStatus(metadata(deadline), listOf(zec, btc)).status)
+
+            now = (deadline + Duration.ofMinutes(61)).toKotlinInstant()
+            val status = dataSource.checkSwapStatus(metadata(deadline), listOf(zec, btc))
+            assertEquals(SwapStatus.FAILED, status.status)
+            assertEquals(true, status.status.isTerminal)
+        }
+
+    private fun givenTrack(response: SwapkitTrackResponseDto) {
+        coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash")) } returns
+            response
+    }
+
+    private fun metadata(deadline: Instant = Instant.ofEpochSecond(EXPIRATION)) =
+        TransactionSwapMetadata(
+            depositAddress = MAYA_UA,
+            provider = "maya",
+            totalFees = Zatoshi(0),
+            totalFeesUsd = BigDecimal.ZERO,
+            lastUpdated = Instant.ofEpochSecond(1_700_000_000),
+            origin = SwapAssetTestFixture.zecSimpleAsset(),
+            destination = SwapAssetTestFixture.simpleAsset(),
+            mode = SwapMode.EXACT_INPUT,
+            status = SwapStatus.PENDING,
+            amountOutFormatted = BigDecimal("0.007"),
+            depositTxId = "deposittxid",
+            chainId = "zcash",
+            slippage = BigDecimal("2"),
+            deadline = deadline,
+            affiliateFee = BigDecimal("0.001"),
+        )
+
+    private suspend fun requestQuote(destinationAsset: SwapkitSwapAsset = btc) =
         dataSource.requestQuote(
             swapMode = SwapMode.EXACT_INPUT,
             amount = BigDecimal("0.1"),
             refundAddress = REFUND,
             originAsset = zec,
             destinationAddress = DESTINATION,
-            destinationAsset = btc,
+            destinationAsset = destinationAsset,
             slippage = BigDecimal("2"),
             affiliateAddress = "affiliate"
         )
@@ -281,7 +440,7 @@ class SwapkitSwapDataSourceTest {
         )
 
     private fun swapResponse(
-        shieldedMemo: SwapkitShieldedMemoDto? = SwapkitShieldedMemoDto(unifiedAddress = MAYA_UA, uivk = "uivk"),
+        shieldedMemo: SwapkitShieldedMemoDto? = SwapkitShieldedMemoDto(unifiedAddress = MAYA_UA),
         txHint: String = "transferWithMemo",
         memo: String = MEMO,
     ) = SwapkitSwapResponseDto(
@@ -315,5 +474,7 @@ class SwapkitSwapDataSourceTest {
         const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
         const val EXPIRATION = 1_800_000_000L
         const val MAX_MEMO_BYTES = 512
+        const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+        val ZERO: BigDecimal = BigDecimal.ZERO
     }
 }

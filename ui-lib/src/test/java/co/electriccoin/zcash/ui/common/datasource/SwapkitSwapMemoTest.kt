@@ -31,6 +31,65 @@ class SwapkitSwapMemoTest {
         )
     }
 
+    /** Every short code Maya writes into a live memo, against the asset it stands for. */
+    @Test
+    fun everyLiveShortCodeNamesItsAsset() {
+        mapOf(
+            "a" to "ARB.ETH",
+            "b" to "BTC.BTC",
+            "c" to "MAYA.CACAO",
+            "d" to "DASH.DASH",
+            "e" to "ETH.ETH",
+            "r" to "THOR.RUNE",
+        ).forEach { (code, assetId) -> guard(memo = memo(asset = code), buyAssetId = assetId) }
+    }
+
+    @Test
+    fun aShortCodeOfAnotherAssetIsRejected() {
+        assertMismatch(SwapQuoteMismatchType.DESTINATION_ASSET) {
+            guard(memo = memo(asset = "a"), buyAssetId = "ETH.ETH")
+        }
+    }
+
+    /** Live memos name tokens by their bare `CHAIN.TICKER`, accepted while it names one catalog asset. */
+    @Test
+    fun everyLiveBareTokenIsAccepted() {
+        LIVE_TOKEN_IDS.forEach { assetId ->
+            guard(memo = memo(asset = assetId.substringBefore('-')), buyAssetId = assetId)
+        }
+    }
+
+    @Test
+    fun aBareTokenIsMatchedIgnoringCase() {
+        guard(memo = memo(asset = "eth.usdc"), buyAssetId = ETH_USDC)
+    }
+
+    /** Two catalog assets under one `CHAIN.TICKER` make the bare form ambiguous: Maya picks the deepest pool. */
+    @Test
+    fun anAmbiguousBareTokenIsRejected() {
+        assertMismatch(SwapQuoteMismatchType.DESTINATION_ASSET) {
+            guard(
+                memo = memo(asset = "ETH.USDC"),
+                buyAssetId = ETH_USDC,
+                catalog = CATALOG + "ETH.USDC-0X0000000000000000000000000000000000000BAD"
+            )
+        }
+    }
+
+    @Test
+    fun aBareTokenOfAnotherTickerIsRejected() {
+        assertMismatch(SwapQuoteMismatchType.DESTINATION_ASSET) {
+            guard(memo = memo(asset = "ETH.USDT"), buyAssetId = ETH_USDC)
+        }
+    }
+
+    @Test
+    fun aBareTokenIsRejectedBeforeTheCatalogLoaded() {
+        assertMismatch(SwapQuoteMismatchType.DESTINATION_ASSET) {
+            guard(memo = memo(asset = "ETH.USDC"), buyAssetId = ETH_USDC, catalog = emptySet())
+        }
+    }
+
     @Test
     fun anotherAssetIsRejected() {
         assertMismatch(SwapQuoteMismatchType.DESTINATION_ASSET) { guard(memo = memo(asset = "e")) }
@@ -90,13 +149,15 @@ class SwapkitSwapMemoTest {
     private fun guard(
         memo: String,
         buyAssetId: String = "BTC.BTC",
+        catalog: Set<String> = CATALOG,
     ) = requireSwapkitMemoMatchesRequest(
         memo = memo,
         config = SwapkitProviderConfig.MAYA,
         buyAssetId = buyAssetId,
         destinationAddress = DESTINATION,
         refundAddress = REFUND,
-        minAmountOutFormatted = BigDecimal("0.00714956")
+        minAmountOutFormatted = BigDecimal("0.00714956"),
+        catalogAssetIds = catalog
     )
 
     private fun memo(
@@ -114,5 +175,20 @@ class SwapkitSwapMemoTest {
     private companion object {
         const val DESTINATION = "bc1qdestination"
         const val REFUND = "u1refund"
+        const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+
+        /** Token identifiers of the Maya catalog whose live memos named them by their bare `CHAIN.TICKER`. */
+        val LIVE_TOKEN_IDS =
+            listOf(
+                ETH_USDC,
+                "ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7",
+                "ETH.WSTETH-0X7F39C581F595B53C5CB19BD0B3F8DA6C935E2CA0",
+                "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831",
+                "ARB.GLD-0XAFD091F140C21770F4E5D53D26B2859AE97555AA",
+                "ARB.YUM-0X9F41B34F42058A7B74672055A5FAE22C4B113FD1",
+            )
+
+        val CATALOG =
+            setOf("ARB.ETH", "BTC.BTC", "DASH.DASH", "ETH.ETH", "THOR.RUNE", "ZEC.ZEC") + LIVE_TOKEN_IDS
     }
 }

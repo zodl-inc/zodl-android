@@ -92,7 +92,7 @@ class SubmitLedgerProposalUseCaseTest {
             val fx = useCase()
             val proposal = mockk<SwapTransactionProposal>(relaxed = true)
             fx.givenProposal(proposal)
-            every { fx.expiredSwapQuoteGuard(proposal) } returns true
+            coEvery { fx.expiredSwapQuoteGuard(proposal) } returns true
 
             fx.useCase()
 

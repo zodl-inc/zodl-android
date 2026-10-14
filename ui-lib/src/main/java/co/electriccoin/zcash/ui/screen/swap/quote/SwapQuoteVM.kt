@@ -34,6 +34,7 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -116,9 +117,14 @@ internal class SwapQuoteVM(
             onSelectProvider = ::onSelectProvider
         )
 
+    /** Waits for the previous selection to stop before the next one starts, so two never build proposals at once. */
     private fun onSelectProvider(provider: SwapProvider) {
-        selectProviderJob?.cancel()
-        selectProviderJob = viewModelScope.launch { selectSwapProvider(provider) }
+        val previous = selectProviderJob
+        selectProviderJob =
+            viewModelScope.launch {
+                previous?.cancelAndJoin()
+                selectSwapProvider(provider)
+            }
     }
 
     private fun onNavigateToOnRampSwap() = navigationRouter.forward(ORSwapConfirmationArgs)

@@ -18,16 +18,17 @@ import kotlin.test.Test
 
 /**
  * Picking another provider on the quote screen drops the previous proposal, switches the quote and builds the
- * proposal that pays the newly shown quote, so a NEAR proposal can never be confirmed under a Maya quote.
+ * proposal that pays the quote then shown, so a NEAR proposal can never be confirmed under a Maya quote.
  */
 class SelectSwapProviderUseCaseTest {
     private val createSwapProposal = mockk<CreateSwapProposalUseCase>(relaxed = true)
+    private val nearQuote = quote(SwapProvider.NEAR, destinationAsset = SwapAssetTestFixture.asset())
+    private val mayaQuote = quote(SwapProvider.MAYA, destinationAsset = SwapAssetTestFixture.asset())
 
     @Test
     fun selectingAProviderRebuildsTheProposalForItsQuote() =
         runBlocking {
-            val mayaQuote = quote(SwapProvider.MAYA, destinationAsset = SwapAssetTestFixture.asset())
-            val repository = repository(SwapQuoteData.Success(mayaQuote))
+            val repository = repository(shown = nearQuote, afterSelection = mayaQuote)
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
@@ -38,31 +39,55 @@ class SelectSwapProviderUseCaseTest {
             }
         }
 
+    /** Tapping the provider already shown keeps its proposal; nothing is dropped or rebuilt. */
     @Test
-    fun noProposalIsBuiltWhenTheProviderHasNoQuote() =
+    fun tappingTheShownProviderChangesNothing() =
         runBlocking {
-            val nearQuote = quote(SwapProvider.NEAR, destinationAsset = SwapAssetTestFixture.asset())
-            val repository = repository(SwapQuoteData.Success(nearQuote))
+            val repository = repository(shown = mayaQuote, afterSelection = mayaQuote)
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
-            coVerify(exactly = 1) { createSwapProposal.clearProposals() }
+            coVerify(exactly = 0) { createSwapProposal.clearProposals() }
+            coVerify(exactly = 0) { repository.selectProvider(any()) }
             coVerify(exactly = 0) { createSwapProposal(any(), any()) }
+        }
+
+    /**
+     * A tapped provider without a quote leaves another provider's quote on screen: the proposal is built for that
+     * quote, so Confirm does not wait for a proposal nobody builds.
+     */
+    @Test
+    fun theProposalIsBuiltForTheQuoteShownWhenTheSelectionFallsBack() =
+        runBlocking {
+            val repository = repository(shown = nearQuote, afterSelection = nearQuote)
+
+            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
+
+            coVerifyOrder {
+                createSwapProposal.clearProposals()
+                repository.selectProvider(SwapProvider.MAYA)
+                createSwapProposal(nearQuote, repository)
+            }
         }
 
     @Test
     fun aSwapIntoZecNeedsNoProposal() =
         runBlocking {
             val intoZec = quote(SwapProvider.NEAR, destinationAsset = SwapAssetTestFixture.zecAsset())
-            val repository = repository(SwapQuoteData.Success(intoZec))
+            val repository = repository(shown = intoZec, afterSelection = intoZec)
 
-            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.NEAR)
+            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
             coVerify(exactly = 0) { createSwapProposal(any(), any()) }
         }
 
-    private fun repository(quoteData: SwapQuoteData): SwapAggregatorRepository =
-        mockk(relaxed = true) { every { quote } returns MutableStateFlow(quoteData) }
+    private fun repository(shown: FakeSwapQuote, afterSelection: FakeSwapQuote): SwapAggregatorRepository {
+        val quote = MutableStateFlow<SwapQuoteData?>(SwapQuoteData.Success(shown))
+        return mockk(relaxed = true) {
+            every { this@mockk.quote } returns quote
+            every { selectProvider(any()) } answers { quote.value = SwapQuoteData.Success(afterSelection) }
+        }
+    }
 
     private fun quote(provider: SwapProvider, destinationAsset: SwapAsset) =
         FakeSwapQuote(

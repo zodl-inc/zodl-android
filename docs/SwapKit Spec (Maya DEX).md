@@ -77,13 +77,13 @@ everything that differs between providers:
 | `tokensNamespace` (`/tokens?provider=`) | `MAYACHAIN` |
 | `quoteProviders` (`/v3/quote` `providers`, the route must carry one) | `MAYACHAIN_STREAMING` |
 | `excludedIdentifierPrefixes` | `MAYA.` |
-| `isSellZecOnly` / `supportsExactOutput` | `true` / `false` |
-| `requiresShieldedMemoDeposit` | `true` |
 | `memoAmountDecimals` (memo amounts are 1e8 base units) | `8` |
-| `memoAssetShortCodes` | `b` → `BTC.BTC`, `e` → `ETH.ETH` |
+| `memoAssetShortCodes` | `a` `ARB.ETH`, `b` `BTC.BTC`, `c`/`m` `MAYA.CACAO`, `d` `DASH.DASH`, `e` `ETH.ETH`, `k` `KUJI.KUJI`, `r` `THOR.RUNE`, `x` `XRD.XRD`, `z` `ZEC.ZEC` |
 | `trackChainId` (`/track` `chainId`) | `zcash` |
 
 - **`getSupportedTokens`** — `/tokens?provider=<namespace>` enriched with `POST /price`.
+- Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
+  plain-send path, and the shared vault `targetAddress` is never deposited to.
 - **`requestQuote`** — rejects a gift card link first, then requires `EXACT_INPUT` with ZEC as the origin.
   `/v3/quote` with `sourceAddress` = the wallet's fresh unified address, then `/v3/swap` with
   `disableBuildTx: true`. Only a route of a configured quote provider is used — there is no fallback to another
@@ -207,8 +207,10 @@ JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `
   that SwapKit resolves it.
 - **Refund semantics** — the memo refund is the wallet's unified address; confirm with SwapKit how a refund to a
   unified address is paid (receiver choice) on a real refunded swap.
-- **Memo short codes** — only `b` (live-verified) and `e` are mapped; another short code fails closed as a
-  destination-asset mismatch until it is added to the config.
+- **Memo short codes** — Maya's documented short names are mapped, plus `c` for CACAO as live memos write it;
+  another short code fails closed as a destination-asset mismatch until it is added to the config. A token is
+  accepted by its bare `CHAIN.TICKER` only while the provider's catalog lists one asset under it, since Maya
+  resolves a bare or shortened token to its deepest pool.
 - **Tie-breaker** for identical "You get" amounts and persistence of a manual provider choice across swaps.
 
 ---

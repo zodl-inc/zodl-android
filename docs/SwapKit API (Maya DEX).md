@@ -272,8 +272,9 @@ addresses), `invalidSourceAddress` / `invalidDestinationAddress`, plus quote exp
 e.g. =:b:<btc-destination>/<wallet u1…>:714956/3/0:_/nc:15/0
 ```
 
-- `assetAbbrev` — the buy asset: a short code (`b` = `BTC.BTC`), the full identifier, or the identifier with
-  the token contract shortened to a suffix.
+- `assetAbbrev` — the buy asset: a short code (`b` = `BTC.BTC`), the full identifier, the identifier with
+  the token contract shortened to a suffix, or the bare `CHAIN.TICKER` of a token (`ETH.USDC`), the form live
+  memos use.
 - `destination` / `refundUA` — the recipient of the bought asset, and the wallet's unified address for refunds.
 - `minOut` — the swap limit in **1e8 base units** whatever the asset's decimals; it must be at least
   `expectedBuyAmountMaxSlippage`.
@@ -551,7 +552,8 @@ interface SwapDataSource {
   receiver for a Ledger account (a Sapling output fails with `SaplingPresent`).
 - **Transaction id byte order** — confirm with a real deposit that `/track` resolves the display-order id.
 - **Refunds to a unified address** — confirm with SwapKit how a refund to the memo's unified address is paid.
-- **Memo short codes** — the app maps `b` and `e`; any other short code is rejected until mapped.
+- **Memo short codes** — the app maps Maya's documented short names plus the live `c`; any other short code is
+  rejected until mapped.
 - **Tie-breaker** — when Maya and NEAR return identical "You get", which one is selected by default.
 - **Tor latency** — the quote→swap path is two sequential round-trips over the Tor-aware client.
 

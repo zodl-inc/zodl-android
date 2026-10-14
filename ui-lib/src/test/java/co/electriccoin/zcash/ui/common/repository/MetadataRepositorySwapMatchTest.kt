@@ -75,6 +75,24 @@ class MetadataRepositorySwapMatchTest {
             assertEquals("tx2", repository.getSwapMetadata("tx2")?.depositTxId)
         }
 
+    /** A NEAR swap written before keys existed is still found by its deposit address. */
+    @Test
+    fun aNearSwapIsLookedUpByItsDepositAddress() =
+        runTest {
+            val repository = repository(swap(provider = "near", depositAddress = "t1near", depositTxId = "tx1"))
+
+            assertEquals("t1near", repository.getSwapMetadata("t1near")?.depositAddress)
+        }
+
+    /** The shared vault address names no single Maya swap, so it never finds one. */
+    @Test
+    fun aMayaSwapIsNeverLookedUpByTheSharedVaultAddress() =
+        runTest {
+            val repository = repository(mayaSwap("tx1"))
+
+            assertNull(repository.getSwapMetadata(MAYA_VAULT))
+        }
+
     private fun repository(vararg swaps: SwapMetadataV3): MetadataRepositoryImpl {
         val metadata =
             MetadataV3(

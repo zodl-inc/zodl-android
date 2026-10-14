@@ -1,7 +1,9 @@
 package co.electriccoin.zcash.ui.common.datasource
 
 import cash.z.ecc.android.sdk.model.Memo
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
+import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapQuote
@@ -9,6 +11,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.model.isSame
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitFeeDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
@@ -41,9 +44,10 @@ import kotlin.time.toKotlinInstant
  *
  * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price`, fetched fresh on every call.
  * - [requestQuote] = `/v3/quote` for the provider's routes, then `/v3/swap` with `disableBuildTx` for the
- *   deposit target and memo. A shielded-memo provider sells ZEC with an exact input only: the deposit is a
- *   shielded send to the provider's unified address carrying the swap memo, checked against the request by
- *   [requireSwapkitMemoMatchesRequest] before the quote is offered.
+ *   deposit target and memo. The provider sells ZEC with an exact input only: the deposit is a shielded send to
+ *   the provider's unified address carrying the swap memo, checked against the request by
+ *   [requireSwapkitMemoMatchesRequest] before the quote is offered. The shared transparent vault `/v3/swap`
+ *   also names (`targetAddress`) is never deposited to.
  * - [submitDepositTransaction] = no-op: the provider detects the deposit on-chain and there is no submit
  *   endpoint. The deposit transaction id is persisted with the swap metadata instead.
  * - [checkSwapStatus] = `POST /track` keyed by the deposit transaction hash and [SwapkitProviderConfig.trackChainId].
@@ -56,13 +60,22 @@ class SwapkitSwapDataSource(
     private val tokenNameProvider: TokenNameProvider,
     private val blockchainProvider: BlockchainProvider,
     private val addressResolver: SwapAddressResolver,
+    private val clock: Clock = Clock.System,
 ) : SwapDataSource {
+    /**
+     * The identifiers of every asset the last [getSupportedTokens] listed, which tell the memo guard whether a
+     * memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded, so such
+     * a memo is rejected until then.
+     */
+    @Volatile
+    private var catalogAssetIds: Set<String> = emptySet()
+
     override suspend fun getSupportedTokens(): List<SwapAsset> =
         withContext(Dispatchers.Default) {
+            val listed = swapkitApiProvider.getSupportedTokens(config.tokensNamespace).tokens
+            catalogAssetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
             val tokens =
-                swapkitApiProvider
-                    .getSupportedTokens(config.tokensNamespace)
-                    .tokens
+                listed
                     .filterNot { token -> config.excludedIdentifierPrefixes.any { token.identifier.startsWith(it) } }
                     .distinctBy { it.identifier }
             val prices = loadPrices(tokens.map { it.identifier })
@@ -105,10 +118,8 @@ class SwapkitSwapDataSource(
         affiliateAddress: String
     ): SwapQuote {
         addressResolver.requireNoGiftCardSecret(destinationAddress = destinationAddress, refundAddress = refundAddress)
-        require(swapMode == SwapMode.EXACT_INPUT || (config.supportsExactOutput && swapMode == SwapMode.EXACT_OUTPUT)) {
-            "${config.provider} does not support $swapMode swaps"
-        }
-        require(!config.isSellZecOnly || originAsset.isZCashAsset) { "${config.provider} only sells ZEC" }
+        require(swapMode == SwapMode.EXACT_INPUT) { "${config.provider} does not support $swapMode swaps" }
+        require(originAsset.isZCashAsset) { "${config.provider} only sells ZEC" }
 
         val route =
             requestRoute(
@@ -190,17 +201,12 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * The address and memo the deposit pays. A shielded-memo provider must name a deposit unified address and a
-     * memo that fits a shielded output, with the `transferWithMemo` hint; anything else fails closed.
+     * The address and memo the deposit pays: the deposit unified address of `shieldedMemo` and a memo that fits a
+     * shielded output, with the `transferWithMemo` hint. Anything else fails closed; the shared vault of
+     * `targetAddress` is never a fallback.
      */
     @Suppress("ThrowsCount")
     private fun requireDepositTarget(response: SwapkitSwapResponseDto): DepositTarget {
-        if (!config.requiresShieldedMemoDeposit) {
-            val address =
-                response.targetAddress?.takeIf { it.isNotBlank() }
-                    ?: throw SwapQuoteUnusableException("no deposit address")
-            return DepositTarget(address = address, memo = response.memo.orEmpty())
-        }
         if (response.txHint != TX_HINT_TRANSFER_WITH_MEMO) {
             throw SwapQuoteUnusableException("unsupported deposit hint ${response.txHint}")
         }
@@ -231,16 +237,15 @@ class SwapkitSwapDataSource(
             swapResponse.expectedBuyAmountMaxSlippage
                 ?: route.expectedBuyAmountMaxSlippage
                 ?: throw SwapQuoteUnusableException("no slippage floor")
-        if (config.requiresShieldedMemoDeposit) {
-            requireSwapkitMemoMatchesRequest(
-                memo = depositTarget.memo,
-                config = config,
-                buyAssetId = destinationAsset.assetId,
-                destinationAddress = destinationAddress,
-                refundAddress = refundAddress,
-                minAmountOutFormatted = minAmountOutFormatted
-            )
-        }
+        requireSwapkitMemoMatchesRequest(
+            memo = depositTarget.memo,
+            config = config,
+            buyAssetId = destinationAsset.assetId,
+            destinationAddress = destinationAddress,
+            refundAddress = refundAddress,
+            minAmountOutFormatted = minAmountOutFormatted,
+            catalogAssetIds = catalogAssetIds
+        )
 
         val metaPrices =
             (swapResponse.meta ?: route.meta)
@@ -258,16 +263,17 @@ class SwapkitSwapDataSource(
                     destinationAsset.assetId.uppercase() to destinationUsdPrice
                 )
         val fees = swapResponse.fees ?: route.fees
-        val now = Clock.System.now()
+        val now = clock.now()
         return SwapkitSwapQuote(
             originUsdPrice = originUsdPrice,
             destinationUsdPrice = destinationUsdPrice,
-            providerFeesUsd = fees.sumOfUsd(prices),
+            providerFeesUsd =
+                fees.filterNot { it.type.equals(FEE_TYPE_INBOUND, ignoreCase = true) }.sumOfUsd(prices),
             affiliateFeeUsd = fees.filter { it.type.equals(FEE_TYPE_AFFILIATE, ignoreCase = true) }.sumOfUsd(prices),
             provider = config.provider,
             originAsset = originAsset,
             destinationAsset = destinationAsset,
-            depositAddress = depositAddress(depositTarget.address, originAsset),
+            depositAddress = addressResolver.requireUnifiedAddress(depositTarget.address),
             destinationAddress = addressResolver.destinationAddress(destinationAddress, originAsset),
             refundAddress = addressResolver.refundAddress(refundAddress, originAsset),
             amountInFormatted = swapResponse.sellAmount ?: route.sellAmount,
@@ -282,17 +288,18 @@ class SwapkitSwapDataSource(
         )
     }
 
-    private suspend fun depositAddress(address: String, originAsset: SwapAsset) =
-        if (config.requiresShieldedMemoDeposit) {
-            addressResolver.requireUnifiedAddress(address)
-        } else {
-            addressResolver.depositAddress(address, originAsset)
-        }
-
+    /**
+     * The USD sum of these fees, priced from [prices], which hold the quote's `meta.assets` prices as well as both
+     * sides of the swap. A fee no price is known for cannot be summed; it is logged and left out.
+     */
     private fun List<SwapkitFeeDto>.sumOfUsd(prices: Map<String, BigDecimal>): BigDecimal =
         fold(BigDecimal.ZERO) { total, fee ->
             val amount = fee.amount ?: return@fold total
-            val price = fee.asset?.let { prices[it.uppercase()] } ?: return@fold total
+            val price = fee.asset?.let { prices[it.uppercase()] }
+            if (price == null) {
+                Twig.warn { "${config.provider} fee ${fee.type} in ${fee.asset} has no USD price and is left out" }
+                return@fold total
+            }
             total + amount.multiply(price, MathContext.DECIMAL128)
         }
 
@@ -302,7 +309,9 @@ class SwapkitSwapDataSource(
     /**
      * Tracks the deposit by its transaction id. `/track` echoes neither the quote nor its USD prices, so the
      * slippage, the deadline and the affiliate fee come from [swapMetadata] and the USD values from the loaded
-     * asset prices.
+     * asset prices. A deposit `/track` has not seen yet answers `not_started` with blank assets and a zero amount:
+     * the status is then built from [swapMetadata], and every missing field keeps the quoted value. A deposit still
+     * unseen once the persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed is reported as failed.
      */
     override suspend fun checkSwapStatus(
         swapMetadata: TransactionSwapMetadata,
@@ -316,11 +325,17 @@ class SwapkitSwapDataSource(
                     chainId = swapMetadata.chainId ?: config.trackChainId
                 )
             )
-        val originAsset = supportedTokens.requireAsset(response.fromAsset)
-        val destinationAsset = supportedTokens.requireAsset(response.toAsset)
-        val status = mapStatus(response.status)
-        val amountIn = response.fromAmount ?: BigDecimal.ZERO
-        val amountOut = response.toAmount ?: swapMetadata.amountOutFormatted
+        val originAsset =
+            response.fromAsset.nonBlank()?.let { supportedTokens.requireAsset(it) }
+                ?: supportedTokens.requireAsset(swapMetadata.origin)
+        val destinationAsset =
+            response.toAsset.nonBlank()?.let { supportedTokens.requireAsset(it) }
+                ?: supportedTokens.requireAsset(swapMetadata.destination)
+        val deadline = swapMetadata.statusDeadline()
+        val status = mapStatus(response.status, deadline)
+        val depositedAmount = response.fromAmount.positive()
+        val amountIn = depositedAmount ?: BigDecimal.ZERO
+        val amountOut = response.toAmount.positive() ?: swapMetadata.amountOutFormatted
 
         return SwapkitSwapQuoteStatus(
             originAsset = originAsset,
@@ -328,6 +343,7 @@ class SwapkitSwapDataSource(
             depositAddress = addressResolver.depositAddress(swapMetadata.depositAddress, originAsset),
             destinationAddress =
                 response.toAddress
+                    .nonBlank()
                     ?.let { addressResolver.destinationAddress(it, originAsset) }
                     ?: DynamicSwapAddress(swapMetadata.depositAddress),
             status = status,
@@ -337,15 +353,23 @@ class SwapkitSwapDataSource(
             amountOutUsd = amountOut.toUsd(destinationAsset),
             amountInFee = swapMetadata.affiliateFee ?: BigDecimal.ZERO,
             maxSlippage = swapMetadata.slippage ?: BigDecimal.ZERO,
-            depositedAmountFormatted = response.fromAmount,
-            refundedFormatted = response.toAmount.takeIf { status == SwapStatus.REFUNDED },
+            depositedAmountFormatted = depositedAmount,
+            refundedFormatted = response.toAmount.positive().takeIf { status == SwapStatus.REFUNDED },
             timestamp = swapMetadata.lastUpdated,
-            deadline = swapMetadata.statusDeadline(),
+            deadline = deadline,
         )
     }
 
-    private fun List<SwapAsset>.requireAsset(assetId: String?): SwapAsset =
-        find { it.assetId.equals(assetId, ignoreCase = true) } ?: throw AssetNotFoundException(assetId ?: "unknown")
+    private fun List<SwapAsset>.requireAsset(assetId: String): SwapAsset =
+        find { it.assetId.equals(assetId, ignoreCase = true) } ?: throw AssetNotFoundException(assetId)
+
+    private fun List<SwapAsset>.requireAsset(asset: SimpleSwapAsset): SwapAsset =
+        find { it.isSame(token = asset.tokenTicker, chain = asset.chainTicker) }
+            ?: throw AssetNotFoundException("${asset.chainTicker}.${asset.tokenTicker}")
+
+    private fun String?.nonBlank(): String? = this?.takeIf { it.isNotBlank() }
+
+    private fun BigDecimal?.positive(): BigDecimal? = this?.takeIf { it.signum() > 0 }
 
     private fun BigDecimal.toUsd(asset: SwapAsset): BigDecimal =
         multiply(asset.usdPrice ?: BigDecimal.ZERO, MathContext.DECIMAL128)
@@ -353,12 +377,13 @@ class SwapkitSwapDataSource(
     private fun TransactionSwapMetadata.statusDeadline(): Instant =
         (deadline ?: lastUpdated.plusSeconds(DEFAULT_QUOTE_TTL_SECONDS)).toKotlinInstant()
 
-    private fun mapStatus(status: String?): SwapStatus =
+    private fun mapStatus(status: String?, deadline: Instant): SwapStatus =
         when (status?.lowercase()) {
             "completed" -> SwapStatus.SUCCESS
             "refunded" -> SwapStatus.REFUNDED
             "failed" -> SwapStatus.FAILED
             "swapping" -> SwapStatus.PROCESSING
+            STATUS_NOT_STARTED if clock.now() > deadline + UNSEEN_DEPOSIT_GRACE -> SwapStatus.FAILED
             else -> SwapStatus.PENDING
         }
 
@@ -387,6 +412,14 @@ class SwapkitSwapDataSource(
                 SwapAddressRejectedException(code, cause)
             }
 
+            ERROR_SWAP_SIZE_EXCEEDED -> {
+                SwapSizeExceededException(cause)
+            }
+
+            ERROR_RATE_LIMIT_EXCEEDED -> {
+                SwapRateLimitedException(cause)
+            }
+
             else -> {
                 null
             }
@@ -412,6 +445,15 @@ private const val TX_HINT_TRANSFER_WITH_MEMO = "transferWithMemo"
 
 private const val FEE_TYPE_AFFILIATE = "affiliate"
 
+/** The fee of the deposit transaction on the sell chain, which the wallet already pays as the proposal fee. */
+private const val FEE_TYPE_INBOUND = "inbound"
+
+private const val STATUS_NOT_STARTED = "not_started"
+
+private const val ERROR_SWAP_SIZE_EXCEEDED = "swapSizeExceeded"
+
+private const val ERROR_RATE_LIMIT_EXCEEDED = "rateLimitExceeded"
+
 private val AMOUNT_TOO_SMALL_ERRORS = setOf("sellAssetAmountTooSmall", "sellAmountTooSmall", "amountTooSmall")
 
 private val NO_ROUTE_ERRORS = setOf("noRoutesFound", "noQuotesFound", "invalidRoute")
@@ -422,3 +464,9 @@ private val ADDRESS_ERRORS = setOf("invalidSourceAddress", "invalidDestinationAd
 private val DEFAULT_QUOTE_TTL = 75.minutes
 
 private val DEFAULT_QUOTE_TTL_SECONDS = DEFAULT_QUOTE_TTL.inWholeSeconds
+
+/**
+ * How long past its deadline a deposit `/track` has not seen is still awaited: a shielded deposit can sit in the
+ * mempool until it is mined or expires, and the provider observes it a few blocks later.
+ */
+private val UNSEEN_DEPOSIT_GRACE = 60.minutes

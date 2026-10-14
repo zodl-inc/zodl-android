@@ -30,7 +30,8 @@ class SubmitLedgerProposalUseCase(
      * Submits the proposal the device has signed and replaces the whole back stack with the
      * Transaction Progress screen. An empty repository leaves nothing to submit, so the session
      * fails instead of staying on its signed state with Cancel disabled. A swap deposit whose quote expired
-     * while it was being signed is not broadcast (see [ExpiredSwapQuoteGuardUseCase]).
+     * while it was being signed, or which no longer pays the selected quote, is not broadcast (see
+     * [ExpiredSwapQuoteGuardUseCase]).
      */
     suspend operator fun invoke() {
         val proposal = ledgerProposalRepository.transactionProposal.value

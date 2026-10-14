@@ -163,6 +163,56 @@ class ProcessSwapTransactionUseCaseTest {
             }
         }
 
+    /**
+     * Every server rejected the deposit, or none was created: no funds moved, so a Maya swap leaves no record to
+     * poll for a deposit that never comes.
+     */
+    @Test
+    fun aMayaDepositThatWasNeverBroadcastIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.Failure(txIds = listOf("deposittxid"), code = 18, description = "rejected")
+            )
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Error(IllegalStateException("boom")))
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            }
+        }
+
+    /** A deposit some server accepted, or that is still being resubmitted, may arrive, so it is tracked. */
+    @Test
+    fun aMayaDepositThatMayHaveReachedTheNetworkIsSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.Partial(txIds = listOf("deposittxid"), statuses = listOf("success"))
+            )
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.GrpcFailure(txIds = listOf("deposittxid")))
+
+            coVerify(exactly = 2) {
+                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            }
+        }
+
+    /** A NEAR swap keeps main's behaviour: it is saved whatever the submit result. */
+    @Test
+    fun aNearSwapIsSavedEvenWhenItsSubmitFailed() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(), SubmitResult.Failure(txIds = listOf("tx1"), code = 18, description = null))
+
+            coVerify(exactly = 1) {
+                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            }
+        }
+
     @Test
     fun continuesSubmittingRemainingDepositsWhenOneFails() =
         runTest {

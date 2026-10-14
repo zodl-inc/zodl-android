@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
  * - every endpoint carries the `x-api-key` credential (SwapKit requires it everywhere, unlike NEAR's public
  *   token list);
  * - the DTOs deserialize SwapKit's mixed shapes — amounts as JSON **strings** (`expectedBuyAmount`) and
- *   prices/slippage as bare JSON **numbers** (`price_usd`, `meta.assets[].price`, `totalSlippageBps`) — and
+ *   prices/slippage as bare JSON **numbers** (`price_usd`, `meta.assets[].price`, `meta.affiliateFee`) — and
  *   tolerate unknown keys;
  * - a SwapKit error body is lifted into a typed [ResponseWithSwapkitErrorException], falling back to the raw
  *   [ResponseException] for an unparsable body;
@@ -117,7 +117,6 @@ class SwapkitApiProviderTest {
             assertEquals(listOf("MAYACHAIN_STREAMING"), route.providers)
             assertEquals(BigDecimal("99.01"), route.expectedBuyAmount)
             assertEquals(BigDecimal("97.03"), route.expectedBuyAmountMaxSlippage)
-            assertEquals(-70.38, route.totalSlippageBps)
             assertEquals(BigDecimal("0.0006"), route.fees.single().amount)
             assertEquals(
                 BigDecimal("35.1"),

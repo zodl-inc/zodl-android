@@ -39,8 +39,15 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * The wallet's own ZEC address of a quote request to the given provider: the refund address of a swap from ZEC,
+ * the destination of a swap into ZEC. Each provider asked resolves it once for itself, so two providers never see
+ * the same address.
+ */
+typealias SwapZecAddressSource = suspend (SwapProvider) -> String
+
 interface SwapRepository {
-    val assets: StateFlow<SwapAssetsData?>
+    val assets: StateFlow<SwapAssetsData>
 
     /**
      * Per-provider quote result. `null` means no request is in flight for this provider; a non-null
@@ -55,26 +62,32 @@ interface SwapRepository {
 
     suspend fun requestRefreshAssetsOnce()
 
+    /**
+     * Requests a quote of a swap from ZEC. The provider is [SwapQuoteData.Loading] once this returns; it resolves
+     * its [refundAddress] while loading.
+     */
     fun requestExactInputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     )
 
+    /** As [requestExactInputQuote], for an exact output. */
     fun requestExactOutputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     )
 
+    /** As [requestExactInputQuote], for a swap into ZEC paid to [destinationAddress]. */
     fun requestFlexInputIntoZec(
         amount: BigDecimal,
         refundAddress: String,
-        destinationAddress: String,
+        destinationAddress: SwapZecAddressSource,
         originAsset: SwapAsset,
         slippage: BigDecimal
     )
@@ -289,7 +302,7 @@ class SwapRepositoryImpl(
     override fun requestExactInputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -306,7 +319,7 @@ class SwapRepositoryImpl(
     override fun requestExactOutputQuote(
         amount: BigDecimal,
         address: String,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -324,7 +337,7 @@ class SwapRepositoryImpl(
     override fun requestFlexInputIntoZec(
         amount: BigDecimal,
         refundAddress: String,
-        destinationAddress: String,
+        destinationAddress: SwapZecAddressSource,
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -339,13 +352,14 @@ class SwapRepositoryImpl(
                 }
                 var receivedQuote: SwapQuote? = null
                 try {
+                    val zecAddress = destinationAddress(provider)
                     val result =
                         swapDataSource.requestQuote(
                             swapMode = FLEX_INPUT,
                             amount = amount,
                             refundAddress = refundAddress,
                             originAsset = originAsset,
-                            destinationAddress = destinationAddress,
+                            destinationAddress = zecAddress,
                             destinationAsset = destinationAsset,
                             slippage = slippage,
                             affiliateAddress = AFFILIATE_ADDRESS
@@ -378,7 +392,7 @@ class SwapRepositoryImpl(
                     requireMatchingAddress(
                         name = "destinationAddress",
                         type = SwapQuoteMismatchType.RECIPIENT_ADDRESS,
-                        expected = destinationAddress,
+                        expected = zecAddress,
                         actual = result.destinationAddress.address
                     )
                     quote.update { SwapQuoteData.Success(quote = result) }
@@ -403,7 +417,7 @@ class SwapRepositoryImpl(
         amount: BigDecimal,
         address: String,
         mode: SwapMode,
-        refundAddress: String,
+        refundAddress: SwapZecAddressSource,
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
@@ -418,11 +432,12 @@ class SwapRepositoryImpl(
                 }
                 var receivedQuote: SwapQuote? = null
                 try {
+                    val zecAddress = refundAddress(provider)
                     val result =
                         swapDataSource.requestQuote(
                             swapMode = mode,
                             amount = amount,
-                            refundAddress = refundAddress,
+                            refundAddress = zecAddress,
                             originAsset = originAsset,
                             destinationAddress = address,
                             destinationAsset = destinationAsset,
@@ -470,7 +485,7 @@ class SwapRepositoryImpl(
                     requireMatchingAddress(
                         name = "refundAddress",
                         type = SwapQuoteMismatchType.REFUND_ADDRESS,
-                        expected = refundAddress,
+                        expected = zecAddress,
                         actual = result.refundAddress.address
                     )
                     quote.update { SwapQuoteData.Success(quote = result) }

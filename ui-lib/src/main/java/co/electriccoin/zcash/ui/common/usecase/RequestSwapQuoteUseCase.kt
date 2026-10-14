@@ -14,8 +14,9 @@ import java.math.BigDecimal
 
 /**
  * Requests a swap quote and, for a swap from ZEC, builds the deposit proposal of the selected quote before the
- * quote screen opens. Every request uses a fresh shielded address of the account as the ZEC side of the swap:
- * the refund address of a swap from ZEC, the destination of a swap into ZEC.
+ * quote screen opens. Every provider asked uses its own fresh shielded address of the account as the ZEC side of
+ * the swap: the refund address of a swap from ZEC, the destination of a swap into ZEC. A provider puts that
+ * address on-chain in its swap memo, so sharing one would link the quotes of different providers.
  */
 class RequestSwapQuoteUseCase(
     private val navigationRouter: NavigationRouter,
@@ -30,13 +31,12 @@ class RequestSwapQuoteUseCase(
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
     ) {
-        val newAddress = accountDataSource.requestNextShieldedAddress()
         requestQuote(
             requestQuote = {
                 swapRepository.requestExactInputQuote(
                     amount = amount,
                     address = address,
-                    refundAddress = newAddress,
+                    refundAddress = { accountDataSource.requestNextShieldedAddress() },
                     destinationAsset = selectedAsset,
                     slippage = slippage
                 )
@@ -53,13 +53,12 @@ class RequestSwapQuoteUseCase(
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
     ) {
-        val newAddress = accountDataSource.requestNextShieldedAddress()
         requestQuote(
             requestQuote = {
                 swapRepository.requestExactOutputQuote(
                     amount = amount,
                     address = address,
-                    refundAddress = newAddress,
+                    refundAddress = { accountDataSource.requestNextShieldedAddress() },
                     destinationAsset = selectedAsset,
                     slippage = slippage
                 )
@@ -76,14 +75,13 @@ class RequestSwapQuoteUseCase(
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
     ) {
-        val newAddress = accountDataSource.requestNextShieldedAddress()
         requestQuote(
             requestQuote = {
                 swapRepository
                     .requestFlexInputIntoZec(
                         amount = amount,
                         refundAddress = refundAddress,
-                        destinationAddress = newAddress,
+                        destinationAddress = { accountDataSource.requestNextShieldedAddress() },
                         originAsset = selectedAsset,
                         slippage = slippage
                     )

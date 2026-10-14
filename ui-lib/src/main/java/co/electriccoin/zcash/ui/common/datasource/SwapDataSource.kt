@@ -84,3 +84,19 @@ class SwapQuoteExpiredException : Exception("The swap quote has expired")
 class AssetNotFoundException(
     tokenId: String
 ) : Exception("Token $tokenId not found")
+
+/** The provider refused the swap because its amount exceeds what the provider's pools can take at once. */
+class SwapSizeExceededException(
+    cause: Throwable? = null
+) : Exception("The swap amount exceeds the provider's limit", cause)
+
+/** The provider refused the request because too many were made in a short time. */
+class SwapRateLimitedException(
+    cause: Throwable? = null
+) : Exception("The swap provider rate-limited the request", cause)
+
+/** The provider did not answer a quote request in time while another provider already offered a quote. */
+class SwapQuoteTimeoutException : Exception("The swap provider did not answer in time")
+
+/** The deposit proposal does not pay the swap quote currently selected, so it is never signed or broadcast. */
+class SwapProposalStaleException : Exception("The deposit proposal does not pay the selected swap quote")
