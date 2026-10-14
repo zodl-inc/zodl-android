@@ -77,7 +77,8 @@ class SwapQuoteVMMapperTest {
                     SwapQuoteInternalState(
                         proposal = null,
                         quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode),
-                        account = account
+                        account = account,
+                        isProposalBuilt = false
                     ),
                 successQuotes = emptyList(),
                 onBack = {},

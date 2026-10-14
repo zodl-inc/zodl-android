@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.usecase
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +47,8 @@ class GetSwapStatusUseCase(
                     return@launch
                 }
 
+                data.update { it.copy(metadata = expectedMetadata) }
+
                 while (true) {
                     try {
                         val result = swapRepository.checkSwapStatus(expectedMetadata)
@@ -79,10 +82,15 @@ class GetSwapStatusUseCase(
         }
 }
 
+/**
+ * @param metadata the persisted swap the status belongs to, once it was found: it names the provider and the
+ * [TransactionSwapMetadata.swapKey] the swap is looked up by again, e.g. for a support request.
+ */
 data class SwapQuoteStatusData(
     val status: SwapQuoteStatus? = null,
     val isLoading: Boolean = true,
     val error: Exception? = null,
+    val metadata: TransactionSwapMetadata? = null,
 ) {
     val originAsset = status?.originAsset
     val destinationAsset = status?.destinationAsset

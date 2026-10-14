@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
@@ -34,7 +35,10 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -44,7 +48,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -59,11 +65,21 @@ internal class SwapQuoteVM(
     private val swapQuoteSuccessMapper: SwapQuoteVMMapper,
     private val submitProposal: SubmitProposalUseCase,
     private val selectSwapProvider: SelectSwapProviderUseCase,
+    private val createSwapProposal: CreateSwapProposalUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     private var selectProviderJob: Job? = null
 
     private var selectingProvider: SwapProvider? = null
+
+    /** The generation of the latest provider selection; only that one may end [isSelectingProvider]. */
+    private var selectionGeneration = 0
+
+    /**
+     * Whether a provider selection is running. Its proposal can be emitted before a Keystone or Ledger PCZT
+     * exists, so Confirm waits for the whole selection; when it ends, readiness is checked again.
+     */
+    private val isSelectingProvider = MutableStateFlow(false)
 
     val state: StateFlow<SwapQuoteState?> =
         combine(
@@ -71,11 +87,12 @@ internal class SwapQuoteVM(
             swapRepository.quotes,
             observeProposal.observeNullable(),
             observeSelectedWalletAccount.require(),
-        ) { quote, quotes, proposal, account ->
+            isSelectingProvider,
+        ) { quote, quotes, proposal, account, isSelecting ->
             when (quote) {
                 SwapQuoteData.Loading -> null
                 is SwapQuoteData.Error -> createErrorState(quote)
-                is SwapQuoteData.Success -> createState(proposal, quote, quotes, account)
+                is SwapQuoteData.Success -> createState(proposal, quote, quotes, account, isSelecting)
             }
         }.stateIn(
             scope = viewModelScope,
@@ -96,21 +113,24 @@ internal class SwapQuoteVM(
     }
 
     /**
-     * Only a proposal that pays the quote on screen is shown and can be confirmed; while it is still being
-     * built for a newly selected provider, the screen shows the quote without one.
+     * Only a proposal that pays the quote on screen is shown, and Confirm turns on only once that proposal is
+     * fully built (see [CreateSwapProposalUseCase.isBuilt]): for a Keystone or Ledger account, with its PCZT.
+     * While a provider selection still builds it, the screen shows the quote with Confirm loading.
      */
-    private fun createState(
+    private suspend fun createState(
         proposal: TransactionProposal?,
         quote: SwapQuoteData.Success,
         quotes: List<SwapQuoteData>?,
-        account: WalletAccount
+        account: WalletAccount,
+        isSelecting: Boolean,
     ): SwapQuoteState.Success =
         swapQuoteSuccessMapper.createState(
             state =
                 SwapQuoteInternalState(
                     proposal = (proposal as? SwapTransactionProposal)?.takeIf { it.pays(quote.quote) },
                     quote = quote.quote,
-                    account = account
+                    account = account,
+                    isProposalBuilt = !isSelecting && createSwapProposal.isBuilt(quote.quote)
                 ),
             successQuotes = quotes?.filterIsInstance<SwapQuoteData.Success>()?.map { it.quote }.orEmpty(),
             onBack = ::onBack,
@@ -121,17 +141,26 @@ internal class SwapQuoteVM(
 
     /**
      * A tap on the provider whose selection is still running is ignored, so it cannot cancel that selection's
-     * proposal build. A tap on another provider waits for the running selection to stop before it starts, so two
-     * never build proposals at once.
+     * proposal build. A tap on another provider cancels the running selection and waits for it to stop before it
+     * starts. The wait cannot be cancelled: a selection cancelled while it waits still waits for every older one,
+     * whose native build keeps running after its cancellation and clears the proposals when it stops, so two never
+     * build proposals at once and an older selection never clears the proposal of a newer one.
      */
     private fun onSelectProvider(provider: SwapProvider) {
         val previous = selectProviderJob
         if (previous?.isActive == true && selectingProvider == provider) return
         selectingProvider = provider
+        val generation = ++selectionGeneration
+        isSelectingProvider.update { true }
         selectProviderJob =
             viewModelScope.launch {
-                previous?.cancelAndJoin()
-                selectSwapProvider(provider)
+                try {
+                    withContext(NonCancellable) { previous?.cancelAndJoin() }
+                    ensureActive()
+                    selectSwapProvider(provider)
+                } finally {
+                    if (generation == selectionGeneration) isSelectingProvider.update { false }
+                }
             }
     }
 
@@ -210,17 +239,20 @@ internal class SwapQuoteVM(
 
 /**
  * @param proposal the deposit proposal of [quote], or null while none that pays it exists yet.
+ * @param isProposalBuilt whether the whole deposit proposal of [quote] is built and no provider selection is
+ * running: for a Keystone or Ledger account, its PCZT exists too.
  */
 internal data class SwapQuoteInternalState(
     val proposal: SwapTransactionProposal?,
     val quote: SwapQuote,
     val account: WalletAccount,
+    val isProposalBuilt: Boolean,
 ) {
     /**
-     * Whether Confirm can be pressed: a swap into ZEC needs no proposal, every other quote needs the proposal
-     * that pays it.
+     * Whether Confirm can be pressed: a swap into ZEC needs no proposal, every other quote needs the fully built
+     * proposal that pays it.
      */
-    val isConfirmable: Boolean = quote.destinationAsset.isZCashAsset || proposal != null
+    val isConfirmable: Boolean = quote.destinationAsset.isZCashAsset || (proposal != null && isProposalBuilt)
 
     val total: BigDecimal = quote.getTotal(proposal?.proposal)
     val totalUsd: BigDecimal = quote.getTotalUsd(proposal?.proposal)

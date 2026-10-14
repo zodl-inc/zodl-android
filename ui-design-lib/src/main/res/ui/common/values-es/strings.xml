@@ -945,12 +945,15 @@
     <string name="swapAndPay_failedMsg">Este swap no pudo completarse. Si depositaste fondos y no recibiste tu swap, contacta a soporte para que podamos resolverlo.</string>
     <string name="swapAndPay_failedTitle">Swap fallido</string>
     <string name="swapAndPay_expiredMsg">Este swap venció tras su ventana de validez de 24 horas. Si no enviaste fondos, no es necesario hacer nada. Si enviaste fondos, contacta a soporte para que podamos ayudarte.</string>
+    <string name="swapAndPay_expiredMsg_unseenDeposit">No vimos este depósito antes de que venciera la cotización. Si enviaste fondos, contacta a soporte.</string>
     <string name="swapAndPay_expiredTitle">Swap expirado</string>
     <string name="reportSwap_report">Reportar problema</string>
     <string name="reportSwap_title">Reportar problema con swap</string>
     <string name="reportSwap_msg">Al tocar el botón de abajo, se enviarán detalles de este swap (como la dirección de depósito y el activo destino) al equipo de soporte de Zodl para que puedan ayudarte a resolver tu problema. La información de la transacción se incluye automáticamente.</string>
     <string name="transaction_detail_support_email_subject">Problema con transacción de swap</string>
     <string name="transaction_detail_support_email_body">Por favor describe tu problema aquí:\n\n\n\nDetalles del swap:\nDirección de depósito: %1$s\nActivo de origen: %2$s\nActivo destino: %3$s</string>
+    <string name="transaction_detail_support_email_body_sharedDeposit">Por favor describe tu problema aquí:\n\n\n\nDetalles del swap:\nProveedor del swap: %1$s\nID de la transacción de depósito: %2$s\nID del swap: %3$s\nActivo de origen: %4$s\nActivo destino: %5$s</string>
+    <string name="transaction_detail_support_email_unknown">desconocido</string>
     <string name="swap_mismatch_title">Los detalles del swap no coincidieron</string>
     <string name="swap_mismatch_msg_1">Recibimos una cotización del proveedor de swap, pero no coincidió con algunos de los detalles que proporcionaste. Hacemos esta comprobación para asegurarnos de que tu swap sea el que esperas.</string>
     <string name="swap_mismatch_msg_2">Te agradeceríamos que nos lo reportaras para que podamos investigarlo con el proveedor de swap.</string>

@@ -110,6 +110,23 @@ private fun memoAssetMatches(
     }
 }
 
+/**
+ * Whether [memo] names its buy asset by a bare `CHAIN.TICKER`, the one form [requireSwapkitMemoMatchesRequest]
+ * checks against the asset catalog: not the full [buyAssetId], not a short code of
+ * [SwapkitProviderConfig.memoAssetShortCodes] and not an identifier with a contract suffix. A memo that cannot be
+ * parsed needs no catalog, because the guard rejects it first.
+ */
+internal fun swapkitMemoNamesBareChainTicker(
+    memo: String,
+    buyAssetId: String,
+    config: SwapkitProviderConfig,
+): Boolean {
+    val memoAsset = parseSwapkitSwapMemo(memo)?.asset ?: return false
+    return !memoAsset.equals(buyAssetId, ignoreCase = true) &&
+        config.memoAssetShortCodes[memoAsset.lowercase()] == null &&
+        '-' !in memoAsset
+}
+
 private fun memoContractSuffixMatches(memoAsset: String, buyAssetId: String): Boolean {
     val memoContract = memoAsset.substringAfter('-', missingDelimiterValue = "")
     val buyContract = buyAssetId.substringAfter('-', missingDelimiterValue = "")

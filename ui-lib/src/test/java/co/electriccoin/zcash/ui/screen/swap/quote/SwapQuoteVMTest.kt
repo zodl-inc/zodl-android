@@ -3,14 +3,17 @@ package co.electriccoin.zcash.ui.screen.swap.quote
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Memo
+import cash.z.ecc.android.sdk.model.Pczt
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
@@ -20,10 +23,12 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZashiAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
+import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
@@ -34,10 +39,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -46,6 +55,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -259,6 +269,135 @@ class SwapQuoteVMTest {
             coVerify(exactly = 2) { selectSwapProvider(SwapProvider.MAYA) }
         }
 
+    /**
+     * A tap chain A, B, A: B is cancelled while it waits for A, whose native build keeps running after its
+     * cancellation. The second A still waits for the first one to stop, so the first one's clear on stopping can
+     * never wipe the proposal the second one builds.
+     */
+    @Test
+    fun aSelectionCancelledWhileWaitingStillWaitsForTheOlderOne() =
+        runTest {
+            val events = mutableListOf<String>()
+            val firstMayaStops = CompletableDeferred<Unit>()
+            var mayaRuns = 0
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
+            coEvery { selectSwapProvider(SwapProvider.MAYA) } coAnswers {
+                val run = ++mayaRuns
+                events += "maya $run started"
+                if (run == 1) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        withContext(NonCancellable) { firstMayaStops.await() }
+                        events += "maya $run stopped"
+                    }
+                }
+            }
+            coEvery { selectSwapProvider(SwapProvider.NEAR) } coAnswers { events += "near started" }
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    otherQuotes = listOf(quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")),
+                    selectSwapProvider = selectSwapProvider
+                )
+            collect(vm)
+            val rows = assertNotNull((vm.state.value as SwapQuoteState.Success).comparison).rows
+
+            rows.first { it.provider == SwapProvider.MAYA }.onClick()
+            rows.first { it.provider == SwapProvider.NEAR }.onClick()
+            rows.first { it.provider == SwapProvider.MAYA }.onClick()
+
+            assertEquals(listOf("maya 1 started"), events)
+
+            firstMayaStops.complete(Unit)
+
+            assertEquals(listOf("maya 1 started", "maya 1 stopped", "maya 2 started"), events)
+        }
+
+    /** A Keystone proposal is emitted before its PCZT exists; Confirm stays loading until the PCZT is created. */
+    @Test
+    fun keystoneConfirmStaysDisabledUntilThePcztExists() =
+        runTest {
+            assertConfirmWaitsForThePczt(keystone())
+        }
+
+    /** A Ledger proposal is emitted before its PCZT exists; Confirm stays loading until the PCZT is created. */
+    @Test
+    fun ledgerConfirmStaysDisabledUntilThePcztExists() =
+        runTest {
+            assertConfirmWaitsForThePczt(ledger())
+        }
+
+    private suspend fun TestScope.assertConfirmWaitsForThePczt(account: WalletAccount) {
+        val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+        val proposals = MutableStateFlow<TransactionProposal?>(proposal(mayaQuote))
+        var pczt: Pczt? = null
+        val pcztCreated = CompletableDeferred<Unit>()
+        val createSwapProposal = createSwapProposal(account, proposals) { pczt }
+        val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
+        coEvery { selectSwapProvider(SwapProvider.MAYA) } coAnswers {
+            proposals.value = null
+            proposals.value = proposal(mayaQuote)
+            pcztCreated.await()
+            pczt = mockk(relaxed = true)
+        }
+        val vm =
+            vm(
+                account = account,
+                shownQuote = mayaQuote,
+                otherQuotes = listOf(quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")),
+                observedProposal = proposals,
+                selectSwapProvider = selectSwapProvider,
+                createSwapProposal = createSwapProposal
+            )
+        collect(vm)
+
+        assertWaiting(vm)
+
+        assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
+            .rows
+            .first { it.provider == SwapProvider.MAYA }
+            .onClick()
+
+        assertWaiting(vm)
+
+        pcztCreated.complete(Unit)
+
+        val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+        assertTrue(button.isEnabled)
+        assertFalse(button.isLoading)
+    }
+
+    private fun assertWaiting(vm: SwapQuoteVM) {
+        val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+        assertFalse(button.isEnabled)
+        assertTrue(button.isLoading)
+    }
+
+    /** The real readiness check over a hardware wallet's proposal holder, whose PCZT is [pczt]. */
+    private fun createSwapProposal(
+        account: WalletAccount,
+        proposals: StateFlow<TransactionProposal?>,
+        pczt: () -> Pczt?
+    ) = CreateSwapProposalUseCase(
+        navigationRouter = mockk(relaxed = true),
+        navigateToErrorUseCase = mockk(relaxed = true),
+        zashiProposalRepository = mockk(relaxed = true),
+        keystoneProposalRepository =
+            mockk<KeystoneProposalRepository>(relaxed = true) {
+                every { transactionProposal } returns proposals
+                every { getProposalPCZT() } answers { pczt() }
+            },
+        ledgerProposalPipeline =
+            mockk<LedgerProposalPipeline>(relaxed = true) {
+                every { transactionProposal } returns proposals
+                every { getProposalPCZT() } answers { pczt() }
+            },
+        accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } returns account },
+        synchronizerProvider = mockk(relaxed = true),
+    )
+
     private fun quote(provider: SwapProvider, depositAddress: String) =
         FakeSwapQuote(
             destinationAsset = destinationAsset,
@@ -283,11 +422,14 @@ class SwapQuoteVMTest {
         shownQuote: FakeSwapQuote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT),
         otherQuotes: List<FakeSwapQuote> = emptyList(),
         proposal: TransactionProposal? = null,
+        observedProposal: Flow<TransactionProposal?> = flowOf(proposal),
         selectSwapProvider: SelectSwapProviderUseCase = mockk(relaxed = true),
+        createSwapProposal: CreateSwapProposalUseCase =
+            mockk(relaxed = true) { coEvery { isBuilt(any()) } returns true },
     ) = SwapQuoteVM(
         observeProposal =
             mockk {
-                every { observeNullable() } returns flowOf(proposal)
+                every { observeNullable() } returns observedProposal
             },
         observeSelectedWalletAccount =
             mockk {
@@ -309,6 +451,7 @@ class SwapQuoteVMTest {
         swapQuoteSuccessMapper = SwapQuoteVMMapper(),
         submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
         selectSwapProvider = selectSwapProvider,
+        createSwapProposal = createSwapProposal,
         navigationRouter = mockk<NavigationRouter>(relaxed = true),
     )
 

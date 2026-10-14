@@ -2,7 +2,10 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,11 +20,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
+import java.time.Duration
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+/**
+ * Keeps the status of the swaps the activity list shows up to date: a displayed swap that is not terminal is
+ * polled until it is.
+ *
+ * Expired is terminal, but a provider with a memo deposit reports a swap as expired only because its deposit was
+ * not seen before the quote expired, and may still execute it later. Such an expired swap is therefore checked
+ * once more per app session when it is displayed, while it expired less than [EXPIRED_RECHECK_WINDOW] ago: one
+ * status request per recent record and session, so a late swap is corrected in the list without opening its
+ * detail, and older records cost nothing.
+ */
 class UpdateSwapActivityMetadataUseCase(
     accountDataSource: AccountDataSource,
     private val metadataRepository: MetadataRepository,
@@ -39,6 +53,9 @@ class UpdateSwapActivityMetadataUseCase(
 
     private var pipelineJob: Job? = null
 
+    /** The swap keys of the expired swaps checked again in this app session; guarded by [pipelineCacheSemaphore]. */
+    private val recheckedExpiredSwapKeys = mutableSetOf<String>()
+
     init {
         accountDataSource.selectedAccount
             .map { it?.sdkAccount?.accountUuid }
@@ -51,34 +68,33 @@ class UpdateSwapActivityMetadataUseCase(
 
     operator fun invoke(activity: ActivityData) {
         scope.launch {
-            val swapKey =
+            val swap =
                 when (activity) {
-                    is ActivityData.BySwap -> {
-                        activity.swap.swapKey
-                            .takeIf { !activity.swap.status.isTerminal }
-                    }
+                    is ActivityData.BySwap -> activity.swap
+                    is ActivityData.ByTransaction -> activity.metadata.swapMetadata
+                } ?: return@launch
+            val swapKey = swap.swapKey
 
-                    is ActivityData.ByTransaction -> {
-                        activity.metadata.swapMetadata
-                            ?.swapKey
-                            ?.takeIf { !activity.metadata.swapMetadata.status.isTerminal }
-                    }
+            val request =
+                pipelineCacheSemaphore.withLock {
+                    val isExpiredRecheck = swap.isExpiredRecheckDue() && recheckedExpiredSwapKeys.add(swapKey)
+                    if (swap.status.isTerminal && !isExpiredRecheck) return@launch
+                    val found = pipelineCache.find { it.swapKey == swapKey }?.also { it.close() }
+                    Request(
+                        swapKey = swapKey,
+                        timestamp = found?.timestamp,
+                        isExpiredRecheck = isExpiredRecheck,
+                    )
                 }
-
-            if (swapKey != null) {
-                val request =
-                    pipelineCacheSemaphore.withLock {
-                        val found = pipelineCache.find { it.swapKey == swapKey }?.also { it.close() }
-                        Request(
-                            swapKey = swapKey,
-                            timestamp = found?.timestamp,
-                        )
-                    }
-                Twig.debug { "Activities: queue $swapKey" }
-                pipeline.send(request)
-            }
+            Twig.debug { "Activities: queue $swapKey" }
+            pipeline.send(request)
         }
     }
+
+    private fun TransactionSwapMetadata.isExpiredRecheckDue(): Boolean =
+        status == SwapStatus.EXPIRED &&
+            SwapProvider.from(provider).isDepositAddressShared &&
+            Duration.between(deadline ?: lastUpdated, java.time.Instant.now()) < EXPIRED_RECHECK_WINDOW
 
     private fun killPipeline() {
         pipelineJob?.cancel()
@@ -102,7 +118,13 @@ class UpdateSwapActivityMetadataUseCase(
                         }
 
                         val swapMetadata = metadataRepository.getSwapMetadata(swapKey)
-                        if (swapMetadata != null && !swapMetadata.status.isTerminal) {
+                        val isDue =
+                            when {
+                                swapMetadata == null -> false
+                                !swapMetadata.status.isTerminal -> true
+                                else -> item.isExpiredRecheck && swapMetadata.status == SwapStatus.EXPIRED
+                            }
+                        if (isDue) {
                             Twig.debug { "Activities: consuming $swapKey" }
                             val apiRequestTimestamp = Clock.System.now()
                             val quoteStatus = getSwapStatus(swapKey)
@@ -144,9 +166,11 @@ class UpdateSwapActivityMetadataUseCase(
         }
     }
 
+    /** @param isExpiredRecheck whether this is the one session check of an expired swap. */
     private inner class Request(
         val swapKey: String,
-        val timestamp: Instant?
+        val timestamp: Instant?,
+        val isExpiredRecheck: Boolean = false,
     ) : AutoCloseable {
         init {
             val found = pipelineCache.find { it.swapKey == swapKey }
@@ -157,5 +181,9 @@ class UpdateSwapActivityMetadataUseCase(
         override fun close() {
             pipelineCache.remove(this)
         }
+    }
+
+    private companion object {
+        val EXPIRED_RECHECK_WINDOW: Duration = Duration.ofHours(24)
     }
 }

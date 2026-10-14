@@ -39,9 +39,10 @@ class ProcessSwapTransactionUseCase(
      * the deposit address), the quote details its status lookup cannot echo, the amount sent and the user's
      * destination address. Such a record is saved whenever a deposit transaction id exists: only a
      * [SubmitResult.Error], which created no transaction, or a result without any transaction id is skipped. A
-     * [SubmitResult.Failure] is saved too, because the SDK's background resubmission can still broadcast the
-     * transactions it created (see `toSubmitResult` in `ProposalDataSource`), so the deposit may yet arrive. NEAR
-     * records keep the deposit address as their key and leave those fields null.
+     * [SubmitResult.Failure] is saved too: `toSubmitResult` in `ProposalDataSource` returns it for transactions that
+     * were created and submitted but that no server accepted, and nothing here rules out that such a deposit still
+     * reaches the chain, so the record keeps it trackable. NEAR records keep the deposit address as their key and
+     * leave those fields null.
      */
     private suspend fun saveSwapToMetadata(transactionProposal: SwapTransactionProposal, result: SubmitResult) {
         val quote = transactionProposal.quote

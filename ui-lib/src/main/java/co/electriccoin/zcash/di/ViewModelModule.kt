@@ -258,6 +258,7 @@ val viewModelModule =
                 swapQuoteSuccessMapper = get(),
                 submitProposal = get(),
                 selectSwapProvider = get(),
+                createSwapProposal = get(),
                 navigationRouter = get(),
             )
         }

@@ -176,7 +176,7 @@ class TransactionDetailVM(
                                 ?.address
                         SendSwapState(
                             status = transaction.swap.status?.status,
-                            message = getSwapMessage.getMessage(transaction.swap.status),
+                            message = getSwapMessage.getMessage(transaction.swap),
                             quoteHeader =
                                 mapper.createTransactionDetailQuoteHeaderState(
                                     swap = transaction.swap.status,
@@ -369,7 +369,7 @@ class TransactionDetailVM(
 
     private fun createPrimaryButtonState(data: DetailedTransactionData): ButtonState? {
         val supportButton =
-            getSwapMessage.getButton(data.swap?.status) {
+            getSwapMessage.getButton(data.swap) {
                 onContactSupport(it)
             }
         return when {
@@ -412,8 +412,8 @@ class TransactionDetailVM(
         }
     }
 
-    private fun onContactSupport(depositAddress: String) {
-        navigationRouter.forward(SwapSupportArgs(depositAddress))
+    private fun onContactSupport(swapKey: String) {
+        navigationRouter.forward(SwapSupportArgs(swapKey))
     }
 
     private fun createSecondaryButtonState(transaction: DetailedTransactionData): ButtonState? {

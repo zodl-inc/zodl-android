@@ -1,9 +1,12 @@
 package co.electriccoin.zcash.ui.common.mapper
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.text.font.FontWeight
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.usecase.SwapQuoteStatusData
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiMessageState
@@ -21,8 +24,10 @@ import java.time.ZoneId
 import kotlin.time.toJavaInstant
 
 class SwapSupportMapper {
-    fun getMessage(quoteStatus: SwapQuoteStatus?): ZashiMessageState? =
-        when (quoteStatus?.status) {
+    /** The message the swap screens show for the status of [swap]. */
+    fun getMessage(swap: SwapQuoteStatusData?): ZashiMessageState? {
+        val quoteStatus = swap?.status
+        return when (quoteStatus?.status) {
             SwapStatus.REFUNDED -> {
                 ZashiMessageState(
                     title = stringRes(R.string.swapAndPay_refundTitle),
@@ -42,7 +47,7 @@ class SwapSupportMapper {
             SwapStatus.EXPIRED -> {
                 ZashiMessageState(
                     title = stringRes(R.string.swapAndPay_expiredTitle),
-                    text = styledStringResource(R.string.swapAndPay_expiredMsg),
+                    text = styledStringResource(expiredMessage(swap.metadata?.provider)),
                     type = ZashiMessageState.Type.ERROR,
                 )
             }
@@ -69,9 +74,17 @@ class SwapSupportMapper {
                 null
             }
         }
+    }
 
-    fun getButton(quoteStatus: SwapQuoteStatus?, onSupportClicked: (String) -> Unit): ButtonState? =
-        if (when (quoteStatus?.status) {
+    /**
+     * The Contact support button of [swap], or null while its status needs none. A click passes
+     * [onSupportClicked] the [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey] the swap
+     * is looked up by: the deposit address of a NEAR swap, the deposit transaction id of a swap to a shared
+     * deposit address.
+     */
+    fun getButton(swap: SwapQuoteStatusData?, onSupportClicked: (String) -> Unit): ButtonState? {
+        val quoteStatus = swap?.status
+        return if (when (quoteStatus?.status) {
                 SwapStatus.REFUNDED,
                 SwapStatus.FAILED,
                 SwapStatus.EXPIRED -> true
@@ -88,13 +101,27 @@ class SwapSupportMapper {
                 text = stringRes(R.string.errorPage_action_contactSupport),
                 style = ButtonStyle.TERTIARY,
                 onClick = {
-                    quoteStatus?.depositAddress?.address?.let {
+                    swap?.metadata?.swapKey?.let {
                         onSupportClicked(it)
                     }
                 }
             )
         } else {
             null
+        }
+    }
+
+    /**
+     * NEAR quotes are valid for 24 hours. A provider with a memo deposit has no such window: its deposit was only
+     * not seen before the quote expired.
+     */
+    @StringRes
+    private fun expiredMessage(provider: String?): Int =
+        when (provider?.let { SwapProvider.from(it) }) {
+            SwapProvider.MAYA -> R.string.swapAndPay_expiredMsg_unseenDeposit
+
+            SwapProvider.NEAR,
+            null -> R.string.swapAndPay_expiredMsg
         }
 
     private fun createIncompleteDepositMessage(

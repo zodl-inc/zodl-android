@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -11,11 +12,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
+/**
+ * Observes the status of the persisted swap identified by `swapKey`, its
+ * [TransactionSwapMetadata.swapKey], and lets the screen reload it.
+ */
 class GetReloadableSwapQuoteUseCase(
     private val getSwapStatus: GetSwapStatusUseCase,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observe(depositAddress: String) =
+    fun observe(swapKey: String) =
         channelFlow {
             val requestSwipeReloadPipeline = MutableSharedFlow<Unit>()
 
@@ -31,7 +36,7 @@ class GetReloadableSwapQuoteUseCase(
             val swapFlow =
                 requestSwipeReloadPipeline
                     .onStart { emit(Unit) }
-                    .flatMapLatest { getSwapStatus.observe(depositAddress) }
+                    .flatMapLatest { getSwapStatus.observe(swapKey) }
 
             swapFlow
                 .map { status ->
@@ -56,4 +61,5 @@ data class SwapData(
     val status: SwapQuoteStatus? = data.status
     val isLoading: Boolean = data.isLoading
     val error: Exception? = data.error
+    val metadata: TransactionSwapMetadata? = data.metadata
 }

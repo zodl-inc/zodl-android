@@ -1016,12 +1016,15 @@
     <string name="swapAndPay_failedMsg">This swap could not be completed. If you deposited funds and didn\'t receive your swap, contact support so we can help resolve it.</string>
     <string name="swapAndPay_failedTitle">Swap Failed</string>
     <string name="swapAndPay_expiredMsg">This swap expired after its 24-hour validity window. If you didn\'t send funds, no action is needed. If you did send funds, contact support so we can help.</string>
+    <string name="swapAndPay_expiredMsg_unseenDeposit">We didn\'t see this deposit before the quote expired. If you did send funds, contact support.</string>
     <string name="swapAndPay_expiredTitle">Swap Expired</string>
     <string name="reportSwap_report">Report Issue</string>
     <string name="reportSwap_title">Report Swap Issue</string>
     <string name="reportSwap_msg">Tapping the button below will send details about this swap (like the deposit address and target asset) to the Zodl support team so they can help resolve your issue. The transaction info is included automatically.</string>
     <string name="transaction_detail_support_email_subject">Swap Transaction Issue</string>
     <string name="transaction_detail_support_email_body">Please describe your issue here:\n\n\n\nSwap Details:\nDeposit Address: %1$s\nSource Asset: %2$s\nTarget Asset: %3$s</string>
+    <string name="transaction_detail_support_email_body_sharedDeposit">Please describe your issue here:\n\n\n\nSwap Details:\nSwap Provider: %1$s\nDeposit Transaction ID: %2$s\nSwap ID: %3$s\nSource Asset: %4$s\nTarget Asset: %5$s</string>
+    <string name="transaction_detail_support_email_unknown">unknown</string>
     <string name="swap_mismatch_title">Swap details didn\’t match</string>
     <string name="swap_mismatch_msg_1">We received a quote back from the swap provider, however, it didn\’t match some details you provided. We make this check to ensure your swap is what you expect.</string>
     <string name="swap_mismatch_msg_2">We\’d appreciate you reporting this to us so we can investigate it with the swap provider.</string>

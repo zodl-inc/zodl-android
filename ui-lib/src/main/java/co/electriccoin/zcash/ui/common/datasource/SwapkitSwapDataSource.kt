@@ -29,6 +29,8 @@ import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.MathContext
@@ -64,10 +66,13 @@ class SwapkitSwapDataSource(
     /**
      * The identifiers of every asset the last [getSupportedTokens] listed, which tell the memo guard whether a
      * memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded; a quote
-     * requested before then loads it itself (see [requireCatalogAssetIds]).
+     * with such a memo requested before then loads it itself (see [catalogAssetIdsFor]).
      */
     @Volatile
     private var catalogAssetIds: Set<String> = emptySet()
+
+    /** Serialises the `/tokens` loads, so concurrent quotes load a missing catalog once. */
+    private val catalogMutex = Mutex()
 
     override suspend fun getSupportedTokens(): List<SwapAsset> =
         withContext(Dispatchers.Default) {
@@ -80,19 +85,25 @@ class SwapkitSwapDataSource(
             tokens.map { buildSwapAsset(it, prices[it.identifier]) }
         }
 
-    private suspend fun loadCatalog(): List<SwapkitTokenDto> {
+    private suspend fun loadCatalog(): List<SwapkitTokenDto> = catalogMutex.withLock { fetchCatalog() }
+
+    private suspend fun fetchCatalog(): List<SwapkitTokenDto> {
         val listed = swapkitApiProvider.getSupportedTokens(config.tokensNamespace).tokens
         catalogAssetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
         return listed
     }
 
     /**
-     * The catalog the memo guard checks against, loading `/tokens` when no list has loaded yet. Without a catalog
-     * a memo naming its token by a bare `CHAIN.TICKER` cannot be verified, so the quote is unusable rather than
-     * reported as a mismatch.
+     * The catalog the memo guard checks [memo] against. Only a memo naming its token by a bare `CHAIN.TICKER` needs
+     * it: `/tokens` is then loaded when no list has loaded yet, and without a catalog such a memo cannot be
+     * verified, so the quote is unusable rather than reported as a mismatch. Any other memo is checked without the
+     * catalog, so it never waits for `/tokens`.
      */
-    private suspend fun requireCatalogAssetIds(): Set<String> {
-        if (catalogAssetIds.isEmpty()) loadCatalog()
+    private suspend fun catalogAssetIdsFor(memo: String, buyAssetId: String): Set<String> {
+        if (!swapkitMemoNamesBareChainTicker(memo, buyAssetId, config)) return catalogAssetIds
+        if (catalogAssetIds.isEmpty()) {
+            catalogMutex.withLock { if (catalogAssetIds.isEmpty()) fetchCatalog() }
+        }
         return catalogAssetIds.ifEmpty { throw SwapQuoteUnusableException("the asset catalog is empty") }
     }
 
@@ -258,7 +269,7 @@ class SwapkitSwapDataSource(
             destinationAddress = destinationAddress,
             refundAddress = refundAddress,
             minAmountOutFormatted = minAmountOutFormatted,
-            catalogAssetIds = requireCatalogAssetIds()
+            catalogAssetIds = catalogAssetIdsFor(depositTarget.memo, destinationAsset.assetId)
         )
 
         val metaPrices =

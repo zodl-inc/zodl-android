@@ -36,10 +36,16 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -246,6 +252,52 @@ class SwapkitSwapDataSourceTest {
             assertEquals(memo, requestQuote(destinationAsset = usdc).depositMemo)
 
             coVerify(exactly = 1) { swapkitApiProvider.getSupportedTokens("MAYACHAIN") }
+        }
+
+    /** Quotes requested at once, before the catalog loaded, load `/tokens` once between them. */
+    @Test
+    fun concurrentBareTokenQuotesLoadTheCatalogOnce() =
+        runBlocking<Unit> {
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            val memo = "=:ETH.USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+            val swap = swapResponse(memo = memo)
+            givenQuote(routes = listOf(route().copy(buyAsset = ETH_USDC)), swap = swap)
+            val swapsBuilt = AtomicInteger()
+            val bothSwapsBuilt = CompletableDeferred<Unit>()
+            coEvery { swapkitApiProvider.buildSwap(any()) } coAnswers {
+                if (swapsBuilt.incrementAndGet() == 2) bothSwapsBuilt.complete(Unit)
+                swap
+            }
+            val catalogLoads = CompletableDeferred<Unit>()
+            coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } coAnswers {
+                catalogLoads.await()
+                tokens(listOf("ZEC.ZEC", ETH_USDC))
+            }
+
+            val quotes = List(2) { async(Dispatchers.Default) { requestQuote(destinationAsset = usdc) } }
+            bothSwapsBuilt.await()
+            delay(BOTH_QUOTES_REACH_THE_CATALOG_MS)
+            catalogLoads.complete(Unit)
+
+            quotes.awaitAll().forEach { assertEquals(memo, it.depositMemo) }
+            coVerify(exactly = 1) { swapkitApiProvider.getSupportedTokens("MAYACHAIN") }
+        }
+
+    /** A memo naming its token by the full identifier or a short code is checked without `/tokens`. */
+    @Test
+    fun aFullIdentifierOrShortCodeMemoNeverLoadsTheCatalog() =
+        runBlocking<Unit> {
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            givenQuote(
+                routes = listOf(route().copy(buyAsset = ETH_USDC)),
+                swap = swapResponse(memo = "=:$ETH_USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"),
+            )
+            requestQuote(destinationAsset = usdc)
+
+            givenQuote()
+            assertEquals(MEMO, requestQuote().depositMemo)
+
+            coVerify(exactly = 0) { swapkitApiProvider.getSupportedTokens(any()) }
         }
 
     /** Two tokens of one chain and ticker make a bare `CHAIN.TICKER` memo ambiguous, which is a mismatch. */
@@ -481,14 +533,16 @@ class SwapkitSwapDataSourceTest {
     ) {
         coEvery { swapkitApiProvider.requestQuote(any()) } returns SwapkitQuoteResponseDto(routes = routes)
         coEvery { swapkitApiProvider.buildSwap(any()) } returns swap
-        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
-            SwapkitTokensResponseDto(
-                tokens =
-                    catalog.map { identifier ->
-                        SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
-                    }
-            )
+        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns tokens(catalog)
     }
+
+    private fun tokens(catalog: List<String>) =
+        SwapkitTokensResponseDto(
+            tokens =
+                catalog.map { identifier ->
+                    SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
+                }
+        )
 
     private fun route(providers: List<String> = listOf("MAYACHAIN_STREAMING")) =
         SwapkitRouteDto(
@@ -550,6 +604,7 @@ class SwapkitSwapDataSourceTest {
         const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
         const val EXPIRATION = 1_800_000_000L
         const val MAX_MEMO_BYTES = 512
+        const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
         const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
         val ZERO: BigDecimal = BigDecimal.ZERO
     }
