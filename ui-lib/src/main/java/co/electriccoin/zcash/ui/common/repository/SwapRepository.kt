@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.common.model.hasUsdPrice
 import co.electriccoin.zcash.ui.common.model.near.requireMatchingAsset
 import co.electriccoin.zcash.ui.common.model.near.requireQuoteMatchesUserAmount
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
+import co.electriccoin.zcash.ui.common.provider.NEAR_GENERIC_QUOTE_ERROR
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import io.ktor.client.plugins.ResponseException
@@ -215,22 +216,19 @@ private fun selectSettledSwapQuote(quotes: List<SwapQuoteData>, selected: SwapPr
 
 /**
  * Whether this quote failure tells the user what to change, rather than only that no quote is available: an amount
- * too low, a rejected address or gift card link, or a NEAR error whose message the quote screen shows as it is
- * (every one but the generic "failed to get quote").
+ * too low, a rejected address, or a NEAR error whose message the quote screen shows as it is (every one but the
+ * generic [NEAR_GENERIC_QUOTE_ERROR]). A rejected gift card link never gets here: [selectSettledSwapQuote] reports
+ * it ahead of every other answer.
  */
 private fun Exception.isActionableQuoteError(): Boolean =
     when (this) {
         is QuoteLowAmountException,
-        is SwapAddressRejectedException,
-        is GiftCardAddressNotAllowedException -> true
+        is SwapAddressRejectedException -> true
 
         is ResponseWithNearErrorException -> !error.message.contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true)
 
         else -> false
     }
-
-/** The NEAR error message the quote screen replaces with its own generic copy. */
-private const val NEAR_GENERIC_QUOTE_ERROR = "failed to get quote"
 
 /**
  * The quotes and assets of one [provider], served by one [SwapDataSource]. Its request has a single result, so

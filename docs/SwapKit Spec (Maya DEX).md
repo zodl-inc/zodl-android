@@ -154,7 +154,8 @@ still reported against the right one; another provider's quote of the same reque
 (`SwapkitProviderConfig.FLASHNET`), but it is not in `SwapkitProviderConfig.ALL`: the app does not load or price
 its catalog, does not name it in `/v3/quote` and the swap info sheet shows no Flashnet logo. Re-enabling it is
 adding it back to `ALL`; `SwapProvider.FLASHNET`, its strings and its icon stay, so a Flashnet record still names
-its provider. Once enabled, its catalog is loaded from `/tokens?provider=FLASHNET` and it is asked in the same
+its provider. While it is off, no asset cache is registered for it, and a leftover Flashnet swap record is never
+polled (neither in the activity list nor on the detail) and keeps its saved status. Once enabled, its catalog is loaded from `/tokens?provider=FLASHNET` and it is asked in the same
 `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming `FLASHNET` alone is
 Flashnet's. The rest of this section describes it in that state.
 
@@ -291,10 +292,11 @@ decodes with it null.
   stopping at the first error.
 - **Deposit-only answers.** Until Maya observes the deposit, `/track` describes only the ZEC send (`type`
   `native_send`, `ZEC.ZEC` on both sides, `-1` amounts, `status` `completed` once the send is mined; API doc §8).
-  Such an answer, or any shape that does not describe the swap to the destination asset (top level or last leg),
-  leaves the swap `PENDING` — `EXPIRED` once the deadline plus one hour has passed, with the once-per-session
-  re-check of an expired swap — and the detail, the activity row and the support email render from the saved
-  metadata alone. Only a swap-describing answer's status (`completed` → `SUCCESS`, `refunded` → `REFUNDED`,
+  Such an answer, any shape that does not describe the swap to the destination asset (top level or last leg), or
+  a `txNotFound` error (a hash SwapKit has not indexed: a deposit saved although its submission failed, one that
+  expired unmined, or one just broadcast) leaves the swap `PENDING` — `EXPIRED` once the deadline plus one hour
+  has passed, with the once-per-session re-check of an expired swap — and the detail, the activity row and the
+  support email render from the saved metadata alone. Only a swap-describing answer's status (`completed` → `SUCCESS`, `refunded` → `REFUNDED`,
   `failed` → `FAILED`, `swapping` → `PROCESSING`, anything else `PENDING`), sold asset and amounts are used, and
   only it is checked against the saved assets.
 

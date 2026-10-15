@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -26,6 +27,10 @@ import kotlin.time.Duration.Companion.seconds
  * lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled every
  * [POLL_INTERVAL] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows its error and
  * is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the error.
+ *
+ * A swap of a provider no active source serves ([isTracked] false), such as a record left by a provider that is
+ * switched off, is never polled: its saved metadata is emitted with no status and no error, and the record keeps its
+ * saved status.
  */
 class GetSwapStatusUseCase(
     private val metadataRepository: MetadataRepository,
@@ -33,6 +38,10 @@ class GetSwapStatusUseCase(
     private val clock: Clock = Clock.System,
 ) {
     suspend operator fun invoke(swapKey: String) = observe(swapKey).first { !it.isLoading }
+
+    /** Whether the provider of [swapMetadata] is served by an active source, so its status can be checked. */
+    fun isTracked(swapMetadata: TransactionSwapMetadata): Boolean =
+        SwapProvider.from(swapMetadata.provider) in swapRepository.providers
 
     @Suppress("TooGenericExceptionCaught", "LoopWithTooManyJumpStatements")
     fun observe(swapKey: String): Flow<SwapQuoteStatusData> =
@@ -57,6 +66,11 @@ class GetSwapStatusUseCase(
                 }
 
                 data.update { it.copy(metadata = expectedMetadata) }
+
+                if (!isTracked(expectedMetadata)) {
+                    data.update { it.copy(isLoading = false) }
+                    return@launch
+                }
 
                 val isBackedOff = expectedMetadata.isStatusPolledWithBackoff
                 var consecutiveErrors = 0

@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -235,6 +236,7 @@ class SwapStatusPollCadenceTest {
                     calls.getValue(firstArg()) += clock.now()
                     SwapQuoteStatusData(status = pending(), isLoading = false)
                 }
+                every { isTracked(any()) } returns true
             }
         swaps.forEach { swap -> coEvery { metadataRepository.getSwapMetadata(swap.swapKey) } returns swap }
         val useCase =
@@ -253,7 +255,7 @@ class SwapStatusPollCadenceTest {
 
     private val metadataRepository = mockk<MetadataRepository>(relaxed = true)
 
-    private val swapRepository = mockk<SwapRepository>()
+    private val swapRepository = mockk<SwapRepository> { every { providers } returns SwapProvider.entries }
 
     private fun swap(provider: String): TransactionSwapMetadata =
         TransactionSwapMetadata(

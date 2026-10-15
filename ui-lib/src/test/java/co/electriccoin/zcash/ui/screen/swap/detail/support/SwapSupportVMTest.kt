@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -15,6 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.usecase.SwapData
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +85,7 @@ class SwapSupportVMTest {
             }
         val swapRepository =
             mockk<SwapRepository> {
+                every { providers } returns SwapProvider.entries
                 coEvery { checkSwapStatus(stored) } returns
                     FakeSwapQuoteStatus(
                         status = SwapStatus.EXPIRED,

@@ -41,7 +41,8 @@ import kotlin.time.toJavaInstant
  * with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
  * [backedOffStatusPollInterval], and one that is not due yet is set aside until it is rather than holding up the
  * pipeline, so its longer pause never delays another swap. A failed lookup leaves the swap non-terminal, so it is
- * retried at the same cadence.
+ * retried at the same cadence. A swap of a provider no active source serves ([GetSwapStatusUseCase.isTracked]
+ * false) is never queued and keeps its saved status.
  *
  * @param clock the time the cadence is measured by.
  * @param scope the scope the pipeline runs on.
@@ -83,6 +84,7 @@ class UpdateSwapActivityMetadataUseCase(
                     is ActivityData.BySwap -> activity.swap
                     is ActivityData.ByTransaction -> activity.metadata.swapMetadata
                 } ?: return@launch
+            if (!getSwapStatus.isTracked(swap)) return@launch
             val swapKey = swap.swapKey
 
             val request =
@@ -127,7 +129,8 @@ class UpdateSwapActivityMetadataUseCase(
                         if (item.timestamp != null) {
                             val timeSinceLastAttempt = clock.now() - item.timestamp
                             if (timeSinceLastAttempt < item.pollInterval) {
-                                val remaining = item.pollInterval - timeSinceLastAttempt
+                                val remaining =
+                                    (item.pollInterval - timeSinceLastAttempt).coerceAtMost(item.pollInterval)
                                 if (item.isBackedOff) {
                                     Twig.debug { "Activities: setting $swapKey aside for $remaining" }
                                     setAside(item, remaining)
@@ -151,7 +154,7 @@ class UpdateSwapActivityMetadataUseCase(
                             val quoteStatus = getSwapStatus(swapKey)
                             pipelineCacheSemaphore.withLock { item.close() }
                             if (quoteStatus.status?.status?.isTerminal != true) {
-                                when (pipelineCache.lastOrNull()?.swapKey) {
+                                when (pipelineCache.lastOrNull { !it.isSetAside }?.swapKey) {
                                     null,
                                     swapKey -> {
                                         requeue(swapKey, swapMetadata, apiRequestTimestamp)
@@ -198,9 +201,13 @@ class UpdateSwapActivityMetadataUseCase(
      * the meantime (or the pipeline was restarted), which then carries the swap on.
      */
     private fun setAside(item: Request, after: kotlin.time.Duration) {
+        item.isSetAside = true
         scope.launch {
             delay(after)
-            val isCurrent = pipelineCacheSemaphore.withLock { item in pipelineCache }
+            val isCurrent =
+                pipelineCacheSemaphore.withLock {
+                    (item in pipelineCache).also { if (it) item.isSetAside = false }
+                }
             if (isCurrent) pipeline.send(item)
         }
     }
@@ -209,6 +216,8 @@ class UpdateSwapActivityMetadataUseCase(
      * @param pollInterval the shortest time between two checks of the swap.
      * @param isBackedOff whether a check not due yet is set aside rather than waited for in the pipeline.
      * @param isExpiredRecheck whether this is the one session check of an expired swap.
+     * @property isSetAside whether the request waits outside the pipeline until it is due (see [setAside]); the
+     * pipeline's requeue pause ignores such a request when it looks for another swap waiting in it.
      */
     private inner class Request(
         val swapKey: String,
@@ -217,6 +226,9 @@ class UpdateSwapActivityMetadataUseCase(
         val isBackedOff: Boolean,
         val isExpiredRecheck: Boolean = false,
     ) : AutoCloseable {
+        @Volatile
+        var isSetAside: Boolean = false
+
         init {
             val found = pipelineCache.find { it.swapKey == swapKey }
             if (found != null) pipelineCache.remove(found)

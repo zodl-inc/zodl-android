@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.di
 
+import co.electriccoin.zcash.ui.common.datasource.SwapkitProviderConfig
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProviderImpl
@@ -135,7 +136,7 @@ val providerModule =
         singleOf(::KtorSwapkitApiProvider) bind SwapkitApiProvider::class
         factoryOf(::HttpClientProviderImpl) bind HttpClientProvider::class
         singleOf(::SimpleSwapAssetProviderImpl) bind SimpleSwapAssetProvider::class
-        SwapProvider.entries.forEach { swapProvider ->
+        (listOf(SwapProvider.NEAR) + SwapkitProviderConfig.ALL.map { it.provider }).forEach { swapProvider ->
             single<SwapAssetCacheProvider>(named(swapProvider)) {
                 SwapAssetCacheProviderImpl(
                     swapProvider = swapProvider,

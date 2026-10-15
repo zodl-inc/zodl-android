@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitErrorDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackLegDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
@@ -15,6 +16,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
+import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
@@ -24,6 +26,7 @@ import co.electriccoin.zcash.ui.common.repository.requireStatusMatchesMetadata
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -35,13 +38,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
  * [SwapkitSwapDataSource.checkSwapStatus] reads a `/track` answer that describes only the deposit, as SwapKit sends
  * until Maya has observed it, as a pending swap built from the saved metadata, and uses the response's status,
- * assets and amounts only once it describes the swap to the destination asset.
+ * assets and amounts only once it describes the swap to the destination asset. A hash SwapKit has not indexed
+ * (`txNotFound`) is read the same way as a deposit-only answer.
  */
 class SwapkitSwapDataSourceTrackTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
@@ -109,6 +114,56 @@ class SwapkitSwapDataSourceTrackTest {
 
             now = (deadline + Duration.ofMinutes(61)).toKotlinInstant()
             assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata(), tokens).status)
+        }
+
+    /**
+     * A hash SwapKit has not indexed (`txNotFound`), as for a deposit saved although its submission failed, is read
+     * like a deposit-only answer: pending, built from the saved metadata, never an error.
+     */
+    @Test
+    fun anUnindexedDepositIsPendingWithTheSavedSwap() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals(zec, status.originAsset)
+            assertEquals(btc, status.destinationAsset)
+            assertEquals(BigDecimal("0.1"), status.amountInFormatted)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+            assertNull(status.depositedAmountFormatted)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** An unindexed deposit an hour past the deadline is expired, so background polling stops. */
+    @Test
+    fun anUnindexedDepositPastTheDeadlineAndGraceIsExpired() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
+            val deadline = Instant.ofEpochSecond(EXPIRATION)
+
+            now = (deadline + Duration.ofMinutes(59)).toKotlinInstant()
+            assertEquals(SwapStatus.PENDING, dataSource.checkSwapStatus(metadata(), tokens).status)
+
+            now = (deadline + Duration.ofMinutes(61)).toKotlinInstant()
+            assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata(), tokens).status)
+        }
+
+    /** Any other SwapKit error of `/track` still propagates. */
+    @Test
+    fun anotherTrackErrorPropagates() =
+        runBlocking<Unit> {
+            val error = swapkitError("rateLimitExceeded")
+            givenTrackFails(error)
+
+            val thrown =
+                assertFailsWith<ResponseWithSwapkitErrorException> {
+                    dataSource.checkSwapStatus(metadata(), tokens)
+                }
+            assertSame(error, thrown)
         }
 
     /** A completed swap to the destination asset is a success with the amount actually received. */
@@ -377,6 +432,14 @@ class SwapkitSwapDataSourceTrackTest {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } returns
             response
     }
+
+    private fun givenTrackFails(error: ResponseWithSwapkitErrorException) {
+        coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } throws
+            error
+    }
+
+    private fun swapkitError(code: String): ResponseWithSwapkitErrorException =
+        mockk { every { error } returns SwapkitErrorDto(error = code) }
 
     private fun depositLeg() =
         SwapkitTrackLegDto(

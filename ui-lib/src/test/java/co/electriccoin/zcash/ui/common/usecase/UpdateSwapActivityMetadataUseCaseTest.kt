@@ -26,7 +26,7 @@ import kotlin.test.Test
 /**
  * An expired swap is terminal, but a Maya swap only expires because its deposit was not seen in time and may still
  * execute. Displaying a recently expired Maya swap checks its status once per app session; an expired NEAR swap and
- * an old expired Maya swap are never checked again.
+ * an old expired Maya swap are never checked again. A swap of a provider no active source serves is never checked.
  */
 class UpdateSwapActivityMetadataUseCaseTest {
     private val account =
@@ -35,6 +35,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
         mockk<GetSwapStatusUseCase> {
             coEvery { this@mockk.invoke(any()) } returns
                 SwapQuoteStatusData(status = FakeSwapQuoteStatus(status = SwapStatus.SUCCESS), isLoading = false)
+            every { isTracked(any()) } answers { firstArg<TransactionSwapMetadata>().provider != "flashnet" }
         }
 
     @Test
@@ -60,6 +61,24 @@ class UpdateSwapActivityMetadataUseCaseTest {
 
             useCase(ActivityData.BySwap(near))
             useCase(ActivityData.BySwap(oldMaya))
+
+            delay(SETTLE_MS)
+            coVerify(exactly = 0) { getSwapStatus(any()) }
+        }
+
+    /**
+     * A record of a provider no active source serves, pending or recently expired, is never queued: it keeps its
+     * saved status instead of being polled for the app's life.
+     */
+    @Test
+    fun aSwapOfAProviderNoSourceServesIsNeverChecked() =
+        runBlocking<Unit> {
+            val expired = expired(provider = "flashnet", depositTxId = "flashtx", expiredAgo = Duration.ofHours(1))
+            val pending = expired.copy(depositTxId = "flashpendingtx", status = SwapStatus.PENDING)
+            val useCase = useCase(expired, pending)
+
+            useCase(ActivityData.BySwap(expired))
+            useCase(ActivityData.BySwap(pending))
 
             delay(SETTLE_MS)
             coVerify(exactly = 0) { getSwapStatus(any()) }

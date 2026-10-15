@@ -347,8 +347,9 @@ provider whose route the `/v3/quote` returned.
 | `chainId` | string | `"zcash"` for a ZEC deposit (the Maya token list uses chain id `zcash` for ZEC) |
 
 `{depositAddress}` is a NEAR Intents lookup; for Maya's shared vault it answers `404 depositChannelNotFound`.
-An unknown `hash` answers `txNotFound`. The app sends the SDK's `txIdString()` (display byte order, as
-explorers show it).
+An unknown `hash` answers `txNotFound`, which the app reads like a deposit-only answer (below): `PENDING`, then
+`EXPIRED` once the saved deadline plus the one-hour grace has passed. Every other error is surfaced. The app sends
+the SDK's `txIdString()` (display byte order, as explorers show it).
 
 ### Response (verified — real Maya swaps)
 

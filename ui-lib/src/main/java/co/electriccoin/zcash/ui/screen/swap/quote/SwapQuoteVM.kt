@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
+import co.electriccoin.zcash.ui.common.provider.NEAR_GENERIC_QUOTE_ERROR
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
@@ -256,7 +257,7 @@ internal class SwapQuoteVM(
                 }
 
                 is ResponseWithNearErrorException if !quote.exception.error.message
-                    .contains("failed to get quote", ignoreCase = true) -> {
+                    .contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true) -> {
                     stringRes(quote.exception.error.message)
                 }
 

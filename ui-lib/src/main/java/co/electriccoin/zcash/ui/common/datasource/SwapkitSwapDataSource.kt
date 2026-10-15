@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
@@ -460,11 +461,12 @@ class SwapkitSwapDataSource(
      * is built from [swapMetadata] alone until `/track` describes the swap: the assets, the addresses, the amounts
      * and their USD values at the quote's prices are the ones saved when the deposit was sent, and every value
      * not saved stays unset. `/track` answers with the deposit transaction alone until the provider observes it
-     * (see [describedSwap]); such an answer, whatever its status, leaves the swap pending, or expired once the
-     * persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed: the memo carries no expiry, so the provider may
-     * still execute it. Expired is terminal, so background polling stops, but the transaction detail screen checks
-     * the status again whenever it is opened and saves what `/track` reports then, so a late swap still ends up
-     * shown as completed or refunded.
+     * (see [describedSwap]), and reports a hash it has not indexed as `txNotFound` (see [trackDeposit]); either
+     * answer, whatever its status, leaves the swap pending, or expired once the persisted deadline plus
+     * [UNSEEN_DEPOSIT_GRACE] has passed: the memo carries no expiry, so the provider may still execute it. Expired
+     * is terminal, so background polling stops, but the transaction detail screen checks the status again whenever
+     * it is opened and saves what `/track` reports then, so a late swap still ends up shown as completed or
+     * refunded.
      *
      * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
      * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
@@ -483,14 +485,14 @@ class SwapkitSwapDataSource(
         val config = configFor(SwapProvider.from(swapMetadata.provider))
         val depositTxId = checkNotNull(swapMetadata.depositTxId) { "The swap has no deposit transaction to track" }
         val response =
-            swapkitApiProvider.track(
+            trackDeposit(
                 SwapkitTrackRequestDto(
                     hash = depositTxId,
                     chainId = swapMetadata.chainId ?: config.trackChainId
                 )
             )
         val destinationAsset = supportedTokens.requireAsset(swapMetadata.destinationAssetId, swapMetadata.destination)
-        val swap = response.describedSwap(destinationAsset.assetId)
+        val swap = response?.describedSwap(destinationAsset.assetId)
         val originAsset =
             swap?.fromAsset?.let { supportedTokens.requireAsset(it) }
                 ?: supportedTokens.requireAsset(swapMetadata.originAssetId, swapMetadata.origin)
@@ -520,6 +522,20 @@ class SwapkitSwapDataSource(
             deadline = deadline,
         )
     }
+
+    /**
+     * The `/track` answer for the deposit, or null when SwapKit answers [ERROR_TX_NOT_FOUND]: it has not indexed
+     * the hash, as for a deposit saved although its submission failed, a deposit that expired unmined, or one just
+     * broadcast. Such a deposit is read like a deposit-only answer, so it still expires once the deadline plus
+     * [UNSEEN_DEPOSIT_GRACE] has passed. Every other error is rethrown.
+     */
+    @Throws(ResponseException::class)
+    private suspend fun trackDeposit(request: SwapkitTrackRequestDto): SwapkitTrackResponseDto? =
+        try {
+            swapkitApiProvider.track(request)
+        } catch (e: ResponseWithSwapkitErrorException) {
+            if (e.error.error == ERROR_TX_NOT_FOUND) null else throw e
+        }
 
     private fun List<SwapAsset>.requireAsset(assetId: String): SwapAsset =
         find { it.assetId.equals(assetId, ignoreCase = true) } ?: throw AssetNotFoundException(assetId)
@@ -692,6 +708,9 @@ private const val FEE_TYPE_INBOUND = "inbound"
 private const val ERROR_SWAP_SIZE_EXCEEDED = "swapSizeExceeded"
 
 private const val ERROR_RATE_LIMIT_EXCEEDED = "rateLimitExceeded"
+
+/** The `/track` error for a transaction hash SwapKit has not indexed. */
+private const val ERROR_TX_NOT_FOUND = "txNotFound"
 
 private val AMOUNT_TOO_SMALL_ERRORS = setOf("sellAssetAmountTooSmall", "sellAmountTooSmall", "amountTooSmall")
 

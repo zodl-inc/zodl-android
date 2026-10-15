@@ -44,6 +44,9 @@ class ResponseWithNearErrorException(
         cachedResponseText = "Code: ${cause.response.status}, message: ${error.message}"
     )
 
+/** The NEAR quote error message the quote screen replaces with its own generic copy. */
+const val NEAR_GENERIC_QUOTE_ERROR = "failed to get quote"
+
 class KtorNearApiProvider(
     private val httpClientProvider: HttpClientProvider
 ) : NearApiProvider {
