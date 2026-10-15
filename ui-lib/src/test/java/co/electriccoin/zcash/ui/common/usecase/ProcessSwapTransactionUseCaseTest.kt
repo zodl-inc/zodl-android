@@ -120,7 +120,8 @@ class ProcessSwapTransactionUseCaseTest {
     /**
      * A Maya swap is keyed by its deposit transaction, Maya's vault being shared by every swap, so the record
      * keeps that transaction id, the quote details `/track` cannot echo, the amount sent, the user's destination
-     * address, the refund address and the quote-time USD values of both amounts.
+     * address, the refund address, the quote-time USD values of both amounts, the provider's identifiers of both
+     * assets and the quoted amount received.
      */
     @Test
     fun savesTheDepositTransactionAndTrackingDetailsOfAMayaSwap() =
@@ -153,6 +154,9 @@ class ProcessSwapTransactionUseCaseTest {
                             refundAddress = "u1refund",
                             amountInUsd = BigDecimal("3"),
                             amountOutUsd = BigDecimal("2.9"),
+                            originAssetId = origin.assetId,
+                            destinationAssetId = destinationAsset.assetId,
+                            quotedAmountOutFormatted = BigDecimal("1.23"),
                         )
                 )
             }

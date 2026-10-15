@@ -256,14 +256,18 @@ row. `meta.affiliateFee` and the affiliate fee entries are 0 today.
 JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `swapId`, `slippage`, `deadline`,
 `affiliateFee`, `amountInFormatted`, `destinationAddress`, `refundAddress` (the wallet address the memo names for a
 refund), `amountInUsd` and `amountOutUsd` (the USD values at the quote's prices, so an old swap never shows today's
-prices). A record written before a field existed decodes with it null.
+prices), `fromAssetId` and `toAssetId` (the provider's identifiers of both assets, `originAssetId` and
+`destinationAssetId` on `TransactionSwapMetadata`) and `quotedAmountOutFormatted` (the amount the quote expected,
+kept because `amountOutFormatted` becomes the amount actually received). A record written before a field existed
+decodes with it null.
 
 - **Key.** `swapKey` is the deposit transaction id for a provider with a shared deposit address (Maya), the
   deposit address otherwise (NEAR). Records are added/replaced, updated and merged across metadata files by
   `swapKey`.
 - **Write.** `ProcessSwapTransactionUseCase` saves a Maya swap with the last transaction id of the submit result
   (the one paying the deposit address), the tracking chain id, swap id, slippage, deadline, affiliate fee, amount
-  sent, destination and refund addresses and both quote-time USD values. A Maya swap without a created transaction
+  sent, destination and refund addresses, both quote-time USD values, both asset identifiers and the quoted amount
+  received. A Maya swap without a created transaction
   is not saved — nothing could track it.
 - **Lookup.** A transaction's swap is matched by `depositTxId` first; a swap without one by deposit address,
   except for a provider with a shared deposit address. `GetSwapStatusUseCase`, the transaction detail and the
@@ -271,7 +275,11 @@ prices). A record written before a field existed decodes with it null.
 - **Status.** `/track {hash, chainId: "zcash"}`; an unknown hash answers `txNotFound`. The transaction id is the
   SDK's `txIdString()`, i.e. display (explorer) byte order. `/track` echoes no quote, so `maxSlippage`,
   `amountInFee` (the saved total fees in ZEC, else the affiliate fee), `timestamp` and `deadline` come from the
-  persisted record, and the USD values from the saved quote-time values (the loaded prices on older records).
+  persisted record, and the USD values from the saved quote-time values (the loaded prices on older records); the
+  USD value received is scaled by the amount actually received over `quotedAmountOutFormatted`, and used as saved
+  on a record without it. Both assets are resolved from the loaded catalog by the saved identifiers, so two assets
+  sharing a ticker and a chain are told apart; a record without them, or whose identifier the catalog no longer
+  lists, falls back to the first asset of the saved ticker and chain.
 - **Deposit-only answers.** Until Maya observes the deposit, `/track` describes only the ZEC send (`type`
   `native_send`, `ZEC.ZEC` on both sides, `-1` amounts, `status` `completed` once the send is mined; API doc §8).
   Such an answer, or any shape that does not describe the swap to the destination asset (top level or last leg),

@@ -266,10 +266,16 @@ class MetadataDataSourceFileTest {
                         refundAddress = "u1refund",
                         amountInUsd = BigDecimal("3.25"),
                         amountOutUsd = BigDecimal("3.1"),
+                        originAssetId = "ZEC.ZEC",
+                        destinationAssetId = "BTC.BTC",
+                        quotedAmountOutFormatted = BigDecimal("0.007"),
                     )
             )
 
             val swap = storedSwaps().swapIds.single()
+            assertEquals("ZEC.ZEC", swap.fromAssetId)
+            assertEquals("BTC.BTC", swap.toAssetId)
+            assertEquals(BigDecimal("0.007"), swap.quotedAmountOutFormatted)
             assertEquals("u1refund", swap.refundAddress)
             assertEquals(BigDecimal("3.25"), swap.amountInUsd)
             assertEquals(BigDecimal("3.1"), swap.amountOutUsd)

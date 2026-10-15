@@ -468,8 +468,10 @@ class SwapkitSwapDataSource(
      *
      * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
      * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
-     * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD values fall back
-     * to the loaded asset prices only on a record saved without them. The fees are the swap's total fees saved at
+     * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD value received is
+     * the saved quote-time value scaled to the amount actually received, and the USD values fall back to the loaded
+     * asset prices only on a record saved without them. Both assets are resolved by the identifiers the record
+     * saved, by ticker and chain on a record saved without them. The fees are the swap's total fees saved at
      * submit, the network fee and every itemised provider fee the review screen showed, else the affiliate fee of
      * a record saved without them.
      */
@@ -487,11 +489,11 @@ class SwapkitSwapDataSource(
                     chainId = swapMetadata.chainId ?: config.trackChainId
                 )
             )
-        val destinationAsset = supportedTokens.requireAsset(swapMetadata.destination)
+        val destinationAsset = supportedTokens.requireAsset(swapMetadata.destinationAssetId, swapMetadata.destination)
         val swap = response.describedSwap(destinationAsset.assetId)
         val originAsset =
             swap?.fromAsset?.let { supportedTokens.requireAsset(it) }
-                ?: supportedTokens.requireAsset(swapMetadata.origin)
+                ?: supportedTokens.requireAsset(swapMetadata.originAssetId, swapMetadata.origin)
         val deadline = swapMetadata.statusDeadline()
         val status = if (swap == null) depositOnlyStatus(deadline) else mapStatus(swap.status, deadline)
         val isRefunded = status == SwapStatus.REFUNDED
@@ -509,7 +511,7 @@ class SwapkitSwapDataSource(
             amountInFormatted = amountIn,
             amountInUsd = swapMetadata.amountInUsd ?: amountIn?.toUsd(originAsset),
             amountOutFormatted = amountOut,
-            amountOutUsd = swapMetadata.amountOutUsd ?: amountOut.toUsd(destinationAsset),
+            amountOutUsd = swapMetadata.amountOutUsdOf(amountOut) ?: amountOut.toUsd(destinationAsset),
             amountInFee = swapMetadata.feesInOriginAsset(),
             maxSlippage = swapMetadata.slippage ?: BigDecimal.ZERO,
             depositedAmountFormatted = swap?.depositedAmount,
@@ -522,9 +524,30 @@ class SwapkitSwapDataSource(
     private fun List<SwapAsset>.requireAsset(assetId: String): SwapAsset =
         find { it.assetId.equals(assetId, ignoreCase = true) } ?: throw AssetNotFoundException(assetId)
 
-    private fun List<SwapAsset>.requireAsset(asset: SimpleSwapAsset): SwapAsset =
-        find { it.isSame(token = asset.tokenTicker, chain = asset.chainTicker) }
+    /**
+     * The asset a swap record saved: by the provider's [assetId] when the record has one and the list holds it, as
+     * two assets may share a ticker and a chain, else the first asset of the saved ticker and chain, which is all a
+     * record written before the identifiers were saved has.
+     */
+    private fun List<SwapAsset>.requireAsset(assetId: String?, asset: SimpleSwapAsset): SwapAsset =
+        assetId?.let { id -> find { it.assetId.equals(id, ignoreCase = true) } }
+            ?: find { it.isSame(token = asset.tokenTicker, chain = asset.chainTicker) }
             ?: throw AssetNotFoundException("${asset.chainTicker}.${asset.tokenTicker}")
+
+    /**
+     * The saved quote-time USD value of the amount received, scaled to [amountOut] by its ratio to the quoted
+     * amount, so a swap paying out more or less than quoted shows the value of what it paid at the quote's price.
+     * Without a saved quoted amount (records written before it existed) the saved value is used as it is.
+     */
+    private fun TransactionSwapMetadata.amountOutUsdOf(amountOut: BigDecimal): BigDecimal? {
+        val savedUsd = amountOutUsd ?: return null
+        val quoted = quotedAmountOutFormatted?.takeIf { it.signum() > 0 } ?: return savedUsd
+        return if (amountOut.compareTo(quoted) == 0) {
+            savedUsd
+        } else {
+            savedUsd.multiply(amountOut, MathContext.DECIMAL128).divide(quoted, MathContext.DECIMAL128)
+        }
+    }
 
     private fun BigDecimal.toUsd(asset: SwapAsset): BigDecimal =
         multiply(asset.usdPrice ?: BigDecimal.ZERO, MathContext.DECIMAL128)

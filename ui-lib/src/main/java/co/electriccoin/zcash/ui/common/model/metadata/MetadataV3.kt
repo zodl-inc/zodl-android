@@ -151,6 +151,19 @@ data class SwapMetadataV3(
     @SerialName("amountOutUsd")
     @Serializable(BigDecimalSerializer::class)
     val amountOutUsd: BigDecimal? = null,
+    /** The provider's identifier of the asset sold, which tells apart two assets of one ticker on one chain. */
+    @SerialName("fromAssetId")
+    val fromAssetId: String? = null,
+    /** The provider's identifier of the asset bought, which tells apart two assets of one ticker on one chain. */
+    @SerialName("toAssetId")
+    val toAssetId: String? = null,
+    /**
+     * The amount the quote expected to receive. [amountOutFormatted] becomes the amount actually received once the
+     * provider reports it, and [amountOutUsd] stays the quoted amount's value, so this is what scales it.
+     */
+    @SerialName("quotedAmountOutFormatted")
+    @Serializable(BigDecimalSerializer::class)
+    val quotedAmountOutFormatted: BigDecimal? = null,
 ) {
     @Transient
     val totalFeesUsd: BigDecimal = checkNotNull(totalFeesUsdInternal ?: totalUSDFeesInternal)

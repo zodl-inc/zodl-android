@@ -113,6 +113,26 @@ class MetadataRepositorySwapMatchTest {
             assertEquals(BigDecimal("3.1"), swap?.amountOutUsd)
         }
 
+    /** The asset identifiers and the quoted amount received saved with a swap reach its business object. */
+    @Test
+    fun aSwapCarriesItsAssetIdentifiersAndQuotedAmount() =
+        runTest {
+            val repository =
+                repository(
+                    mayaSwap("tx1").copy(
+                        fromAssetId = "ZEC.ZEC",
+                        toAssetId = "BTC.BTC",
+                        quotedAmountOutFormatted = BigDecimal("0.007"),
+                    )
+                )
+
+            val swap = repository.getSwapMetadata("tx1")
+
+            assertEquals("ZEC.ZEC", swap?.originAssetId)
+            assertEquals("BTC.BTC", swap?.destinationAssetId)
+            assertEquals(BigDecimal("0.007"), swap?.quotedAmountOutFormatted)
+        }
+
     /** A record saved before those fields existed leaves them unset. */
     @Test
     fun anOlderSwapHasNoRefundAddressOrQuoteUsdValues() =
@@ -122,6 +142,9 @@ class MetadataRepositorySwapMatchTest {
             assertNull(swap?.refundAddress)
             assertNull(swap?.amountInUsd)
             assertNull(swap?.amountOutUsd)
+            assertNull(swap?.originAssetId)
+            assertNull(swap?.destinationAssetId)
+            assertNull(swap?.quotedAmountOutFormatted)
         }
 
     private fun repository(vararg swaps: SwapMetadataV3): MetadataRepositoryImpl {

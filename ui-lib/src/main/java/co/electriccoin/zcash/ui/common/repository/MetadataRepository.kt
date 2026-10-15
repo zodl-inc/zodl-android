@@ -299,6 +299,9 @@ class MetadataRepositoryImpl(
             refundAddress = refundAddress,
             amountInUsd = amountInUsd,
             amountOutUsd = amountOutUsd,
+            originAssetId = fromAssetId,
+            destinationAssetId = toAssetId,
+            quotedAmountOutFormatted = quotedAmountOutFormatted,
         )
     }
 
@@ -424,7 +427,10 @@ data class TransactionMetadata(
  * A persisted swap. The tracking fields from [depositTxId] on are null on records written before they existed and
  * for a provider that does not report them. [refundAddress] is the wallet's address the swap memo names for a
  * refund; [amountInUsd] and [amountOutUsd] are the USD values of the amount sent and the quoted amount received at
- * the quote's prices, so a swap keeps showing what it was worth when it was made.
+ * the quote's prices, so a swap keeps showing what it was worth when it was made. [originAssetId] and
+ * [destinationAssetId] are the provider's identifiers of both assets, which tell apart two assets sharing a ticker
+ * and a chain that [origin] and [destination] cannot; [quotedAmountOutFormatted] is the amount the quote expected,
+ * kept apart from [amountOutFormatted], which becomes the amount actually received.
  */
 data class TransactionSwapMetadata(
     val depositAddress: String,
@@ -448,6 +454,9 @@ data class TransactionSwapMetadata(
     val refundAddress: String? = null,
     val amountInUsd: BigDecimal? = null,
     val amountOutUsd: BigDecimal? = null,
+    val originAssetId: String? = null,
+    val destinationAssetId: String? = null,
+    val quotedAmountOutFormatted: BigDecimal? = null,
 ) {
     /** The identity of this swap; see [swapMetadataKey]. */
     val swapKey: String

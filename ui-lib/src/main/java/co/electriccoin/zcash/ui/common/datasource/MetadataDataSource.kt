@@ -55,6 +55,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param refundAddress the wallet's address a refund is paid to, the one the swap memo names.
  * @param amountInUsd the USD value of [amountInFormatted] at the quote's prices.
  * @param amountOutUsd the USD value of the quoted amount received, at the quote's prices.
+ * @param originAssetId the provider's identifier of the asset sold.
+ * @param destinationAssetId the provider's identifier of the asset bought.
+ * @param quotedAmountOutFormatted the amount the quote expected to receive, which [amountOutUsd] is the value of.
  */
 data class SwapTrackingMetadata(
     val depositTxId: String? = null,
@@ -68,6 +71,9 @@ data class SwapTrackingMetadata(
     val refundAddress: String? = null,
     val amountInUsd: BigDecimal? = null,
     val amountOutUsd: BigDecimal? = null,
+    val originAssetId: String? = null,
+    val destinationAssetId: String? = null,
+    val quotedAmountOutFormatted: BigDecimal? = null,
 )
 
 /**
@@ -285,6 +291,9 @@ class MetadataDataSourceImpl(
                                             refundAddress = tracking.refundAddress,
                                             amountInUsd = tracking.amountInUsd,
                                             amountOutUsd = tracking.amountOutUsd,
+                                            fromAssetId = tracking.originAssetId,
+                                            toAssetId = tracking.destinationAssetId,
+                                            quotedAmountOutFormatted = tracking.quotedAmountOutFormatted,
                                         )
                                     }
                         ),

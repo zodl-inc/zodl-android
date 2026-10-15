@@ -28,6 +28,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.math.BigDecimal
+import java.math.MathContext
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
@@ -285,6 +286,93 @@ class SwapkitSwapDataSourceTrackTest {
             assertNull(status.destinationAddress)
         }
 
+    /**
+     * Two assets of one ticker on one chain: the record's saved identifier picks the one the swap bought, so the
+     * swap's completion to it is read as a success rather than a deposit-only answer.
+     */
+    @Test
+    fun theSavedIdentifierTellsApartTwoAssetsOfOneTickerOnOneChain() =
+        runBlocking<Unit> {
+            val firstUsdc = mayaAsset(tokenTicker = "usdc", assetId = USDC_A, usdPrice = "1", chainTicker = "eth")
+            val secondUsdc = mayaAsset(tokenTicker = "usdc", assetId = USDC_B, usdPrice = "1", chainTicker = "eth")
+            givenTrack(completedSwapTo(USDC_B, toAmount = BigDecimal("3")))
+            val metadata =
+                metadata().copy(
+                    destination = SwapAssetTestFixture.simpleAsset(tokenTicker = "usdc", chainTicker = "eth"),
+                    originAssetId = "ZEC.ZEC",
+                    destinationAssetId = USDC_B,
+                )
+
+            val status = dataSource.checkSwapStatus(metadata, listOf(zec, firstUsdc, secondUsdc))
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(secondUsdc, status.destinationAsset)
+            assertEquals(BigDecimal("3"), status.amountOutFormatted)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** A record saved before the identifiers were saved still resolves both assets by ticker and chain. */
+    @Test
+    fun aRecordWithoutIdentifiersResolvesByTickerAndChain() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.007")))
+            val metadata = metadata()
+            assertNull(metadata.destinationAssetId)
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(zec, status.originAsset)
+            assertEquals(btc, status.destinationAsset)
+        }
+
+    /** A saved identifier the list no longer holds falls back to the saved ticker and chain. */
+    @Test
+    fun aSavedIdentifierMissingFromTheListFallsBackToTickerAndChain() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.007")))
+
+            val status = dataSource.checkSwapStatus(metadata().copy(destinationAssetId = "BTC.DELISTED"), tokens)
+
+            assertEquals(btc, status.destinationAsset)
+        }
+
+    /**
+     * The saved quote-time USD value is the quoted amount's; a swap paying out less than quoted shows the value of
+     * what it paid, scaled by the ratio of the amounts, and one paying the quoted amount keeps the saved value.
+     */
+    @Test
+    fun theUsdValueReceivedIsScaledToTheAmountActuallyReceived() =
+        runBlocking<Unit> {
+            val metadata = metadata().copy(quotedAmountOutFormatted = BigDecimal("0.007"))
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")))
+
+            val scaled = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(
+                0,
+                BigDecimal("3.1")
+                    .multiply(BigDecimal("0.0069"))
+                    .divide(BigDecimal("0.007"), MathContext.DECIMAL128)
+                    .compareTo(scaled.amountOutUsd)
+            )
+
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0070")))
+
+            assertEquals(BigDecimal("3.1"), dataSource.checkSwapStatus(metadata, tokens).amountOutUsd)
+        }
+
+    private fun completedSwapTo(assetId: String, toAmount: BigDecimal) =
+        SwapkitTrackResponseDto(
+            type = SwapkitTrackType.SWAP,
+            status = SwapkitTrackStatus.COMPLETED,
+            fromAsset = "ZEC.ZEC",
+            fromAmount = BigDecimal("0.1"),
+            toAsset = assetId,
+            toAmount = toAmount,
+            toAddress = DESTINATION,
+        )
+
     private fun givenTrack(response: SwapkitTrackResponseDto) {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } returns
             response
@@ -325,23 +413,29 @@ class SwapkitSwapDataSourceTrackTest {
             amountOutUsd = BigDecimal("3.1"),
         )
 
-    private fun mayaAsset(tokenTicker: String, assetId: String, usdPrice: String) =
-        SwapkitSwapAsset(
-            provider = SwapProvider.MAYA,
-            tokenTicker = tokenTicker,
-            tokenName = stringRes(tokenTicker.uppercase()),
-            tokenIcon = imageRes(0),
-            blockchain = SwapAssetTestFixture.blockchain(tokenTicker),
-            usdPrice = BigDecimal(usdPrice),
-            assetId = assetId,
-            decimals = 8,
-        )
+    private fun mayaAsset(
+        tokenTicker: String,
+        assetId: String,
+        usdPrice: String,
+        chainTicker: String = tokenTicker,
+    ) = SwapkitSwapAsset(
+        provider = SwapProvider.MAYA,
+        tokenTicker = tokenTicker,
+        tokenName = stringRes(tokenTicker.uppercase()),
+        tokenIcon = imageRes(0),
+        blockchain = SwapAssetTestFixture.blockchain(chainTicker),
+        usdPrice = BigDecimal(usdPrice),
+        assetId = assetId,
+        decimals = 8,
+    )
 
     private companion object {
         const val MAYA_UA = "u1mayavault"
         const val DESTINATION = "bc1qdestination"
         const val EXPIRATION = 1_800_000_000L
         const val DEPOSIT_TX_ID = "9ff08d0a448cc"
+        const val USDC_A = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+        const val USDC_B = "ETH.USDC-0X0000000000000000000000000000000000000BAD"
 
         /** The shape of the real `/track` answer for a Maya deposit Maya had not observed yet. */
         val DEPOSIT_ONLY_RESPONSE =
