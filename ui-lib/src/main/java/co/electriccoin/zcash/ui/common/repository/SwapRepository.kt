@@ -6,6 +6,8 @@ import co.electriccoin.zcash.crash.android.GlobalCrashReporter
 import co.electriccoin.zcash.ui.common.datasource.AFFILIATE_ADDRESS
 import co.electriccoin.zcash.ui.common.datasource.AssetNotFoundException
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
+import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
+import co.electriccoin.zcash.ui.common.datasource.SwapAddressRejectedException
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -22,6 +24,7 @@ import co.electriccoin.zcash.ui.common.model.hasUsdPrice
 import co.electriccoin.zcash.ui.common.model.near.requireMatchingAsset
 import co.electriccoin.zcash.ui.common.model.near.requireQuoteMatchesUserAmount
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
+import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
@@ -177,7 +180,8 @@ class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
  *
  * A [GiftCardAddressNotAllowedException] wins over every success: the address is rejected as such, so another
  * provider's quote for it must never be selected. Without a success, a quote rejected as a
- * [SwapQuoteMismatchException] is reported ahead of any other error so the mismatch sheet shows.
+ * [SwapQuoteMismatchException] is reported ahead of any other error so the mismatch sheet shows, then an error the
+ * user can act on ([isActionableQuoteError]) ahead of a generic one, whatever the order the sources answered in.
  */
 internal fun selectSwapQuote(quotes: List<SwapQuoteData>?, selected: SwapProvider?): SwapQuoteData? =
     when {
@@ -202,10 +206,31 @@ private fun selectSettledSwapQuote(quotes: List<SwapQuoteData>, selected: SwapPr
         }
 
         else -> {
-            errors.firstOrNull { it.exception is SwapQuoteMismatchException } ?: errors.firstOrNull()
+            errors.firstOrNull { it.exception is SwapQuoteMismatchException }
+                ?: errors.firstOrNull { it.exception.isActionableQuoteError() }
+                ?: errors.firstOrNull()
         }
     }
 }
+
+/**
+ * Whether this quote failure tells the user what to change, rather than only that no quote is available: an amount
+ * too low, a rejected address or gift card link, or a NEAR error whose message the quote screen shows as it is
+ * (every one but the generic "failed to get quote").
+ */
+private fun Exception.isActionableQuoteError(): Boolean =
+    when (this) {
+        is QuoteLowAmountException,
+        is SwapAddressRejectedException,
+        is GiftCardAddressNotAllowedException -> true
+
+        is ResponseWithNearErrorException -> !error.message.contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true)
+
+        else -> false
+    }
+
+/** The NEAR error message the quote screen replaces with its own generic copy. */
+private const val NEAR_GENERIC_QUOTE_ERROR = "failed to get quote"
 
 /**
  * The quotes and assets of one [provider], served by one [SwapDataSource]. Its request has a single result, so

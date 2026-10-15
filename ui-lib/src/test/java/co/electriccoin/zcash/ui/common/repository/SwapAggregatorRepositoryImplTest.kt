@@ -1,6 +1,8 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
+import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
+import co.electriccoin.zcash.ui.common.datasource.SwapAddressRejectedException
 import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteTimeoutException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
@@ -14,7 +16,9 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.near.ErrorDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
+import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.every
@@ -247,6 +251,37 @@ class SwapAggregatorRepositoryImplTest {
             val settled = assertIs<SwapQuoteData.Error>(aggregator.quote.first())
             assertIs<SwapQuoteMismatchException>(settled.exception)
         }
+
+    /**
+     * Without a success, an error the user can act on (an amount too low, a NEAR message) is reported ahead of a
+     * generic one, whichever source answered first.
+     */
+    @Test
+    fun anActionableErrorIsReportedAheadOfAGenericOne() =
+        runTest {
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            maya.quoteFlow.value =
+                SwapQuoteData.Error(
+                    SwapMode.EXACT_INPUT,
+                    QuoteLowAmountException(asset = mayaBtc, amount = null, amountFormatted = null)
+                )
+
+            assertIs<QuoteLowAmountException>(assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception)
+
+            val nearMessage = nearError("Amount is too low for bridge, try at least 0.5")
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, nearMessage)
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+
+            assertEquals(nearMessage, assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception)
+
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, nearError("Failed to get quote"))
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapAddressRejectedException("invalid"))
+
+            assertIs<SwapAddressRejectedException>(assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception)
+        }
+
+    private fun nearError(message: String): ResponseWithNearErrorException =
+        mockk { every { error } returns ErrorDto(message = message, timestamp = "", path = "") }
 
     /** Each participating source gets the address source, and Loading is still set synchronously. */
     @Test

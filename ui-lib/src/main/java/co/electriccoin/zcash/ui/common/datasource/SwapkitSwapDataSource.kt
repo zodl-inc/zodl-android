@@ -583,8 +583,9 @@ class SwapkitSwapDataSource(
         }
 
     /**
-     * Runs a SwapKit call of a quote request, mapping the error codes SwapKit answers with to the exceptions the
-     * quote error screen tells apart.
+     * Runs a SwapKit call of a quote request, mapping the error codes SwapKit answers with to typed exceptions. The
+     * quote error screen shows its own copy only for [QuoteLowAmountException]; the others share the generic quote
+     * error copy and only tell the failure apart in logs, tests and the error priority of the quote selection.
      */
     private suspend fun <T> callSwapkit(originAsset: SwapAsset, block: suspend () -> T): T =
         try {

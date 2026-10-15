@@ -199,7 +199,9 @@ Flashnet's. The rest of this section describes it in that state.
   pair the round settles to `SwapQuoteData.Error(SwapPairUnsupportedException)` instead of hanging the caller.
 - **Selection** (`selectSwapQuote`, shared by the sources and the aggregator). The user's selected provider
   when it succeeded, else the higher "You get". A gift card rejection wins over every success; without a
-  success, a mismatch rejection is reported ahead of other errors so the mismatch sheet shows.
+  success, a mismatch rejection is reported ahead of other errors so the mismatch sheet shows, then an error the
+  user can act on (amount too low, a rejected address or gift card link, a NEAR error message other than the
+  generic "failed to get quote") ahead of a generic one, whatever order the sources answered in.
 - **Slow sources.** A source still loading 15 s into a round, once another source offered a quote, is settled
   as a `SwapQuoteTimeoutException` and its request cancelled. The timeout applies per source, so the SwapKit
   source's providers time out together; a source is re-read right before it is timed out, so one that settled

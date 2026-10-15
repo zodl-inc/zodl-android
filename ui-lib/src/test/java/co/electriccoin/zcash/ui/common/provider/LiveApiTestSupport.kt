@@ -39,7 +39,9 @@ internal fun assumeLiveApiTestsEnabled() = assumeTrue(System.getenv("ZCASH_RUN_L
 
 /**
  * A real network-backed [HttpClientProvider] (clearnet, no Tor) for the live integration tests. Logs full
- * requests and responses, bodies included, so live runs show exactly what hits the wire.
+ * requests and responses, bodies included, so live runs show exactly what hits the wire, except the values of the
+ * credential headers production sanitizes too ([SANITIZED_HEADERS]: the SwapKit key, the NEAR token), so a run's
+ * output can be shared.
  */
 @Suppress("MagicNumber")
 internal fun realHttpClientProvider(): HttpClientProvider =
@@ -58,6 +60,7 @@ internal fun realHttpClientProvider(): HttpClientProvider =
                             override fun log(message: String) = println(message)
                         }
                     level = LogLevel.ALL
+                    sanitizeHeader { header -> SANITIZED_HEADERS.any { it.equals(header, ignoreCase = true) } }
                 }
                 expectSuccess = true
             }
