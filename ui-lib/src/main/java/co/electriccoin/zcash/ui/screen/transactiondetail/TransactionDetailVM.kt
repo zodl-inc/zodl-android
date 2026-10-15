@@ -118,7 +118,7 @@ class TransactionDetailVM(
                     errorFooter = createErrorFooter(transaction),
                     infoFooter =
                         stringRes(R.string.deposits_info)
-                            .takeIf { transaction.swap?.status?.status == PENDING }
+                            .takeIf { transaction.swap?.swapStatus == PENDING }
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -175,7 +175,7 @@ class TransactionDetailVM(
                                 ?.destinationAddress
                                 ?.address
                         SendSwapState(
-                            status = transaction.swap.status?.status,
+                            status = transaction.swap.swapStatus,
                             message = getSwapMessage.getMessage(transaction.swap),
                             quoteHeader =
                                 mapper.createTransactionDetailQuoteHeaderState(
@@ -435,7 +435,7 @@ class TransactionDetailVM(
         return when {
             transaction.swap != null &&
                 transaction.swap.error == null &&
-                transaction.swap.status?.status == SUCCESS
+                transaction.swap.swapStatus == SUCCESS
             -> createAddNoteButtonState()
 
             transaction.swap != null -> null

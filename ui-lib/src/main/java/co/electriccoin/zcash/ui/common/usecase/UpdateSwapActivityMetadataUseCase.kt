@@ -154,7 +154,11 @@ class UpdateSwapActivityMetadataUseCase(
                             val quoteStatus = getSwapStatus(swapKey)
                             pipelineCacheSemaphore.withLock { item.close() }
                             if (quoteStatus.status?.status?.isTerminal != true) {
-                                when (pipelineCache.lastOrNull { !it.isSetAside }?.swapKey) {
+                                val nextSwapKey =
+                                    pipelineCacheSemaphore.withLock {
+                                        pipelineCache.lastOrNull { !it.isSetAside }?.swapKey
+                                    }
+                                when (nextSwapKey) {
                                     null,
                                     swapKey -> {
                                         requeue(swapKey, swapMetadata, apiRequestTimestamp)

@@ -468,6 +468,11 @@ class SwapkitSwapDataSource(
      * it is opened and saves what `/track` reports then, so a late swap still ends up shown as completed or
      * refunded.
      *
+     * A swap saved with an outcome (completed, refunded or failed, see [hasOutcome]) never moves back: an answer
+     * that does not report an outcome, whether it describes no swap (an indexer outage or a pruned hash answers
+     * `txNotFound`) or describes one still in progress, is ignored, and the status is the saved one with the saved
+     * assets and amounts. An answer reporting an outcome is still used, so a swap may move between outcomes.
+     *
      * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
      * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
      * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD value received is
@@ -492,12 +497,15 @@ class SwapkitSwapDataSource(
                 )
             )
         val destinationAsset = supportedTokens.requireAsset(swapMetadata.destinationAssetId, swapMetadata.destination)
-        val swap = response?.describedSwap(destinationAsset.assetId)
+        val deadline = swapMetadata.statusDeadline()
+        val swap =
+            response
+                ?.describedSwap(destinationAsset.assetId)
+                ?.takeUnless { it.isRegressionOf(swapMetadata.status, deadline) }
         val originAsset =
             swap?.fromAsset?.let { supportedTokens.requireAsset(it) }
                 ?: supportedTokens.requireAsset(swapMetadata.originAssetId, swapMetadata.origin)
-        val deadline = swapMetadata.statusDeadline()
-        val status = if (swap == null) depositOnlyStatus(deadline) else mapStatus(swap.status, deadline)
+        val status = swap?.let { mapStatus(it.status, deadline) } ?: unreportedStatus(swapMetadata.status, deadline)
         val isRefunded = status == SwapStatus.REFUNDED
         val amountIn = swap?.depositedAmount ?: swapMetadata.amountInFormatted
         val amountOut = swap?.receivedAmount?.takeUnless { isRefunded } ?: swapMetadata.amountOutFormatted
@@ -527,14 +535,17 @@ class SwapkitSwapDataSource(
      * The `/track` answer for the deposit, or null when SwapKit answers [ERROR_TX_NOT_FOUND]: it has not indexed
      * the hash, as for a deposit saved although its submission failed, a deposit that expired unmined, or one just
      * broadcast. Such a deposit is read like a deposit-only answer, so it still expires once the deadline plus
-     * [UNSEEN_DEPOSIT_GRACE] has passed. Every other error is rethrown.
+     * [UNSEEN_DEPOSIT_GRACE] has passed. The answer is logged as a warning with the hash and the chain id, as it is
+     * also what a hash sent in the wrong form gets. Every other error is rethrown.
      */
     @Throws(ResponseException::class)
     private suspend fun trackDeposit(request: SwapkitTrackRequestDto): SwapkitTrackResponseDto? =
         try {
             swapkitApiProvider.track(request)
         } catch (e: ResponseWithSwapkitErrorException) {
-            if (e.error.error == ERROR_TX_NOT_FOUND) null else throw e
+            if (e.error.error != ERROR_TX_NOT_FOUND) throw e
+            Twig.warn { "SwapKit has not indexed deposit ${request.hash} on chain ${request.chainId} (txNotFound)" }
+            null
         }
 
     private fun List<SwapAsset>.requireAsset(assetId: String): SwapAsset =
@@ -578,6 +589,21 @@ class SwapkitSwapDataSource(
     /** A `/track` answer describing only the deposit: the swap waits for the provider until the deadline passes. */
     private fun depositOnlyStatus(deadline: Instant): SwapStatus =
         if (isUnseenPastDeadline(deadline)) SwapStatus.EXPIRED else SwapStatus.PENDING
+
+    /** Whether this answer reports no outcome for a swap saved with [savedStatus], an outcome it would take back. */
+    private fun SwapkitTrackedSwap.isRegressionOf(savedStatus: SwapStatus, deadline: Instant): Boolean =
+        savedStatus.hasOutcome && !mapStatus(status, deadline).hasOutcome
+
+    /**
+     * The status of a swap no answer describes: the saved one when it is an outcome (see [hasOutcome]), else the
+     * status of a deposit the provider has not reported on (see [depositOnlyStatus]).
+     */
+    private fun unreportedStatus(savedStatus: SwapStatus, deadline: Instant): SwapStatus =
+        if (savedStatus.hasOutcome) savedStatus else depositOnlyStatus(deadline)
+
+    /** Whether the swap ended with an outcome the provider reported, which a later answer never takes back. */
+    private val SwapStatus.hasOutcome: Boolean
+        get() = this == SwapStatus.SUCCESS || this == SwapStatus.REFUNDED || this == SwapStatus.FAILED
 
     private fun isUnseenPastDeadline(deadline: Instant): Boolean = clock.now() > deadline + UNSEEN_DEPOSIT_GRACE
 

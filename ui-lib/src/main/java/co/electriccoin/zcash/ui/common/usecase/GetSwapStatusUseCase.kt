@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
@@ -29,8 +30,9 @@ import kotlin.time.Duration.Companion.seconds
  * is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the error.
  *
  * A swap of a provider no active source serves ([isTracked] false), such as a record left by a provider that is
- * switched off, is never polled: its saved metadata is emitted with no status and no error, and the record keeps its
- * saved status.
+ * switched off, is never polled: its saved metadata is emitted with its saved status as
+ * [SwapQuoteStatusData.savedStatus], no looked-up status and no error, so the screens show the saved status instead of
+ * a status that keeps loading, and the record keeps it.
  */
 class GetSwapStatusUseCase(
     private val metadataRepository: MetadataRepository,
@@ -68,7 +70,7 @@ class GetSwapStatusUseCase(
                 data.update { it.copy(metadata = expectedMetadata) }
 
                 if (!isTracked(expectedMetadata)) {
-                    data.update { it.copy(isLoading = false) }
+                    data.update { it.copy(isLoading = false, savedStatus = expectedMetadata.status) }
                     return@launch
                 }
 
@@ -132,13 +134,19 @@ private val POLL_INTERVAL = 30.seconds
 /**
  * @param metadata the persisted swap the status belongs to, once it was found: it names the provider and the
  * [TransactionSwapMetadata.swapKey] the swap is looked up by again, e.g. for a support request.
+ * @param savedStatus the saved status of a swap that is never looked up (see [GetSwapStatusUseCase.isTracked]),
+ * null for every other swap.
  */
 data class SwapQuoteStatusData(
     val status: SwapQuoteStatus? = null,
     val isLoading: Boolean = true,
     val error: Exception? = null,
     val metadata: TransactionSwapMetadata? = null,
+    val savedStatus: SwapStatus? = null,
 ) {
     val originAsset = status?.originAsset
     val destinationAsset = status?.destinationAsset
+
+    /** The status to show: the looked-up one, else the [savedStatus] of a swap that is never looked up. */
+    val swapStatus: SwapStatus? = status?.status ?: savedStatus
 }

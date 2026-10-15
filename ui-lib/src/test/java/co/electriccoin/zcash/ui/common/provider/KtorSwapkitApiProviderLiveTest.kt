@@ -157,6 +157,23 @@ class KtorSwapkitApiProviderLiveTest {
             assertEquals("txNotFound", error.error.error)
         }
 
+    /**
+     * `/track` resolves a mined Maya deposit by the id in display byte order, the form the SDK's `txIdString()`
+     * produces and the app sends: this id is what `txIdString()` gave for a real deposit mined in block 3518578. A
+     * `txNotFound` answer here means the app sends the id in a form SwapKit does not index.
+     */
+    @Test
+    fun trackAMinedMayaDepositByItsDisplayOrderId() =
+        runBlocking<Unit> {
+            assumeLiveApiTestsEnabled()
+
+            try {
+                provider.track(SwapkitTrackRequestDto(hash = MINED_MAYA_DEPOSIT_TX_ID, chainId = "zcash"))
+            } catch (e: ResponseWithSwapkitErrorException) {
+                throw AssertionError("the mined deposit must be indexed, got ${e.error.error}", e)
+            }
+        }
+
     private fun zecToBtcQuoteRequest() =
         SwapkitQuoteRequestDto(
             sellAsset = "ZEC.ZEC",
@@ -165,4 +182,9 @@ class KtorSwapkitApiProviderLiveTest {
             slippage = 2.0,
             providers = listOf("MAYACHAIN_STREAMING")
         )
+
+    private companion object {
+        /** A real Maya deposit, as `txIdString()` printed it; `/track` resolved it on 2026-10-15. */
+        const val MINED_MAYA_DEPOSIT_TX_ID = "9ff08d0ad1668ce5bc86ced1d73e30379729f18879f5ecf724cbc646778448cc"
+    }
 }

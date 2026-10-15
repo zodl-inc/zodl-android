@@ -63,7 +63,7 @@ class SwapDetailVM(
                     status =
                         TransactionDetailSwapStatusRowState(
                             title = stringRes(R.string.swapAndPay_status),
-                            status = swapData.status?.status,
+                            status = swapData.swapStatus,
                             mode = SWAP_INTO_ZEC
                         ),
                     depositTo = createDepositToState(swapData),
@@ -88,7 +88,7 @@ class SwapDetailVM(
                     errorFooter = mapper.createTransactionDetailErrorFooter(swapData.error),
                     infoFooter =
                         stringRes(R.string.deposits_info)
-                            .takeIf { swapData.status?.status == PENDING },
+                            .takeIf { swapData.swapStatus == PENDING },
                     primaryButton = createPrimaryButtonState(swapData, swapData.error),
                     onBack = ::onBack,
                 )

@@ -152,6 +152,86 @@ class SwapkitSwapDataSourceTrackTest {
             assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata(), tokens).status)
         }
 
+    /**
+     * A swap saved as completed stays completed when `/track` later answers `txNotFound` past the deadline, as during
+     * an indexer outage, with the saved amounts.
+     */
+    @Test
+    fun aCompletedRecordStaysCompletedWhenTheHashIsNoLongerIndexed() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
+            now = (Instant.ofEpochSecond(EXPIRATION) + Duration.ofHours(2)).toKotlinInstant()
+            val metadata = metadata().copy(status = SwapStatus.SUCCESS, amountOutFormatted = BigDecimal("0.0069"))
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(BigDecimal("0.1"), status.amountInFormatted)
+            assertEquals(BigDecimal("0.0069"), status.amountOutFormatted)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** A swap saved as refunded stays refunded when `/track` answers with the deposit alone. */
+    @Test
+    fun aRefundedRecordStaysRefundedOnADepositOnlyAnswer() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+
+            val status = dataSource.checkSwapStatus(metadata().copy(status = SwapStatus.REFUNDED), tokens)
+
+            assertEquals(SwapStatus.REFUNDED, status.status)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+        }
+
+    /**
+     * A swap saved as failed stays failed when `/track` describes the swap as still in progress, with the saved
+     * amounts rather than the answer's.
+     */
+    @Test
+    fun aFailedRecordIgnoresAnAnswerWithoutAnOutcome() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(
+                    type = SwapkitTrackType.SWAP,
+                    status = SwapkitTrackStatus.SWAPPING,
+                    fromAsset = "ZEC.ZEC",
+                    fromAmount = BigDecimal("0.2"),
+                    toAsset = "BTC.BTC",
+                    toAmount = BigDecimal("0.01"),
+                )
+            )
+
+            val status = dataSource.checkSwapStatus(metadata().copy(status = SwapStatus.FAILED), tokens)
+
+            assertEquals(SwapStatus.FAILED, status.status)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertNull(status.depositedAmountFormatted)
+        }
+
+    /** A swap saved with an outcome still takes another outcome `/track` reports. */
+    @Test
+    fun aRecordWithAnOutcomeStillTakesAnotherReportedOutcome() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")))
+
+            val status = dataSource.checkSwapStatus(metadata().copy(status = SwapStatus.FAILED), tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(BigDecimal("0.0069"), status.amountOutFormatted)
+        }
+
+    /** A pending swap whose hash is not indexed still expires past the deadline and grace. */
+    @Test
+    fun aPendingRecordStillExpiresWhenTheHashIsNotIndexed() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
+            now = (Instant.ofEpochSecond(EXPIRATION) + Duration.ofHours(2)).toKotlinInstant()
+
+            assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata(), tokens).status)
+        }
+
     /** Any other SwapKit error of `/track` still propagates. */
     @Test
     fun anotherTrackErrorPropagates() =

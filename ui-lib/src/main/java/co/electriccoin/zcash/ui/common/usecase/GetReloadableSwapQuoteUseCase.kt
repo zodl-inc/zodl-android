@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -62,4 +63,5 @@ data class SwapData(
     val isLoading: Boolean = data.isLoading
     val error: Exception? = data.error
     val metadata: TransactionSwapMetadata? = data.metadata
+    val swapStatus: SwapStatus? = data.swapStatus
 }

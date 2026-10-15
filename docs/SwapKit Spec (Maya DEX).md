@@ -106,8 +106,9 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
   minutes and one `/price` batch (30 s) serves every provider refreshing in the same cycle, so the shared API key
   sees about one `/price` call a minute.
   Each provider keeps its own catalog and asset cache (`swap_asset_metadata_cache_maya_v1` for Maya,
-  `swap_asset_metadata_cache_flashnet_v1` for Flashnet, NEAR keeps `swap_asset_metadata_cache_v1`); the SwapKit source lists every provider's assets side by side, each naming
-  its provider, so the aggregator merges them into composites with NEAR's.
+  `swap_asset_metadata_cache_flashnet_v1` for Flashnet, NEAR keeps `swap_asset_metadata_cache_v1`); the SwapKit
+  source lists every provider's assets side by side, each naming its provider, so the aggregator merges them into
+  composites with NEAR's.
 - Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
   plain-send path, and the shared vault `targetAddress` is never deposited to.
 - **`requestQuotes`** — rejects a gift card link first, then requires ZEC as the origin of every provider's
@@ -155,8 +156,9 @@ still reported against the right one; another provider's quote of the same reque
 its catalog, does not name it in `/v3/quote` and the swap info sheet shows no Flashnet logo. Re-enabling it is
 adding it back to `ALL`; `SwapProvider.FLASHNET`, its strings and its icon stay, so a Flashnet record still names
 its provider. While it is off, no asset cache is registered for it, and a leftover Flashnet swap record is never
-polled (neither in the activity list nor on the detail) and keeps its saved status. Once enabled, its catalog is loaded from `/tokens?provider=FLASHNET` and it is asked in the same
-`/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming `FLASHNET` alone is
+polled (neither in the activity list nor on the detail) and keeps its saved status, which the detail shows as it
+is rather than as a status still loading. Once enabled, its catalog is loaded from `/tokens?provider=FLASHNET` and
+it is asked in the same `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming `FLASHNET` alone is
 Flashnet's. The rest of this section describes it in that state.
 
 - **Safety.** A Flashnet quote goes through exactly Maya's checks: `/v3/swap` must answer `txHint:
@@ -296,9 +298,14 @@ decodes with it null.
   a `txNotFound` error (a hash SwapKit has not indexed: a deposit saved although its submission failed, one that
   expired unmined, or one just broadcast) leaves the swap `PENDING` — `EXPIRED` once the deadline plus one hour
   has passed, with the once-per-session re-check of an expired swap — and the detail, the activity row and the
-  support email render from the saved metadata alone. Only a swap-describing answer's status (`completed` → `SUCCESS`, `refunded` → `REFUNDED`,
-  `failed` → `FAILED`, `swapping` → `PROCESSING`, anything else `PENDING`), sold asset and amounts are used, and
-  only it is checked against the saved assets.
+  support email render from the saved metadata alone. Only a swap-describing answer's status (`completed` →
+  `SUCCESS`, `refunded` → `REFUNDED`, `failed` → `FAILED`, `swapping` → `PROCESSING`, anything else `PENDING`),
+  sold asset and amounts are used, and only it is checked against the saved assets. SwapKit logs a `txNotFound`
+  answer as a warning with the hash and the chain id, as a hash sent in the wrong form would get it too.
+- **A finished swap never moves back.** A swap saved as `SUCCESS`, `REFUNDED` or `FAILED` keeps that status, its
+  saved assets and its saved amounts whenever `/track` answers without an outcome: `txNotFound` (an indexer outage
+  or a pruned hash), a deposit-only answer, or a swap-describing answer still in progress. Opening the detail
+  therefore never rewrites it to `EXPIRED` or `PENDING`; an answer reporting another outcome is still taken.
 
 ---
 
@@ -343,4 +350,5 @@ decodes with it null.
 - Linear **MOB-1396** + Figma `191-17420`.
 - Codebase: `SwapkitSwapDataSource.kt`, `SwapkitProviderConfig.kt`, `SwapkitSwapMemo.kt`,
   `SwapAggregatorRepository.kt`, `SwapkitSwapRepositoryImpl.kt`, `SwapAssetCatalog.kt`,
-  `CreateSwapProposalUseCase.kt`, `SelectSwapProviderUseCase.kt`, `ExpiredSwapQuoteGuardUseCase.kt`, `ProcessSwapTransactionUseCase.kt`, `MetadataRepository.kt`.
+  `CreateSwapProposalUseCase.kt`, `SelectSwapProviderUseCase.kt`, `ExpiredSwapQuoteGuardUseCase.kt`,
+  `ProcessSwapTransactionUseCase.kt`, `MetadataRepository.kt`.

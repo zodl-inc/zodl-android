@@ -60,6 +60,8 @@ class GetSwapStatusUseCaseTest {
             assertFalse(result.isLoading)
             assertNull(result.error)
             assertEquals(status, result.status)
+            assertNull(result.savedStatus)
+            assertEquals(SwapStatus.SUCCESS, result.swapStatus)
             verify(exactly = 1) {
                 metadataRepository.updateSwap(
                     swapKey = "deposit",
@@ -131,6 +133,7 @@ class GetSwapStatusUseCaseTest {
             assertFalse(result.isLoading)
             assertEquals(failure, result.error)
             assertNull(result.status)
+            assertNull(result.swapStatus)
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any()) }
         }
 
@@ -154,7 +157,8 @@ class GetSwapStatusUseCaseTest {
 
     /**
      * A record of a provider no active source serves, such as one left by a provider that is switched off, is never
-     * looked up: its metadata is emitted with no status and no error, and the record keeps its saved status.
+     * looked up: its metadata is emitted with its saved status to show, no looked-up status and no error, so the
+     * detail shows the saved status rather than a status that keeps loading, and the record keeps it.
      */
     @Test
     fun aSwapOfAProviderNoSourceServesIsNotLookedUp() =
@@ -163,6 +167,7 @@ class GetSwapStatusUseCaseTest {
                 mockk<TransactionSwapMetadata> {
                     every { swapKey } returns "flashnettx"
                     every { provider } returns "flashnet"
+                    every { status } returns SwapStatus.SUCCESS
                 }
             val metadataRepository =
                 mockk<MetadataRepository>(relaxed = true) {
@@ -178,6 +183,8 @@ class GetSwapStatusUseCaseTest {
             assertFalse(result.isLoading)
             assertNull(result.error)
             assertNull(result.status)
+            assertEquals(SwapStatus.SUCCESS, result.savedStatus)
+            assertEquals(SwapStatus.SUCCESS, result.swapStatus)
             assertEquals(metadata, result.metadata)
             coVerify(exactly = 0) { swapRepository.checkSwapStatus(any()) }
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any()) }

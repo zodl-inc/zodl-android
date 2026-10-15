@@ -348,8 +348,13 @@ provider whose route the `/v3/quote` returned.
 
 `{depositAddress}` is a NEAR Intents lookup; for Maya's shared vault it answers `404 depositChannelNotFound`.
 An unknown `hash` answers `txNotFound`, which the app reads like a deposit-only answer (below): `PENDING`, then
-`EXPIRED` once the saved deadline plus the one-hour grace has passed. Every other error is surfaced. The app sends
-the SDK's `txIdString()` (display byte order, as explorers show it).
+`EXPIRED` once the saved deadline plus the one-hour grace has passed, and logs as a warning with the hash and the
+chain id. A swap saved as `SUCCESS`, `REFUNDED` or `FAILED` keeps its saved status on such an answer (below).
+Every other error is surfaced. The app sends the SDK's `txIdString()` (display byte order, as explorers show it),
+and `/track` resolves it: on 2026-10-15 the id `txIdString()` produced for a mined Maya deposit,
+`9ff08d0ad1668ce5bc86ced1d73e30379729f18879f5ecf724cbc646778448cc`, answered the deposit-only response below
+(block 3518578, `type` `native_send`). `KtorSwapkitApiProviderLiveTest` tracks that id when the live tests are
+enabled.
 
 ### Response (verified — real Maya swaps)
 
@@ -405,6 +410,9 @@ The app tells such an answer apart from one describing the swap (`describedSwap`
   asset or blank, an empty body. The swap stays `PENDING` (or `EXPIRED` once the saved deadline plus the one-hour
   grace has passed), its `status` is ignored, and the status is built from the saved metadata alone. It is never
   `SUCCESS` or `FAILED`, and never a destination-asset mismatch.
+- **A saved outcome is kept** — a swap saved as `SUCCESS`, `REFUNDED` or `FAILED` keeps that status with its saved
+  assets and amounts on every answer without an outcome: a deposit-only answer, `txNotFound`, or a swap-describing
+  answer still `pending` or `swapping`. An answer reporting an outcome is used as above.
 - Non-positive amounts (`-1`, `0`) and blank addresses are treated as missing, so the saved values stay.
 - `type`, `status` and `trackingStatus` decode leniently to the enums `SwapkitTrackType` (`swap`, `native_send`)
   and `SwapkitTrackStatus` (the values below), ignoring case: a value the app does not know decodes to `UNKNOWN`
@@ -446,7 +454,7 @@ fee, the amount sent, the destination and refund addresses and the quote-time US
 | `destinationAddress` | ✅ swap-describing `toAddress`, else 💾 saved `destinationAddress` |
 | `amountInFormatted` / `depositedAmountFormatted` | ✅ swap-describing `fromAmount`, else 💾 saved `amountInFormatted` / unset |
 | `amountOutFormatted` | ✅ swap-describing `toAmount` (last destination leg first), else 💾 the saved quote amount |
-| `status` | ✅ mapped from a swap-describing `status`; a deposit-only answer is `PENDING`/`EXPIRED` |
+| `status` | ✅ mapped from a swap-describing `status`; a deposit-only answer is `PENDING`/`EXPIRED`, or 💾 the saved `SUCCESS`/`REFUNDED`/`FAILED` |
 | `refundedFormatted` | ✅ `toAmount` of a `refunded` swap |
 | `amountInUsd` / `amountOutUsd` | 💾 saved `amountInUsd`/`amountOutUsd` (quote-time prices); 🟡 amounts × the loaded prices on older records |
 | `maxSlippage` | 💾 persisted slippage tolerance |
@@ -623,7 +631,8 @@ NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); 
 
 - **Ledger receiver** — confirm on a device that the SDK pays Maya's unified address through its Orchard
   receiver for a Ledger account (a Sapling output fails with `SaplingPresent`).
-- **Transaction id byte order** — confirm with a real deposit that `/track` resolves the display-order id.
+- ~~**Transaction id byte order**~~ — resolved 2026-10-15: `/track` resolves the display-order id the SDK's
+  `txIdString()` produces, as a real mined Maya deposit showed (§8).
 - **Refunds to a unified address** — confirm with SwapKit how a refund to the memo's unified address is paid.
 - **Memo short codes** — the app maps Maya's documented short names plus the live `c`; any other short code is
   rejected until mapped.
