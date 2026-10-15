@@ -12,7 +12,9 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -52,7 +54,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -67,6 +71,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The ViewModel-level counterpart of [SwapQuoteVMMapperTest]: the "Swap from" / "Pay from" row of a
@@ -335,6 +340,9 @@ class SwapQuoteVMTest {
         var pczt: Pczt? = null
         val pcztCreated = CompletableDeferred<Unit>()
         val createSwapProposal = createSwapProposal(account, proposals) { pczt }
+        val submitted = mutableListOf<TransactionProposal?>()
+        val submitProposal = mockk<SubmitProposalUseCase>()
+        coEvery { submitProposal() } coAnswers { submitted += proposals.value }
         val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
         coEvery { selectSwapProvider(SwapProvider.MAYA) } coAnswers {
             proposals.value = null
@@ -349,7 +357,8 @@ class SwapQuoteVMTest {
                 otherQuotes = listOf(quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")),
                 observedProposal = proposals,
                 selectSwapProvider = selectSwapProvider,
-                createSwapProposal = createSwapProposal
+                createSwapProposal = createSwapProposal,
+                submitProposal = submitProposal
             )
         collect(vm)
 
@@ -360,17 +369,208 @@ class SwapQuoteVMTest {
             .first { it.provider == SwapProvider.MAYA }
             .onClick()
 
+        assertSteady(vm)
+
+        confirmButton(vm).onClick()
+
         assertWaiting(vm)
+        assertTrue(submitted.isEmpty())
 
         pcztCreated.complete(Unit)
 
-        val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+        assertSteady(vm)
+        assertEquals(1, submitted.size)
+    }
+
+    /** A provider switch shorter than the loading delay never shows loading: Confirm stays as it was. */
+    @Test
+    fun aQuickSwitchKeepsConfirmSteady() =
+        runTest {
+            val nearQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val switch = switchableProviders(nearQuote, mayaQuote)
+            val vm = switch.vm()
+            val buttons = mutableListOf<Pair<Boolean, Boolean>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.state.collect { state ->
+                    (state as? SwapQuoteState.Success)?.primaryButton?.let { buttons += it.isEnabled to it.isLoading }
+                }
+            }
+            assertSteady(vm)
+
+            switch.select(vm, SwapProvider.MAYA)
+            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY - 1.milliseconds)
+            switch.build.complete(Unit)
+            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY)
+            runCurrent()
+
+            assertSteady(vm)
+            assertTrue(buttons.all { (isEnabled, isLoading) -> isEnabled && !isLoading }, buttons.toString())
+        }
+
+    /** A provider switch still rebuilding the proposal after the loading delay shows Confirm loading. */
+    @Test
+    fun aSlowSwitchShowsLoadingAfterTheDelay() =
+        runTest {
+            val switch =
+                switchableProviders(
+                    quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+                )
+            val vm = switch.vm()
+            collect(vm)
+
+            switch.select(vm, SwapProvider.MAYA)
+            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY - 1.milliseconds)
+            runCurrent()
+
+            assertSteady(vm)
+
+            advanceTimeBy(1.milliseconds)
+            runCurrent()
+
+            assertWaiting(vm)
+
+            switch.build.complete(Unit)
+
+            assertSteady(vm)
+        }
+
+    /**
+     * A Confirm tap during a switch shows loading at once, waits for the new provider's proposal and submits it
+     * exactly once, however often it is tapped; the previous provider's proposal is never submitted.
+     */
+    @Test
+    fun aTapDuringASwitchSubmitsTheNewProposalOnce() =
+        runTest {
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val switch =
+                switchableProviders(quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"), mayaQuote)
+            val vm = switch.vm()
+            collect(vm)
+
+            switch.select(vm, SwapProvider.MAYA)
+            confirmButton(vm).onClick()
+            confirmButton(vm).onClick()
+
+            assertWaiting(vm)
+            assertTrue(switch.submitted.isEmpty())
+
+            switch.build.complete(Unit)
+
+            assertEquals(1, switch.submitted.size)
+            assertTrue(assertNotNull(switch.submitted.single()).pays(mayaQuote))
+            assertSteady(vm)
+        }
+
+    /** A Confirm tap during a switch whose proposal build fails submits nothing. */
+    @Test
+    fun aTapDuringAFailedSwitchIsDropped() =
+        runTest {
+            val switch =
+                switchableProviders(
+                    quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    quote(provider = SwapProvider.MAYA, depositAddress = "u1maya"),
+                    isBuildFailing = true
+                )
+            val vm = switch.vm()
+            collect(vm)
+
+            switch.select(vm, SwapProvider.MAYA)
+            confirmButton(vm).onClick()
+            switch.build.complete(Unit)
+
+            assertTrue(switch.submitted.isEmpty())
+        }
+
+    /** A Confirm tap during a switch is dropped once another provider is picked before the switch finished. */
+    @Test
+    fun aTapIsDroppedWhenAnotherProviderIsPickedMeanwhile() =
+        runTest {
+            val switch =
+                switchableProviders(
+                    quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit"),
+                    quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+                )
+            val vm = switch.vm()
+            collect(vm)
+
+            switch.select(vm, SwapProvider.MAYA)
+            confirmButton(vm).onClick()
+            switch.select(vm, SwapProvider.NEAR)
+            switch.build.complete(Unit)
+
+            assertTrue(switch.submitted.isEmpty())
+            assertSteady(vm)
+        }
+
+    /**
+     * Two Zashi providers whose quotes [select] switches between: a selection shows the picked quote, drops the
+     * proposal and builds the picked quote's once [build] completes, unless [isBuildFailing]. Every submission
+     * records the proposal held at that moment in [submitted].
+     */
+    private inner class SwitchableProviders(
+        private val initial: FakeSwapQuote,
+        private val other: FakeSwapQuote,
+        private val isBuildFailing: Boolean,
+    ) {
+        val build = CompletableDeferred<Unit>()
+        val submitted = mutableListOf<SwapTransactionProposal?>()
+        private val shown = MutableStateFlow<SwapQuoteData?>(SwapQuoteData.Success(quote = initial))
+        private lateinit var proposals: MutableStateFlow<TransactionProposal?>
+
+        suspend fun vm(): SwapQuoteVM {
+            proposals = MutableStateFlow(proposal(initial))
+            val submitProposal = mockk<SubmitProposalUseCase>()
+            coEvery { submitProposal() } coAnswers { submitted += proposals.value as? SwapTransactionProposal }
+            val selectSwapProvider = mockk<SelectSwapProviderUseCase>()
+            coEvery { selectSwapProvider(any()) } coAnswers {
+                val picked = if (firstArg<SwapProvider>() == initial.provider) initial else other
+                shown.value = SwapQuoteData.Success(quote = picked)
+                proposals.value = null
+                build.await()
+                if (!isBuildFailing) proposals.value = proposal(picked)
+            }
+            return vm(
+                account = zashi(),
+                shownQuote = initial,
+                otherQuotes = listOf(other),
+                shownQuoteData = shown,
+                observedProposal = proposals,
+                selectSwapProvider = selectSwapProvider,
+                createSwapProposal =
+                    mockk(relaxed = true) {
+                        coEvery { isBuilt(any()) } answers {
+                            (proposals.value as? SwapTransactionProposal)?.pays(firstArg()) == true
+                        }
+                    },
+                submitProposal = submitProposal
+            )
+        }
+
+        fun select(vm: SwapQuoteVM, provider: SwapProvider) =
+            assertNotNull((vm.state.value as SwapQuoteState.Success).comparison)
+                .rows
+                .first { it.provider == provider }
+                .onClick()
+    }
+
+    private fun switchableProviders(
+        initial: FakeSwapQuote,
+        other: FakeSwapQuote,
+        isBuildFailing: Boolean = false
+    ) = SwitchableProviders(initial, other, isBuildFailing)
+
+    private fun confirmButton(vm: SwapQuoteVM) = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+
+    private fun assertSteady(vm: SwapQuoteVM) {
+        val button = confirmButton(vm)
         assertTrue(button.isEnabled)
         assertFalse(button.isLoading)
     }
 
     private fun assertWaiting(vm: SwapQuoteVM) {
-        val button = (assertNotNull(vm.state.value) as SwapQuoteState.Success).primaryButton
+        val button = confirmButton(vm)
         assertFalse(button.isEnabled)
         assertTrue(button.isLoading)
     }
@@ -422,10 +622,12 @@ class SwapQuoteVMTest {
         shownQuote: FakeSwapQuote = FakeSwapQuote(destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT),
         otherQuotes: List<FakeSwapQuote> = emptyList(),
         proposal: TransactionProposal? = null,
+        shownQuoteData: Flow<SwapQuoteData?> = MutableStateFlow(SwapQuoteData.Success(quote = shownQuote)),
         observedProposal: Flow<TransactionProposal?> = flowOf(proposal),
         selectSwapProvider: SelectSwapProviderUseCase = mockk(relaxed = true),
         createSwapProposal: CreateSwapProposalUseCase =
             mockk(relaxed = true) { coEvery { isBuilt(any()) } returns true },
+        submitProposal: SubmitProposalUseCase = mockk<SubmitProposalUseCase>(relaxed = true),
     ) = SwapQuoteVM(
         observeProposal =
             mockk {
@@ -441,15 +643,17 @@ class SwapQuoteVMTest {
             },
         swapRepository =
             mockk<SwapAggregatorRepository>(relaxed = true) {
-                val success = SwapQuoteData.Success(quote = shownQuote)
-                every { quote } returns MutableStateFlow(success)
+                every { quote } returns shownQuoteData
                 every { quotes } returns
-                    MutableStateFlow(listOf(success) + otherQuotes.map { SwapQuoteData.Success(quote = it) })
+                    MutableStateFlow(
+                        listOf(SwapQuoteData.Success(quote = shownQuote)) +
+                            otherQuotes.map { SwapQuoteData.Success(quote = it) }
+                    )
             },
         cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true),
         cancelSwap = mockk<CancelSwapUseCase>(relaxed = true),
         swapQuoteSuccessMapper = SwapQuoteVMMapper(),
-        submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
+        submitProposal = submitProposal,
         selectSwapProvider = selectSwapProvider,
         createSwapProposal = createSwapProposal,
         navigationRouter = mockk<NavigationRouter>(relaxed = true),

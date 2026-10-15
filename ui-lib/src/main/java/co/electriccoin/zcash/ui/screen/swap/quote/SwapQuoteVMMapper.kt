@@ -56,8 +56,8 @@ internal class SwapQuoteVMMapper {
                 primaryButton =
                     ButtonState(
                         text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_confirm),
-                        isEnabled = isConfirmable,
-                        isLoading = !isConfirmable,
+                        isEnabled = isConfirmable || isSwitchingProvider,
+                        isLoading = !isConfirmable && !isSwitchingProvider,
                         onClick = {
                             if (quote.destinationAsset.isZCashAsset) {
                                 onNavigateToOnRampSwap()

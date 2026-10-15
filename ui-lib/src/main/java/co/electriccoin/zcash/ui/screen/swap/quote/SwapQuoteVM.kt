@@ -37,6 +37,7 @@ import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArg
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,6 +54,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 internal class SwapQuoteVM(
@@ -81,18 +84,35 @@ internal class SwapQuoteVM(
      */
     private val isSelectingProvider = MutableStateFlow(false)
 
+    private var confirmLoadingDelayJob: Job? = null
+
+    /** Whether the running provider selection has outlasted [CONFIRM_LOADING_DELAY], so Confirm shows loading. */
+    private val isSelectionSlow = MutableStateFlow(false)
+
+    /** Whether a Confirm tap made during a provider selection waits for that selection to finish. */
+    private val isConfirmPending = MutableStateFlow(false)
+
+    private val providerSwitch =
+        combine(isSelectingProvider, isSelectionSlow, isConfirmPending) { isSelecting, isSlow, isPending ->
+            when {
+                !isSelecting -> ProviderSwitch.NONE
+                isSlow || isPending -> ProviderSwitch.LOADING
+                else -> ProviderSwitch.QUIET
+            }
+        }
+
     val state: StateFlow<SwapQuoteState?> =
         combine(
             swapRepository.quote.filterNotNull(),
             swapRepository.quotes,
             observeProposal.observeNullable(),
             observeSelectedWalletAccount.require(),
-            isSelectingProvider,
-        ) { quote, quotes, proposal, account, isSelecting ->
+            providerSwitch,
+        ) { quote, quotes, proposal, account, switch ->
             when (quote) {
                 SwapQuoteData.Loading -> null
                 is SwapQuoteData.Error -> createErrorState(quote)
-                is SwapQuoteData.Success -> createState(proposal, quote, quotes, account, isSelecting)
+                is SwapQuoteData.Success -> createState(proposal, quote, quotes, account, switch)
             }
         }.stateIn(
             scope = viewModelScope,
@@ -115,14 +135,15 @@ internal class SwapQuoteVM(
     /**
      * Only a proposal that pays the quote on screen is shown, and Confirm turns on only once that proposal is
      * fully built (see [CreateSwapProposalUseCase.isBuilt]): for a Keystone or Ledger account, with its PCZT.
-     * While a provider selection still builds it, the screen shows the quote with Confirm loading.
+     * While a provider selection still builds it, Confirm keeps its normal look for [CONFIRM_LOADING_DELAY] and
+     * shows loading after that, or as soon as the user taps it (see [confirm]).
      */
     private suspend fun createState(
         proposal: TransactionProposal?,
         quote: SwapQuoteData.Success,
         quotes: List<SwapQuoteData>?,
         account: WalletAccount,
-        isSelecting: Boolean,
+        switch: ProviderSwitch,
     ): SwapQuoteState.Success =
         swapQuoteSuccessMapper.createState(
             state =
@@ -130,7 +151,8 @@ internal class SwapQuoteVM(
                     proposal = (proposal as? SwapTransactionProposal)?.takeIf { it.pays(quote.quote) },
                     quote = quote.quote,
                     account = account,
-                    isProposalBuilt = !isSelecting && createSwapProposal.isBuilt(quote.quote)
+                    isProposalBuilt = switch == ProviderSwitch.NONE && createSwapProposal.isBuilt(quote.quote),
+                    isSwitchingProvider = switch == ProviderSwitch.QUIET
                 ),
             successQuotes = quotes?.filterIsInstance<SwapQuoteData.Success>()?.map { it.quote }.orEmpty(),
             onBack = ::onBack,
@@ -145,12 +167,22 @@ internal class SwapQuoteVM(
      * starts. The wait cannot be cancelled: a selection cancelled while it waits still waits for every older one,
      * whose native build keeps running after its cancellation and clears the proposals when it stops, so two never
      * build proposals at once and an older selection never clears the proposal of a newer one.
+     *
+     * Confirm shows loading only once selections have run without a break for [CONFIRM_LOADING_DELAY], so a quick
+     * rebuild never makes it flicker.
      */
     private fun onSelectProvider(provider: SwapProvider) {
         val previous = selectProviderJob
         if (previous?.isActive == true && selectingProvider == provider) return
         selectingProvider = provider
         val generation = ++selectionGeneration
+        if (!isSelectingProvider.value) {
+            confirmLoadingDelayJob =
+                viewModelScope.launch {
+                    delay(CONFIRM_LOADING_DELAY)
+                    isSelectionSlow.update { true }
+                }
+        }
         isSelectingProvider.update { true }
         selectProviderJob =
             viewModelScope.launch {
@@ -159,12 +191,48 @@ internal class SwapQuoteVM(
                     ensureActive()
                     selectSwapProvider(provider)
                 } finally {
-                    if (generation == selectionGeneration) isSelectingProvider.update { false }
+                    if (generation == selectionGeneration) {
+                        confirmLoadingDelayJob?.cancel()
+                        isSelectionSlow.update { false }
+                        isSelectingProvider.update { false }
+                    }
                 }
             }
     }
 
-    private fun onNavigateToOnRampSwap() = navigationRouter.forward(ORSwapConfirmationArgs)
+    private fun onNavigateToOnRampSwap() = confirm { navigationRouter.forward(ORSwapConfirmationArgs) }
+
+    /**
+     * Runs [action] right away when no provider selection is running. A tap during a selection waits for it
+     * instead, with Confirm loading, and runs [action] only if no newer selection started meanwhile and the quote
+     * then shown is the selected provider's, with its whole deposit proposal built (for Keystone and Ledger, with
+     * its PCZT); otherwise the tap is dropped. Further taps while one waits are ignored, so it runs [action] once.
+     */
+    private fun confirm(action: suspend () -> Unit) {
+        val selection = selectProviderJob
+        if (selection?.isActive != true) {
+            viewModelScope.launch { action() }
+            return
+        }
+        if (isConfirmPending.value) return
+        val generation = selectionGeneration
+        val provider = selectingProvider
+        isConfirmPending.update { true }
+        viewModelScope.launch {
+            val isReady =
+                try {
+                    selection.join()
+                    val shown = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote
+                    generation == selectionGeneration &&
+                        shown != null &&
+                        shown.provider == provider &&
+                        (shown.destinationAsset.isZCashAsset || createSwapProposal.isBuilt(shown))
+                } finally {
+                    isConfirmPending.update { false }
+                }
+            if (isReady) action()
+        }
+    }
 
     private fun createErrorState(quote: SwapQuoteData.Error): SwapQuoteState.Error {
         val message =
@@ -232,21 +300,41 @@ internal class SwapQuoteVM(
 
     private fun onBackDuringError() = cancelSwapQuote()
 
-    private fun onSubmitQuoteClick() = viewModelScope.launch { submitProposal() }
+    private fun onSubmitQuoteClick() = confirm { submitProposal() }
 
     private fun onCancelPaymentClick() = cancelSwap()
+
+    /** The provider selection Confirm has to account for. */
+    private enum class ProviderSwitch {
+        /** No selection is running. */
+        NONE,
+
+        /** A selection is running briefly and no Confirm tap waits for it: Confirm keeps its normal look. */
+        QUIET,
+
+        /** A selection has run past [CONFIRM_LOADING_DELAY], or a Confirm tap waits for it. */
+        LOADING
+    }
+
+    internal companion object {
+        /** How long a provider selection may rebuild the proposal before Confirm shows loading. */
+        val CONFIRM_LOADING_DELAY: Duration = 300.milliseconds
+    }
 }
 
 /**
  * @param proposal the deposit proposal of [quote], or null while none that pays it exists yet.
  * @param isProposalBuilt whether the whole deposit proposal of [quote] is built and no provider selection is
  * running: for a Keystone or Ledger account, its PCZT exists too.
+ * @param isSwitchingProvider whether a provider selection is rebuilding the proposal briefly, with no Confirm tap
+ * waiting for it: Confirm stays enabled without loading, and a tap waits for the rebuild.
  */
 internal data class SwapQuoteInternalState(
     val proposal: SwapTransactionProposal?,
     val quote: SwapQuote,
     val account: WalletAccount,
     val isProposalBuilt: Boolean,
+    val isSwitchingProvider: Boolean = false,
 ) {
     /**
      * Whether Confirm can be pressed: a swap into ZEC needs no proposal, every other quote needs the fully built
