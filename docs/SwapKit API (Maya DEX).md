@@ -561,11 +561,13 @@ timestamp}`; `metadata` is a **required** boolean.)
 
 ### Building the token list
 
-`getSupportedTokens(provider)` fetches `/tokens?provider=MAYACHAIN` (the provider's namespace) and
-`POST /price` on every call, which `SwapRepository.requestRefreshAssets()` makes on a 30 s loop for every
-provider. The SwapKit repository keeps one priced list and one asset metadata cache per provider and lists them
-side by side; the data source keeps only each provider's asset identifiers for the memo guard. A dedicated metadata cache that refreshes
-`/price` alone is a possible optimisation, not part of the shipped design.
+`getSupportedTokens(provider)` returns `/tokens?provider=MAYACHAIN` (the provider's namespace) priced by
+`POST /price`. Every install shares one SwapKit API key and its rate limit, so the SwapKit catalogs refresh every
+60 s (NEAR's stay at 30 s), each provider's `/tokens` list is reused for 10 minutes, and one `/price` batch names
+the offered identifiers of every provider whose list has loaded and serves them all for 30 s: the providers
+refreshing in the same cycle share one `/price` call. The steady load is about one `/price` call a minute and one
+`/tokens` call per provider every ten minutes. A failed call is never reused, so a retry asks again. The SwapKit
+repository keeps one priced list and one asset metadata cache per provider and lists them side by side.
 
 **Use `/tokens?provider=MAYACHAIN` as the asset source — not `/swapTo`/`/swapFrom`.** Verified
 (2026-06-29): the directional endpoints **cannot be scoped to Maya** (the `provider`/`providers` query

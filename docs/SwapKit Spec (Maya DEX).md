@@ -102,6 +102,9 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
 | `trackChainId` (`/track` `chainId`) | `zcash` | `zcash` |
 
 - **`getSupportedTokens(provider)`** — `/tokens?provider=<namespace>` enriched with `POST /price`, per provider.
+  The SwapKit catalogs refresh every 60 s (NEAR's every 30 s); a provider's `/tokens` list is reused for 10
+  minutes and one `/price` batch (30 s) serves every provider refreshing in the same cycle, so the shared API key
+  sees about one `/price` call a minute.
   Each provider keeps its own catalog and asset cache (`swap_asset_metadata_cache_maya_v1` for Maya,
   `swap_asset_metadata_cache_flashnet_v1` for Flashnet, NEAR keeps `swap_asset_metadata_cache_v1`); the SwapKit source lists every provider's assets side by side, each naming
   its provider, so the aggregator merges them into composites with NEAR's.

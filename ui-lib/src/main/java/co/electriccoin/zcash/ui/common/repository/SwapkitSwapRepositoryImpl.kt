@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The SwapKit quote source: the quotes and assets of every liquidity provider SwapKit routes. A request asks all
@@ -44,7 +45,11 @@ import java.math.BigDecimal
  * its own, and a rejection reports the provider it came from.
  *
  * Every provider keeps its own asset catalog and cache; [assets] lists their assets side by side, each naming its
- * provider, so the aggregator merges them with the other source's into composites. Every SwapKit-routed provider
+ * provider, so the aggregator merges them with the other source's into composites. The catalogs refresh every
+ * [SWAPKIT_ASSET_REFRESH_INTERVAL] rather than NEAR's 30 s, because every install shares one SwapKit API key and
+ * its rate limit: each refresh reuses a provider's `/tokens` list for ten minutes and the providers refreshing
+ * together share one `/price` call (see [SwapkitSwapDataSource.getSupportedTokens]), so the steady load is about one
+ * `/price` call a minute and one `/tokens` call per provider every ten minutes. Every SwapKit-routed provider
  * sells ZEC with an exact input only, so exact-output payments and swaps into ZEC are unsupported here.
  */
 @Suppress("TooManyFunctions")
@@ -64,7 +69,8 @@ class SwapkitSwapRepositoryImpl(
             SwapAssetCatalog(
                 loadTokens = { swapDataSource.getSupportedTokens(provider) },
                 swapAssetCacheProvider = swapAssetCacheProviders.getValue(provider),
-                scope = { scope }
+                scope = { scope },
+                refreshInterval = SWAPKIT_ASSET_REFRESH_INTERVAL
             )
         }
 
@@ -302,3 +308,6 @@ private fun mergeProviderAssets(providerSnapshots: List<SwapAssetsData>): SwapAs
     val isErrorShown = !merged.isLoading && !merged.hasUsableLivePrices
     return merged.copy(error = snapshots.firstNotNullOfOrNull { it.error }.takeIf { isErrorShown })
 }
+
+/** The pause between two periodic refreshes of a SwapKit provider's catalog, which keeps its prices current. */
+internal val SWAPKIT_ASSET_REFRESH_INTERVAL = 60.seconds

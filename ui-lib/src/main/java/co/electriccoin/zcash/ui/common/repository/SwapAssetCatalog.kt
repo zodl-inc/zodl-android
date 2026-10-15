@@ -14,20 +14,24 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * The supported-asset catalog of one swap provider: loaded by [loadTokens], kept in [assets], refreshed every
- * [ASSET_REFRESH_INTERVAL] while a periodic refresh is requested, and hydrated from (and persisted to) the provider's
+ * [refreshInterval] while a periodic refresh is requested, and hydrated from (and persisted to) the provider's
  * own [swapAssetCacheProvider]. A swap repository holds one catalog per provider it quotes.
  *
  * @param scope the scope the refresh jobs run on, read whenever one starts so a repository's test seam replacing its
  * scope after construction also applies here.
+ * @param refreshInterval the pause between two periodic refreshes, [ASSET_REFRESH_INTERVAL] unless the provider's
+ * API asks for less frequent calls.
  */
 internal class SwapAssetCatalog(
     private val loadTokens: suspend () -> List<SwapAsset>,
     private val swapAssetCacheProvider: SwapAssetCacheProvider,
     private val scope: () -> CoroutineScope,
+    private val refreshInterval: Duration = ASSET_REFRESH_INTERVAL,
 ) {
     val assets = MutableStateFlow(SwapAssetsData())
 
@@ -83,7 +87,7 @@ internal class SwapAssetCatalog(
                                         }
                                     }
                                 if (!continueRefreshing) break
-                                delay(ASSET_REFRESH_INTERVAL)
+                                delay(refreshInterval)
                             } while (true)
                         }.also { launchedJob ->
                             launchedJob.invokeOnCompletion {
@@ -191,4 +195,5 @@ internal class SwapAssetCatalog(
     }
 }
 
-private val ASSET_REFRESH_INTERVAL = 30.seconds
+/** The default pause between two periodic catalog refreshes, NEAR's. */
+internal val ASSET_REFRESH_INTERVAL = 30.seconds
