@@ -172,16 +172,65 @@ class SwapkitSwapDataSourceTrackTest {
             requireStatusMatchesMetadata(status, metadata)
         }
 
-    /** A swap saved as refunded stays refunded when `/track` answers with the deposit alone. */
+    /**
+     * A swap saved as refunded stays refunded when `/track` answers with the deposit alone, with the refunded amount
+     * saved when the refund was first reported.
+     */
     @Test
     fun aRefundedRecordStaysRefundedOnADepositOnlyAnswer() =
         runBlocking<Unit> {
             givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+            val metadata =
+                metadata().copy(status = SwapStatus.REFUNDED, refundedAmountFormatted = BigDecimal("0.0987"))
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.REFUNDED, status.status)
+            assertEquals(BigDecimal("0.0987"), status.refundedFormatted)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+        }
+
+    /** A swap saved as refunded without a refunded amount, as before the amount was saved, reports none. */
+    @Test
+    fun aRefundedRecordWithoutASavedAmountReportsNoRefundedAmount() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
 
             val status = dataSource.checkSwapStatus(metadata().copy(status = SwapStatus.REFUNDED), tokens)
 
             assertEquals(SwapStatus.REFUNDED, status.status)
-            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertNull(status.refundedFormatted)
+        }
+
+    /** A saved refunded amount is not reported once the swap is reported with another outcome. */
+    @Test
+    fun aSavedRefundedAmountIsNotReportedForAnotherOutcome() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")))
+            val metadata =
+                metadata().copy(status = SwapStatus.REFUNDED, refundedAmountFormatted = BigDecimal("0.0987"))
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertNull(status.refundedFormatted)
+        }
+
+    /**
+     * A swap saved as expired, its deposit unseen past the deadline, still takes a completion `/track` reports
+     * later, with the amount actually received: expired is no outcome, so a late swap is corrected.
+     */
+    @Test
+    fun anExpiredRecordStillTakesALateCompletion() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0068")))
+            now = (Instant.ofEpochSecond(EXPIRATION) + Duration.ofHours(2)).toKotlinInstant()
+
+            val status = dataSource.checkSwapStatus(metadata().copy(status = SwapStatus.EXPIRED), tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(BigDecimal("0.0068"), status.amountOutFormatted)
             assertEquals(DESTINATION, status.destinationAddress?.address)
         }
 

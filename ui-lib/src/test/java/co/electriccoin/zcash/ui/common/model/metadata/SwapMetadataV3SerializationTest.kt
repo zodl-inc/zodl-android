@@ -39,6 +39,7 @@ class SwapMetadataV3SerializationTest {
         assertNull(record.fromAssetId)
         assertNull(record.toAssetId)
         assertNull(record.quotedAmountOutFormatted)
+        assertNull(record.refundedAmountFormatted)
         assertEquals("t1neardeposit", record.swapKey)
     }
 
@@ -61,6 +62,7 @@ class SwapMetadataV3SerializationTest {
             "fromAssetId",
             "toAssetId",
             "quotedAmountOutFormatted",
+            "refundedAmountFormatted",
             "swapKey"
         ).forEach {
             assertFalse(encoded.contains("\"$it\""), "$it must not be written: $encoded")
@@ -89,6 +91,7 @@ class SwapMetadataV3SerializationTest {
                     fromAssetId = "ZEC.ZEC",
                     toAssetId = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48",
                     quotedAmountOutFormatted = BigDecimal("0.007"),
+                    refundedAmountFormatted = BigDecimal("0.0987"),
                 )
 
         assertEquals(record, Json.decodeFromString<SwapMetadataV3>(Json.encodeToString(record)))
@@ -120,10 +123,11 @@ class SwapMetadataV3SerializationTest {
                     fromAssetId = "ZEC.ZEC",
                     toAssetId = "BTC.BTC",
                     quotedAmountOutFormatted = BigDecimal("0.007"),
+                    refundedAmountFormatted = BigDecimal("0.0987"),
                 )
             )
 
-        listOf("fromAssetId", "toAssetId", "quotedAmountOutFormatted").forEach {
+        listOf("fromAssetId", "toAssetId", "quotedAmountOutFormatted", "refundedAmountFormatted").forEach {
             assertTrue(encoded.contains("\"$it\""), "$it must be written: $encoded")
         }
     }

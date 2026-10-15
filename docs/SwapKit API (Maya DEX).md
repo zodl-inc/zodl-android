@@ -351,10 +351,10 @@ An unknown `hash` answers `txNotFound`, which the app reads like a deposit-only 
 `EXPIRED` once the saved deadline plus the one-hour grace has passed, and logs as a warning with the hash and the
 chain id. A swap saved as `SUCCESS`, `REFUNDED` or `FAILED` keeps its saved status on such an answer (below).
 Every other error is surfaced. The app sends the SDK's `txIdString()` (display byte order, as explorers show it),
-and `/track` resolves it: on 2026-10-15 the id `txIdString()` produced for a mined Maya deposit,
-`9ff08d0ad1668ce5bc86ced1d73e30379729f18879f5ecf724cbc646778448cc`, answered the deposit-only response below
-(block 3518578, `type` `native_send`). `KtorSwapkitApiProviderLiveTest` tracks that id when the live tests are
-enabled.
+and `/track` resolves it: on 2026-10-15 the id `txIdString()` produced for a mined Maya deposit, `9ff08d0a…448cc`
+(redacted here), answered the deposit-only response below (block 3518578, `type` `native_send`).
+`KtorSwapkitApiProviderLiveTest` tracks such an id, read from the `ZCASH_LIVE_MAYA_DEPOSIT_TX_ID` env var, when
+the live tests are enabled.
 
 ### Response (verified — real Maya swaps)
 
@@ -455,7 +455,7 @@ fee, the amount sent, the destination and refund addresses and the quote-time US
 | `amountInFormatted` / `depositedAmountFormatted` | ✅ swap-describing `fromAmount`, else 💾 saved `amountInFormatted` / unset |
 | `amountOutFormatted` | ✅ swap-describing `toAmount` (last destination leg first), else 💾 the saved quote amount |
 | `status` | ✅ mapped from a swap-describing `status`; a deposit-only answer is `PENDING`/`EXPIRED`, or 💾 the saved `SUCCESS`/`REFUNDED`/`FAILED` |
-| `refundedFormatted` | ✅ `toAmount` of a `refunded` swap |
+| `refundedFormatted` | ✅ `toAmount` of a `refunded` swap, else 💾 the saved `refundedAmountFormatted` of a swap saved as `REFUNDED` |
 | `amountInUsd` / `amountOutUsd` | 💾 saved `amountInUsd`/`amountOutUsd` (quote-time prices); 🟡 amounts × the loaded prices on older records |
 | `maxSlippage` | 💾 persisted slippage tolerance |
 | `amountInFee` | 💾 saved `totalFees` in ZEC (network fee + every itemised provider fee, as the review screen showed), else the affiliate fee |

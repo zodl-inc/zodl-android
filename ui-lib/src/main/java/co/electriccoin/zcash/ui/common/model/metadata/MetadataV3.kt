@@ -164,6 +164,13 @@ data class SwapMetadataV3(
     @SerialName("quotedAmountOutFormatted")
     @Serializable(BigDecimalSerializer::class)
     val quotedAmountOutFormatted: BigDecimal? = null,
+    /**
+     * The amount refunded, in units of the origin asset, saved when the provider reports the swap refunded, so the
+     * refund keeps its amount when a later answer no longer reports it.
+     */
+    @SerialName("refundedAmountFormatted")
+    @Serializable(BigDecimalSerializer::class)
+    val refundedAmountFormatted: BigDecimal? = null,
 ) {
     @Transient
     val totalFeesUsd: BigDecimal = checkNotNull(totalFeesUsdInternal ?: totalUSDFeesInternal)

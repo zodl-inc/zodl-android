@@ -86,7 +86,8 @@ interface MetadataRepository {
 
     /**
      * A background write from swap status polling, to the swap whose [TransactionSwapMetadata.swapKey] is
-     * [swapKey]: a failure is only logged.
+     * [swapKey]: a failure is only logged. A [refundedAmountFormatted] is saved only with a [SwapStatus.REFUNDED]
+     * status, and a null one keeps the amount saved before.
      */
     fun updateSwap(
         swapKey: String,
@@ -95,6 +96,7 @@ interface MetadataRepository {
         mode: SwapMode,
         origin: SwapAsset,
         destination: SwapAsset,
+        refundedAmountFormatted: BigDecimal? = null,
     )
 
     // fun deleteSwap(depositAddress: String)
@@ -206,6 +208,7 @@ class MetadataRepositoryImpl(
         mode: SwapMode,
         origin: SwapAsset,
         destination: SwapAsset,
+        refundedAmountFormatted: BigDecimal?,
     ) = updateMetadata {
         metadataDataSource.updateSwap(
             swapKey = swapKey,
@@ -218,7 +221,8 @@ class MetadataRepositoryImpl(
             destination =
                 simpleSwapAssetProvider
                     .get(tokenTicker = destination.tokenTicker, chainTicker = destination.chainTicker),
-            key = it
+            key = it,
+            refundedAmountFormatted = refundedAmountFormatted,
         )
     }
 
@@ -302,6 +306,7 @@ class MetadataRepositoryImpl(
             originAssetId = fromAssetId,
             destinationAssetId = toAssetId,
             quotedAmountOutFormatted = quotedAmountOutFormatted,
+            refundedAmountFormatted = refundedAmountFormatted,
         )
     }
 
@@ -430,7 +435,8 @@ data class TransactionMetadata(
  * the quote's prices, so a swap keeps showing what it was worth when it was made. [originAssetId] and
  * [destinationAssetId] are the provider's identifiers of both assets, which tell apart two assets sharing a ticker
  * and a chain that [origin] and [destination] cannot; [quotedAmountOutFormatted] is the amount the quote expected,
- * kept apart from [amountOutFormatted], which becomes the amount actually received.
+ * kept apart from [amountOutFormatted], which becomes the amount actually received. [refundedAmountFormatted] is the
+ * amount refunded, saved when the provider reports the swap refunded.
  */
 data class TransactionSwapMetadata(
     val depositAddress: String,
@@ -457,6 +463,7 @@ data class TransactionSwapMetadata(
     val originAssetId: String? = null,
     val destinationAssetId: String? = null,
     val quotedAmountOutFormatted: BigDecimal? = null,
+    val refundedAmountFormatted: BigDecimal? = null,
 ) {
     /** The identity of this swap; see [swapMetadataKey]. */
     val swapKey: String

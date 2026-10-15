@@ -84,14 +84,14 @@ fun SendSwap(state: SendSwapState, modifier: Modifier = Modifier) {
                 exit = shrinkVertically(shrinkTowards = Alignment.Top)
             ) {
                 Column {
-                    if (state.status == SwapStatus.REFUNDED) {
+                    if (state.status == SwapStatus.REFUNDED && state.refundedAmount != null) {
                         ZashiHorizontalDivider(thickness = 2.dp)
                         TransactionDetailInfoRow(
                             modifier = Modifier.fillMaxWidth(),
                             state =
                                 TransactionDetailInfoRowState(
                                     title = stringRes(R.string.swapAndPay_refundedAmount),
-                                    message = state.refundedAmount?.withStyle(),
+                                    message = state.refundedAmount.withStyle(),
                                 )
                         )
                     }

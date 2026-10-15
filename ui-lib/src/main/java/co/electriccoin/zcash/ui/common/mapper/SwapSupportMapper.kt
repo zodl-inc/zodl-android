@@ -24,10 +24,13 @@ import java.time.ZoneId
 import kotlin.time.toJavaInstant
 
 class SwapSupportMapper {
-    /** The message the swap screens show for the status of [swap]. */
+    /**
+     * The message the swap screens show for the status of [swap], the saved status of a swap that is never looked
+     * up included (see [SwapQuoteStatusData.swapStatus]).
+     */
     fun getMessage(swap: SwapQuoteStatusData?): ZashiMessageState? {
         val quoteStatus = swap?.status
-        return when (quoteStatus?.status) {
+        return when (swap?.swapStatus) {
             SwapStatus.REFUNDED -> {
                 ZashiMessageState(
                     title = stringRes(R.string.swapAndPay_refundTitle),
@@ -53,11 +56,13 @@ class SwapSupportMapper {
             }
 
             SwapStatus.INCOMPLETE_DEPOSIT -> {
-                quoteStatus.amountInFormatted?.let { createIncompleteDepositMessage(quoteStatus, it) }
+                quoteStatus?.let { status ->
+                    status.amountInFormatted?.let { createIncompleteDepositMessage(status, it) }
+                }
             }
 
             SwapStatus.PROCESSING -> {
-                if (isProcessingLongEnough(quoteStatus)) {
+                if (quoteStatus != null && isProcessingLongEnough(quoteStatus)) {
                     ZashiMessageState(
                         title = stringRes(R.string.swapToZec_swapProcessing),
                         text = styledStringResource(R.string.swapAndPay_processingMsg),
@@ -84,12 +89,12 @@ class SwapSupportMapper {
      */
     fun getButton(swap: SwapQuoteStatusData?, onSupportClicked: (String) -> Unit): ButtonState? {
         val quoteStatus = swap?.status
-        return if (when (quoteStatus?.status) {
+        return if (when (swap?.swapStatus) {
                 SwapStatus.REFUNDED,
                 SwapStatus.FAILED,
                 SwapStatus.EXPIRED -> true
 
-                SwapStatus.PROCESSING -> isProcessingLongEnough(quoteStatus)
+                SwapStatus.PROCESSING -> quoteStatus != null && isProcessingLongEnough(quoteStatus)
 
                 SwapStatus.INCOMPLETE_DEPOSIT,
                 SwapStatus.PENDING,

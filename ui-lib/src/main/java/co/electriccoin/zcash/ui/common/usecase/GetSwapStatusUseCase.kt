@@ -85,7 +85,8 @@ class GetSwapStatusUseCase(
                             status = result.status,
                             mode = result.mode,
                             origin = result.originAsset,
-                            destination = result.destinationAsset
+                            destination = result.destinationAsset,
+                            refundedAmountFormatted = result.refundedFormatted,
                         )
                         data.update {
                             it.copy(

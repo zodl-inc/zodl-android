@@ -198,13 +198,14 @@ class TransactionDetailVM(
                                     abbreviated = true
                                 ),
                             refundedAmount =
-                                transaction.swap.status
-                                    ?.refundedFormatted
-                                    ?.let {
-                                        stringResByCurrencyNumber(amount = it, ticker = CURRENCY_TICKER)
-                                    }?.takeIf {
-                                        transaction.swap.status.status == REFUNDED
-                                    },
+                                (
+                                    transaction.swap.status?.refundedFormatted
+                                        ?: transaction.metadata.swapMetadata?.refundedAmountFormatted
+                                )?.takeIf {
+                                    transaction.swap.swapStatus == REFUNDED
+                                }?.let {
+                                    stringResByCurrencyNumber(amount = it, ticker = CURRENCY_TICKER)
+                                },
                             onTransactionIdClick = {
                                 onCopyToClipboard(transaction.transaction.id.txIdString())
                             },

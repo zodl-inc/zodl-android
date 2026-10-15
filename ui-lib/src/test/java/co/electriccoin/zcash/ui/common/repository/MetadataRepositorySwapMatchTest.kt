@@ -113,7 +113,10 @@ class MetadataRepositorySwapMatchTest {
             assertEquals(BigDecimal("3.1"), swap?.amountOutUsd)
         }
 
-    /** The asset identifiers and the quoted amount received saved with a swap reach its business object. */
+    /**
+     * The asset identifiers, the quoted amount received and the refunded amount saved with a swap reach its business
+     * object.
+     */
     @Test
     fun aSwapCarriesItsAssetIdentifiersAndQuotedAmount() =
         runTest {
@@ -123,6 +126,7 @@ class MetadataRepositorySwapMatchTest {
                         fromAssetId = "ZEC.ZEC",
                         toAssetId = "BTC.BTC",
                         quotedAmountOutFormatted = BigDecimal("0.007"),
+                        refundedAmountFormatted = BigDecimal("0.0987"),
                     )
                 )
 
@@ -131,6 +135,7 @@ class MetadataRepositorySwapMatchTest {
             assertEquals("ZEC.ZEC", swap?.originAssetId)
             assertEquals("BTC.BTC", swap?.destinationAssetId)
             assertEquals(BigDecimal("0.007"), swap?.quotedAmountOutFormatted)
+            assertEquals(BigDecimal("0.0987"), swap?.refundedAmountFormatted)
         }
 
     /** A record saved before those fields existed leaves them unset. */
@@ -145,6 +150,7 @@ class MetadataRepositorySwapMatchTest {
             assertNull(swap?.originAssetId)
             assertNull(swap?.destinationAssetId)
             assertNull(swap?.quotedAmountOutFormatted)
+            assertNull(swap?.refundedAmountFormatted)
         }
 
     private fun repository(vararg swaps: SwapMetadataV3): MetadataRepositoryImpl {

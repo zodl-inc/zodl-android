@@ -158,8 +158,8 @@ adding it back to `ALL`; `SwapProvider.FLASHNET`, its strings and its icon stay,
 its provider. While it is off, no asset cache is registered for it, and a leftover Flashnet swap record is never
 polled (neither in the activity list nor on the detail) and keeps its saved status, which the detail shows as it
 is rather than as a status still loading. Once enabled, its catalog is loaded from `/tokens?provider=FLASHNET` and
-it is asked in the same `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming `FLASHNET` alone is
-Flashnet's. The rest of this section describes it in that state.
+it is asked in the same `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming
+`FLASHNET` alone is Flashnet's. The rest of this section describes it in that state.
 
 - **Safety.** A Flashnet quote goes through exactly Maya's checks: `/v3/swap` must answer `txHint:
   "transferWithMemo"` with a `shieldedMemo.unifiedAddress` and a memo that fits a shielded output, and the memo
@@ -262,9 +262,11 @@ JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `
 `affiliateFee`, `amountInFormatted`, `destinationAddress`, `refundAddress` (the wallet address the memo names for a
 refund), `amountInUsd` and `amountOutUsd` (the USD values at the quote's prices, so an old swap never shows today's
 prices), `fromAssetId` and `toAssetId` (the provider's identifiers of both assets, `originAssetId` and
-`destinationAssetId` on `TransactionSwapMetadata`) and `quotedAmountOutFormatted` (the amount the quote expected,
-kept because `amountOutFormatted` becomes the amount actually received). A record written before a field existed
-decodes with it null.
+`destinationAssetId` on `TransactionSwapMetadata`), `quotedAmountOutFormatted` (the amount the quote expected,
+kept because `amountOutFormatted` becomes the amount actually received) and `refundedAmountFormatted` (the amount
+refunded, saved by status polling with a `REFUNDED` status and kept by later updates that report none, so a kept
+refunded record still shows it). A record written before a field existed decodes with it null; a refunded record
+without a refunded amount shows no refunded amount row.
 
 - **Key.** `swapKey` is the deposit transaction id for a provider with a shared deposit address (Maya), the
   deposit address otherwise (NEAR). Records are added/replaced, updated and merged across metadata files by

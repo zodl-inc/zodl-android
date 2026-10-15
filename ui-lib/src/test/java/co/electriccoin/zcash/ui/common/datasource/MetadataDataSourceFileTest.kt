@@ -245,6 +245,25 @@ class MetadataDataSourceFileTest {
             assertEquals(listOf("zcash", "zcash"), swaps.map { it.chainId })
         }
 
+    /**
+     * A refunded amount is saved with a refunded status, kept by a later update that reports none, and never saved
+     * with another status.
+     */
+    @Test
+    fun aRefundedAmountIsSavedWithARefundAndKeptByLaterUpdates() =
+        runTest {
+            val dataSource = dataSource()
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            markMayaSwap(dataSource, depositTxId = "tx2")
+
+            updateMayaSwap(dataSource, "tx1", SwapStatus.REFUNDED, refundedAmountFormatted = BigDecimal("0.0987"))
+            updateMayaSwap(dataSource, "tx1", SwapStatus.REFUNDED, refundedAmountFormatted = null)
+            updateMayaSwap(dataSource, "tx2", SwapStatus.SUCCESS, refundedAmountFormatted = BigDecimal("0.5"))
+
+            val swaps = storedSwaps().swapIds
+            assertEquals(listOf(BigDecimal("0.0987"), null), swaps.map { it.refundedAmountFormatted })
+        }
+
     /** A swap saves the refund address and the quote-time USD values with its record, and survives a reload. */
     @Test
     fun aSwapKeepsItsRefundAddressAndQuoteUsdValues() =
@@ -381,6 +400,24 @@ class MetadataDataSourceFileTest {
             key = key,
             tracking = SwapTrackingMetadata(depositTxId = depositTxId, chainId = "zcash")
         )
+
+    private suspend fun updateMayaSwap(
+        dataSource: MetadataDataSourceImpl,
+        swapKey: String,
+        status: SwapStatus,
+        refundedAmountFormatted: BigDecimal?
+    ) {
+        dataSource.updateSwap(
+            swapKey = swapKey,
+            amountOutFormatted = BigDecimal.ONE,
+            status = status,
+            mode = SwapMode.EXACT_INPUT,
+            origin = swapAsset("zec", "zec"),
+            destination = swapAsset("btc", "btc"),
+            key = key,
+            refundedAmountFormatted = refundedAmountFormatted,
+        )
+    }
 
     private fun storedSwaps() = read(canonicalName).accountMetadata.swaps
 

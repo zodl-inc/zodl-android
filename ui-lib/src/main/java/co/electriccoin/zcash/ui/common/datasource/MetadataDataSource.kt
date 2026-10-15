@@ -114,7 +114,10 @@ interface MetadataDataSource {
         tracking: SwapTrackingMetadata = SwapTrackingMetadata(),
     ): Boolean
 
-    /** Updates the swap whose [SwapMetadataV3.swapKey] is [swapKey]. */
+    /**
+     * Updates the swap whose [SwapMetadataV3.swapKey] is [swapKey]. A [refundedAmountFormatted] is saved only with
+     * a [SwapStatus.REFUNDED] status, and a null one keeps the amount saved before.
+     */
     suspend fun updateSwap(
         swapKey: String,
         amountOutFormatted: BigDecimal,
@@ -122,7 +125,8 @@ interface MetadataDataSource {
         mode: SwapMode,
         origin: SimpleSwapAsset,
         destination: SimpleSwapAsset,
-        key: MetadataKey
+        key: MetadataKey,
+        refundedAmountFormatted: BigDecimal? = null,
     ): Boolean
 
     // suspend fun deleteSwap(depositAddress: String, key: MetadataKey)
@@ -310,6 +314,7 @@ class MetadataDataSourceImpl(
         origin: SimpleSwapAsset,
         destination: SimpleSwapAsset,
         key: MetadataKey,
+        refundedAmountFormatted: BigDecimal?,
     ): Boolean =
         mutex.withLock {
             updateMetadata(
@@ -334,7 +339,11 @@ class MetadataDataSourceImpl(
                                                     MetadataSimpleSwapAssetV3(
                                                         token = destination.tokenTicker,
                                                         chain = destination.chainTicker
-                                                    )
+                                                    ),
+                                                refundedAmountFormatted =
+                                                    refundedAmountFormatted
+                                                        ?.takeIf { status == SwapStatus.REFUNDED }
+                                                        ?: it.refundedAmountFormatted
                                             )
                                         }
                             ),

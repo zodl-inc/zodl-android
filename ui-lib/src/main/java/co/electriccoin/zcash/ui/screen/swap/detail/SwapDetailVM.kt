@@ -196,7 +196,7 @@ class SwapDetailVM(
     private fun createTransactionHeaderState(swapData: SwapData): TransactionDetailHeaderState =
         TransactionDetailHeaderState(
             title =
-                when (swapData.status?.status) {
+                when (swapData.swapStatus) {
                     EXPIRED -> stringRes(R.string.swapStatus_swapExpired)
                     PENDING -> stringRes(R.string.swapAndPay_status_pendingDeposit)
                     INCOMPLETE_DEPOSIT -> stringRes(R.string.swapStatus_swapIncomplete)

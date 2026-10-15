@@ -69,7 +69,42 @@ class GetSwapStatusUseCaseTest {
                     status = SwapStatus.SUCCESS,
                     mode = SwapMode.EXACT_INPUT,
                     origin = btc,
-                    destination = zec
+                    destination = zec,
+                    refundedAmountFormatted = null
+                )
+            }
+        }
+
+    /** A refunded swap saves its refunded amount with the refunded status, so a later answer cannot lose it. */
+    @Test
+    fun aRefundedSwapPersistsItsRefundedAmount() =
+        runTest {
+            val metadataRepository =
+                mockk<MetadataRepository>(relaxed = true) {
+                    coEvery { getSwapMetadata("deposit") } returns
+                        mockk<TransactionSwapMetadata> {
+                            every { swapKey } returns "deposit"
+                            every { provider } returns "near"
+                        }
+                }
+            val status = swapStatusResult(swapStatus = SwapStatus.REFUNDED, refunded = BigDecimal("0.0987"))
+            val swapRepository =
+                mockk<SwapRepository> {
+                    every { providers } returns SwapProvider.entries
+                    coEvery { checkSwapStatus(any()) } returns status
+                }
+
+            GetSwapStatusUseCase(metadataRepository, swapRepository).invoke("deposit")
+
+            verify(exactly = 1) {
+                metadataRepository.updateSwap(
+                    swapKey = "deposit",
+                    amountOutFormatted = BigDecimal("1.23"),
+                    status = SwapStatus.REFUNDED,
+                    mode = SwapMode.EXACT_INPUT,
+                    origin = btc,
+                    destination = zec,
+                    refundedAmountFormatted = BigDecimal("0.0987")
                 )
             }
         }
@@ -108,7 +143,8 @@ class GetSwapStatusUseCaseTest {
                     status = SwapStatus.SUCCESS,
                     mode = SwapMode.EXACT_INPUT,
                     origin = zec,
-                    destination = btc
+                    destination = btc,
+                    refundedAmountFormatted = null
                 )
             }
         }
@@ -134,7 +170,7 @@ class GetSwapStatusUseCaseTest {
             assertEquals(failure, result.error)
             assertNull(result.status)
             assertNull(result.swapStatus)
-            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
 
     @Test
@@ -152,7 +188,7 @@ class GetSwapStatusUseCaseTest {
             assertIs<IllegalStateException>(result.error)
             assertNull(result.status)
             coVerify(exactly = 0) { swapRepository.checkSwapStatus(any()) }
-            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
 
     /**
@@ -187,13 +223,14 @@ class GetSwapStatusUseCaseTest {
             assertEquals(SwapStatus.SUCCESS, result.swapStatus)
             assertEquals(metadata, result.metadata)
             coVerify(exactly = 0) { swapRepository.checkSwapStatus(any()) }
-            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
 
     private fun swapStatusResult(
         origin: SwapAsset = btc,
         destination: SwapAsset = zec,
-        swapStatus: SwapStatus = SwapStatus.SUCCESS
+        swapStatus: SwapStatus = SwapStatus.SUCCESS,
+        refunded: BigDecimal? = null,
     ): SwapQuoteStatus =
         mockk {
             every { originAsset } returns origin
@@ -201,5 +238,6 @@ class GetSwapStatusUseCaseTest {
             every { status } returns swapStatus
             every { amountOutFormatted } returns BigDecimal("1.23")
             every { mode } returns SwapMode.EXACT_INPUT
+            every { refundedFormatted } returns refunded
         }
 }

@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -159,16 +160,19 @@ class KtorSwapkitApiProviderLiveTest {
 
     /**
      * `/track` resolves a mined Maya deposit by the id in display byte order, the form the SDK's `txIdString()`
-     * produces and the app sends: this id is what `txIdString()` gave for a real deposit mined in block 3518578. A
+     * produces and the app sends: the id is what `txIdString()` gives for a real mined Maya deposit, read from the
+     * `ZCASH_LIVE_MAYA_DEPOSIT_TX_ID` env var so no real deposit is committed, and the test is skipped without it. A
      * `txNotFound` answer here means the app sends the id in a form SwapKit does not index.
      */
     @Test
     fun trackAMinedMayaDepositByItsDisplayOrderId() =
         runBlocking<Unit> {
             assumeLiveApiTestsEnabled()
+            val depositTxId = System.getenv("ZCASH_LIVE_MAYA_DEPOSIT_TX_ID").orEmpty()
+            assumeTrue(depositTxId.isNotBlank())
 
             try {
-                provider.track(SwapkitTrackRequestDto(hash = MINED_MAYA_DEPOSIT_TX_ID, chainId = "zcash"))
+                provider.track(SwapkitTrackRequestDto(hash = depositTxId, chainId = "zcash"))
             } catch (e: ResponseWithSwapkitErrorException) {
                 throw AssertionError("the mined deposit must be indexed, got ${e.error.error}", e)
             }
@@ -182,9 +186,4 @@ class KtorSwapkitApiProviderLiveTest {
             slippage = 2.0,
             providers = listOf("MAYACHAIN_STREAMING")
         )
-
-    private companion object {
-        /** A real Maya deposit, as `txIdString()` printed it; `/track` resolved it on 2026-10-15. */
-        const val MINED_MAYA_DEPOSIT_TX_ID = "9ff08d0ad1668ce5bc86ced1d73e30379729f18879f5ecf724cbc646778448cc"
-    }
 }

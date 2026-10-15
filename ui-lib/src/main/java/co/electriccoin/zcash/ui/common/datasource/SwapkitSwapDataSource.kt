@@ -471,7 +471,8 @@ class SwapkitSwapDataSource(
      * A swap saved with an outcome (completed, refunded or failed, see [hasOutcome]) never moves back: an answer
      * that does not report an outcome, whether it describes no swap (an indexer outage or a pruned hash answers
      * `txNotFound`) or describes one still in progress, is ignored, and the status is the saved one with the saved
-     * assets and amounts. An answer reporting an outcome is still used, so a swap may move between outcomes.
+     * assets and amounts, the refunded amount included. An answer reporting an outcome is still used, so a swap may
+     * move between outcomes.
      *
      * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
      * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
@@ -525,7 +526,7 @@ class SwapkitSwapDataSource(
             amountInFee = swapMetadata.feesInOriginAsset(),
             maxSlippage = swapMetadata.slippage ?: BigDecimal.ZERO,
             depositedAmountFormatted = swap?.depositedAmount,
-            refundedFormatted = swap?.receivedAmount?.takeIf { isRefunded },
+            refundedFormatted = swapMetadata.refundedAmountOf(swap, status),
             timestamp = swapMetadata.lastUpdated,
             deadline = deadline,
         )
@@ -575,6 +576,13 @@ class SwapkitSwapDataSource(
             savedUsd.multiply(amountOut, MathContext.DECIMAL128).divide(quoted, MathContext.DECIMAL128)
         }
     }
+
+    /**
+     * The amount a swap with [status] refunded: the one [swap] reports, else the one saved with a swap saved as
+     * refunded, which an answer that no longer reports the refund keeps; null for every other status.
+     */
+    private fun TransactionSwapMetadata.refundedAmountOf(swap: SwapkitTrackedSwap?, status: SwapStatus): BigDecimal? =
+        if (status == SwapStatus.REFUNDED) swap?.receivedAmount ?: refundedAmountFormatted else null
 
     private fun BigDecimal.toUsd(asset: SwapAsset): BigDecimal =
         multiply(asset.usdPrice ?: BigDecimal.ZERO, MathContext.DECIMAL128)
