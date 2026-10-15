@@ -191,17 +191,44 @@ data class SwapkitTrackRequestDto(
     @SerialName("chainId") val chainId: String,
 )
 
+/**
+ * Response of `POST /track`. Until the provider has observed the deposit, SwapKit answers with the deposit
+ * transaction alone: [type] `native_send`, both assets the sell asset and `-1` amounts, its [status] that of the
+ * deposit transaction rather than of the swap. Only a response that describes the swap to the destination asset,
+ * at the top level or in a leg of [legs], reports the swap's state.
+ */
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitTrackResponseDto(
     @SerialName("chainId") val chainId: String? = null,
     @SerialName("hash") val hash: String? = null,
+    @SerialName("type") val type: String? = null,
     @SerialName("status") val status: String? = null,
+    @SerialName("trackingStatus") val trackingStatus: String? = null,
     @SerialName("fromAsset") val fromAsset: String? = null,
     @SerialName("fromAmount")
     @Serializable(LenientBigDecimalSerializer::class)
     val fromAmount: BigDecimal? = null,
     @SerialName("fromAddress") val fromAddress: String? = null,
+    @SerialName("toAsset") val toAsset: String? = null,
+    @SerialName("toAmount")
+    @Serializable(LenientBigDecimalSerializer::class)
+    val toAmount: BigDecimal? = null,
+    @SerialName("toAddress") val toAddress: String? = null,
+    @SerialName("legs") val legs: List<SwapkitTrackLegDto>? = null,
+)
+
+/** One hop of a tracked swap, in the order the hops run. */
+@JsonIgnoreUnknownKeys
+@Serializable
+data class SwapkitTrackLegDto(
+    @SerialName("type") val type: String? = null,
+    @SerialName("status") val status: String? = null,
+    @SerialName("trackingStatus") val trackingStatus: String? = null,
+    @SerialName("fromAsset") val fromAsset: String? = null,
+    @SerialName("fromAmount")
+    @Serializable(LenientBigDecimalSerializer::class)
+    val fromAmount: BigDecimal? = null,
     @SerialName("toAsset") val toAsset: String? = null,
     @SerialName("toAmount")
     @Serializable(LenientBigDecimalSerializer::class)

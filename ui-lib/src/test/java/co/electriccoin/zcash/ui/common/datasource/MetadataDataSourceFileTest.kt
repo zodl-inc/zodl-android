@@ -245,6 +245,48 @@ class MetadataDataSourceFileTest {
             assertEquals(listOf("zcash", "zcash"), swaps.map { it.chainId })
         }
 
+    /** A swap saves the refund address and the quote-time USD values with its record, and survives a reload. */
+    @Test
+    fun aSwapKeepsItsRefundAddressAndQuoteUsdValues() =
+        runTest {
+            dataSource().markTxAsSwap(
+                depositAddress = "u1mayavault",
+                provider = "maya",
+                origin = swapAsset("zec", "zec"),
+                destination = swapAsset("btc", "btc"),
+                totalFees = Zatoshi(1),
+                totalFeesUsd = BigDecimal.ONE,
+                mode = SwapMode.EXACT_INPUT,
+                amountOutFormatted = BigDecimal.ONE,
+                status = SwapStatus.PENDING,
+                key = key,
+                tracking =
+                    SwapTrackingMetadata(
+                        depositTxId = "tx1",
+                        refundAddress = "u1refund",
+                        amountInUsd = BigDecimal("3.25"),
+                        amountOutUsd = BigDecimal("3.1"),
+                    )
+            )
+
+            val swap = storedSwaps().swapIds.single()
+            assertEquals("u1refund", swap.refundAddress)
+            assertEquals(BigDecimal("3.25"), swap.amountInUsd)
+            assertEquals(BigDecimal("3.1"), swap.amountOutUsd)
+        }
+
+    /** A swap saved without the refund address and the quote-time USD values leaves them unset. */
+    @Test
+    fun aSwapWithoutRefundAddressAndQuoteUsdValuesLeavesThemUnset() =
+        runTest {
+            markMayaSwap(dataSource(), depositTxId = "tx1")
+
+            val swap = storedSwaps().swapIds.single()
+            assertNull(swap.refundAddress)
+            assertNull(swap.amountInUsd)
+            assertNull(swap.amountOutUsd)
+        }
+
     @Test
     fun theSwapAssetHistoryPutsTheLatestFirstAndKeepsTen() =
         runTest {

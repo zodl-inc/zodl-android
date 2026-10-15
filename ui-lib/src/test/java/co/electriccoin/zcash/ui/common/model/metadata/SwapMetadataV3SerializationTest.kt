@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The swap tracking fields are additive: a record written before they existed still decodes, a record without
@@ -32,6 +33,9 @@ class SwapMetadataV3SerializationTest {
         assertNull(record.affiliateFee)
         assertNull(record.amountInFormatted)
         assertNull(record.destinationAddress)
+        assertNull(record.refundAddress)
+        assertNull(record.amountInUsd)
+        assertNull(record.amountOutUsd)
         assertEquals("t1neardeposit", record.swapKey)
     }
 
@@ -48,6 +52,9 @@ class SwapMetadataV3SerializationTest {
             "affiliateFee",
             "amountInFormatted",
             "destinationAddress",
+            "refundAddress",
+            "amountInUsd",
+            "amountOutUsd",
             "swapKey"
         ).forEach {
             assertFalse(encoded.contains("\"$it\""), "$it must not be written: $encoded")
@@ -70,9 +77,29 @@ class SwapMetadataV3SerializationTest {
                     affiliateFee = BigDecimal("0.001"),
                     amountInFormatted = BigDecimal("0.1"),
                     destinationAddress = "bc1qdestination",
+                    refundAddress = "u1refund",
+                    amountInUsd = BigDecimal("3.25"),
+                    amountOutUsd = BigDecimal("3.1"),
                 )
 
         assertEquals(record, Json.decodeFromString<SwapMetadataV3>(Json.encodeToString(record)))
+    }
+
+    /** The refund address and the quote-time USD values are written under their own names. */
+    @Test
+    fun theRefundAddressAndQuoteUsdValuesAreWrittenByName() {
+        val encoded =
+            Json.encodeToString(
+                Json.decodeFromString<SwapMetadataV3>(LEGACY_RECORD).copy(
+                    refundAddress = "u1refund",
+                    amountInUsd = BigDecimal("3.25"),
+                    amountOutUsd = BigDecimal("3.1"),
+                )
+            )
+
+        listOf("refundAddress", "amountInUsd", "amountOutUsd").forEach {
+            assertTrue(encoded.contains("\"$it\""), "$it must be written: $encoded")
+        }
     }
 
     @Test

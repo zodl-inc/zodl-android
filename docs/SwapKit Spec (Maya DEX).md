@@ -244,20 +244,32 @@ row. `meta.affiliateFee` and the affiliate fee entries are 0 today.
 
 `SwapMetadataV3` / `TransactionSwapMetadata` gain additive nullable fields (no new metadata version, existing
 JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `swapId`, `slippage`, `deadline`,
-`affiliateFee`.
+`affiliateFee`, `amountInFormatted`, `destinationAddress`, `refundAddress` (the wallet address the memo names for a
+refund), `amountInUsd` and `amountOutUsd` (the USD values at the quote's prices, so an old swap never shows today's
+prices). A record written before a field existed decodes with it null.
 
 - **Key.** `swapKey` is the deposit transaction id for a provider with a shared deposit address (Maya), the
   deposit address otherwise (NEAR). Records are added/replaced, updated and merged across metadata files by
   `swapKey`.
 - **Write.** `ProcessSwapTransactionUseCase` saves a Maya swap with the last transaction id of the submit result
-  (the one paying the deposit address), the tracking chain id, swap id, slippage, deadline and affiliate fee. A
-  Maya swap without a created transaction is not saved — nothing could track it.
+  (the one paying the deposit address), the tracking chain id, swap id, slippage, deadline, affiliate fee, amount
+  sent, destination and refund addresses and both quote-time USD values. A Maya swap without a created transaction
+  is not saved — nothing could track it.
 - **Lookup.** A transaction's swap is matched by `depositTxId` first; a swap without one by deposit address,
   except for a provider with a shared deposit address. `GetSwapStatusUseCase`, the transaction detail and the
   activity status updater all key on `swapKey`.
 - **Status.** `/track {hash, chainId: "zcash"}`; an unknown hash answers `txNotFound`. The transaction id is the
   SDK's `txIdString()`, i.e. display (explorer) byte order. `/track` echoes no quote, so `maxSlippage`,
-  `amountInFee`, `timestamp` and `deadline` come from the persisted record and USD values from the loaded prices.
+  `amountInFee` (the saved total fees in ZEC, else the affiliate fee), `timestamp` and `deadline` come from the
+  persisted record, and the USD values from the saved quote-time values (the loaded prices on older records).
+- **Deposit-only answers.** Until Maya observes the deposit, `/track` describes only the ZEC send (`type`
+  `native_send`, `ZEC.ZEC` on both sides, `-1` amounts, `status` `completed` once the send is mined; API doc §8).
+  Such an answer, or any shape that does not describe the swap to the destination asset (top level or last leg),
+  leaves the swap `PENDING` — `EXPIRED` once the deadline plus one hour has passed, with the once-per-session
+  re-check of an expired swap — and the detail, the activity row and the support email render from the saved
+  metadata alone. Only a swap-describing answer's status (`completed` → `SUCCESS`, `refunded` → `REFUNDED`,
+  `failed` → `FAILED`, `swapping` → `PROCESSING`, anything else `PENDING`), sold asset and amounts are used, and
+  only it is checked against the saved assets.
 
 ---
 

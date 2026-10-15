@@ -159,8 +159,8 @@ class SwapkitSwapDataSourceFlashnetTest {
         }
 
     /**
-     * Flashnet's catalog leaves out the Robinhood chain and the Solana xStocks by product choice, and keeps natives
-     * and stablecoins, including a Solana token whose ticker merely ends in `x`.
+     * Flashnet's catalog leaves out the Robinhood chain and the Solana xStocks, dotted tickers included, by product
+     * choice, and keeps natives and stablecoins, including a Solana token whose ticker merely ends in `x`.
      */
     @Test
     fun flashnetTokenizedStocksAreNotOffered() =
@@ -171,6 +171,7 @@ class SwapkitSwapDataSourceFlashnetTest {
                     listOf(
                         "SOL.AAPLx-XsbEhLAtcf6HdfpFZ5xEetCGj6vsvqx9hrsnfJ2E2K",
                         "SOL.SPYx-XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+                        "SOL.BRK.Bx-Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
                         "HOOD.ETH",
                         "HOOD.USDG",
                         "HOOD.TSLA-0X0000000000000000000000000000000000000001",

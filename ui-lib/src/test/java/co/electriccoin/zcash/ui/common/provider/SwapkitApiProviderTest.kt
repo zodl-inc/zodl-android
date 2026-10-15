@@ -177,6 +177,25 @@ class SwapkitApiProviderTest {
             assertRespectsTorPreference()
         }
 
+    /** The deposit-only answer SwapKit gives before Maya observed the deposit parses, legs and `-1` amounts too. */
+    @Test
+    fun trackParsesADepositOnlyAnswer() =
+        runBlocking {
+            responseBody = TRACK_DEPOSIT_ONLY_BODY
+
+            val response = provider.track(SwapkitTrackRequestDto(hash = "9ff08d0a", chainId = "zcash"))
+
+            assertEquals("native_send", response.type)
+            assertEquals("completed", response.trackingStatus)
+            assertEquals("ZEC.ZEC", response.toAsset)
+            assertEquals(BigDecimal("-1"), response.toAmount)
+            assertEquals("", response.toAddress)
+            val leg = assertNotNull(response.legs).single()
+            assertEquals("native_send", leg.type)
+            assertEquals("ZEC.ZEC", leg.toAsset)
+            assertEquals(BigDecimal("-1"), leg.fromAmount)
+        }
+
     @Test
     fun errorResponseWithSwapkitErrorBodyMapsToTypedException() {
         runBlocking {
@@ -351,5 +370,23 @@ private val TRACK_BODY =
       "fromAsset": "ZEC.ZEC", "fromAmount": "0.1297", "fromAddress": "t1from",
       "toAsset": "ETH.ETH", "toAmount": "0.03064351", "toAddress": "0xdest",
       "finalisedAt": -1
+    }
+    """.trimIndent()
+
+private val TRACK_DEPOSIT_ONLY_BODY =
+    """
+    {
+      "chainId": "zcash", "hash": "9ff08d0a", "block": 3518578,
+      "type": "native_send", "status": "completed", "trackingStatus": "completed",
+      "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+      "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
+      "finalisedAt": 1792062897, "meta": { "provider": "" }, "payload": { "memo": "" },
+      "legs": [
+        {
+          "chainId": "zcash", "hash": "9ff08d0a", "block": 3518578, "type": "native_send",
+          "status": "completed", "trackingStatus": "completed", "fromAsset": "ZEC.ZEC", "fromAmount": "-1",
+          "fromAddress": "", "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "", "finalisedAt": 1792062897
+        }
+      ]
     }
     """.trimIndent()

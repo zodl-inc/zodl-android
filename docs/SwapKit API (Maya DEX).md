@@ -376,6 +376,36 @@ Top-level: `chainId`, `hash`, `block`, `type` (`"swap"`, `"native_send"`, …), 
 }
 ```
 
+### Deposit-only response (observed 2026-10-15 — real Maya deposit)
+
+Minutes after a Maya deposit is broadcast, before Maya has observed the inbound, `/track` answers with the
+deposit transaction alone. `type` is `native_send`, both sides are the sell asset with `-1` amounts and blank
+addresses, and `status`/`trackingStatus` are those of the ZEC send (`completed` once it is mined) — they say
+nothing about the swap:
+
+```json
+{
+  "chainId": "zcash", "hash": "9ff08d0a…448cc", "block": 3518578,
+  "type": "native_send", "status": "completed", "trackingStatus": "completed",
+  "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+  "toAsset": "ZEC.ZEC",   "toAmount": "-1",   "toAddress": "",
+  "finalisedAt": 1792062897, "meta": {…}, "payload": { "memo": "" },
+  "legs": [ { …the same, "type": "native_send" } ]
+}
+```
+
+The app tells such an answer apart from one describing the swap (`describedSwap` in `SwapkitTrackedSwap.kt`):
+
+- **Describes the swap** — the last leg whose `toAsset` is the destination asset, or a top level of `type`
+  `swap` (or no `type`) whose `toAsset` is the destination asset; a top-level `swap` that is `refunded` counts
+  whatever asset the refund is paid in. Its `status` (else `trackingStatus`) is mapped with the table below; the
+  leg's `toAmount`/`toAddress` win over the top level's.
+- **Describes only the deposit** — anything else: `native_send`, an unknown `type`, a `toAsset` that is the sell
+  asset or blank, an empty body. The swap stays `PENDING` (or `EXPIRED` once the saved deadline plus the one-hour
+  grace has passed), its `status` is ignored, and the status is built from the saved metadata alone. It is never
+  `SUCCESS` or `FAILED`, and never a destination-asset mismatch.
+- Non-positive amounts (`-1`, `0`) and blank addresses are treated as missing, so the saved values stay.
+
 ### `status` values
 
 | Value | Meaning | App `SwapStatus` |
@@ -402,20 +432,20 @@ with its memo lands, it is detected on-chain automatically, and `/track` only re
 ### Reconstructing the app's `SwapQuoteStatus`
 
 `/track` echoes neither the quote nor any USD or slippage figure, so the swap metadata saved when the deposit
-is sent carries what it cannot: `depositTxId`, `chainId`, `swapId`, `slippage`, `deadline` and the affiliate
-fee (spec §7).
+is sent carries what it cannot: `depositTxId`, `chainId`, `swapId`, `slippage`, `deadline`, the affiliate
+fee, the amount sent, the destination and refund addresses and the quote-time USD values (spec §7).
 
 | `SwapQuoteStatus` field | Source for Maya |
 |---|---|
-| `originAsset` / `destinationAsset` | ✅ `/track` `fromAsset`/`toAsset` via the loaded assets |
-| `destinationAddress` | ✅ `/track` `toAddress` |
-| `amountInFormatted` / `depositedAmountFormatted` | ✅ `/track` `fromAmount` |
-| `amountOutFormatted` | ✅ `/track` `toAmount`, else the persisted quote amount |
-| `status` | ✅ mapped from `/track` `status` |
-| `refundedFormatted` | ✅ `/track` `toAmount` when `refunded` |
-| `amountInUsd` / `amountOutUsd` | 🟡 amounts × the loaded asset prices |
+| `originAsset` / `destinationAsset` | 💾 saved `origin`/`destination`; a swap-describing answer's `fromAsset` for the origin (still checked against the saved one) |
+| `destinationAddress` | ✅ swap-describing `toAddress`, else 💾 saved `destinationAddress` |
+| `amountInFormatted` / `depositedAmountFormatted` | ✅ swap-describing `fromAmount`, else 💾 saved `amountInFormatted` / unset |
+| `amountOutFormatted` | ✅ swap-describing `toAmount` (last destination leg first), else 💾 the saved quote amount |
+| `status` | ✅ mapped from a swap-describing `status`; a deposit-only answer is `PENDING`/`EXPIRED` |
+| `refundedFormatted` | ✅ `toAmount` of a `refunded` swap |
+| `amountInUsd` / `amountOutUsd` | 💾 saved `amountInUsd`/`amountOutUsd` (quote-time prices); 🟡 amounts × the loaded prices on older records |
 | `maxSlippage` | 💾 persisted slippage tolerance |
-| `amountInFee` | 💾 persisted affiliate fee |
+| `amountInFee` | 💾 saved `totalFees` in ZEC (network fee + every itemised provider fee, as the review screen showed), else the affiliate fee |
 | `timestamp` | 💾 the record's `lastUpdated` |
 | `deadline` | 💾 persisted quote deadline |
 | `mode` / `isSlippageRealized` | 🟡 constant `EXACT_INPUT` / always `false` |

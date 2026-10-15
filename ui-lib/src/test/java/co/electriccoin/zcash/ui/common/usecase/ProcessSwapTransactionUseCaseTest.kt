@@ -119,8 +119,8 @@ class ProcessSwapTransactionUseCaseTest {
 
     /**
      * A Maya swap is keyed by its deposit transaction, Maya's vault being shared by every swap, so the record
-     * keeps that transaction id, the quote details `/track` cannot echo, the amount sent and the user's
-     * destination address.
+     * keeps that transaction id, the quote details `/track` cannot echo, the amount sent, the user's destination
+     * address, the refund address and the quote-time USD values of both amounts.
      */
     @Test
     fun savesTheDepositTransactionAndTrackingDetailsOfAMayaSwap() =
@@ -150,6 +150,9 @@ class ProcessSwapTransactionUseCaseTest {
                             affiliateFee = BigDecimal("0.001"),
                             amountInFormatted = BigDecimal("0.1"),
                             destinationAddress = "bc1qdestination",
+                            refundAddress = "u1refund",
+                            amountInUsd = BigDecimal("3"),
+                            amountOutUsd = BigDecimal("2.9"),
                         )
                 )
             }
@@ -252,11 +255,14 @@ class ProcessSwapTransactionUseCaseTest {
                 every { destinationAsset } returns this@ProcessSwapTransactionUseCaseTest.destinationAsset
                 every { amountOutFormatted } returns BigDecimal("1.23")
                 every { amountInFormatted } returns BigDecimal("0.1")
+                every { amountInUsd } returns BigDecimal("3")
+                every { amountOutUsd } returns BigDecimal("2.9")
                 every { mode } returns SwapMode.EXACT_INPUT
             }
         val quote =
             object : SwapQuote by stubbed {
                 override val destinationAddress: SwapAddress = DynamicSwapAddress("bc1qdestination")
+                override val refundAddress: SwapAddress = DynamicSwapAddress("u1refund")
             }
         return mockk {
             every { this@mockk.quote } returns quote

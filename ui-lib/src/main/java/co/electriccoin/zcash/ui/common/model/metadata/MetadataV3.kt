@@ -140,6 +140,17 @@ data class SwapMetadataV3(
     /** The address the user receives the swapped asset at. */
     @SerialName("destinationAddress")
     val destinationAddress: String? = null,
+    /** The wallet's address a refund is paid to, the one the swap memo names. */
+    @SerialName("refundAddress")
+    val refundAddress: String? = null,
+    /** The USD value of the amount sent, at the quote's prices. */
+    @SerialName("amountInUsd")
+    @Serializable(BigDecimalSerializer::class)
+    val amountInUsd: BigDecimal? = null,
+    /** The USD value of the quoted amount received, at the quote's prices. */
+    @SerialName("amountOutUsd")
+    @Serializable(BigDecimalSerializer::class)
+    val amountOutUsd: BigDecimal? = null,
 ) {
     @Transient
     val totalFeesUsd: BigDecimal = checkNotNull(totalFeesUsdInternal ?: totalUSDFeesInternal)

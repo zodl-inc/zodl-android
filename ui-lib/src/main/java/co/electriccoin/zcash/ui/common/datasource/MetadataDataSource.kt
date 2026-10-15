@@ -52,6 +52,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param affiliateFee the affiliate fee of the swap, in units of the origin asset.
  * @param amountInFormatted the amount sent, in units of the origin asset.
  * @param destinationAddress the address the user receives the swapped asset at.
+ * @param refundAddress the wallet's address a refund is paid to, the one the swap memo names.
+ * @param amountInUsd the USD value of [amountInFormatted] at the quote's prices.
+ * @param amountOutUsd the USD value of the quoted amount received, at the quote's prices.
  */
 data class SwapTrackingMetadata(
     val depositTxId: String? = null,
@@ -62,6 +65,9 @@ data class SwapTrackingMetadata(
     val affiliateFee: BigDecimal? = null,
     val amountInFormatted: BigDecimal? = null,
     val destinationAddress: String? = null,
+    val refundAddress: String? = null,
+    val amountInUsd: BigDecimal? = null,
+    val amountOutUsd: BigDecimal? = null,
 )
 
 /**
@@ -276,6 +282,9 @@ class MetadataDataSourceImpl(
                                             affiliateFee = tracking.affiliateFee,
                                             amountInFormatted = tracking.amountInFormatted,
                                             destinationAddress = tracking.destinationAddress,
+                                            refundAddress = tracking.refundAddress,
+                                            amountInUsd = tracking.amountInUsd,
+                                            amountOutUsd = tracking.amountOutUsd,
                                         )
                                     }
                         ),

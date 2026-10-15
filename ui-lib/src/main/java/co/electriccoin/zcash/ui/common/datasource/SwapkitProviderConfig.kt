@@ -76,8 +76,8 @@ data class SwapkitProviderConfig(
          *
          * By product choice tokenized stocks are left out of the offer, which is easy to change here: every asset
          * of the Robinhood chain (`HOOD.*`, tokenized stocks, ETFs and memecoins) and the Solana xStocks, whose
-         * identifiers name a ticker ending in `x` and a mint starting with `Xs` (`SOL.AAPLx-Xs…`). Stablecoins and
-         * native assets stay offered.
+         * identifiers name a ticker ending in `x`, dotted ones included, and a mint starting with `Xs`
+         * (`SOL.AAPLx-Xs…`, `SOL.BRK.Bx-Xs…`). Stablecoins and native assets stay offered.
          */
         val FLASHNET =
             SwapkitProviderConfig(
@@ -85,7 +85,7 @@ data class SwapkitProviderConfig(
                 tokensNamespace = "FLASHNET",
                 quoteProviders = listOf("FLASHNET"),
                 excludedIdentifierPrefixes = listOf("HOOD."),
-                excludedIdentifierPatterns = listOf(Regex("^SOL\\.[^.-]+x-Xs")),
+                excludedIdentifierPatterns = listOf(Regex("^SOL\\.[^-]+x-Xs")),
                 memoAmountDecimals = 8,
                 memoAssetShortCodes = emptyMap(),
                 trackChainId = "zcash",

@@ -93,6 +93,37 @@ class MetadataRepositorySwapMatchTest {
             assertNull(repository.getSwapMetadata(MAYA_VAULT))
         }
 
+    /** The refund address and the quote-time USD values saved with a swap reach its business object. */
+    @Test
+    fun aSwapCarriesItsRefundAddressAndQuoteUsdValues() =
+        runTest {
+            val repository =
+                repository(
+                    mayaSwap("tx1").copy(
+                        refundAddress = "u1refund",
+                        amountInUsd = BigDecimal("3.25"),
+                        amountOutUsd = BigDecimal("3.1"),
+                    )
+                )
+
+            val swap = repository.getSwapMetadata("tx1")
+
+            assertEquals("u1refund", swap?.refundAddress)
+            assertEquals(BigDecimal("3.25"), swap?.amountInUsd)
+            assertEquals(BigDecimal("3.1"), swap?.amountOutUsd)
+        }
+
+    /** A record saved before those fields existed leaves them unset. */
+    @Test
+    fun anOlderSwapHasNoRefundAddressOrQuoteUsdValues() =
+        runTest {
+            val swap = repository(mayaSwap("tx1")).getSwapMetadata("tx1")
+
+            assertNull(swap?.refundAddress)
+            assertNull(swap?.amountInUsd)
+            assertNull(swap?.amountOutUsd)
+        }
+
     private fun repository(vararg swaps: SwapMetadataV3): MetadataRepositoryImpl {
         val metadata =
             MetadataV3(

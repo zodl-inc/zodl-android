@@ -537,7 +537,10 @@ internal fun requireSwapFromZecQuoteMatchesRequest(
     )
 }
 
-/** Checks that a status lookup reports the two assets [swapMetadata] saved for the swap. */
+/**
+ * Checks that a status lookup reports the two assets [swapMetadata] saved for the swap. A SwapKit status built
+ * from a `/track` answer that describes only the deposit takes both assets from [swapMetadata], so it always passes.
+ */
 internal fun requireStatusMatchesMetadata(status: SwapQuoteStatus, swapMetadata: TransactionSwapMetadata) {
     requireMatchingAsset(
         name = "origin",

@@ -1,0 +1,342 @@
+package co.electriccoin.zcash.ui.common.datasource
+
+import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.model.Zatoshi
+import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
+import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackLegDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
+import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
+import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
+import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
+import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
+import co.electriccoin.zcash.ui.common.repository.requireStatusMatchesMetadata
+import co.electriccoin.zcash.ui.design.util.imageRes
+import co.electriccoin.zcash.ui.design.util.stringRes
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.toKotlinInstant
+
+/**
+ * [SwapkitSwapDataSource.checkSwapStatus] reads a `/track` answer that describes only the deposit, as SwapKit sends
+ * until Maya has observed it, as a pending swap built from the saved metadata, and uses the response's status,
+ * assets and amounts only once it describes the swap to the destination asset.
+ */
+class SwapkitSwapDataSourceTrackTest {
+    private val swapkitApiProvider = mockk<SwapkitApiProvider>()
+    private val walletSynchronizer =
+        mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+    private val synchronizerProvider =
+        mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
+    private var now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
+    private val dataSource =
+        SwapkitSwapDataSource(
+            configs = listOf(SwapkitProviderConfig.MAYA),
+            swapkitApiProvider = swapkitApiProvider,
+            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
+            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
+            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
+            addressResolver = SwapAddressResolver(synchronizerProvider),
+            clock =
+                object : Clock {
+                    override fun now() = this@SwapkitSwapDataSourceTrackTest.now
+                }
+        )
+
+    private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC", usdPrice = "40")
+    private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC", usdPrice = "120000")
+    private val eth = mayaAsset(tokenTicker = "eth", assetId = "ETH.ETH", usdPrice = "4000")
+    private val tokens = listOf(zec, btc, eth)
+
+    /**
+     * The answer SwapKit gave minutes after a real Maya deposit was broadcast: the ZEC send alone, `completed`,
+     * with `ZEC.ZEC` on both sides and `-1` amounts. The swap is pending and shows what was saved at submit.
+     */
+    @Test
+    fun theObservedDepositOnlyAnswerIsPendingWithTheSavedSwap() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals(zec, status.originAsset)
+            assertEquals(btc, status.destinationAsset)
+            assertEquals(MAYA_UA, status.depositAddress.address)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+            assertEquals(BigDecimal("0.1"), status.amountInFormatted)
+            assertEquals(BigDecimal("3.25"), status.amountInUsd)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(BigDecimal("3.1"), status.amountOutUsd)
+            assertEquals(0, BigDecimal("0.0015").compareTo(status.amountInFee))
+            assertEquals(BigDecimal("2"), status.maxSlippage)
+            assertNull(status.depositedAmountFormatted)
+            assertNull(status.refundedFormatted)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** A deposit-only answer an hour past the deadline is expired, whatever the status of the deposit itself. */
+    @Test
+    fun aDepositOnlyAnswerPastTheDeadlineAndGraceIsExpired() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+            val deadline = Instant.ofEpochSecond(EXPIRATION)
+
+            now = (deadline + Duration.ofMinutes(59)).toKotlinInstant()
+            assertEquals(SwapStatus.PENDING, dataSource.checkSwapStatus(metadata(), tokens).status)
+
+            now = (deadline + Duration.ofMinutes(61)).toKotlinInstant()
+            assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata(), tokens).status)
+        }
+
+    /** A completed swap to the destination asset is a success with the amount actually received. */
+    @Test
+    fun aCompletedSwapIsASuccessWithTheReceivedAmount() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(
+                    type = "swap",
+                    status = "completed",
+                    trackingStatus = "completed",
+                    fromAsset = "ZEC.ZEC",
+                    fromAmount = BigDecimal("0.1"),
+                    toAsset = "BTC.BTC",
+                    toAmount = BigDecimal("0.0069"),
+                    toAddress = DESTINATION,
+                    legs = listOf(depositLeg()),
+                )
+            )
+
+            val status = dataSource.checkSwapStatus(metadata(), tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(BigDecimal("0.0069"), status.amountOutFormatted)
+            assertEquals(BigDecimal("0.1"), status.depositedAmountFormatted)
+            assertEquals(BigDecimal("3.1"), status.amountOutUsd)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+        }
+
+    /** The last leg paying the destination asset describes the swap even when the top level is the deposit. */
+    @Test
+    fun theLastLegPayingTheDestinationDescribesTheSwap() =
+        runBlocking<Unit> {
+            givenTrack(
+                Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE).copy(
+                    legs =
+                        listOf(
+                            depositLeg(),
+                            SwapkitTrackLegDto(
+                                type = "swap",
+                                status = "completed",
+                                fromAsset = "ZEC.ZEC",
+                                toAsset = "btc.btc",
+                                toAmount = BigDecimal("0.0068"),
+                                toAddress = DESTINATION,
+                            ),
+                        )
+                )
+            )
+
+            val status = dataSource.checkSwapStatus(metadata(), tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(BigDecimal("0.0068"), status.amountOutFormatted)
+        }
+
+    /** A refunded swap reports the refund, paid in ZEC, while the destination keeps the saved amount and address. */
+    @Test
+    fun aRefundedSwapIsRefundedWithTheRefundedAmount() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(
+                    type = "swap",
+                    status = "refunded",
+                    fromAsset = "ZEC.ZEC",
+                    fromAmount = BigDecimal("0.1"),
+                    toAsset = "ZEC.ZEC",
+                    toAmount = BigDecimal("0.0987"),
+                    toAddress = "u1refund",
+                )
+            )
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.REFUNDED, status.status)
+            assertEquals(BigDecimal("0.0987"), status.refundedFormatted)
+            assertEquals(btc, status.destinationAsset)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+            assertEquals(DESTINATION, status.destinationAddress?.address)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** A response of a type this app does not know is read as describing the deposit only: still pending. */
+    @Test
+    fun anUnknownTypeIsPending() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(
+                    type = "contract_call",
+                    status = "completed",
+                    fromAsset = "ZEC.ZEC",
+                    toAsset = "BTC.BTC",
+                    toAmount = BigDecimal("0.0069"),
+                )
+            )
+
+            val status = dataSource.checkSwapStatus(metadata(), tokens)
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals(BigDecimal("0.007"), status.amountOutFormatted)
+        }
+
+    /** An empty answer is pending too, never an error. */
+    @Test
+    fun anEmptyAnswerIsPending() =
+        runBlocking<Unit> {
+            givenTrack(SwapkitTrackResponseDto())
+
+            assertEquals(SwapStatus.PENDING, dataSource.checkSwapStatus(metadata(), tokens).status)
+        }
+
+    /** A swap-describing answer selling another asset than the saved one is still caught as a mismatch. */
+    @Test
+    fun aSwapSellingAnotherAssetStillFailsTheMetadataGuard() =
+        runBlocking<Unit> {
+            givenTrack(
+                SwapkitTrackResponseDto(type = "swap", status = "swapping", fromAsset = "ETH.ETH", toAsset = "BTC.BTC")
+            )
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertFailsWith<SwapQuoteMismatchException> { requireStatusMatchesMetadata(status, metadata) }
+        }
+
+    /**
+     * A record saved before the refund address and the quote-time USD values existed still renders: the USD values
+     * come from the loaded prices and the fee from the saved affiliate fee.
+     */
+    @Test
+    fun anOlderRecordStillRendersFromTheLoadedPrices() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+
+            val status =
+                dataSource.checkSwapStatus(
+                    metadata().copy(
+                        totalFees = Zatoshi(0),
+                        refundAddress = null,
+                        amountInUsd = null,
+                        amountOutUsd = null,
+                    ),
+                    tokens
+                )
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals(0, BigDecimal("4").compareTo(status.amountInUsd))
+            assertEquals(0, BigDecimal("840").compareTo(status.amountOutUsd))
+            assertEquals(BigDecimal("0.001"), status.amountInFee)
+        }
+
+    private fun givenTrack(response: SwapkitTrackResponseDto) {
+        coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } returns
+            response
+    }
+
+    private fun depositLeg() =
+        SwapkitTrackLegDto(
+            type = "native_send",
+            status = "completed",
+            fromAsset = "ZEC.ZEC",
+            fromAmount = BigDecimal("-1"),
+            toAsset = "ZEC.ZEC",
+            toAmount = BigDecimal("-1"),
+        )
+
+    private fun metadata() =
+        TransactionSwapMetadata(
+            depositAddress = MAYA_UA,
+            provider = "maya",
+            totalFees = Zatoshi(150_000),
+            totalFeesUsd = BigDecimal("0.06"),
+            lastUpdated = Instant.ofEpochSecond(1_700_000_000),
+            origin = SwapAssetTestFixture.zecSimpleAsset(),
+            destination = SwapAssetTestFixture.simpleAsset(),
+            mode = SwapMode.EXACT_INPUT,
+            status = SwapStatus.PENDING,
+            amountOutFormatted = BigDecimal("0.007"),
+            depositTxId = DEPOSIT_TX_ID,
+            chainId = "zcash",
+            swapId = "swap-id",
+            slippage = BigDecimal("2"),
+            deadline = Instant.ofEpochSecond(EXPIRATION),
+            affiliateFee = BigDecimal("0.001"),
+            amountInFormatted = BigDecimal("0.1"),
+            destinationAddress = DESTINATION,
+            refundAddress = "u1refund",
+            amountInUsd = BigDecimal("3.25"),
+            amountOutUsd = BigDecimal("3.1"),
+        )
+
+    private fun mayaAsset(tokenTicker: String, assetId: String, usdPrice: String) =
+        SwapkitSwapAsset(
+            provider = SwapProvider.MAYA,
+            tokenTicker = tokenTicker,
+            tokenName = stringRes(tokenTicker.uppercase()),
+            tokenIcon = imageRes(0),
+            blockchain = SwapAssetTestFixture.blockchain(tokenTicker),
+            usdPrice = BigDecimal(usdPrice),
+            assetId = assetId,
+            decimals = 8,
+        )
+
+    private companion object {
+        const val MAYA_UA = "u1mayavault"
+        const val DESTINATION = "bc1qdestination"
+        const val EXPIRATION = 1_800_000_000L
+        const val DEPOSIT_TX_ID = "9ff08d0a448cc"
+
+        /** The shape of the real `/track` answer for a Maya deposit Maya had not observed yet. */
+        val DEPOSIT_ONLY_RESPONSE =
+            """
+            {
+              "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
+              "type": "native_send", "status": "completed", "trackingStatus": "completed",
+              "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+              "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
+              "finalisedAt": 1792062897,
+              "meta": { "provider": "", "images": { "from": "", "to": "" } },
+              "payload": { "memo": "" },
+              "legs": [
+                {
+                  "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
+                  "type": "native_send", "status": "completed", "trackingStatus": "completed",
+                  "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+                  "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
+                  "finalisedAt": 1792062897
+                }
+              ]
+            }
+            """.trimIndent()
+    }
+}

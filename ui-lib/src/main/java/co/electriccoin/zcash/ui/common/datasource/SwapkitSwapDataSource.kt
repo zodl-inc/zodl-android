@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.datasource
 
+import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
 import cash.z.ecc.android.sdk.model.Memo
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
@@ -413,15 +414,22 @@ class SwapkitSwapDataSource(
         }
 
     /**
-     * Tracks the deposit by its transaction id, with the chain id of the provider [swapMetadata] names. `/track`
-     * echoes neither the quote nor its USD prices, so the slippage, the deadline and the affiliate fee come from
-     * [swapMetadata] and the USD values from the loaded asset prices. A deposit `/track` has not seen yet answers
-     * `not_started` with blank assets and a zero amount: the status is then built from [swapMetadata], and every
-     * missing field keeps the saved value, or stays unset when none was saved. A deposit still unseen once the
-     * persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed is reported as expired rather than failed: the memo
-     * carries no expiry, so the provider may still execute it. Expired is terminal, so background polling stops,
-     * but the transaction detail screen checks the status again whenever it is opened and saves what `/track`
-     * reports then, so a late swap still ends up shown as completed or refunded.
+     * Tracks the deposit by its transaction id, with the chain id of the provider [swapMetadata] names. The status
+     * is built from [swapMetadata] alone until `/track` describes the swap: the assets, the addresses, the amounts
+     * and their USD values at the quote's prices are the ones saved when the deposit was sent, and every value
+     * not saved stays unset. `/track` answers with the deposit transaction alone until the provider observes it
+     * (see [describedSwap]); such an answer, whatever its status, leaves the swap pending, or expired once the
+     * persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed: the memo carries no expiry, so the provider may
+     * still execute it. Expired is terminal, so background polling stops, but the transaction detail screen checks
+     * the status again whenever it is opened and saves what `/track` reports then, so a late swap still ends up
+     * shown as completed or refunded.
+     *
+     * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
+     * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
+     * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD values fall back
+     * to the loaded asset prices only on a record saved without them. The fees are the swap's total fees saved at
+     * submit, the network fee and every itemised provider fee the review screen showed, else the affiliate fee of
+     * a record saved without them.
      */
     @Throws(ResponseException::class, AssetNotFoundException::class)
     suspend fun checkSwapStatus(
@@ -437,34 +445,33 @@ class SwapkitSwapDataSource(
                     chainId = swapMetadata.chainId ?: config.trackChainId
                 )
             )
+        val destinationAsset = supportedTokens.requireAsset(swapMetadata.destination)
+        val swap = response.describedSwap(destinationAsset.assetId)
         val originAsset =
-            response.fromAsset.nonBlank()?.let { supportedTokens.requireAsset(it) }
+            swap?.fromAsset?.let { supportedTokens.requireAsset(it) }
                 ?: supportedTokens.requireAsset(swapMetadata.origin)
-        val destinationAsset =
-            response.toAsset.nonBlank()?.let { supportedTokens.requireAsset(it) }
-                ?: supportedTokens.requireAsset(swapMetadata.destination)
         val deadline = swapMetadata.statusDeadline()
-        val status = mapStatus(response.status, deadline)
-        val depositedAmount = response.fromAmount.positive()
-        val amountIn = depositedAmount ?: swapMetadata.amountInFormatted
-        val amountOut = response.toAmount.positive() ?: swapMetadata.amountOutFormatted
+        val status = if (swap == null) depositOnlyStatus(deadline) else mapStatus(swap.status, deadline)
+        val isRefunded = status == SwapStatus.REFUNDED
+        val amountIn = swap?.depositedAmount ?: swapMetadata.amountInFormatted
+        val amountOut = swap?.receivedAmount?.takeUnless { isRefunded } ?: swapMetadata.amountOutFormatted
 
         return SwapkitSwapQuoteStatus(
             originAsset = originAsset,
             destinationAsset = destinationAsset,
             depositAddress = addressResolver.depositAddress(swapMetadata.depositAddress, originAsset),
             destinationAddress =
-                (response.toAddress.nonBlank() ?: swapMetadata.destinationAddress)
+                (swap?.toAddress?.takeUnless { isRefunded } ?: swapMetadata.destinationAddress)
                     ?.let { addressResolver.destinationAddress(it, originAsset) },
             status = status,
             amountInFormatted = amountIn,
-            amountInUsd = amountIn?.toUsd(originAsset),
+            amountInUsd = swapMetadata.amountInUsd ?: amountIn?.toUsd(originAsset),
             amountOutFormatted = amountOut,
-            amountOutUsd = amountOut.toUsd(destinationAsset),
-            amountInFee = swapMetadata.affiliateFee ?: BigDecimal.ZERO,
+            amountOutUsd = swapMetadata.amountOutUsd ?: amountOut.toUsd(destinationAsset),
+            amountInFee = swapMetadata.feesInOriginAsset(),
             maxSlippage = swapMetadata.slippage ?: BigDecimal.ZERO,
-            depositedAmountFormatted = depositedAmount,
-            refundedFormatted = response.toAmount.positive().takeIf { status == SwapStatus.REFUNDED },
+            depositedAmountFormatted = swap?.depositedAmount,
+            refundedFormatted = swap?.receivedAmount?.takeIf { isRefunded },
             timestamp = swapMetadata.lastUpdated,
             deadline = deadline,
         )
@@ -477,15 +484,21 @@ class SwapkitSwapDataSource(
         find { it.isSame(token = asset.tokenTicker, chain = asset.chainTicker) }
             ?: throw AssetNotFoundException("${asset.chainTicker}.${asset.tokenTicker}")
 
-    private fun String?.nonBlank(): String? = this?.takeIf { it.isNotBlank() }
-
-    private fun BigDecimal?.positive(): BigDecimal? = this?.takeIf { it.signum() > 0 }
-
     private fun BigDecimal.toUsd(asset: SwapAsset): BigDecimal =
         multiply(asset.usdPrice ?: BigDecimal.ZERO, MathContext.DECIMAL128)
 
     private fun TransactionSwapMetadata.statusDeadline(): Instant =
         (deadline ?: lastUpdated.plusSeconds(DEFAULT_QUOTE_TTL_SECONDS)).toKotlinInstant()
+
+    /** The total fees saved with the swap in ZEC, else the saved affiliate fee, else zero. */
+    private fun TransactionSwapMetadata.feesInOriginAsset(): BigDecimal =
+        totalFees.takeIf { it.value > 0 }?.convertZatoshiToZec() ?: affiliateFee ?: BigDecimal.ZERO
+
+    /** A `/track` answer describing only the deposit: the swap waits for the provider until the deadline passes. */
+    private fun depositOnlyStatus(deadline: Instant): SwapStatus =
+        if (isUnseenPastDeadline(deadline)) SwapStatus.EXPIRED else SwapStatus.PENDING
+
+    private fun isUnseenPastDeadline(deadline: Instant): Boolean = clock.now() > deadline + UNSEEN_DEPOSIT_GRACE
 
     private fun mapStatus(status: String?, deadline: Instant): SwapStatus =
         when (status?.lowercase()) {
@@ -493,7 +506,7 @@ class SwapkitSwapDataSource(
             "refunded" -> SwapStatus.REFUNDED
             "failed" -> SwapStatus.FAILED
             "swapping" -> SwapStatus.PROCESSING
-            STATUS_NOT_STARTED if clock.now() > deadline + UNSEEN_DEPOSIT_GRACE -> SwapStatus.EXPIRED
+            STATUS_NOT_STARTED if isUnseenPastDeadline(deadline) -> SwapStatus.EXPIRED
             else -> SwapStatus.PENDING
         }
 
