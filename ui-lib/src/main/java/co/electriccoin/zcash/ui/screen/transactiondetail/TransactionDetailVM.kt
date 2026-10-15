@@ -225,6 +225,7 @@ class TransactionDetailVM(
                             isSlippageRealized = transaction.swap.status?.isSlippageRealized == true,
                             isPending = isPending(transaction),
                             completedTimestamp = createTimestampStringRes(transaction),
+                            memo = createMemosState(transaction.memos.orEmpty()),
                         )
                     }
 
@@ -269,15 +270,7 @@ class TransactionDetailVM(
                             },
                             fee = createFeeStringRes(transaction),
                             completedTimestamp = createTimestampStringRes(transaction),
-                            memo =
-                                TransactionDetailMemosState(
-                                    transaction.memos.orEmpty().map { memo ->
-                                        TransactionDetailMemoState(
-                                            content = stringRes(memo),
-                                            onClick = { onCopyToClipboard(memo) }
-                                        )
-                                    }
-                                ),
+                            memo = createMemosState(transaction.memos.orEmpty()),
                             note = transaction.metadata.note?.let { stringRes(it) },
                             isPending = isPending(transaction)
                         )
@@ -344,6 +337,17 @@ class TransactionDetailVM(
             }
         }
     }
+
+    /** One memo row per memo of the transaction; a tap copies that memo. */
+    private fun createMemosState(memos: List<String>): TransactionDetailMemosState =
+        TransactionDetailMemosState(
+            memos.map { memo ->
+                TransactionDetailMemoState(
+                    content = stringRes(memo),
+                    onClick = { onCopyToClipboard(memo) }
+                )
+            }
+        )
 
     private fun createFeeStringRes(data: DetailedTransactionData): StringResource {
         val feePaid =

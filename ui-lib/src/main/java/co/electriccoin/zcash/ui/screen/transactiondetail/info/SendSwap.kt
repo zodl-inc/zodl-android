@@ -29,14 +29,18 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.design.util.withStyle
+import co.electriccoin.zcash.ui.screen.transactiondetail.SendSwapStateFixture
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoColumn
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoColumnState
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoContainer
+import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoHeaderState
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoRow
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailInfoRowState
+import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailMemo
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailRowHeader
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailSwapStatusRow
 import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailSwapStatusRowState
+import co.electriccoin.zcash.ui.screen.transactiondetail.infoitems.TransactionDetailTitleHeader
 
 @Composable
 fun SendSwap(state: SendSwapState, modifier: Modifier = Modifier) {
@@ -164,6 +168,20 @@ fun SendSwap(state: SendSwapState, modifier: Modifier = Modifier) {
                 )
             }
         }
+        if (!state.memo.memos.isNullOrEmpty()) {
+            Spacer(20.dp)
+            TransactionDetailTitleHeader(
+                state =
+                    TransactionDetailInfoHeaderState(
+                        title = stringRes(R.string.send_message)
+                    )
+            )
+            Spacer(8.dp)
+            TransactionDetailMemo(
+                modifier = Modifier.fillMaxWidth(),
+                state = state.memo
+            )
+        }
         state.message?.let {
             Spacer(8.dp)
             ZashiMessage(it)
@@ -195,7 +213,17 @@ private fun Preview() =
                         isSlippageRealized = false,
                         isPending = false,
                         completedTimestamp = stringRes("Completed"),
+                        memo = TransactionDetailMemosState(emptyList()),
                     ),
             )
+        }
+    }
+
+@PreviewScreens
+@Composable
+private fun PreviewWithMemo() =
+    ZcashTheme {
+        BlankSurface {
+            SendSwap(state = SendSwapStateFixture.new())
         }
     }

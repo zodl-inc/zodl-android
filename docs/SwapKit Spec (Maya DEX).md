@@ -282,6 +282,8 @@ prices). A record written before a field existed decodes with it null.
   tolerance", the swap info message with the $300 refund sentence) plus a neutral line that quotes may come from
   several swap providers.
 - **Info sheet.** Shows the logos of every provider (Flashnet, Maya, NEAR).
+- **Transaction detail.** A swap whose deposit carries a memo (Maya, Flashnet) shows it under "Message" after the
+  details, a tap copying it; a NEAR swap, whose deposit has no memo, shows no message section.
 
 ---
 

@@ -21,6 +21,10 @@ data class SendShieldedState(
     val isPending: Boolean
 ) : TransactionDetailInfoState
 
+/**
+ * @param memo the memos of the deposit transaction, such as the swap instruction of a memo deposit; empty for a
+ * swap whose deposit carries none, which then shows no message section.
+ */
 data class SendSwapState(
     val status: SwapStatus?,
     val message: ZashiMessageState?,
@@ -38,6 +42,7 @@ data class SendSwapState(
     val isSlippageRealized: Boolean,
     val isPending: Boolean,
     val completedTimestamp: StringResource,
+    val memo: TransactionDetailMemosState,
 ) : TransactionDetailInfoState
 
 data class SendTransparentState(
