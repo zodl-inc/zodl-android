@@ -1,6 +1,8 @@
 package co.electriccoin.zcash.ui.common.datasource
 
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import java.math.BigDecimal
 
 /**
@@ -8,14 +10,14 @@ import java.math.BigDecimal
  * null, every address non-blank or null.
  *
  * @param fromAsset the SwapKit identifier of the asset sold, or null when the response names none.
- * @param status the swap's state, `status` falling back to `trackingStatus`.
+ * @param status the swap's state, `status` falling back to `trackingStatus`; null when neither is reported.
  * @param depositedAmount the amount the provider received.
  * @param receivedAmount the amount the swap paid out: the destination asset, or the refund on a refunded swap.
  * @param toAddress the address the swap paid out to.
  */
 internal data class SwapkitTrackedSwap(
     val fromAsset: String?,
-    val status: String?,
+    val status: SwapkitTrackStatus?,
     val depositedAmount: BigDecimal?,
     val receivedAmount: BigDecimal?,
     val toAddress: String?,
@@ -39,31 +41,28 @@ internal fun SwapkitTrackResponseDto.describedSwap(destinationAssetId: String): 
     val leg = legs?.lastOrNull { it.toAsset.names(destinationAssetId) }
     val isTopLevelSwap = isTopLevelSwapTo(destinationAssetId)
     if (leg == null && !isTopLevelSwap) return null
-    val topLevelStatus = (status.nonBlank() ?: trackingStatus.nonBlank()).takeIf { isTopLevelSwap }
+    val topLevelStatus = (status ?: trackingStatus).takeIf { isTopLevelSwap }
     return SwapkitTrackedSwap(
         fromAsset = fromAsset.nonBlank() ?: firstLeg?.fromAsset.nonBlank(),
-        status = topLevelStatus ?: leg?.status.nonBlank() ?: leg?.trackingStatus.nonBlank(),
+        status = topLevelStatus ?: leg?.status ?: leg?.trackingStatus,
         depositedAmount = fromAmount.positive() ?: firstLeg?.fromAmount.positive(),
         receivedAmount = leg?.toAmount.positive() ?: toAmount.positive().takeIf { isTopLevelSwap },
         toAddress = leg?.toAddress.nonBlank() ?: toAddress.nonBlank().takeIf { isTopLevelSwap },
     )
 }
 
-private fun SwapkitTrackResponseDto.isTopLevelSwapTo(destinationAssetId: String): Boolean {
-    val kind = type.nonBlank()?.lowercase()
-    return when {
-        kind != null && kind != TRACK_TYPE_SWAP -> false
-        toAsset.names(destinationAssetId) -> true
-        else -> kind == TRACK_TYPE_SWAP && status.equals(TRACK_STATUS_REFUNDED, ignoreCase = true)
+private fun SwapkitTrackResponseDto.isTopLevelSwapTo(destinationAssetId: String): Boolean =
+    when (type) {
+        null -> toAsset.names(destinationAssetId)
+
+        SwapkitTrackType.SWAP -> toAsset.names(destinationAssetId) || status == SwapkitTrackStatus.REFUNDED
+
+        SwapkitTrackType.NATIVE_SEND,
+        SwapkitTrackType.UNKNOWN -> false
     }
-}
 
 private fun String?.names(assetId: String): Boolean = this?.trim().equals(assetId, ignoreCase = true)
 
 private fun String?.nonBlank(): String? = this?.takeIf { it.isNotBlank() }
 
 private fun BigDecimal?.positive(): BigDecimal? = this?.takeIf { it.signum() > 0 }
-
-private const val TRACK_TYPE_SWAP = "swap"
-
-private const val TRACK_STATUS_REFUNDED = "refunded"

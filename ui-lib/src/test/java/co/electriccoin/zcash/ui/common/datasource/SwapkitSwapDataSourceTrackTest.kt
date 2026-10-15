@@ -12,6 +12,8 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackLegDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
@@ -114,9 +116,9 @@ class SwapkitSwapDataSourceTrackTest {
         runBlocking<Unit> {
             givenTrack(
                 SwapkitTrackResponseDto(
-                    type = "swap",
-                    status = "completed",
-                    trackingStatus = "completed",
+                    type = SwapkitTrackType.SWAP,
+                    status = SwapkitTrackStatus.COMPLETED,
+                    trackingStatus = SwapkitTrackStatus.COMPLETED,
                     fromAsset = "ZEC.ZEC",
                     fromAmount = BigDecimal("0.1"),
                     toAsset = "BTC.BTC",
@@ -145,8 +147,8 @@ class SwapkitSwapDataSourceTrackTest {
                         listOf(
                             depositLeg(),
                             SwapkitTrackLegDto(
-                                type = "swap",
-                                status = "completed",
+                                type = SwapkitTrackType.SWAP,
+                                status = SwapkitTrackStatus.COMPLETED,
                                 fromAsset = "ZEC.ZEC",
                                 toAsset = "btc.btc",
                                 toAmount = BigDecimal("0.0068"),
@@ -168,8 +170,8 @@ class SwapkitSwapDataSourceTrackTest {
         runBlocking<Unit> {
             givenTrack(
                 SwapkitTrackResponseDto(
-                    type = "swap",
-                    status = "refunded",
+                    type = SwapkitTrackType.SWAP,
+                    status = SwapkitTrackStatus.REFUNDED,
                     fromAsset = "ZEC.ZEC",
                     fromAmount = BigDecimal("0.1"),
                     toAsset = "ZEC.ZEC",
@@ -195,8 +197,8 @@ class SwapkitSwapDataSourceTrackTest {
         runBlocking<Unit> {
             givenTrack(
                 SwapkitTrackResponseDto(
-                    type = "contract_call",
-                    status = "completed",
+                    type = SwapkitTrackType.UNKNOWN,
+                    status = SwapkitTrackStatus.COMPLETED,
                     fromAsset = "ZEC.ZEC",
                     toAsset = "BTC.BTC",
                     toAmount = BigDecimal("0.0069"),
@@ -223,7 +225,12 @@ class SwapkitSwapDataSourceTrackTest {
     fun aSwapSellingAnotherAssetStillFailsTheMetadataGuard() =
         runBlocking<Unit> {
             givenTrack(
-                SwapkitTrackResponseDto(type = "swap", status = "swapping", fromAsset = "ETH.ETH", toAsset = "BTC.BTC")
+                SwapkitTrackResponseDto(
+                    type = SwapkitTrackType.SWAP,
+                    status = SwapkitTrackStatus.SWAPPING,
+                    fromAsset = "ETH.ETH",
+                    toAsset = "BTC.BTC"
+                )
             )
             val metadata = metadata()
 
@@ -258,6 +265,26 @@ class SwapkitSwapDataSourceTrackTest {
             assertEquals(BigDecimal("0.001"), status.amountInFee)
         }
 
+    /**
+     * A record saved without them leaves the amount sent, its USD value and the recipient unset, never zero or
+     * Maya's deposit address.
+     */
+    @Test
+    fun aRecordWithoutSavedValuesLeavesThemUnset() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+
+            val status =
+                dataSource.checkSwapStatus(
+                    metadata().copy(amountInFormatted = null, amountInUsd = null, destinationAddress = null),
+                    tokens
+                )
+
+            assertNull(status.amountInFormatted)
+            assertNull(status.amountInUsd)
+            assertNull(status.destinationAddress)
+        }
+
     private fun givenTrack(response: SwapkitTrackResponseDto) {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } returns
             response
@@ -265,8 +292,8 @@ class SwapkitSwapDataSourceTrackTest {
 
     private fun depositLeg() =
         SwapkitTrackLegDto(
-            type = "native_send",
-            status = "completed",
+            type = SwapkitTrackType.NATIVE_SEND,
+            status = SwapkitTrackStatus.COMPLETED,
             fromAsset = "ZEC.ZEC",
             fromAmount = BigDecimal("-1"),
             toAsset = "ZEC.ZEC",

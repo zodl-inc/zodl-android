@@ -3,6 +3,8 @@ package co.electriccoin.zcash.ui.common.provider
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -170,7 +172,7 @@ class SwapkitApiProviderTest {
             assertEquals("/track", request.url.encodedPath)
             assertApiKey(request)
 
-            assertEquals("completed", response.status)
+            assertEquals(SwapkitTrackStatus.COMPLETED, response.status)
             assertEquals("ZEC.ZEC", response.fromAsset)
             assertEquals(BigDecimal("0.1297"), response.fromAmount)
             assertEquals(BigDecimal("0.03064351"), response.toAmount)
@@ -185,13 +187,13 @@ class SwapkitApiProviderTest {
 
             val response = provider.track(SwapkitTrackRequestDto(hash = "9ff08d0a", chainId = "zcash"))
 
-            assertEquals("native_send", response.type)
-            assertEquals("completed", response.trackingStatus)
+            assertEquals(SwapkitTrackType.NATIVE_SEND, response.type)
+            assertEquals(SwapkitTrackStatus.COMPLETED, response.trackingStatus)
             assertEquals("ZEC.ZEC", response.toAsset)
             assertEquals(BigDecimal("-1"), response.toAmount)
             assertEquals("", response.toAddress)
             val leg = assertNotNull(response.legs).single()
-            assertEquals("native_send", leg.type)
+            assertEquals(SwapkitTrackType.NATIVE_SEND, leg.type)
             assertEquals("ZEC.ZEC", leg.toAsset)
             assertEquals(BigDecimal("-1"), leg.fromAmount)
         }

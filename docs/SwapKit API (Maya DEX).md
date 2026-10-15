@@ -405,6 +405,10 @@ The app tells such an answer apart from one describing the swap (`describedSwap`
   grace has passed), its `status` is ignored, and the status is built from the saved metadata alone. It is never
   `SUCCESS` or `FAILED`, and never a destination-asset mismatch.
 - Non-positive amounts (`-1`, `0`) and blank addresses are treated as missing, so the saved values stay.
+- `type`, `status` and `trackingStatus` decode leniently to the enums `SwapkitTrackType` (`swap`, `native_send`)
+  and `SwapkitTrackStatus` (the values below), ignoring case: a value the app does not know decodes to `UNKNOWN`
+  and a missing, null or blank one to null, never failing the response. An `UNKNOWN` type describes only the
+  deposit; an `UNKNOWN` or missing status of a swap-describing answer is `PENDING`.
 
 ### `status` values
 

@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
@@ -192,7 +193,11 @@ class SwapkitSwapDataSourceFlashnetTest {
         runBlocking<Unit> {
             val trackRequest = SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash")
             coEvery { swapkitApiProvider.track(trackRequest) } returns
-                SwapkitTrackResponseDto(status = "completed", fromAsset = "ZEC.ZEC", toAsset = "BTC.BTC")
+                SwapkitTrackResponseDto(
+                    status = SwapkitTrackStatus.COMPLETED,
+                    fromAsset = "ZEC.ZEC",
+                    toAsset = "BTC.BTC"
+                )
             val supportedTokens = listOf(flashnetZec, flashnetBtc)
 
             val status = dataSource.checkSwapStatus(flashnetSwap(), supportedTokens)

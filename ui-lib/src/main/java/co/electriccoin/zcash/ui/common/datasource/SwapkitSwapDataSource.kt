@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
@@ -500,14 +501,21 @@ class SwapkitSwapDataSource(
 
     private fun isUnseenPastDeadline(deadline: Instant): Boolean = clock.now() > deadline + UNSEEN_DEPOSIT_GRACE
 
-    private fun mapStatus(status: String?, deadline: Instant): SwapStatus =
-        when (status?.lowercase()) {
-            "completed" -> SwapStatus.SUCCESS
-            "refunded" -> SwapStatus.REFUNDED
-            "failed" -> SwapStatus.FAILED
-            "swapping" -> SwapStatus.PROCESSING
-            STATUS_NOT_STARTED if isUnseenPastDeadline(deadline) -> SwapStatus.EXPIRED
-            else -> SwapStatus.PENDING
+    private fun mapStatus(status: SwapkitTrackStatus?, deadline: Instant): SwapStatus =
+        when (status) {
+            SwapkitTrackStatus.COMPLETED -> SwapStatus.SUCCESS
+
+            SwapkitTrackStatus.REFUNDED -> SwapStatus.REFUNDED
+
+            SwapkitTrackStatus.FAILED -> SwapStatus.FAILED
+
+            SwapkitTrackStatus.SWAPPING -> SwapStatus.PROCESSING
+
+            SwapkitTrackStatus.NOT_STARTED -> depositOnlyStatus(deadline)
+
+            SwapkitTrackStatus.PENDING,
+            SwapkitTrackStatus.UNKNOWN,
+            null -> SwapStatus.PENDING
         }
 
     /**
@@ -596,8 +604,6 @@ private const val FEE_TYPE_AFFILIATE = "affiliate"
 
 /** The fee of the deposit transaction on the sell chain, which the wallet already pays as the proposal fee. */
 private const val FEE_TYPE_INBOUND = "inbound"
-
-private const val STATUS_NOT_STARTED = "not_started"
 
 private const val ERROR_SWAP_SIZE_EXCEEDED = "swapSizeExceeded"
 

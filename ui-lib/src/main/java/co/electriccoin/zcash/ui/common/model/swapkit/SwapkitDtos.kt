@@ -3,6 +3,8 @@
 package co.electriccoin.zcash.ui.common.model.swapkit
 
 import co.electriccoin.zcash.ui.common.serialization.LenientBigDecimalSerializer
+import co.electriccoin.zcash.ui.common.serialization.SwapkitTrackStatusSerializer
+import co.electriccoin.zcash.ui.common.serialization.SwapkitTrackTypeSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -202,9 +204,15 @@ data class SwapkitTrackRequestDto(
 data class SwapkitTrackResponseDto(
     @SerialName("chainId") val chainId: String? = null,
     @SerialName("hash") val hash: String? = null,
-    @SerialName("type") val type: String? = null,
-    @SerialName("status") val status: String? = null,
-    @SerialName("trackingStatus") val trackingStatus: String? = null,
+    @SerialName("type")
+    @Serializable(SwapkitTrackTypeSerializer::class)
+    val type: SwapkitTrackType? = null,
+    @SerialName("status")
+    @Serializable(SwapkitTrackStatusSerializer::class)
+    val status: SwapkitTrackStatus? = null,
+    @SerialName("trackingStatus")
+    @Serializable(SwapkitTrackStatusSerializer::class)
+    val trackingStatus: SwapkitTrackStatus? = null,
     @SerialName("fromAsset") val fromAsset: String? = null,
     @SerialName("fromAmount")
     @Serializable(LenientBigDecimalSerializer::class)
@@ -222,9 +230,15 @@ data class SwapkitTrackResponseDto(
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitTrackLegDto(
-    @SerialName("type") val type: String? = null,
-    @SerialName("status") val status: String? = null,
-    @SerialName("trackingStatus") val trackingStatus: String? = null,
+    @SerialName("type")
+    @Serializable(SwapkitTrackTypeSerializer::class)
+    val type: SwapkitTrackType? = null,
+    @SerialName("status")
+    @Serializable(SwapkitTrackStatusSerializer::class)
+    val status: SwapkitTrackStatus? = null,
+    @SerialName("trackingStatus")
+    @Serializable(SwapkitTrackStatusSerializer::class)
+    val trackingStatus: SwapkitTrackStatus? = null,
     @SerialName("fromAsset") val fromAsset: String? = null,
     @SerialName("fromAmount")
     @Serializable(LenientBigDecimalSerializer::class)
@@ -235,6 +249,34 @@ data class SwapkitTrackLegDto(
     val toAmount: BigDecimal? = null,
     @SerialName("toAddress") val toAddress: String? = null,
 )
+
+/**
+ * The `type` of a `/track` response or leg. [SWAP] describes a swap; [NATIVE_SEND] a plain send, such as the
+ * deposit alone before the provider has observed it. A type this app does not know decodes to [UNKNOWN].
+ */
+enum class SwapkitTrackType(
+    val apiValue: String
+) {
+    SWAP("swap"),
+    NATIVE_SEND("native_send"),
+    UNKNOWN("unknown")
+}
+
+/**
+ * The `status` or `trackingStatus` of a `/track` response or leg. A status this app does not know decodes to
+ * [UNKNOWN], as does SwapKit's own `unknown`.
+ */
+enum class SwapkitTrackStatus(
+    val apiValue: String
+) {
+    NOT_STARTED("not_started"),
+    PENDING("pending"),
+    SWAPPING("swapping"),
+    COMPLETED("completed"),
+    REFUNDED("refunded"),
+    FAILED("failed"),
+    UNKNOWN("unknown")
+}
 
 @JsonIgnoreUnknownKeys
 @Serializable

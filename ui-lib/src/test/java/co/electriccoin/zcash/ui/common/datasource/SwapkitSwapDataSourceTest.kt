@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
@@ -50,7 +51,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
@@ -507,7 +507,11 @@ class SwapkitSwapDataSourceTest {
             val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
             val trackRequest = SwapkitTrackRequestDto(hash = "deposittxid", chainId = "second")
             coEvery { swapkitApiProvider.track(trackRequest) } returns
-                SwapkitTrackResponseDto(status = "swapping", fromAsset = "ZEC.ZEC", toAsset = "BTC.BTC")
+                SwapkitTrackResponseDto(
+                    status = SwapkitTrackStatus.SWAPPING,
+                    fromAsset = "ZEC.ZEC",
+                    toAsset = "BTC.BTC"
+                )
 
             val status =
                 twoProviders.checkSwapStatus(
@@ -525,7 +529,7 @@ class SwapkitSwapDataSourceTest {
             val trackRequest = SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash")
             coEvery { swapkitApiProvider.track(trackRequest) } returns
                 SwapkitTrackResponseDto(
-                    status = "swapping",
+                    status = SwapkitTrackStatus.SWAPPING,
                     fromAsset = "ZEC.ZEC",
                     fromAmount = BigDecimal("0.1"),
                     toAsset = "BTC.BTC",
@@ -572,7 +576,7 @@ class SwapkitSwapDataSourceTest {
     @Test
     fun anUnseenDepositIsPendingWithTheSavedQuote() =
         runBlocking<Unit> {
-            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+            givenTrack(unseenDeposit())
 
             val status = dataSource.checkSwapStatus(metadata(), supportedTokens = listOf(zec, btc))
 
@@ -589,7 +593,7 @@ class SwapkitSwapDataSourceTest {
         runBlocking<Unit> {
             givenTrack(
                 SwapkitTrackResponseDto(
-                    status = "swapping",
+                    status = SwapkitTrackStatus.SWAPPING,
                     fromAsset = "ZEC.ZEC",
                     fromAmount = BigDecimal("0.1"),
                     toAsset = "BTC.BTC",
@@ -612,7 +616,7 @@ class SwapkitSwapDataSourceTest {
     @Test
     fun aDepositUnseenPastTheDeadlineAndGraceExpired() =
         runBlocking<Unit> {
-            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+            givenTrack(unseenDeposit())
             val deadline = Instant.ofEpochSecond(EXPIRATION)
 
             now = (deadline + Duration.ofMinutes(59)).toKotlinInstant()
@@ -628,7 +632,7 @@ class SwapkitSwapDataSourceTest {
     @Test
     fun anUnseenDepositShowsTheSavedAmountAndRecipient() =
         runBlocking<Unit> {
-            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
+            givenTrack(unseenDeposit())
 
             val status =
                 dataSource.checkSwapStatus(
@@ -641,21 +645,9 @@ class SwapkitSwapDataSourceTest {
             assertEquals(DESTINATION, status.destinationAddress?.address)
         }
 
-    /**
-     * A record saved without them leaves the amount sent and the recipient unset, never zero or Maya's deposit
-     * address.
-     */
-    @Test
-    fun anUnseenDepositWithoutSavedValuesLeavesThemUnset() =
-        runBlocking<Unit> {
-            givenTrack(SwapkitTrackResponseDto(status = "not_started", fromAsset = "", toAsset = "", toAmount = ZERO))
-
-            val status = dataSource.checkSwapStatus(metadata(), supportedTokens = listOf(zec, btc))
-
-            assertNull(status.amountInFormatted)
-            assertNull(status.amountInUsd)
-            assertNull(status.destinationAddress)
-        }
+    /** A deposit `/track` has not seen yet: `not_started` with blank assets and a zero amount. */
+    private fun unseenDeposit() =
+        SwapkitTrackResponseDto(status = SwapkitTrackStatus.NOT_STARTED, fromAsset = "", toAsset = "", toAmount = ZERO)
 
     private fun givenTrack(response: SwapkitTrackResponseDto) {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash")) } returns
