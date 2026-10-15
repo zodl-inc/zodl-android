@@ -276,6 +276,26 @@ class SwapAggregatorAssetsTest {
             )
         }
 
+    /**
+     * The SwapKit source lists Maya's and Flashnet's assets side by side: the same identifier from both joins NEAR's
+     * asset in one composite of three, and an asset only Flashnet lists stays on its own.
+     */
+    @Test
+    fun mayaAndFlashnetAssetsMergeWithNearsIntoOneComposite() =
+        runTest {
+            val flashnetBtc = mayaBtc.copy(provider = SwapProvider.FLASHNET)
+            val flashnetSol = swapkitAsset(SwapProvider.FLASHNET, tokenTicker = "sol", chainTicker = "sol", "SOL.SOL")
+            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = nearZec())
+            maya.assets.value = SwapAssetsData(data = listOf(mayaBtc, flashnetBtc, flashnetSol), zecAsset = mayaZec)
+
+            val merged = aggregator.assets.first { it.data?.size == 2 && !it.isLoading }
+
+            assertEquals(
+                listOf(listOf(nearBtc, mayaBtc, flashnetBtc), listOf(flashnetSol)),
+                merged.data?.map { (it as CompositeSwapAsset).assets }
+            )
+        }
+
     private val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
 
     private val mayaBtc =

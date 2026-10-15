@@ -901,6 +901,7 @@
     <string name="swapAndPay_youGet">You get</string>
     <string name="swapAndPay_providerNear">Near Intents</string>
     <string name="swapAndPay_providerMaya">Maya DEX</string>
+    <string name="swapAndPay_providerFlashnet">Flashnet</string>
     <string name="swapToZec_review">Review Quote</string>
     <string name="swapAndPay_swapFrom">Swap from</string>
     <string name="swapAndPay_swapTo">Swap to</string>
@@ -1048,6 +1049,7 @@
     <string name="swap_mismatch_type_nonPositiveAmount">Non-positive amount</string>
     <string name="swap_mismatch_provider_near">NEAR</string>
     <string name="swap_mismatch_provider_maya">Maya</string>
+    <string name="swap_mismatch_provider_flashnet">Flashnet</string>
     <string name="swap_mismatch_quoteId_unknown">unknown</string>
     <string name="swap_mismatch_swapType_format">%1$s - %2$s &gt; %3$s</string>
     <string name="swap_mismatch_asset_format">%1$s (%2$s)</string>

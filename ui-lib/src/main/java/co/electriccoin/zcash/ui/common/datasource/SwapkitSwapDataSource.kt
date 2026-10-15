@@ -84,7 +84,7 @@ class SwapkitSwapDataSource(
             val listed = loadCatalog(config)
             val tokens =
                 listed
-                    .filterNot { token -> config.excludedIdentifierPrefixes.any { token.identifier.startsWith(it) } }
+                    .filter { token -> config.offers(token.identifier) }
                     .distinctBy { it.identifier }
             val prices = loadPrices(tokens.map { it.identifier })
             tokens.map { buildSwapAsset(config, it, prices[it.identifier]) }

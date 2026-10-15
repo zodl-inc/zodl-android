@@ -118,7 +118,8 @@ class SwapSupportMapper {
     @StringRes
     private fun expiredMessage(provider: String?): Int =
         when (provider?.let { SwapProvider.from(it) }) {
-            SwapProvider.MAYA -> R.string.swapAndPay_expiredMsg_unseenDeposit
+            SwapProvider.MAYA,
+            SwapProvider.FLASHNET -> R.string.swapAndPay_expiredMsg_unseenDeposit
 
             SwapProvider.NEAR,
             null -> R.string.swapAndPay_expiredMsg

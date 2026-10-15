@@ -19,6 +19,7 @@ data class SwapInfoState(
                 onLearnMoreClick = {},
                 providerIcons =
                     listOf(
+                        ImageResource.ByDrawable(R.drawable.ic_provider_flashnet),
                         ImageResource.ByDrawable(R.drawable.ic_provider_maya),
                         ImageResource.ByDrawable(R.drawable.ic_provider_near),
                     ),

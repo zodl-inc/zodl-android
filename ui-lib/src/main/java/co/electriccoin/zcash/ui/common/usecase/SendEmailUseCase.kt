@@ -376,6 +376,7 @@ internal fun swapQuoteMismatchProviderLabel(provider: String): StringResource =
     when (SwapProvider.entries.firstOrNull { it.value.equals(provider, ignoreCase = true) }) {
         SwapProvider.NEAR -> stringRes(R.string.swap_mismatch_provider_near)
         SwapProvider.MAYA -> stringRes(R.string.swap_mismatch_provider_maya)
+        SwapProvider.FLASHNET -> stringRes(R.string.swap_mismatch_provider_flashnet)
         null -> stringRes(provider.uppercase())
     }
 

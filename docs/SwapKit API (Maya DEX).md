@@ -1,7 +1,7 @@
 # SwapKit API (Maya DEX) — integration reference
 
 > **Status: implemented (MOB-1396).** This document describes the **external SwapKit API** the app uses for
-> its SwapKit-routed swap provider, Maya Protocol (Maya DEX). The internal build spec is
+> its SwapKit-routed swap providers, Maya Protocol (Maya DEX) and Flashnet (§11a, shielded flow unconfirmed). The internal build spec is
 > [SwapKit Spec (Maya DEX).md](SwapKit%20Spec%20%28Maya%20DEX%29.md).
 >
 > Everything below is sourced from SwapKit's public docs **and verified against the live production API**
@@ -456,6 +456,23 @@ single-hop Maya ZEC→token swap expect one leg.
 
 Maya's predictable, tight fee band is one reason it's an attractive second route for ZEC.
 
+## 11a. Flashnet specifics
+
+**Status: queried by the app, shielded flow unconfirmed** (verified against the live API on 2026-10-15, no funds
+moved).
+
+| | |
+|---|---|
+| **Provider identifier** | `"FLASHNET"`, both the `/tokens?provider=` namespace and the `/v3/quote` provider id; `GET /providers` lists it with chain ids including `zcash`. |
+| **Catalog** | About 210 tokens: `ZEC.ZEC` (8 decimals), `BTC.BTC`, ETH/ARB/BASE/OP/POL/BSC/AVAX/MONAD/HYPEREVM/TON/TRON/XRP/LTC/HYPE/ARC assets, about 124 Solana tokens (mostly tokenized stocks, `SOL.AAPLx-Xs…`) and 39 `HOOD.*` assets (Robinhood chain, chain id 4663). |
+| **Quote** | `providers: ["MAYACHAIN_STREAMING", "FLASHNET"]` without addresses answers one route per provider. With a `u1…` `sourceAddress` Flashnet's route is absent (Maya's is present). With a `t1…` source Flashnet routes. |
+| **Swap** | `/v3/swap` of a ZEC→BTC Flashnet route from a `t1…` source fails with `quoteError "Unknown Error"`. No `shieldedMemo` or memo has been seen yet; a BTC→ZEC swap answered `txHint: "simpleTransfer"` to a `bc1p…` target. |
+| **Zcash** | Shielded flow unconfirmed; SwapKit has been asked. |
+
+The app treats Flashnet exactly like Maya: a quote is offered only when `/v3/swap` returns a shielded deposit
+unified address and a memo that passes the memo guard; `targetAddress` is never deposited to. Tokenized stocks
+(`HOOD.*` and the Solana xStocks) are left out of the wallet's offer by product choice.
+
 ## 12. Token pricing
 
 Unlike NEAR's `/v0/tokens` — where each token carries a `price` that maps straight to
@@ -573,6 +590,8 @@ NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); 
 - **Memo short codes** — the app maps Maya's documented short names plus the live `c`; any other short code is
   rejected until mapped.
 - **Tie-breaker** — when Maya and NEAR return identical "You get", which one is selected by default.
+- **Flashnet shielded flow** — whether Flashnet can sell ZEC from a `u1…` source with a shielded memo deposit,
+  and its memo format and amount precision (§11a).
 - **Tor latency** — the quote→swap path is two sequential round-trips over the Tor-aware client.
 
 ## Sources

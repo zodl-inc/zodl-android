@@ -211,5 +211,6 @@ internal class SwapQuoteVMMapper {
         when (this) {
             SwapProvider.NEAR -> stringRes(R.string.swapAndPay_providerNear)
             SwapProvider.MAYA -> stringRes(R.string.swapAndPay_providerMaya)
+            SwapProvider.FLASHNET -> stringRes(R.string.swapAndPay_providerFlashnet)
         }
 }

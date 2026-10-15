@@ -14,9 +14,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * LIVE integration test against the real SwapKit / Maya (`MAYACHAIN_STREAMING`) API. Skipped unless
- * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs in CI. Maya quotes vary
- * with pool depth, so assertions only check the response shape. `/v3/swap` is always called with
+ * LIVE integration test against the real SwapKit API for Maya (`MAYACHAIN_STREAMING`) and Flashnet
+ * (`FLASHNET`). Skipped unless `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs
+ * in CI. Quotes vary with pool depth, so assertions only check the response shape. `/v3/swap` is always called with
  * `disableBuildTx`, so nothing is ever signed or broadcast (see `docs/SwapKit API (Maya DEX).md`).
  */
 class KtorSwapkitApiProviderLiveTest {
@@ -106,6 +106,42 @@ class KtorSwapkitApiProviderLiveTest {
             val parsed = assertNotNull(parseSwapkitSwapMemo(memo), "the memo must be a swap instruction: $memo")
             assertEquals(BTC_ADDRESS, parsed.destination)
             assertEquals(UA_ADDRESS, parsed.refund)
+        }
+
+    /** Flashnet lists ZEC under its own `/tokens` namespace. */
+    @Test
+    fun getFlashnetSupportedTokensReturnsZec() =
+        runBlocking {
+            assumeLiveApiTestsEnabled()
+
+            val response = provider.getSupportedTokens("FLASHNET")
+
+            assertTrue(response.tokens.isNotEmpty(), "token list must not be empty")
+            assertTrue(response.tokens.any { it.identifier == "ZEC.ZEC" }, "ZEC.ZEC must be supported")
+        }
+
+    /**
+     * One `/v3/quote` naming Maya's and Flashnet's quote providers answers with routes that each name exactly one
+     * of them. Flashnet may answer with no route at all, so only Maya's route is required.
+     */
+    @Test
+    fun requestQuoteWithMayaAndFlashnetReturnsARoutePerProvider() =
+        runBlocking {
+            assumeLiveApiTestsEnabled()
+
+            val providers = listOf("MAYACHAIN_STREAMING", "FLASHNET")
+            val response = provider.requestQuote(zecToBtcQuoteRequest().copy(providers = providers))
+
+            assertTrue(
+                response.routes.any { it.providers == listOf("MAYACHAIN_STREAMING") },
+                "expected a Maya route; root error=${response.error}"
+            )
+            assertTrue(
+                response.routes.all { route ->
+                    route.providers.count { it in providers } == 1
+                },
+                "every route must name exactly one of the requested providers"
+            )
         }
 
     /** `/track` is keyed by the deposit transaction hash; an unknown hash is reported as such. */

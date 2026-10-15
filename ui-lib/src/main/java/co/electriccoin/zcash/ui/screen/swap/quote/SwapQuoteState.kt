@@ -44,7 +44,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
     companion object {
         val preview: Success = preview(comparison = null)
 
-        /** A quote offered by NEAR and Maya, with the Breakdown and Comparison tabs. */
+        /** A quote offered by NEAR, Maya and Flashnet, with the Breakdown and Comparison tabs. */
         val previewComparison: Success =
             preview(
                 comparison =
@@ -67,6 +67,13 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
                                     icon = R.drawable.ic_provider_maya,
                                     name = R.string.swapAndPay_providerMaya,
                                     amount = "0.00728",
+                                    isSelected = false
+                                ),
+                                previewProviderRow(
+                                    provider = SwapProvider.FLASHNET,
+                                    icon = R.drawable.ic_provider_flashnet,
+                                    name = R.string.swapAndPay_providerFlashnet,
+                                    amount = "0.00725",
                                     isSelected = false
                                 ),
                             ),

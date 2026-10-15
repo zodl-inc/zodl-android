@@ -33,6 +33,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 /**
  * [SwapkitSwapRepositoryImpl] quotes every SwapKit-routed provider with one request and holds one result per
@@ -275,6 +276,98 @@ class SwapkitSwapRepositoryImplTest {
 
             assertEquals(status, repository.checkSwapStatus(swap))
         }
+
+    /** Flashnet's catalog failing never hides Maya's live catalog behind an error. */
+    @Test
+    fun aFailedFlashnetCatalogNeverHidesMayas() =
+        runTest {
+            val swapkit = mayaAndFlashnetRepository()
+            coEvery { mayaAndFlashnetSource.getSupportedTokens(SwapProvider.FLASHNET) } throws
+                IllegalStateException("flashnet")
+
+            swapkit.requestRefreshAssetsOnce()
+            val assets = swapkit.assets.first { !it.isLoading && it.data != null }
+
+            assertNull(assets.error)
+            assertEquals(listOf<SwapAsset>(mayaBtc), assets.data)
+            assertEquals(mayaZec, assets.zecAsset)
+        }
+
+    /** Maya and Flashnet listing the same asset are asked together, each with its own catalog's pair. */
+    @Test
+    fun mayaAndFlashnetAreAskedTogether() =
+        runTest {
+            val swapkit = mayaAndFlashnetRepository()
+            swapkit.requestRefreshAssetsOnce()
+            val mayaQuote = quote(SwapProvider.MAYA, amountOut = "5")
+            coEvery { mayaAndFlashnetSource.requestQuotes(any(), any(), any(), any(), any()) } returns
+                mapOf(SwapProvider.MAYA to Result.success(mayaQuote))
+
+            swapkit.requestExactInputQuote(
+                BigDecimal.ONE,
+                DESTINATION,
+                { REFUND },
+                CompositeSwapAsset(listOf(mayaBtc, flashnetBtc)),
+                BigDecimal("2")
+            )
+
+            assertEquals(listOf(SwapQuoteData.Success(mayaQuote)), swapkit.quotes.first())
+            coVerify(exactly = 1) {
+                mayaAndFlashnetSource.requestQuotes(
+                    amount = any(),
+                    refundAddress = any(),
+                    destinationAddress = any(),
+                    pairs =
+                        mapOf(
+                            SwapProvider.MAYA to SwapkitQuotePair(mayaZec, mayaBtc),
+                            SwapProvider.FLASHNET to SwapkitQuotePair(flashnetZec, flashnetBtc)
+                        ),
+                    slippage = any()
+                )
+            }
+        }
+
+    /** A Flashnet swap's status is checked against Flashnet's catalog. */
+    @Test
+    fun aFlashnetSwapStatusIsCheckedWithFlashnetsCatalog() =
+        runTest {
+            val swapkit = mayaAndFlashnetRepository()
+            swapkit.requestRefreshAssetsOnce()
+            val swap =
+                mockk<TransactionSwapMetadata> {
+                    every { provider } returns SwapProvider.FLASHNET.value
+                    every { origin } returns SwapAssetTestFixture.zecSimpleAsset()
+                    every { destination } returns SwapAssetTestFixture.simpleAsset()
+                }
+            val status =
+                mockk<SwapQuoteStatus> {
+                    every { originAsset } returns flashnetZec
+                    every { destinationAsset } returns flashnetBtc
+                }
+            coEvery { mayaAndFlashnetSource.checkSwapStatus(swap, listOf(flashnetBtc, flashnetZec)) } returns status
+
+            assertEquals(status, swapkit.checkSwapStatus(swap))
+        }
+
+    private val flashnetZec =
+        swapkitAsset(SwapProvider.FLASHNET, tokenTicker = "zec", chainTicker = "zec", assetId = "ZEC.ZEC")
+    private val flashnetBtc =
+        swapkitAsset(SwapProvider.FLASHNET, tokenTicker = "btc", chainTicker = "btc", assetId = "BTC.BTC")
+
+    private val mayaAndFlashnetSource =
+        mockk<SwapkitSwapDataSource> {
+            every { providers } returns listOf(SwapProvider.MAYA, SwapProvider.FLASHNET)
+            coEvery { getSupportedTokens(SwapProvider.MAYA) } returns listOf(mayaZec, mayaBtc)
+            coEvery { getSupportedTokens(SwapProvider.FLASHNET) } returns listOf(flashnetZec, flashnetBtc)
+        }
+
+    private fun mayaAndFlashnetRepository() =
+        SwapkitSwapRepositoryImpl(
+            swapDataSource = mayaAndFlashnetSource,
+            swapAssetCacheProviders =
+                mapOf(SwapProvider.MAYA to mockk(relaxed = true), SwapProvider.FLASHNET to mockk(relaxed = true)),
+            scope = testScope
+        )
 
     private fun request(destinationAsset: SwapAsset) =
         repository.requestExactInputQuote(BigDecimal.ONE, DESTINATION, { REFUND }, destinationAsset, BigDecimal("2"))

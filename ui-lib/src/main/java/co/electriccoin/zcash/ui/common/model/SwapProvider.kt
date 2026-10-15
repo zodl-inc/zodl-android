@@ -20,6 +20,7 @@ enum class SwapProvider(
 ) {
     NEAR("near", isDepositAddressShared = false),
     MAYA("maya", isDepositAddressShared = true),
+    FLASHNET("flashnet", isDepositAddressShared = true),
     ;
 
     companion object {

@@ -101,6 +101,26 @@ class SwapAssetCacheProviderTest {
             )
         }
 
+    /** Flashnet's assets are cached under their own key, restored as Flashnet's SwapKit assets. */
+    @Test
+    fun flashnetKeepsItsOwnCache() =
+        runTest {
+            val preferences = RecordingPreferenceProvider()
+            val flashnet = provider(preferences, SwapProvider.FLASHNET)
+            val asset = SwapAssetTestFixture.asset(tokenTicker = "sol", chainTicker = "sol")
+
+            flashnet.store(listOf(asset))
+
+            val restored = assertIs<SwapkitSwapAsset>(flashnet.get().single())
+            assertEquals(SwapProvider.FLASHNET, restored.provider)
+            assertEquals(
+                "swap_asset_metadata_cache_flashnet_v1",
+                SwapAssetCacheProviderImpl.cacheKey(SwapProvider.FLASHNET)
+            )
+            assertEquals(setOf("swap_asset_metadata_cache_flashnet_v1"), preferences.keys)
+            assertTrue(provider(preferences, SwapProvider.MAYA).get().isEmpty())
+        }
+
     private fun provider(
         preferences: RecordingPreferenceProvider,
         swapProvider: SwapProvider = SwapProvider.NEAR,

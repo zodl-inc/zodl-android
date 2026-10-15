@@ -502,6 +502,66 @@ class SwapAggregatorRepositoryImplTest {
             timed.cancelScope()
         }
 
+    /**
+     * NEAR next to a SwapKit source quoting Maya and Flashnet: all three results are listed, the best "You get" is
+     * selected across them, and any of them can be chosen.
+     */
+    @Test
+    fun theBestOfThreeProvidersIsSelected() =
+        runTest {
+            val swapkit = FakeSwapRepository(listOf(SwapProvider.MAYA, SwapProvider.FLASHNET))
+            val three = SwapAggregatorRepositoryImpl(sources = listOf(near, swapkit), scope = testScope)
+            val nearQuote = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+            val mayaQuote = SwapQuoteData.Success(quote(amountOutFormatted = "6", provider = SwapProvider.MAYA))
+            val flashnetQuote = SwapQuoteData.Success(quote(amountOutFormatted = "7", provider = SwapProvider.FLASHNET))
+            near.quotesFlow.value = listOf(nearQuote)
+            swapkit.quotesFlow.value = listOf(mayaQuote, flashnetQuote)
+
+            assertEquals(listOf(nearQuote, mayaQuote, flashnetQuote), three.quotes.first())
+            assertEquals(flashnetQuote, three.quote.first())
+
+            three.selectProvider(SwapProvider.MAYA)
+
+            assertEquals(mayaQuote, three.quote.first())
+        }
+
+    /**
+     * A SwapKit source still loading Maya's and Flashnet's quotes 15 s in, once NEAR offered one, is settled as a
+     * single timeout so NEAR's quote shows.
+     */
+    @Test
+    fun aSlowSwapkitSourceOfTwoProvidersTimesOutOnce() =
+        runTest {
+            val swapkit = FakeSwapRepository(listOf(SwapProvider.MAYA, SwapProvider.FLASHNET))
+            val timed =
+                SwapAggregatorRepositoryImpl(
+                    sources = listOf(near, swapkit),
+                    scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+                )
+            timed.requestExactInputQuote(
+                BigDecimal.ONE,
+                "address",
+                { "refund" },
+                CompositeSwapAsset(listOf(nearBtc, mayaBtc, flashnetBtc)),
+                TWO
+            )
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            advanceTimeBy(16.seconds)
+            runCurrent()
+
+            assertEquals(SwapProvider.NEAR, assertIs<SwapQuoteData.Success>(timed.quote.first()).quote.provider)
+            val timedOut =
+                timed.quotes
+                    .first()
+                    .orEmpty()
+                    .filterIsInstance<SwapQuoteData.Error>()
+                    .single()
+            assertIs<SwapQuoteTimeoutException>(timedOut.exception)
+            assertEquals(1, swapkit.clearQuoteCallCount)
+            assertEquals(listOf<SwapAsset>(CompositeSwapAsset(listOf(mayaBtc, flashnetBtc))), swapkit.requestedAssets)
+            timed.cancelScope()
+        }
+
     private fun TestScope.timedAggregator(): SwapAggregatorRepositoryImpl =
         SwapAggregatorRepositoryImpl(
             sources = listOf(near, maya),
@@ -523,6 +583,8 @@ class SwapAggregatorRepositoryImplTest {
             assetId = "BTC.BTC",
             decimals = 8,
         )
+
+    private val flashnetBtc = mayaBtc.copy(provider = SwapProvider.FLASHNET)
 
     private companion object {
         val TWO = BigDecimal("2")

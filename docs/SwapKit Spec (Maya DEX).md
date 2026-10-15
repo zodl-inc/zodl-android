@@ -24,7 +24,8 @@
 Maya is live for **shielded** ZEC: the wallet sells ZEC from its shielded pool and Maya refunds to the wallet's
 unified address. Further SwapKit-routed providers are added as configuration of the same SwapKit source
 (§3): a `SwapProvider` entry with its icon and strings, and a `SwapkitProviderConfig` in
-`SwapkitProviderConfig.ALL`. None besides Maya is wired yet.
+`SwapkitProviderConfig.ALL`. Flashnet is wired that way next to Maya, but its shielded flow is unconfirmed, so
+today it normally offers no quote (§3a).
 
 ---
 
@@ -90,18 +91,19 @@ Maya quote under Pay.
 One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves every SwapKit-routed provider
 (`SwapkitProviderConfig.ALL`). Each provider's config holds everything that differs between providers:
 
-| Field | Maya |
-|---|---|
-| `tokensNamespace` (`/tokens?provider=`) | `MAYACHAIN` |
-| `quoteProviders` (`/v3/quote` `providers`, the route must carry one) | `MAYACHAIN_STREAMING` |
-| `excludedIdentifierPrefixes` | `MAYA.` |
-| `memoAmountDecimals` (memo amounts are 1e8 base units) | `8` |
-| `memoAssetShortCodes` | `a` `ARB.ETH`, `b` `BTC.BTC`, `c`/`m` `MAYA.CACAO`, `d` `DASH.DASH`, `e` `ETH.ETH`, `k` `KUJI.KUJI`, `r` `THOR.RUNE`, `x` `XRD.XRD`, `z` `ZEC.ZEC` |
-| `trackChainId` (`/track` `chainId`) | `zcash` |
+| Field | Maya | Flashnet |
+|---|---|---|
+| `tokensNamespace` (`/tokens?provider=`) | `MAYACHAIN` | `FLASHNET` |
+| `quoteProviders` (`/v3/quote` `providers`, the route must carry one) | `MAYACHAIN_STREAMING` | `FLASHNET` |
+| `excludedIdentifierPrefixes` | `MAYA.` | `HOOD.` |
+| `excludedIdentifierPatterns` | none | `^SOL\.[^.-]+x-Xs` (Solana xStocks) |
+| `memoAmountDecimals` (memo amounts are 1e8 base units) | `8` | `8` (assumed, unconfirmed) |
+| `memoAssetShortCodes` | `a` `ARB.ETH`, `b` `BTC.BTC`, `c`/`m` `MAYA.CACAO`, `d` `DASH.DASH`, `e` `ETH.ETH`, `k` `KUJI.KUJI`, `r` `THOR.RUNE`, `x` `XRD.XRD`, `z` `ZEC.ZEC` | none |
+| `trackChainId` (`/track` `chainId`) | `zcash` | `zcash` |
 
 - **`getSupportedTokens(provider)`** — `/tokens?provider=<namespace>` enriched with `POST /price`, per provider.
-  Each provider keeps its own catalog and asset cache (`swap_asset_metadata_cache_maya_v1` for Maya, NEAR keeps
-  `swap_asset_metadata_cache_v1`); the SwapKit source lists every provider's assets side by side, each naming
+  Each provider keeps its own catalog and asset cache (`swap_asset_metadata_cache_maya_v1` for Maya,
+  `swap_asset_metadata_cache_flashnet_v1` for Flashnet, NEAR keeps `swap_asset_metadata_cache_v1`); the SwapKit source lists every provider's assets side by side, each naming
   its provider, so the aggregator merges them into composites with NEAR's.
 - Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
   plain-send path, and the shared vault `targetAddress` is never deposited to.
@@ -140,6 +142,34 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
 `SwapkitSwapRepositoryImpl` checks every provider's quote against the request on its own and reports a
 rejection against the provider it came from, so a rejection the data source could not attach a provider to is
 still reported against the right one; another provider's quote of the same request is still offered.
+
+---
+
+## 3a. Flashnet
+
+**Status: queried, shielded flow unconfirmed.** Flashnet is the second SwapKit-routed provider. Its catalog is
+loaded from `/tokens?provider=FLASHNET` and it is asked in the same `/v3/quote` as Maya
+(`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]`); a route naming `FLASHNET` alone is Flashnet's.
+
+- **Safety.** A Flashnet quote goes through exactly Maya's checks: `/v3/swap` must answer `txHint:
+  "transferWithMemo"` with a `shieldedMemo.unifiedAddress` and a memo that fits a shielded output, and the memo
+  guard must accept the asset, the destination, the wallet's unified refund address and the slippage floor.
+  Anything else makes Flashnet's quote unusable for that request; `targetAddress` (transparent or not ZEC) is
+  never deposited to. Flashnet has no known memo short codes, so its memo must name the buy asset by its
+  identifier, a contract suffix or a bare `CHAIN.TICKER` the catalog lists once.
+- **What happens today.** With the wallet's `u1…` address as `sourceAddress`, SwapKit returns no Flashnet route,
+  so Flashnet has no entry and the user sees NEAR and Maya as before. With a transparent source Flashnet does
+  route, but `/v3/swap` fails (`quoteError "Unknown Error"`); the wallet never quotes from a transparent source
+  anyway. Flashnet's `/v3/swap` shape for a shielded source is unknown; if it ever answers without a shielded
+  memo deposit, its quote stays unusable rather than offered. A failing Flashnet catalog never hides Maya's or
+  NEAR's assets.
+- **Asset filter (product choice).** Tokenized stocks are left out of Flashnet's offer: every `HOOD.*` asset
+  (the Robinhood chain: tokenized stocks, ETFs and memecoins, plus `HOOD.ETH`/`HOOD.USDG`) and the Solana xStocks,
+  whose identifiers name a ticker ending in `x` and a mint starting with `Xs` (`SOL.AAPLx-Xs…`). Natives and
+  stablecoins stay offered. Both rules live in `SwapkitProviderConfig.FLASHNET` and are easy to change.
+- **Tracking.** By deposit transaction id (`isDepositAddressShared = true`), `/track` with chain id `zcash`, like
+  Maya. The provider's expired-swap copy is the same "deposit not seen" message as Maya's.
+- **Icon.** `ic_provider_flashnet` is a neutral placeholder pending design.
 
 ---
 
@@ -239,7 +269,7 @@ JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `
   and a Maya-only asset is never preselected for it. The copy is unchanged from main ("Address", "Slippage
   tolerance", the swap info message with the $300 refund sentence) plus a neutral line that quotes may come from
   several swap providers.
-- **Info sheet.** Shows the logos of every active provider.
+- **Info sheet.** Shows the logos of every provider (Flashnet, Maya, NEAR).
 
 ---
 
@@ -257,6 +287,9 @@ JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `
   accepted by its bare `CHAIN.TICKER` only while the provider's catalog lists one asset under it, since Maya
   resolves a bare or shortened token to its deepest pool.
 - **Tie-breaker** for identical "You get" amounts and persistence of a manual provider choice across swaps.
+- **Flashnet shielded flow** — SwapKit has been asked how Flashnet sells shielded ZEC; until a `u1…` source gets
+  a Flashnet route whose `/v3/swap` returns a shielded memo deposit, Flashnet offers no quote (§3a). Its memo
+  format and amount precision are assumed to follow Maya's and need confirming then.
 
 ---
 
