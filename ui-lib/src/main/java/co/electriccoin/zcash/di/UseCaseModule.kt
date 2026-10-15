@@ -333,7 +333,13 @@ val useCaseModule =
         factoryOf(::NavigateToExportPrivateDataUseCase)
         factoryOf(::NavigateToResetWalletUseCase)
         factoryOf(::IsScreenTimeoutDisabledDuringRestoreUseCase)
-        singleOf(::UpdateSwapActivityMetadataUseCase)
+        single {
+            UpdateSwapActivityMetadataUseCase(
+                accountDataSource = get(),
+                metadataRepository = get(),
+                getSwapStatus = get()
+            )
+        }
         factoryOf(::WalletBackupMessageUseCaseImpl) bind WalletBackupMessageUseCase::class
         factoryOf(::ValidateAddressUseCase)
         singleOf(::FixEphemeralAddressUseCase)
@@ -345,7 +351,7 @@ val useCaseModule =
         singleOf(::RecoverFromSeedMismatchUseCase)
         factoryOf(::ObserveSeedMismatchUseCase)
         factoryOf(::ObserveKeepScreenOnSyncSessionUseCase)
-        factoryOf(::GetSwapStatusUseCase)
+        factory { GetSwapStatusUseCase(metadataRepository = get(), swapRepository = get()) }
         factoryOf(::ExecuteDebugDBQueryUseCase)
         factoryOf(::SimulateSeedNotRelevantUseCase)
         factoryOf(::SwapSupportMapper)

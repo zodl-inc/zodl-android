@@ -280,6 +280,13 @@ decodes with it null.
   on a record without it. Both assets are resolved from the loaded catalog by the saved identifiers, so two assets
   sharing a ticker and a chain are told apart; a record without them, or whose identifier the catalog no longer
   lists, falls back to the first asset of the saved ticker and chain.
+- **Polling cadence.** `/track` shares the one SwapKit key, so a SwapKit swap's status is polled with a backoff
+  by the time since its deposit was saved: the activity list checks it at most every 15 s for the first 5
+  minutes, then every 60 s, then every 5 minutes after 30 minutes, setting a check that is not due aside instead of
+  holding up the pipeline; the transaction detail polls it every 30 s or that interval, whichever is longer. A
+  failed lookup on the detail shows its error and is retried after 30 s, doubling per further failure up to 5
+  minutes, and the next success clears it. NEAR keeps its cadence: 15 s in the activity list, 30 s on the detail,
+  stopping at the first error.
 - **Deposit-only answers.** Until Maya observes the deposit, `/track` describes only the ZEC send (`type`
   `native_send`, `ZEC.ZEC` on both sides, `-1` amounts, `status` `completed` once the send is mined; API doc §8).
   Such an answer, or any shape that does not describe the swap to the destination asset (top level or last leg),

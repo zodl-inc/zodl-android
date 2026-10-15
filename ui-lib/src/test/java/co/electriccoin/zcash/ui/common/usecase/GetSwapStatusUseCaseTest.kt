@@ -16,6 +16,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import java.math.BigDecimal
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -40,7 +41,10 @@ class GetSwapStatusUseCaseTest {
             val metadataRepository =
                 mockk<MetadataRepository>(relaxed = true) {
                     coEvery { getSwapMetadata("deposit") } returns
-                        mockk<TransactionSwapMetadata> { every { swapKey } returns "deposit" }
+                        mockk<TransactionSwapMetadata> {
+                            every { swapKey } returns "deposit"
+                            every { provider } returns "near"
+                        }
                 }
             val status = swapStatusResult()
             val swapRepository =
@@ -76,6 +80,8 @@ class GetSwapStatusUseCaseTest {
                 mockk<TransactionSwapMetadata> {
                     every { swapKey } returns "deposittxid"
                     every { depositAddress } returns "u1sharedvault"
+                    every { provider } returns "maya"
+                    every { lastUpdated } returns Instant.now()
                 }
             val metadataRepository =
                 mockk<MetadataRepository>(relaxed = true) {
@@ -103,7 +109,8 @@ class GetSwapStatusUseCaseTest {
         runTest {
             val metadataRepository =
                 mockk<MetadataRepository>(relaxed = true) {
-                    coEvery { getSwapMetadata("deposit") } returns mockk<TransactionSwapMetadata>()
+                    coEvery { getSwapMetadata("deposit") } returns
+                        mockk<TransactionSwapMetadata> { every { provider } returns "near" }
                 }
             val failure = SwapAssetsUnavailableException()
             val swapRepository =

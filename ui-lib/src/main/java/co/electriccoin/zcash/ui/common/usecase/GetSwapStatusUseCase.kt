@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -12,16 +13,24 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Polls the status of the persisted swap identified by `swapKey`: its
  * [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey], which is the deposit address of a
  * NEAR swap and the deposit transaction id of a swap to a shared deposit address.
+ *
+ * A NEAR swap is polled every [POLL_INTERVAL] until its status is terminal, and polling stops at the first failed
+ * lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled every
+ * [POLL_INTERVAL] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows its error and
+ * is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the error.
  */
 class GetSwapStatusUseCase(
     private val metadataRepository: MetadataRepository,
     private val swapRepository: SwapRepository,
+    private val clock: Clock = Clock.System,
 ) {
     suspend operator fun invoke(swapKey: String) = observe(swapKey).first { !it.isLoading }
 
@@ -49,6 +58,8 @@ class GetSwapStatusUseCase(
 
                 data.update { it.copy(metadata = expectedMetadata) }
 
+                val isBackedOff = expectedMetadata.isStatusPolledWithBackoff
+                var consecutiveErrors = 0
                 while (true) {
                     try {
                         val result = swapRepository.checkSwapStatus(expectedMetadata)
@@ -67,20 +78,42 @@ class GetSwapStatusUseCase(
                                 error = null
                             )
                         }
+                        consecutiveErrors = 0
                         if (result.status.isTerminal) {
                             break
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         data.update { it.copy(isLoading = false, error = e) }
-                        break
+                        if (!isBackedOff) break
+                        consecutiveErrors++
                     }
-                    delay(30.seconds)
+                    delay(
+                        if (isBackedOff) {
+                            backedOffDelay(expectedMetadata, consecutiveErrors)
+                        } else {
+                            POLL_INTERVAL
+                        }
+                    )
                 }
             }
 
             awaitClose()
         }
+
+    private fun backedOffDelay(swapMetadata: TransactionSwapMetadata, consecutiveErrors: Int): Duration {
+        val interval = maxOf(POLL_INTERVAL, swapMetadata.backedOffStatusPollInterval(clock))
+        return if (consecutiveErrors > 0) {
+            maxOf(interval, statusErrorRetryDelay(POLL_INTERVAL, consecutiveErrors))
+        } else {
+            interval
+        }
+    }
 }
+
+/** How often the transaction detail asks a swap's status again; see [GetSwapStatusUseCase]. */
+private val POLL_INTERVAL = 30.seconds
 
 /**
  * @param metadata the persisted swap the status belongs to, once it was found: it names the provider and the
