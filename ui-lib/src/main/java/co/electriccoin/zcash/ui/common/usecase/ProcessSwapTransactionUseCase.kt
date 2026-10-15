@@ -38,8 +38,9 @@ class ProcessSwapTransactionUseCase(
      * alone, so its record also keeps that transaction id (the last transaction of the proposal, the one paying
      * the deposit address), the quote details its status lookup cannot echo, the amount sent, the user's
      * destination address, the refund address the memo names, the USD values of both amounts at the quote's
-     * prices, the provider's identifiers of both assets and the quoted amount received. Such a record is saved whenever a deposit transaction id exists: only a
-     * [SubmitResult.Error], which created no transaction, or a result without any transaction id is skipped. A
+     * prices, the provider's identifiers of both assets and the quoted amount received. Such a record is saved
+     * whenever a deposit transaction id exists: only a [SubmitResult.Error], which created no transaction, or a
+     * result without any transaction id is skipped. A
      * [SubmitResult.Failure] is saved too: `toSubmitResult` in `ProposalDataSource` returns it for transactions that
      * were created and submitted but that no server accepted, and nothing here rules out that such a deposit still
      * reaches the chain, so the record keeps it trackable. NEAR records keep the deposit address as their key and

@@ -88,7 +88,7 @@ class SwapStatusPollCadenceTest {
     fun theDetailStopsPollingANearSwapAtTheFirstError() =
         runTest {
             val swap = swap(provider = "near")
-            val calls = statusCalls(swap) { throw IllegalStateException("offline") }
+            val calls = statusCalls(swap) { error("offline") }
             val emitted = observe(swap)
 
             advanceTimeBy(10.minutes)
@@ -132,7 +132,8 @@ class SwapStatusPollCadenceTest {
             var failures = 3
             val calls =
                 statusCalls(swap) {
-                    if (failures-- > 0) throw IllegalStateException("offline") else pending()
+                    check(failures-- <= 0) { "offline" }
+                    pending()
                 }
             val emitted = observe(swap)
 

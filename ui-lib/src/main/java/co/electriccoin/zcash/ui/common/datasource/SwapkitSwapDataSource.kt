@@ -541,8 +541,8 @@ class SwapkitSwapDataSource(
      */
     private fun TransactionSwapMetadata.amountOutUsdOf(amountOut: BigDecimal): BigDecimal? {
         val savedUsd = amountOutUsd ?: return null
-        val quoted = quotedAmountOutFormatted?.takeIf { it.signum() > 0 } ?: return savedUsd
-        return if (amountOut.compareTo(quoted) == 0) {
+        val quoted = quotedAmountOutFormatted?.takeIf { it.signum() > 0 }
+        return if (quoted == null || amountOut.compareTo(quoted) == 0) {
             savedUsd
         } else {
             savedUsd.multiply(amountOut, MathContext.DECIMAL128).divide(quoted, MathContext.DECIMAL128)
