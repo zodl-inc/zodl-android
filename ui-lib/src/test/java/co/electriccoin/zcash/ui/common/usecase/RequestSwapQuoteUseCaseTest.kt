@@ -252,11 +252,11 @@ class RequestSwapQuoteUseCaseTest {
         }
 
     /**
-     * Every provider asked resolves its own fresh shielded address of the account, so no two providers see the
+     * Every quote source asked resolves its own fresh shielded address of the account, so no two sources see the
      * same address; the use case requests none up front.
      */
     @Test
-    fun everyProviderGetsItsOwnFreshShieldedAddress() =
+    fun everySourceGetsItsOwnFreshShieldedAddress() =
         runBlocking {
             val source = slot<SwapZecAddressSource>()
             useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
@@ -272,8 +272,8 @@ class RequestSwapQuoteUseCaseTest {
             coVerify(exactly = 0) { accountDataSource.requestNextShieldedAddress() }
             coEvery { accountDataSource.requestNextShieldedAddress() } returnsMany listOf("ua-1", "ua-2")
 
-            assertEquals("ua-1", source.captured(SwapProvider.NEAR))
-            assertEquals("ua-2", source.captured(SwapProvider.MAYA))
+            assertEquals("ua-1", source.captured())
+            assertEquals("ua-2", source.captured())
         }
 
     /** A swap into ZEC asks NEAR alone, which resolves one fresh shielded address as its destination. */
@@ -292,7 +292,7 @@ class RequestSwapQuoteUseCaseTest {
                 )
             }
 
-            assertEquals("deposit", source.captured(SwapProvider.NEAR))
+            assertEquals("deposit", source.captured())
             coVerify(exactly = 1) { accountDataSource.requestNextShieldedAddress() }
         }
 

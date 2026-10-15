@@ -4,7 +4,7 @@ import cash.z.ecc.android.sdk.model.Memo
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
-import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
@@ -28,7 +28,12 @@ import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
+import io.ktor.client.plugins.ResponseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,71 +45,76 @@ import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 /**
- * The [SwapDataSource] of a liquidity provider routed through SwapKit, driven by its [config]. Bound under the
- * provider's qualifier.
+ * The data source of every liquidity provider routed through SwapKit, each driven by its [SwapkitProviderConfig] of
+ * [configs]. One instance serves them all.
  *
- * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price`, fetched fresh on every call.
- * - [requestQuote] = `/v3/quote` for the provider's routes, then `/v3/swap` with `disableBuildTx` for the
- *   deposit target and memo. The provider sells ZEC with an exact input only: the deposit is a shielded send to
- *   the provider's unified address carrying the swap memo, checked against the request by
- *   [requireSwapkitMemoMatchesRequest] before the quote is offered. The shared transparent vault `/v3/swap`
- *   also names (`targetAddress`) is never deposited to.
- * - [submitDepositTransaction] = no-op: the provider detects the deposit on-chain and there is no submit
- *   endpoint. The deposit transaction id is persisted with the swap metadata instead.
- * - [checkSwapStatus] = `POST /track` keyed by the deposit transaction hash and [SwapkitProviderConfig.trackChainId].
+ * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price` for one provider, fetched fresh on every
+ *   call.
+ * - [requestQuotes] = one `/v3/quote` naming the `quoteProviders` of every provider asked, then, for each provider
+ *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit target and memo of its route. Every
+ *   such provider sells ZEC with an exact input only: the deposit is a shielded send to the provider's unified
+ *   address carrying the swap memo, checked against the request by [requireSwapkitMemoMatchesRequest] with that
+ *   provider's config before the quote is offered. The shared transparent vault `/v3/swap` also names
+ *   (`targetAddress`) is never deposited to.
+ * - There is no deposit submission: the provider detects the deposit on-chain and there is no submit endpoint. The
+ *   deposit transaction id is persisted with the swap metadata instead.
+ * - [checkSwapStatus] = `POST /track` keyed by the deposit transaction hash and the provider's
+ *   [SwapkitProviderConfig.trackChainId].
  */
 @Suppress("TooManyFunctions")
 class SwapkitSwapDataSource(
-    private val config: SwapkitProviderConfig,
+    private val configs: List<SwapkitProviderConfig>,
     private val swapkitApiProvider: SwapkitApiProvider,
     private val tokenIconProvider: TokenIconProvider,
     private val tokenNameProvider: TokenNameProvider,
     private val blockchainProvider: BlockchainProvider,
     private val addressResolver: SwapAddressResolver,
     private val clock: Clock = Clock.System,
-) : SwapDataSource {
-    /**
-     * The identifiers of every asset the last [getSupportedTokens] listed, which tell the memo guard whether a
-     * memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded; a quote
-     * with such a memo requested before then loads it itself (see [catalogAssetIdsFor]).
-     */
-    @Volatile
-    private var catalogAssetIds: Set<String> = emptySet()
+) {
+    /** The providers this data source quotes, in the order of [configs]. */
+    val providers: List<SwapProvider> = configs.map { it.provider }
 
-    /** Serialises the `/tokens` loads, so concurrent quotes load a missing catalog once. */
-    private val catalogMutex = Mutex()
+    private val catalogs: Map<SwapProvider, ProviderCatalog> = configs.associate { it.provider to ProviderCatalog() }
 
-    override suspend fun getSupportedTokens(): List<SwapAsset> =
+    @Throws(ResponseException::class)
+    suspend fun getSupportedTokens(provider: SwapProvider): List<SwapAsset> =
         withContext(Dispatchers.Default) {
-            val listed = loadCatalog()
+            val config = configFor(provider)
+            val listed = loadCatalog(config)
             val tokens =
                 listed
                     .filterNot { token -> config.excludedIdentifierPrefixes.any { token.identifier.startsWith(it) } }
                     .distinctBy { it.identifier }
             val prices = loadPrices(tokens.map { it.identifier })
-            tokens.map { buildSwapAsset(it, prices[it.identifier]) }
+            tokens.map { buildSwapAsset(config, it, prices[it.identifier]) }
         }
 
-    private suspend fun loadCatalog(): List<SwapkitTokenDto> = catalogMutex.withLock { fetchCatalog() }
+    private suspend fun loadCatalog(config: SwapkitProviderConfig): List<SwapkitTokenDto> =
+        catalogOf(config).mutex.withLock { fetchCatalog(config) }
 
-    private suspend fun fetchCatalog(): List<SwapkitTokenDto> {
+    private suspend fun fetchCatalog(config: SwapkitProviderConfig): List<SwapkitTokenDto> {
         val listed = swapkitApiProvider.getSupportedTokens(config.tokensNamespace).tokens
-        catalogAssetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
+        catalogOf(config).assetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
         return listed
     }
 
     /**
      * The catalog the memo guard checks [memo] against. Only a memo naming its token by a bare `CHAIN.TICKER` needs
-     * it: `/tokens` is then loaded when no list has loaded yet, and without a catalog such a memo cannot be
-     * verified, so the quote is unusable rather than reported as a mismatch. Any other memo is checked without the
-     * catalog, so it never waits for `/tokens`.
+     * it: the provider's `/tokens` is then loaded when no list has loaded yet, and without a catalog such a memo
+     * cannot be verified, so the quote is unusable rather than reported as a mismatch. Any other memo is checked
+     * without the catalog, so it never waits for `/tokens`.
      */
-    private suspend fun catalogAssetIdsFor(memo: String, buyAssetId: String): Set<String> {
-        if (!swapkitMemoNamesBareChainTicker(memo, buyAssetId, config)) return catalogAssetIds
-        if (catalogAssetIds.isEmpty()) {
-            catalogMutex.withLock { if (catalogAssetIds.isEmpty()) fetchCatalog() }
+    private suspend fun catalogAssetIdsFor(
+        config: SwapkitProviderConfig,
+        memo: String,
+        buyAssetId: String
+    ): Set<String> {
+        val catalog = catalogOf(config)
+        if (!swapkitMemoNamesBareChainTicker(memo, buyAssetId, config)) return catalog.assetIds
+        if (catalog.assetIds.isEmpty()) {
+            catalog.mutex.withLock { if (catalog.assetIds.isEmpty()) fetchCatalog(config) }
         }
-        return catalogAssetIds.ifEmpty { throw SwapQuoteUnusableException("the asset catalog is empty") }
+        return catalog.assetIds.ifEmpty { throw SwapQuoteUnusableException("the asset catalog is empty") }
     }
 
     private suspend fun loadPrices(identifiers: List<String>): Map<String, BigDecimal> =
@@ -117,7 +127,7 @@ class SwapkitSwapDataSource(
                 .toMap()
         }
 
-    private fun buildSwapAsset(dto: SwapkitTokenDto, price: BigDecimal?): SwapAsset {
+    private fun buildSwapAsset(config: SwapkitProviderConfig, dto: SwapkitTokenDto, price: BigDecimal?): SwapAsset {
         val chainTicker = dto.identifier.substringBefore('.')
         val tokenTicker = dto.ticker ?: dto.symbol ?: dto.identifier.substringAfter('.').substringBefore('-')
         return SwapkitSwapAsset(
@@ -132,36 +142,116 @@ class SwapkitSwapDataSource(
         )
     }
 
-    override suspend fun requestQuote(
-        swapMode: SwapMode,
+    /**
+     * Quotes selling [amount] ZEC with every provider of [pairs], each for its own pair of assets. Providers whose
+     * pairs name the same assets share one `/v3/quote` (normally all of them), which names every one of their
+     * `quoteProviders`; each route returned is matched to its provider by `route.providers`.
+     *
+     * Returns the result of every provider that answered with a route: its quote, or why that quote cannot be
+     * offered. A provider without a route has no entry. When no provider answered at all, the failure of the
+     * request (a mapped SwapKit error code, else [SwapRouteNotFoundException]) is thrown instead.
+     *
+     * Throws [GiftCardAddressNotAllowedException], before anything is sent to SwapKit, when [refundAddress] or
+     * [destinationAddress] is a gift card link.
+     */
+    @Throws(ResponseException::class, QuoteLowAmountException::class, GiftCardAddressNotAllowedException::class)
+    suspend fun requestQuotes(
         amount: BigDecimal,
         refundAddress: String,
-        originAsset: SwapAsset,
         destinationAddress: String,
-        destinationAsset: SwapAsset,
+        pairs: Map<SwapProvider, SwapkitQuotePair>,
         slippage: BigDecimal,
-        affiliateAddress: String
-    ): SwapQuote {
+    ): Map<SwapProvider, Result<SwapQuote>> {
         addressResolver.requireNoGiftCardSecret(destinationAddress = destinationAddress, refundAddress = refundAddress)
-        require(swapMode == SwapMode.EXACT_INPUT) { "${config.provider} does not support $swapMode swaps" }
-        require(originAsset.isZCashAsset) { "${config.provider} only sells ZEC" }
-
-        val route =
-            requestRoute(
-                originAsset = originAsset,
-                destinationAsset = destinationAsset,
+        require(pairs.isNotEmpty()) { "No SwapKit provider was asked for a quote" }
+        pairs.forEach { (provider, pair) ->
+            configFor(provider)
+            require(pair.originAsset.isZCashAsset) { "$provider only sells ZEC" }
+        }
+        val request =
+            QuotesRequest(
                 amount = amount,
-                slippage = slippage,
                 refundAddress = refundAddress,
-                destinationAddress = destinationAddress
+                destinationAddress = destinationAddress,
+                slippage = slippage
             )
+        val groups =
+            pairs.entries
+                .groupBy { (_, pair) -> pair.assetIds }
+                .values
+                .map { entries -> entries.associate { it.key to it.value } }
+        val outcomes =
+            coroutineScope {
+                groups.map { group -> async { catching { requestGroup(group, request) } } }.awaitAll()
+            }
+        val quotes = outcomes.mapNotNull { it.getOrNull() }.flatMap { it.entries }.associate { it.key to it.value }
+        if (quotes.isEmpty()) {
+            throw outcomes.firstNotNullOfOrNull { it.exceptionOrNull() } ?: SwapRouteNotFoundException()
+        }
+        return quotes
+    }
+
+    /**
+     * One `/v3/quote` for providers that all quote the same pair of assets, then the quote of every provider that
+     * answered with a route. Throws when none did.
+     */
+    private suspend fun requestGroup(
+        pairs: Map<SwapProvider, SwapkitQuotePair>,
+        request: QuotesRequest,
+    ): Map<SwapProvider, Result<SwapQuote>> {
+        val pair = pairs.values.first()
+        val groupConfigs = pairs.keys.map(::configFor)
+        val quoteResponse =
+            callSwapkit(pair.originAsset) {
+                swapkitApiProvider.requestQuote(
+                    SwapkitQuoteRequestDto(
+                        sellAsset = pair.originAsset.assetId,
+                        buyAsset = pair.destinationAsset.assetId,
+                        sellAmount = request.amount.toPlainString(),
+                        slippage = request.slippage.toDouble(),
+                        providers = groupConfigs.flatMap { it.quoteProviders }.distinct(),
+                        sourceAddress = request.refundAddress,
+                        destinationAddress = request.destinationAddress,
+                    )
+                )
+            }
+        val routes =
+            groupConfigs.mapNotNull { config ->
+                quoteResponse.routes
+                    .firstOrNull { route -> route.providers.any { it in config.quoteProviders } }
+                    ?.let { config to it }
+            }
+        if (routes.isEmpty()) {
+            throw quoteResponse.error?.let { errorCodeToException(it, pair.originAsset, cause = null) }
+                ?: SwapRouteNotFoundException()
+        }
+        return coroutineScope {
+            routes
+                .map { (config, route) ->
+                    async {
+                        config.provider to
+                            catching { requestProviderQuote(config, route, pairs.getValue(config.provider), request) }
+                    }
+                }.awaitAll()
+                .toMap()
+        }
+    }
+
+    /** The quote of the [route] SwapKit returned for [config]'s provider: `/v3/swap`, then the memo guard. */
+    private suspend fun requestProviderQuote(
+        config: SwapkitProviderConfig,
+        route: SwapkitRouteDto,
+        pair: SwapkitQuotePair,
+        request: QuotesRequest,
+    ): SwapQuote {
+        requireRouteMatchesPair(route, pair)
         val swapResponse =
-            callSwapkit(originAsset) {
+            callSwapkit(pair.originAsset) {
                 swapkitApiProvider.buildSwap(
                     SwapkitSwapRequestDto(
                         routeId = route.routeId,
-                        sourceAddress = refundAddress,
-                        destinationAddress = destinationAddress,
+                        sourceAddress = request.refundAddress,
+                        destinationAddress = request.destinationAddress,
                     )
                 )
             }
@@ -169,60 +259,31 @@ class SwapkitSwapDataSource(
         val depositTarget = requireDepositTarget(swapResponse)
         return try {
             buildQuote(
+                config = config,
                 route = route,
                 swapResponse = swapResponse,
                 depositTarget = depositTarget,
-                originAsset = originAsset,
-                destinationAsset = destinationAsset,
-                refundAddress = refundAddress,
-                destinationAddress = destinationAddress,
-                slippage = slippage
+                pair = pair,
+                request = request
             )
         } catch (e: SwapQuoteMismatchException) {
             throw e.withQuoteContext(depositAddress = swapResponse.swapId, provider = config.provider.value)
         }
     }
 
-    @Suppress("LongParameterList", "ThrowsCount")
-    private suspend fun requestRoute(
-        originAsset: SwapAsset,
-        destinationAsset: SwapAsset,
-        amount: BigDecimal,
-        slippage: BigDecimal,
-        refundAddress: String,
-        destinationAddress: String,
-    ): SwapkitRouteDto {
-        val quoteResponse =
-            callSwapkit(originAsset) {
-                swapkitApiProvider.requestQuote(
-                    SwapkitQuoteRequestDto(
-                        sellAsset = originAsset.assetId,
-                        buyAsset = destinationAsset.assetId,
-                        sellAmount = amount.toPlainString(),
-                        slippage = slippage.toDouble(),
-                        providers = config.quoteProviders,
-                        sourceAddress = refundAddress,
-                        destinationAddress = destinationAddress,
-                    )
-                )
-            }
-        val route =
-            quoteResponse.routes.firstOrNull { route -> route.providers.any { it in config.quoteProviders } }
-                ?: throw quoteResponse.error?.let { errorCodeToException(it, originAsset, cause = null) }
-                    ?: SwapRouteNotFoundException()
-        if (!route.sellAsset.equals(originAsset.assetId, ignoreCase = true)) {
+    private fun requireRouteMatchesPair(route: SwapkitRouteDto, pair: SwapkitQuotePair) {
+        if (!route.sellAsset.equals(pair.originAsset.assetId, ignoreCase = true)) {
             throw SwapQuoteMismatchException.Rejected(
                 type = SwapQuoteMismatchType.ORIGIN_ASSET,
-                message = "Swap route sells ${route.sellAsset} instead of ${originAsset.assetId}"
+                message = "Swap route sells ${route.sellAsset} instead of ${pair.originAsset.assetId}"
             )
         }
-        if (!route.buyAsset.equals(destinationAsset.assetId, ignoreCase = true)) {
+        if (!route.buyAsset.equals(pair.destinationAsset.assetId, ignoreCase = true)) {
             throw SwapQuoteMismatchException.Rejected(
                 type = SwapQuoteMismatchType.DESTINATION_ASSET,
-                message = "Swap route buys ${route.buyAsset} instead of ${destinationAsset.assetId}"
+                message = "Swap route buys ${route.buyAsset} instead of ${pair.destinationAsset.assetId}"
             )
         }
-        return route
     }
 
     /**
@@ -247,17 +308,16 @@ class SwapkitSwapDataSource(
         return DepositTarget(address = address, memo = memo)
     }
 
-    @Suppress("LongParameterList")
     private suspend fun buildQuote(
+        config: SwapkitProviderConfig,
         route: SwapkitRouteDto,
         swapResponse: SwapkitSwapResponseDto,
         depositTarget: DepositTarget,
-        originAsset: SwapAsset,
-        destinationAsset: SwapAsset,
-        refundAddress: String,
-        destinationAddress: String,
-        slippage: BigDecimal,
+        pair: SwapkitQuotePair,
+        request: QuotesRequest,
     ): SwapQuote {
+        val originAsset = pair.originAsset
+        val destinationAsset = pair.destinationAsset
         val minAmountOutFormatted =
             swapResponse.expectedBuyAmountMaxSlippage
                 ?: route.expectedBuyAmountMaxSlippage
@@ -266,10 +326,10 @@ class SwapkitSwapDataSource(
             memo = depositTarget.memo,
             config = config,
             buyAssetId = destinationAsset.assetId,
-            destinationAddress = destinationAddress,
-            refundAddress = refundAddress,
+            destinationAddress = request.destinationAddress,
+            refundAddress = request.refundAddress,
             minAmountOutFormatted = minAmountOutFormatted,
-            catalogAssetIds = catalogAssetIdsFor(depositTarget.memo, destinationAsset.assetId)
+            catalogAssetIds = catalogAssetIdsFor(config, depositTarget.memo, destinationAsset.assetId)
         )
 
         val metaPrices =
@@ -293,17 +353,18 @@ class SwapkitSwapDataSource(
             originUsdPrice = originUsdPrice,
             destinationUsdPrice = destinationUsdPrice,
             providerFeesUsd =
-                fees.filterNot { it.type.equals(FEE_TYPE_INBOUND, ignoreCase = true) }.sumOfUsd(prices),
-            affiliateFeeUsd = fees.filter { it.type.equals(FEE_TYPE_AFFILIATE, ignoreCase = true) }.sumOfUsd(prices),
+                fees.filterNot { it.type.equals(FEE_TYPE_INBOUND, ignoreCase = true) }.sumOfUsd(config, prices),
+            affiliateFeeUsd =
+                fees.filter { it.type.equals(FEE_TYPE_AFFILIATE, ignoreCase = true) }.sumOfUsd(config, prices),
             provider = config.provider,
             originAsset = originAsset,
             destinationAsset = destinationAsset,
             depositAddress = addressResolver.requireUnifiedAddress(depositTarget.address),
-            destinationAddress = addressResolver.destinationAddress(destinationAddress, originAsset),
-            refundAddress = addressResolver.refundAddress(refundAddress, originAsset),
+            destinationAddress = addressResolver.destinationAddress(request.destinationAddress, originAsset),
+            refundAddress = addressResolver.refundAddress(request.refundAddress, originAsset),
             amountInFormatted = swapResponse.sellAmount ?: route.sellAmount,
             amountOutFormatted = swapResponse.expectedBuyAmount ?: route.expectedBuyAmount,
-            slippage = slippage,
+            slippage = request.slippage,
             timestamp = now,
             deadline = deadlineFrom(swapResponse.expiration) ?: (now + DEFAULT_QUOTE_TTL),
             depositMemo = depositTarget.memo,
@@ -317,7 +378,10 @@ class SwapkitSwapDataSource(
      * The USD sum of these fees, priced from [prices], which hold the quote's `meta.assets` prices as well as both
      * sides of the swap. A fee no price is known for cannot be summed; it is logged and left out.
      */
-    private fun List<SwapkitFeeDto>.sumOfUsd(prices: Map<String, BigDecimal>): BigDecimal =
+    private fun List<SwapkitFeeDto>.sumOfUsd(
+        config: SwapkitProviderConfig,
+        prices: Map<String, BigDecimal>
+    ): BigDecimal =
         fold(BigDecimal.ZERO) { total, fee ->
             val amount = fee.amount ?: return@fold total
             val price = fee.asset?.let { prices[it.uppercase()] }
@@ -328,24 +392,23 @@ class SwapkitSwapDataSource(
             total + amount.multiply(price, MathContext.DECIMAL128)
         }
 
-    /** No-op: the provider detects the deposit on-chain; the transaction id is kept with the swap metadata. */
-    override suspend fun submitDepositTransaction(txHash: String, depositAddress: String) = Unit
-
     /**
-     * Tracks the deposit by its transaction id. `/track` echoes neither the quote nor its USD prices, so the
-     * slippage, the deadline and the affiliate fee come from [swapMetadata] and the USD values from the loaded
-     * asset prices. A deposit `/track` has not seen yet answers `not_started` with blank assets and a zero amount:
-     * the status is then built from [swapMetadata], and every missing field keeps the saved value, or stays unset
-     * when none was saved. A deposit still unseen once the persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has
-     * passed is reported as expired rather than failed: the memo carries no expiry, so the provider may still
-     * execute it. Expired is terminal, so background polling stops, but the transaction detail screen checks the
-     * status again whenever it is opened and saves what `/track` reports then, so a late swap still ends up shown
-     * as completed or refunded.
+     * Tracks the deposit by its transaction id, with the chain id of the provider [swapMetadata] names. `/track`
+     * echoes neither the quote nor its USD prices, so the slippage, the deadline and the affiliate fee come from
+     * [swapMetadata] and the USD values from the loaded asset prices. A deposit `/track` has not seen yet answers
+     * `not_started` with blank assets and a zero amount: the status is then built from [swapMetadata], and every
+     * missing field keeps the saved value, or stays unset when none was saved. A deposit still unseen once the
+     * persisted deadline plus [UNSEEN_DEPOSIT_GRACE] has passed is reported as expired rather than failed: the memo
+     * carries no expiry, so the provider may still execute it. Expired is terminal, so background polling stops,
+     * but the transaction detail screen checks the status again whenever it is opened and saves what `/track`
+     * reports then, so a late swap still ends up shown as completed or refunded.
      */
-    override suspend fun checkSwapStatus(
+    @Throws(ResponseException::class, AssetNotFoundException::class)
+    suspend fun checkSwapStatus(
         swapMetadata: TransactionSwapMetadata,
         supportedTokens: List<SwapAsset>
     ): SwapQuoteStatus {
+        val config = configFor(SwapProvider.from(swapMetadata.provider))
         val depositTxId = checkNotNull(swapMetadata.depositTxId) { "The swap has no deposit transaction to track" }
         val response =
             swapkitApiProvider.track(
@@ -462,6 +525,32 @@ class SwapkitSwapDataSource(
         return if (epoch > 1_000_000_000_000L) Instant.fromEpochMilliseconds(epoch) else Instant.fromEpochSeconds(epoch)
     }
 
+    private fun configFor(provider: SwapProvider): SwapkitProviderConfig =
+        configs.firstOrNull { it.provider == provider }
+            ?: throw IllegalArgumentException("$provider is not routed through SwapKit")
+
+    private fun catalogOf(config: SwapkitProviderConfig): ProviderCatalog = catalogs.getValue(config.provider)
+
+    /**
+     * The identifiers of every asset the last [getSupportedTokens] of one provider listed, which tell the memo guard
+     * whether a memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until the list loaded;
+     * a quote with such a memo requested before then loads it itself (see [catalogAssetIdsFor]). [mutex] serialises
+     * the provider's `/tokens` loads, so concurrent quotes load a missing catalog once.
+     */
+    private class ProviderCatalog {
+        @Volatile
+        var assetIds: Set<String> = emptySet()
+
+        val mutex = Mutex()
+    }
+
+    private data class QuotesRequest(
+        val amount: BigDecimal,
+        val refundAddress: String,
+        val destinationAddress: String,
+        val slippage: BigDecimal,
+    )
+
     private data class DepositTarget(
         val address: String,
         val memo: String,
@@ -497,3 +586,24 @@ private val DEFAULT_QUOTE_TTL_SECONDS = DEFAULT_QUOTE_TTL.inWholeSeconds
  * mempool until it is mined or expires, and the provider observes it a few blocks later.
  */
 private val UNSEEN_DEPOSIT_GRACE = 60.minutes
+
+/** The assets one SwapKit-routed provider is asked to quote a swap between. */
+data class SwapkitQuotePair(
+    val originAsset: SwapAsset,
+    val destinationAsset: SwapAsset,
+)
+
+/** The SwapKit identifiers of the pair, the key quotes of one `/v3/quote` share. */
+private val SwapkitQuotePair.assetIds: Pair<String, String>
+    get() = originAsset.assetId.uppercase() to destinationAsset.assetId.uppercase()
+
+/** The outcome of [block] as a [Result]; a cancellation is rethrown rather than captured. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun <T> catching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }

@@ -5,6 +5,7 @@ import androidx.annotation.VisibleForTesting
 import co.electriccoin.zcash.crash.android.GlobalCrashReporter
 import co.electriccoin.zcash.ui.common.datasource.AFFILIATE_ADDRESS
 import co.electriccoin.zcash.ui.common.datasource.AssetNotFoundException
+import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -17,53 +18,62 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
-import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.model.near.requireMatchingAsset
 import co.electriccoin.zcash.ui.common.model.near.requireQuoteMatchesUserAmount
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
-import kotlin.time.Duration.Companion.seconds
 
 /**
- * The wallet's own ZEC address of a quote request to the given provider: the refund address of a swap from ZEC,
- * the destination of a swap into ZEC. Each provider asked resolves it once for itself, so two providers never see
- * the same address.
+ * The wallet's own ZEC address of a quote request: the refund address of a swap from ZEC, the destination of a swap
+ * into ZEC. Each quote source asked (NEAR, SwapKit) resolves it once per request for itself, so two sources never
+ * see the same address; the providers one SwapKit request routes share the address of that request.
  */
-typealias SwapZecAddressSource = suspend (SwapProvider) -> String
+typealias SwapZecAddressSource = suspend () -> String
 
 interface SwapRepository {
+    /** The providers whose quotes this repository offers; every quote and asset it holds names one of them. */
+    val providers: List<SwapProvider>
+
     val assets: StateFlow<SwapAssetsData>
 
     /**
-     * Per-provider quote result. `null` means no request is in flight for this provider; a non-null
-     * value ([SwapQuoteData.Loading], [SwapQuoteData.Success] or [SwapQuoteData.Error]) means a
-     * request is in progress or has settled. Declared as [Flow] (not [StateFlow]) so implementations
-     * that aggregate several providers ([SwapAggregatorRepository]) cannot be read synchronously via
-     * `.value` before their combined result has settled — always collect via [Flow] operators.
+     * The results of the current request, one per provider that answered it. `null` means no request is in flight;
+     * a list holds [SwapQuoteData.Loading] while the request is in progress, then a [SwapQuoteData.Success] or
+     * [SwapQuoteData.Error] per provider. A provider that cannot serve the request has no entry.
+     */
+    val quotes: Flow<List<SwapQuoteData>?>
+
+    /**
+     * The selected one of [quotes]: `null` without a request, [SwapQuoteData.Loading] while any result still is,
+     * then the provider chosen by [selectProvider] when it offered a quote, else the best "You get" (see
+     * [selectSwapQuote]). Declared as [Flow] (not [StateFlow]) so implementations that aggregate several sources
+     * ([SwapAggregatorRepository]) cannot be read synchronously via `.value` before their combined result has
+     * settled — always collect via [Flow] operators.
      */
     val quote: Flow<SwapQuoteData?>
+
+    /** Overrides the auto-selection of [quote] with the quote [provider] offered in the current request. */
+    fun selectProvider(provider: SwapProvider)
 
     fun requestRefreshAssets()
 
     suspend fun requestRefreshAssetsOnce()
 
     /**
-     * Requests a quote of a swap from ZEC. The provider is [SwapQuoteData.Loading] once this returns; it resolves
+     * Requests a quote of a swap from ZEC. The request is [SwapQuoteData.Loading] once this returns; it resolves
      * its [refundAddress] while loading.
      */
     fun requestExactInputQuote(
@@ -142,14 +152,52 @@ data class SwapAssetsData(
 class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
 
 /**
- * The quotes and assets of one [provider]. Every quote rejection it reports names [provider] when the data source
- * had not attached one already.
+ * The quote [quotes] settle to: `null` without a request, [SwapQuoteData.Loading] while any result still is —
+ * never a winner while a sibling provider is loading — and otherwise the user's [selected] provider when it offered
+ * a quote, else the higher "You get" (received) amount.
+ *
+ * A [GiftCardAddressNotAllowedException] wins over every success: the address is rejected as such, so another
+ * provider's quote for it must never be selected. Without a success, a quote rejected as a
+ * [SwapQuoteMismatchException] is reported ahead of any other error so the mismatch sheet shows.
+ */
+internal fun selectSwapQuote(quotes: List<SwapQuoteData>?, selected: SwapProvider?): SwapQuoteData? =
+    when {
+        quotes == null -> null
+        quotes.any { it is SwapQuoteData.Loading } -> SwapQuoteData.Loading
+        else -> selectSettledSwapQuote(quotes, selected)
+    }
+
+private fun selectSettledSwapQuote(quotes: List<SwapQuoteData>, selected: SwapProvider?): SwapQuoteData? {
+    val giftCardError =
+        quotes.firstOrNull { it is SwapQuoteData.Error && it.exception is GiftCardAddressNotAllowedException }
+    val successes = quotes.filterIsInstance<SwapQuoteData.Success>()
+    val errors = quotes.filterIsInstance<SwapQuoteData.Error>()
+    return when {
+        giftCardError != null -> {
+            giftCardError
+        }
+
+        successes.isNotEmpty() -> {
+            selected?.let { provider -> successes.firstOrNull { it.quote.provider == provider } }
+                ?: successes.maxByOrNull { it.quote.amountOutFormatted }
+        }
+
+        else -> {
+            errors.firstOrNull { it.exception is SwapQuoteMismatchException } ?: errors.firstOrNull()
+        }
+    }
+}
+
+/**
+ * The quotes and assets of one [provider], served by one [SwapDataSource]. Its request has a single result, so
+ * [quotes] holds at most one entry and [quote] is that entry. Every quote rejection it reports names [provider]
+ * when the data source had not attached one already.
  */
 @Suppress("TooManyFunctions")
 class SwapRepositoryImpl(
     private val provider: SwapProvider,
     private val swapDataSource: SwapDataSource,
-    private val swapAssetCacheProvider: SwapAssetCacheProvider,
+    swapAssetCacheProvider: SwapAssetCacheProvider,
 ) : SwapRepository {
     /**
      * Scope the background refresh/quote jobs run on. A test seam: unit tests replace it with a
@@ -159,145 +207,29 @@ class SwapRepositoryImpl(
     @VisibleForTesting
     internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    override val assets = MutableStateFlow(SwapAssetsData())
+    private val catalog =
+        SwapAssetCatalog(
+            loadTokens = swapDataSource::getSupportedTokens,
+            swapAssetCacheProvider = swapAssetCacheProvider,
+            scope = { scope }
+        )
+
+    override val providers: List<SwapProvider> = listOf(provider)
+
+    override val assets: StateFlow<SwapAssetsData> = catalog.assets
 
     override val quote = MutableStateFlow<SwapQuoteData?>(null)
 
-    private var refreshSession: AssetsRefreshSession? = null
+    override val quotes: Flow<List<SwapQuoteData>?> = quote.map { it?.let(::listOf) }
 
     private var requestQuoteJob: Job? = null
 
-    override fun requestRefreshAssets() {
-        getOrStartRefreshAssetsSession(keepRefreshing = true)
-    }
+    /** Nothing to choose: the one provider's quote is always the selected one. */
+    override fun selectProvider(provider: SwapProvider) = Unit
 
-    override suspend fun requestRefreshAssetsOnce() {
-        while (true) {
-            val session = getOrStartRefreshAssetsSession(keepRefreshing = false)
-            session.firstRefresh.join()
-            if (!session.firstRefresh.isCancelled) return
-        }
-    }
+    override fun requestRefreshAssets() = catalog.requestRefresh()
 
-    /**
-     * Both public refresh entry points share this job. Besides avoiding duplicate catalog calls,
-     * hydrating here ensures an on-demand refresh can expose cached metadata just like navigation.
-     */
-    private fun getOrStartRefreshAssetsSession(keepRefreshing: Boolean): AssetsRefreshSession =
-        synchronized(this) {
-            val activeSession = refreshSession?.takeIf { it.job?.isActive == true }
-            if (activeSession != null && !activeSession.firstRefresh.isCompleted) {
-                activeSession.keepRefreshing = activeSession.keepRefreshing || keepRefreshing
-                return@synchronized activeSession
-            }
-
-            // A completed first refresh means the periodic job is sleeping. A user-driven refresh
-            // must fetch immediately instead of waiting for the next 30-second tick.
-            val shouldKeepRefreshing = keepRefreshing || activeSession?.keepRefreshing == true
-            activeSession?.job?.cancel()
-
-            AssetsRefreshSession(keepRefreshing = shouldKeepRefreshing).also { session ->
-                refreshSession = session
-                val job =
-                    scope
-                        .launch {
-                            hydrateAssetsFromCache()
-                            do {
-                                refreshAssetsInternal()
-                                session.firstRefresh.complete(Unit)
-                                val continueRefreshing =
-                                    synchronized(this@SwapRepositoryImpl) {
-                                        if (refreshSession === session && session.keepRefreshing) {
-                                            true
-                                        } else {
-                                            if (refreshSession === session) refreshSession = null
-                                            false
-                                        }
-                                    }
-                                if (!continueRefreshing) break
-                                delay(ASSET_REFRESH_INTERVAL)
-                            } while (true)
-                        }.also { launchedJob ->
-                            // launch may be cancelled before its body is dispatched, so cleanup cannot
-                            // rely on a finally block inside the coroutine.
-                            launchedJob.invokeOnCompletion {
-                                if (!session.firstRefresh.isCompleted) session.firstRefresh.cancel()
-                            }
-                        }
-                session.job = job
-            }
-        }
-
-    private class AssetsRefreshSession(
-        val firstRefresh: CompletableDeferred<Unit> = CompletableDeferred(),
-        var keepRefreshing: Boolean,
-        var job: Job? = null,
-    )
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun refreshAssetsInternal() {
-        fun findZecSwapAsset(assets: List<SwapAsset>) = assets.find { asset -> asset.isZCashAsset }
-
-        fun filterSwapAssets(assets: List<SwapAsset>) =
-            assets
-                .toMutableList()
-                .apply {
-                    removeIf {
-                        val usdPrice = it.usdPrice
-                        it.isZCashAsset || usdPrice == null || usdPrice == BigDecimal.ZERO
-                    }
-                }.toList()
-
-        assets.update { it.copy(isLoading = true, error = null) }
-        try {
-            val tokens = swapDataSource.getSupportedTokens()
-            val filtered = filterSwapAssets(tokens)
-            val zecAsset = findZecSwapAsset(tokens)
-            try {
-                // Persist only assets that the live path can actually offer. Prices themselves are
-                // stripped by the cache provider, but a cached selection will still exist in the
-                // next live catalog instead of becoming a permanently disabled orphan.
-                swapAssetCacheProvider.store(tokens.filter { it.isZCashAsset || it in filtered })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                GlobalCrashReporter.reportCaughtException(e)
-            }
-            assets.update {
-                it.copy(
-                    data = filtered,
-                    zecAsset = zecAsset,
-                    error = null,
-                    isLoading = false
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            assets.update { assets ->
-                assets.copy(
-                    isLoading = false,
-                    // Cached metadata deliberately has no prices. Without an error here the CTA is
-                    // disabled, loading has stopped, and there is no way for the user to retry.
-                    error = e.takeUnless { assets.hasUsableLivePrices }
-                )
-            }
-        }
-    }
-
-    private suspend fun hydrateAssetsFromCache() {
-        if (assets.value.data != null) return
-        val cachedAssets = swapAssetCacheProvider.get()
-        if (cachedAssets.isEmpty()) return
-        assets.update {
-            it.copy(
-                data = cachedAssets.filterNot(SwapAsset::isZCashAsset),
-                zecAsset = cachedAssets.find(SwapAsset::isZCashAsset),
-                error = null,
-                isLoading = true,
-            )
-        }
-    }
+    override suspend fun requestRefreshAssetsOnce() = catalog.requestRefreshOnce()
 
     override fun requestExactInputQuote(
         amount: BigDecimal,
@@ -352,7 +284,7 @@ class SwapRepositoryImpl(
                 }
                 var receivedQuote: SwapQuote? = null
                 try {
-                    val zecAddress = destinationAddress(provider)
+                    val zecAddress = destinationAddress()
                     val result =
                         swapDataSource.requestQuote(
                             swapMode = FLEX_INPUT,
@@ -432,7 +364,7 @@ class SwapRepositoryImpl(
                 }
                 var receivedQuote: SwapQuote? = null
                 try {
-                    val zecAddress = refundAddress(provider)
+                    val zecAddress = refundAddress()
                     val result =
                         swapDataSource.requestQuote(
                             swapMode = mode,
@@ -445,48 +377,15 @@ class SwapRepositoryImpl(
                             affiliateAddress = AFFILIATE_ADDRESS
                         )
                     receivedQuote = result
-                    when (mode) {
-                        EXACT_INPUT,
-                        FLEX_INPUT -> {
-                            requireQuoteMatchesUserAmount(
-                                quoted = result.amountInFormatted,
-                                requested = amount,
-                                decimals = result.originAsset.decimals
-                            )
-                        }
-
-                        EXACT_OUTPUT -> {
-                            requireQuoteMatchesUserAmount(
-                                quoted = result.amountOutFormatted,
-                                requested = amount,
-                                decimals = result.destinationAsset.decimals
-                            )
-                        }
-                    }
-                    requireExpectedAsset(
-                        name = "originAsset",
-                        type = SwapQuoteMismatchType.ORIGIN_ASSET,
-                        expected = originAsset,
-                        actual = result.originAsset
-                    )
-                    requireSupportedSelectedAsset(
-                        name = "destinationAsset",
-                        type = SwapQuoteMismatchType.DESTINATION_ASSET,
+                    requireSwapFromZecQuoteMatchesRequest(
+                        quote = result,
+                        mode = mode,
+                        amount = amount,
+                        originAsset = originAsset,
+                        destinationAsset = destinationAsset,
                         supportedAssets = assets.value.data,
-                        selectedAsset = destinationAsset,
-                        actual = result.destinationAsset
-                    )
-                    requireMatchingAddress(
-                        name = "destinationAddress",
-                        type = SwapQuoteMismatchType.RECIPIENT_ADDRESS,
-                        expected = address,
-                        actual = result.destinationAddress.address
-                    )
-                    requireMatchingAddress(
-                        name = "refundAddress",
-                        type = SwapQuoteMismatchType.REFUND_ADDRESS,
-                        expected = zecAddress,
-                        actual = result.refundAddress.address
+                        address = address,
+                        zecAddress = zecAddress
                     )
                     quote.update { SwapQuoteData.Success(quote = result) }
                 } catch (e: SwapQuoteMismatchException) {
@@ -516,53 +415,14 @@ class SwapRepositoryImpl(
         val result =
             swapDataSource.checkSwapStatus(
                 swapMetadata = swapMetadata,
-                supportedTokens = getSupportedTokensForStatus()
+                supportedTokens = catalog.supportedTokensForStatus()
             )
-        requireMatchingAsset(
-            name = "origin",
-            type = SwapQuoteMismatchType.ORIGIN_ASSET,
-            expectedTokenTicker = swapMetadata.origin.tokenTicker,
-            expectedChainTicker = swapMetadata.origin.chainTicker,
-            actual = result.originAsset
-        )
-        requireMatchingAsset(
-            name = "destination",
-            type = SwapQuoteMismatchType.DESTINATION_ASSET,
-            expectedTokenTicker = swapMetadata.destination.tokenTicker,
-            expectedChainTicker = swapMetadata.destination.chainTicker,
-            actual = result.destinationAsset
-        )
+        requireStatusMatchesMetadata(result, swapMetadata)
         return result
     }
 
-    /**
-     * Resolves the supported-token list the status lookup needs to map asset ids back to [SwapAsset]s.
-     * Uses the already-loaded [assets] when present, otherwise refreshes once on demand. The ZEC asset
-     * (kept separately in [SwapAssetsData.zecAsset], filtered out of [SwapAssetsData.data]) is appended
-     * so both sides of a swap resolve.
-     */
-    private suspend fun getSupportedTokensForStatus(): List<SwapAsset> {
-        val loaded = assets.value
-        if (loaded.data != null && loaded.zecAsset != null) {
-            return loaded.data + loaded.zecAsset
-        }
-        requestRefreshAssetsOnce()
-        val refreshed = assets.firstOrNull { !it.isLoading }
-        if (refreshed?.data != null && refreshed.zecAsset != null) {
-            return refreshed.data + refreshed.zecAsset
-        }
-        refreshed?.error?.let { throw it }
-        throw SwapAssetsUnavailableException()
-    }
-
     override fun clear() {
-        synchronized(this) {
-            refreshSession?.job?.cancel()
-            refreshSession = null
-        }
-        assets.update {
-            if (it.data == null) SwapAssetsData() else it.copy(isLoading = false, error = null)
-        }
+        catalog.clear()
         clearQuote()
     }
 
@@ -575,7 +435,84 @@ class SwapRepositoryImpl(
 
 val DEFAULT_SLIPPAGE = BigDecimal("2")
 
-private val ASSET_REFRESH_INTERVAL = 30.seconds
+/**
+ * Checks a quote of a swap from ZEC against its request: the amount the user fixed ([amount] in for an exact
+ * input, out for an exact output), the ZEC origin, the selected [destinationAsset] as listed in [supportedAssets],
+ * the recipient [address] and the refund [zecAddress]. Throws a [SwapQuoteMismatchException] on a disagreement.
+ */
+@Suppress("LongParameterList")
+internal fun requireSwapFromZecQuoteMatchesRequest(
+    quote: SwapQuote,
+    mode: SwapMode,
+    amount: BigDecimal,
+    originAsset: SwapAsset,
+    destinationAsset: SwapAsset,
+    supportedAssets: List<SwapAsset>?,
+    address: String,
+    zecAddress: String,
+) {
+    when (mode) {
+        EXACT_INPUT,
+        FLEX_INPUT -> {
+            requireQuoteMatchesUserAmount(
+                quoted = quote.amountInFormatted,
+                requested = amount,
+                decimals = quote.originAsset.decimals
+            )
+        }
+
+        EXACT_OUTPUT -> {
+            requireQuoteMatchesUserAmount(
+                quoted = quote.amountOutFormatted,
+                requested = amount,
+                decimals = quote.destinationAsset.decimals
+            )
+        }
+    }
+    requireExpectedAsset(
+        name = "originAsset",
+        type = SwapQuoteMismatchType.ORIGIN_ASSET,
+        expected = originAsset,
+        actual = quote.originAsset
+    )
+    requireSupportedSelectedAsset(
+        name = "destinationAsset",
+        type = SwapQuoteMismatchType.DESTINATION_ASSET,
+        supportedAssets = supportedAssets,
+        selectedAsset = destinationAsset,
+        actual = quote.destinationAsset
+    )
+    requireMatchingAddress(
+        name = "destinationAddress",
+        type = SwapQuoteMismatchType.RECIPIENT_ADDRESS,
+        expected = address,
+        actual = quote.destinationAddress.address
+    )
+    requireMatchingAddress(
+        name = "refundAddress",
+        type = SwapQuoteMismatchType.REFUND_ADDRESS,
+        expected = zecAddress,
+        actual = quote.refundAddress.address
+    )
+}
+
+/** Checks that a status lookup reports the two assets [swapMetadata] saved for the swap. */
+internal fun requireStatusMatchesMetadata(status: SwapQuoteStatus, swapMetadata: TransactionSwapMetadata) {
+    requireMatchingAsset(
+        name = "origin",
+        type = SwapQuoteMismatchType.ORIGIN_ASSET,
+        expectedTokenTicker = swapMetadata.origin.tokenTicker,
+        expectedChainTicker = swapMetadata.origin.chainTicker,
+        actual = status.originAsset
+    )
+    requireMatchingAsset(
+        name = "destination",
+        type = SwapQuoteMismatchType.DESTINATION_ASSET,
+        expectedTokenTicker = swapMetadata.destination.tokenTicker,
+        expectedChainTicker = swapMetadata.destination.chainTicker,
+        actual = status.destinationAsset
+    )
+}
 
 /**
  * Asserts the quote's ZEC-side asset matches `expected` — an independent snapshot of the repository's
@@ -649,7 +586,7 @@ private fun requireMatchingAddress(
  * already resolved wins; a rejection that never saw a quote is reported against [repositoryProvider], the
  * provider the request went to.
  */
-private fun SwapQuoteMismatchException.withQuoteReportContext(
+internal fun SwapQuoteMismatchException.withQuoteReportContext(
     repositoryProvider: SwapProvider,
     receivedQuote: SwapQuote?,
     originAsset: SwapAsset,

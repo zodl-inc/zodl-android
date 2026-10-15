@@ -13,17 +13,22 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
+import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -33,6 +38,7 @@ import java.math.BigDecimal
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
@@ -40,8 +46,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * [SwapAggregatorRepositoryImpl.quote] must only settle once every provider participating in the
  * current round is terminal (Success or Error) — never pick a winner while a sibling is still
- * [SwapQuoteData.Loading]. [FakeSwapRepository] stands in for the per-provider [SwapRepository]s so
- * each provider's quote can be driven independently and deterministically (an
+ * [SwapQuoteData.Loading]. [FakeSwapRepository] stands in for the quote sources (NEAR, SwapKit) so
+ * each source's results can be driven independently and deterministically (an
  * [UnconfinedTestDispatcher]-backed scope, injected at construction — see
  * [SwapAggregatorRepositoryImpl]'s `scope` KDoc for why it must be a constructor param here rather
  * than the mutable-var seam [SwapRepositoryImpl] uses).
@@ -50,14 +56,10 @@ import kotlin.time.Duration.Companion.seconds
 class SwapAggregatorRepositoryImplTest {
     private val testScope = CoroutineScope(UnconfinedTestDispatcher())
 
-    private val near = FakeSwapRepository()
-    private val maya = FakeSwapRepository()
+    private val near = FakeSwapRepository(listOf(SwapProvider.NEAR))
+    private val maya = FakeSwapRepository(listOf(SwapProvider.MAYA))
 
-    private val aggregator =
-        SwapAggregatorRepositoryImpl(
-            swapRepositories = mapOf(SwapProvider.NEAR to near, SwapProvider.MAYA to maya),
-            scope = testScope
-        )
+    private val aggregator = SwapAggregatorRepositoryImpl(sources = listOf(near, maya), scope = testScope)
 
     @AfterTest
     fun tearDown() {
@@ -215,7 +217,7 @@ class SwapAggregatorRepositoryImplTest {
     fun anExactInputNoProviderServesSettlesToAnError() =
         runTest {
             val nearOnly =
-                SwapAggregatorRepositoryImpl(swapRepositories = mapOf(SwapProvider.NEAR to near), scope = testScope)
+                SwapAggregatorRepositoryImpl(sources = listOf(near), scope = testScope)
 
             nearOnly.requestExactInputQuote(
                 amount = BigDecimal.ONE,
@@ -285,10 +287,10 @@ class SwapAggregatorRepositoryImplTest {
             assertNull(merged.data)
         }
 
-    /** Each participating provider gets the address source, and Loading is still set synchronously. */
+    /** Each participating source gets the address source, and Loading is still set synchronously. */
     @Test
-    fun exactInputHandsEveryProviderTheAddressSource() {
-        val source: SwapZecAddressSource = { provider -> "ua-${provider.value}" }
+    fun exactInputHandsEverySourceTheAddressSource() {
+        val source: SwapZecAddressSource = { "ua" }
 
         aggregator.requestExactInputQuote(
             amount = BigDecimal.ONE,
@@ -431,9 +433,116 @@ class SwapAggregatorRepositoryImplTest {
             assertEquals(listOf(nearBtc, mayaBtc), (merged.data?.single() as CompositeSwapAsset).assets)
         }
 
+    /**
+     * A source that routes several providers settles to several results at once: the aggregate lists them all
+     * next to NEAR's, and selects the best "You get" across every source.
+     */
+    @Test
+    fun theQuotesOfEverySourceAreConcatenatedAndTheBestIsSelectedAcrossThem() =
+        runTest {
+            val nearQuote = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+            val mayaQuote = SwapQuoteData.Success(quote(amountOutFormatted = "7", provider = SwapProvider.MAYA))
+            val mayaError = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("other route"))
+            near.quotesFlow.value = listOf(nearQuote)
+            maya.quotesFlow.value = listOf(mayaQuote, mayaError)
+
+            assertEquals(listOf(nearQuote, mayaQuote, mayaError), aggregator.quotes.first())
+            assertEquals(mayaQuote, aggregator.quote.first())
+
+            aggregator.selectProvider(SwapProvider.NEAR)
+
+            assertEquals(nearQuote, aggregator.quote.first())
+        }
+
+    /** A source that is still loading any of its results holds the round back like a single provider does. */
+    @Test
+    fun aSourceLoadingNextToItsSettledResultsKeepsTheRoundLoading() =
+        runTest {
+            near.quotesFlow.value =
+                listOf(SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR)))
+            maya.quotesFlow.value = listOf(SwapQuoteData.Loading)
+
+            assertEquals(SwapQuoteData.Loading, aggregator.quote.first())
+        }
+
+    /** A source that routes several providers is handed the composite of its own providers' sub-assets only. */
+    @Test
+    fun aMultiProviderSourceGetsTheCompositeOfItsOwnSubAssets() {
+        val swapkit = FakeSwapRepository(listOf(SwapProvider.MAYA, SwapProvider.NEAR))
+        val routed = SwapAggregatorRepositoryImpl(sources = listOf(swapkit), scope = testScope)
+
+        routed.requestExactInputQuote(
+            amount = BigDecimal.ONE,
+            address = "address",
+            refundAddress = { "refund" },
+            destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+            slippage = BigDecimal("2")
+        )
+        routed.requestExactInputQuote(
+            amount = BigDecimal.ONE,
+            address = "address",
+            refundAddress = { "refund" },
+            destinationAsset = CompositeSwapAsset(listOf(mayaBtc)),
+            slippage = BigDecimal("2")
+        )
+
+        assertEquals(listOf(CompositeSwapAsset(listOf(mayaBtc, nearBtc)), mayaBtc), swapkit.requestedAssets)
+    }
+
+    /** NEAR's source gets NEAR's sub-asset alone, never the composite. */
+    @Test
+    fun aSingleProviderSourceGetsItsSubAsset() {
+        aggregator.requestExactInputQuote(
+            amount = BigDecimal.ONE,
+            address = "address",
+            refundAddress = { "refund" },
+            destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+            slippage = BigDecimal("2")
+        )
+
+        assertEquals(listOf<SwapAsset>(nearBtc), near.requestedAssets)
+        assertEquals(listOf<SwapAsset>(mayaBtc), maya.requestedAssets)
+    }
+
+    /** The deposit of a swap is submitted to the source that owns the quote's provider, and to no other. */
+    @Test
+    fun aDepositIsSubmittedToTheSourceOwningItsProvider() =
+        runTest {
+            val mayaQuote = quote(amountOutFormatted = "1", provider = SwapProvider.MAYA)
+            val proposal = mockk<SwapTransactionProposal> { every { quote } returns mayaQuote }
+
+            aggregator.submitDepositTransaction("txid", proposal)
+
+            assertEquals(listOf("txid"), maya.submittedTxIds)
+            assertEquals(emptyList<String>(), near.submittedTxIds)
+        }
+
+    /** The status of a swap is checked by the source that owns the provider its metadata names. */
+    @Test
+    fun aStatusIsCheckedByTheSourceOwningItsProvider() =
+        runTest {
+            val mayaSwap = mockk<TransactionSwapMetadata> { every { provider } returns "maya" }
+            val nearSwap = mockk<TransactionSwapMetadata> { every { provider } returns "near" }
+
+            assertEquals(maya.status, aggregator.checkSwapStatus(mayaSwap))
+            assertEquals(near.status, aggregator.checkSwapStatus(nearSwap))
+            assertEquals(listOf(mayaSwap), maya.checkedSwaps)
+            assertEquals(listOf(nearSwap), near.checkedSwaps)
+        }
+
+    /** A provider no source quotes cannot be submitted or tracked. */
+    @Test
+    fun aProviderWithoutASourceIsRejected() =
+        runTest {
+            val nearOnly = SwapAggregatorRepositoryImpl(sources = listOf(near), scope = testScope)
+            val mayaSwap = mockk<TransactionSwapMetadata> { every { provider } returns "maya" }
+
+            assertFailsWith<IllegalArgumentException> { nearOnly.checkSwapStatus(mayaSwap) }
+        }
+
     private fun TestScope.timedAggregator(): SwapAggregatorRepositoryImpl =
         SwapAggregatorRepositoryImpl(
-            swapRepositories = mapOf(SwapProvider.NEAR to near, SwapProvider.MAYA to maya),
+            sources = listOf(near, maya),
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
         )
 
@@ -492,21 +601,41 @@ class SwapAggregatorRepositoryImplTest {
 }
 
 /**
- * A minimal, hand-written [SwapRepository] double: [quoteFlow] lets a test drive that provider's
- * quote state directly, without going through the real (network-backed) request/settle machinery
- * that [SwapRepositoryImplTest] already covers.
+ * A minimal, hand-written [SwapRepository] double of one quote source quoting [providers]: [quotesFlow] lets a test
+ * drive that source's results directly, and [quoteFlow] its single result, without going through the real
+ * (network-backed) request/settle machinery that [SwapRepositoryImplTest] already covers.
  */
-private class FakeSwapRepository : SwapRepository {
+private class FakeSwapRepository(
+    override val providers: List<SwapProvider>
+) : SwapRepository {
     override val assets = MutableStateFlow(SwapAssetsData())
 
-    val quoteFlow = MutableStateFlow<SwapQuoteData?>(null)
-    override val quote = quoteFlow
+    val quotesFlow = MutableStateFlow<List<SwapQuoteData>?>(null)
+
+    /** The source's result as a single entry of [quotesFlow]. */
+    val quoteFlow = SingleQuote(quotesFlow)
+
+    private val selectedProvider = MutableStateFlow<SwapProvider?>(null)
+
+    override val quotes = quotesFlow
+
+    override val quote = combine(quotesFlow, selectedProvider) { all, selected -> selectSwapQuote(all, selected) }
+
+    val status = mockk<SwapQuoteStatus>()
 
     var clearQuoteCallCount = 0
         private set
 
     var lastZecAddress: SwapZecAddressSource? = null
         private set
+
+    val requestedAssets = mutableListOf<SwapAsset>()
+
+    val submittedTxIds = mutableListOf<String>()
+
+    val checkedSwaps = mutableListOf<TransactionSwapMetadata>()
+
+    override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
 
     override fun requestRefreshAssets() = Unit
 
@@ -520,6 +649,7 @@ private class FakeSwapRepository : SwapRepository {
         slippage: BigDecimal
     ) {
         lastZecAddress = refundAddress
+        requestedAssets += destinationAsset
         quoteFlow.value = SwapQuoteData.Loading
     }
 
@@ -531,6 +661,7 @@ private class FakeSwapRepository : SwapRepository {
         slippage: BigDecimal
     ) {
         lastZecAddress = refundAddress
+        requestedAssets += destinationAsset
         quoteFlow.value = SwapQuoteData.Loading
     }
 
@@ -542,13 +673,18 @@ private class FakeSwapRepository : SwapRepository {
         slippage: BigDecimal
     ) {
         lastZecAddress = destinationAddress
+        requestedAssets += originAsset
         quoteFlow.value = SwapQuoteData.Loading
     }
 
-    override suspend fun submitDepositTransaction(txId: String, transactionProposal: SwapTransactionProposal) = Unit
+    override suspend fun submitDepositTransaction(txId: String, transactionProposal: SwapTransactionProposal) {
+        submittedTxIds += txId
+    }
 
-    override suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata) =
-        error("not used by SwapAggregatorRepositoryImplTest")
+    override suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata): SwapQuoteStatus {
+        checkedSwaps += swapMetadata
+        return status
+    }
 
     override fun clear() = clearQuote()
 
@@ -556,4 +692,15 @@ private class FakeSwapRepository : SwapRepository {
         clearQuoteCallCount++
         quoteFlow.value = null
     }
+}
+
+/** A view of [quotes] as one result: reading it gives the only entry, setting it replaces the list with it. */
+private class SingleQuote(
+    private val quotes: MutableStateFlow<List<SwapQuoteData>?>
+) {
+    var value: SwapQuoteData?
+        get() = quotes.value?.singleOrNull()
+        set(value) {
+            quotes.value = value?.let(::listOf)
+        }
 }

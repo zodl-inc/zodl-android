@@ -47,17 +47,15 @@ val dataSourceModule =
                 addressResolver = get(),
             )
         }
-        SwapkitProviderConfig.ALL.forEach { config ->
-            single<SwapDataSource>(named(config.provider)) {
-                SwapkitSwapDataSource(
-                    config = config,
-                    swapkitApiProvider = get(),
-                    tokenIconProvider = get(),
-                    tokenNameProvider = get(),
-                    blockchainProvider = get(),
-                    addressResolver = get(),
-                )
-            }
+        single {
+            SwapkitSwapDataSource(
+                configs = SwapkitProviderConfig.ALL,
+                swapkitApiProvider = get(),
+                tokenIconProvider = get(),
+                tokenNameProvider = get(),
+                blockchainProvider = get(),
+                addressResolver = get(),
+            )
         }
         singleOf(::ExchangeRateDataSourceImpl) bind ExchangeRateDataSource::class
         single<FiatCurrencyDataSource> { FiatCurrencyDataSourceImpl(cmcApiProvider = get()) }

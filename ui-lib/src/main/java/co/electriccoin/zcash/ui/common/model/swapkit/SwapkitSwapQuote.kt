@@ -15,7 +15,7 @@ import java.math.MathContext
 import kotlin.time.Instant
 
 /**
- * A [SwapQuote] built in `SwapkitSwapDataSource.requestQuote` from `/v3/quote` + `/v3/swap`, the request inputs
+ * A [SwapQuote] built in `SwapkitSwapDataSource.requestQuotes` from `/v3/quote` + `/v3/swap`, the request inputs
  * and the loaded assets. SwapKit-routed providers sell ZEC with an exact input ([SwapMode.EXACT_INPUT]): the
  * wallet sends [amountIn] to [depositAddress], the provider's unified address, with [depositMemo] as the
  * shielded memo that instructs the swap.

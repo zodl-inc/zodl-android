@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.common.datasource
 
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
-import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
@@ -17,7 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
 /**
- * [SwapkitSwapDataSource.requestQuote] must reject a gift card link given as the recipient or the refund address,
+ * [SwapkitSwapDataSource.requestQuotes] must reject a gift card link given as the recipient or the refund address,
  * in any disguise of [GiftCardSecretFixture], before anything reaches the SwapKit API, just like
  * [NearSwapDataSource].
  */
@@ -26,7 +26,7 @@ class SwapkitSwapDataSourceGiftCardLinkTest {
     private val synchronizerProvider = mockk<SynchronizerProvider>()
     private val dataSource =
         SwapkitSwapDataSource(
-            config = SwapkitProviderConfig.MAYA,
+            configs = listOf(SwapkitProviderConfig.MAYA),
             swapkitApiProvider = swapkitApiProvider,
             tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
             tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
@@ -34,7 +34,7 @@ class SwapkitSwapDataSourceGiftCardLinkTest {
             addressResolver = SwapAddressResolver(synchronizerProvider)
         )
 
-    private val origin = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+    private val destination = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
     private val zec = SwapAssetTestFixture.zecAsset()
 
     @Test
@@ -55,11 +55,7 @@ class SwapkitSwapDataSourceGiftCardLinkTest {
         runBlocking {
             GiftCardSecretFixture.all.forEach { (name, link) ->
                 assertFailsWith<GiftCardAddressNotAllowedException>(name) {
-                    requestQuote(
-                        swapMode = SwapMode.FLEX_INPUT,
-                        refundAddress = link,
-                        destinationAddress = ORDINARY_ADDRESS
-                    )
+                    requestQuote(refundAddress = link, destinationAddress = ORDINARY_ADDRESS)
                 }
             }
 
@@ -70,16 +66,12 @@ class SwapkitSwapDataSourceGiftCardLinkTest {
     private suspend fun requestQuote(
         refundAddress: String,
         destinationAddress: String,
-        swapMode: SwapMode = SwapMode.EXACT_INPUT,
-    ) = dataSource.requestQuote(
-        swapMode = swapMode,
+    ) = dataSource.requestQuotes(
         amount = BigDecimal("1"),
         refundAddress = refundAddress,
-        originAsset = origin,
         destinationAddress = destinationAddress,
-        destinationAsset = zec,
+        pairs = mapOf(SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = destination)),
         slippage = BigDecimal("2"),
-        affiliateAddress = "affiliate"
     )
 
     private companion object {

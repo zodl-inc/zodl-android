@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.di
 
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
+import co.electriccoin.zcash.ui.common.datasource.SwapkitProviderConfig
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import co.electriccoin.zcash.ui.common.repository.ApplicationStateRepository
@@ -35,6 +36,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepositoryImpl
+import co.electriccoin.zcash.ui.common.repository.SwapkitSwapRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TransactionRepository
@@ -49,6 +51,12 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
+
+/** The NEAR quote source, which [SwapProvider.NEAR]'s qualifier resolves to. */
+private val NEAR_SWAP_SOURCE = named("swap_source_near")
+
+/** The SwapKit quote source, which the qualifier of every provider in [SwapkitProviderConfig.ALL] resolves to. */
+private val SWAPKIT_SWAP_SOURCE = named("swap_source_swapkit")
 
 val repositoryModule =
     module {
@@ -68,18 +76,31 @@ val repositoryModule =
         single { EvaluationInterval(minimumInterval = MINIMUM_EVALUATION_INTERVAL) }
         singleOf(::AutomaticServerRepositoryImpl) bind AutomaticServerRepository::class
         single<SwapRepository> { get<SwapAggregatorRepository>() }
+        single<SwapRepository>(NEAR_SWAP_SOURCE) {
+            SwapRepositoryImpl(
+                provider = SwapProvider.NEAR,
+                swapDataSource = get<SwapDataSource>(named(SwapProvider.NEAR)),
+                swapAssetCacheProvider = get<SwapAssetCacheProvider>(named(SwapProvider.NEAR)),
+            )
+        }
+        single<SwapRepository>(SWAPKIT_SWAP_SOURCE) {
+            SwapkitSwapRepositoryImpl(
+                swapDataSource = get(),
+                swapAssetCacheProviders =
+                    SwapkitProviderConfig.ALL.associate { config ->
+                        config.provider to get<SwapAssetCacheProvider>(named(config.provider))
+                    },
+            )
+        }
         SwapProvider.entries.forEach { swapProvider ->
             single<SwapRepository>(named(swapProvider)) {
-                SwapRepositoryImpl(
-                    provider = swapProvider,
-                    swapDataSource = get<SwapDataSource>(named(swapProvider)),
-                    swapAssetCacheProvider = get<SwapAssetCacheProvider>(named(swapProvider)),
-                )
+                val isRoutedBySwapkit = SwapkitProviderConfig.ALL.any { it.provider == swapProvider }
+                get(if (isRoutedBySwapkit) SWAPKIT_SWAP_SOURCE else NEAR_SWAP_SOURCE)
             }
         }
         single<SwapAggregatorRepository> {
             SwapAggregatorRepositoryImpl(
-                SwapProvider.entries.associateWith { get<SwapRepository>(named(it)) }
+                sources = listOf(get(NEAR_SWAP_SOURCE), get(SWAPKIT_SWAP_SOURCE))
             )
         }
         singleOf(::EphemeralAddressRepositoryImpl) bind EphemeralAddressRepository::class

@@ -4,12 +4,13 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 
 /**
  * Everything that differs between the liquidity providers SwapKit routes, so one [SwapkitSwapDataSource] serves
- * each of them. Every such provider sells ZEC with an exact input, paid by a shielded send to the provider's
+ * all of them. Every such provider sells ZEC with an exact input, paid by a shielded send to the provider's
  * unified address carrying the swap memo.
  *
  * @param provider the app-side provider the data source's assets and quotes report.
  * @param tokensNamespace the `/tokens?provider=` namespace the asset list is read from.
- * @param quoteProviders the `/v3/quote` provider ids to request; the returned route must carry one of them.
+ * @param quoteProviders the `/v3/quote` provider ids to request; a returned route carrying one of them is this
+ * provider's.
  * @param excludedIdentifierPrefixes asset identifier prefixes the wallet does not offer for this provider.
  * @param memoAmountDecimals the decimal precision of the amounts inside the swap memo.
  * @param memoAssetShortCodes the short asset codes a swap memo may name its buy asset by, to the identifier each
@@ -56,7 +57,10 @@ data class SwapkitProviderConfig(
                 trackChainId = "zcash",
             )
 
-        /** Every SwapKit-routed provider the app quotes. */
+        /**
+         * Every SwapKit-routed provider the app quotes, all with one `/v3/quote` per request. Adding one takes a
+         * [SwapProvider] entry (with its icon and strings) and its config here.
+         */
         val ALL = listOf(MAYA)
     }
 }

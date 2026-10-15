@@ -56,7 +56,8 @@ import kotlin.time.toKotlinInstant
 
 /**
  * [SwapkitSwapDataSource] turns a SwapKit Maya quote into a shielded memo deposit to Maya's unified address, and
- * fails closed on anything it cannot verify.
+ * fails closed on anything it cannot verify. Several routed providers are quoted by one `/v3/quote`, one result per
+ * provider that answered with a route.
  */
 class SwapkitSwapDataSourceTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
@@ -65,19 +66,7 @@ class SwapkitSwapDataSourceTest {
     private val synchronizerProvider =
         mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
     private var now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
-    private val dataSource =
-        SwapkitSwapDataSource(
-            config = SwapkitProviderConfig.MAYA,
-            swapkitApiProvider = swapkitApiProvider,
-            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
-            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
-            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
-            addressResolver = SwapAddressResolver(synchronizerProvider),
-            clock =
-                object : Clock {
-                    override fun now() = this@SwapkitSwapDataSourceTest.now
-                }
-        )
+    private val dataSource = dataSource(listOf(SwapkitProviderConfig.MAYA))
 
     private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
     private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC")
@@ -337,18 +326,108 @@ class SwapkitSwapDataSourceTest {
     fun mayaNeverQuotesASwapIntoZec() =
         runBlocking<Unit> {
             assertFailsWith<IllegalArgumentException> {
-                dataSource.requestQuote(
-                    swapMode = SwapMode.FLEX_INPUT,
+                dataSource.requestQuotes(
                     amount = BigDecimal("0.1"),
                     refundAddress = "bc1qrefund",
-                    originAsset = btc,
                     destinationAddress = REFUND,
-                    destinationAsset = zec,
+                    pairs = mapOf(SwapProvider.MAYA to SwapkitQuotePair(originAsset = btc, destinationAsset = zec)),
                     slippage = BigDecimal("2"),
-                    affiliateAddress = "affiliate"
                 )
             }
             coVerify(exactly = 0) { swapkitApiProvider.requestQuote(any()) }
+        }
+
+    /**
+     * One `/v3/quote` names the quote providers of every provider asked, and each route returned becomes the quote
+     * of the provider its `providers` name, built with its own `/v3/swap`.
+     */
+    @Test
+    fun oneQuoteRequestYieldsAQuotePerProviderThatAnswered() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(
+                routes =
+                    listOf(
+                        route(providers = listOf("MAYACHAIN_STREAMING")),
+                        route(providers = listOf("SECOND"))
+                            .copy(routeId = "second-route", expectedBuyAmount = BigDecimal("0.0074")),
+                    )
+            )
+
+            val quotes = twoProviders.requestQuotes(pairs = bothProviders())
+
+            assertEquals(setOf(SwapProvider.MAYA, SECOND_PROVIDER.provider), quotes.keys)
+            assertEquals(SwapProvider.MAYA, quotes.getValue(SwapProvider.MAYA).getOrThrow().provider)
+            val second = quotes.getValue(SECOND_PROVIDER.provider).getOrThrow()
+            assertEquals(SECOND_PROVIDER.provider, second.provider)
+            assertEquals(BigDecimal("0.0074"), second.amountOutFormatted)
+            coVerify(exactly = 1) {
+                swapkitApiProvider.requestQuote(match { it.providers == listOf("MAYACHAIN_STREAMING", "SECOND") })
+            }
+            coVerify(exactly = 1) { swapkitApiProvider.buildSwap(match { it.routeId == "route-id" }) }
+            coVerify(exactly = 1) { swapkitApiProvider.buildSwap(match { it.routeId == "second-route" }) }
+        }
+
+    /** A provider SwapKit returned no route for is absent from the result; it is no error. */
+    @Test
+    fun aProviderWithoutARouteHasNoQuote() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(routes = listOf(route(providers = listOf("MAYACHAIN_STREAMING"))))
+
+            val quotes = twoProviders.requestQuotes(pairs = bothProviders())
+
+            assertEquals(setOf(SwapProvider.MAYA), quotes.keys)
+            coVerify(exactly = 1) { swapkitApiProvider.buildSwap(any()) }
+        }
+
+    /** One provider's unusable quote is that provider's failure and never drops another provider's quote. */
+    @Test
+    fun anUnusableQuoteFailsOnlyItsProvider() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(
+                routes =
+                    listOf(
+                        route(providers = listOf("MAYACHAIN_STREAMING")),
+                        route(providers = listOf("SECOND")).copy(routeId = "second-route"),
+                    )
+            )
+            coEvery { swapkitApiProvider.buildSwap(match { it.routeId == "second-route" }) } returns
+                swapResponse(shieldedMemo = null)
+
+            val quotes = twoProviders.requestQuotes(pairs = bothProviders())
+
+            assertIs<SwapkitSwapQuote>(quotes.getValue(SwapProvider.MAYA).getOrThrow())
+            assertIs<SwapQuoteUnusableException>(quotes.getValue(SECOND_PROVIDER.provider).exceptionOrNull())
+        }
+
+    /** When no provider answered with a route, the request fails as a whole. */
+    @Test
+    fun noRouteForAnyProviderFailsTheRequest() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(routes = listOf(route(providers = listOf("CHAINFLIP"))))
+
+            assertFailsWith<SwapRouteNotFoundException> { twoProviders.requestQuotes(pairs = bothProviders()) }
+        }
+
+    /** The status of a provider's swap is tracked with that provider's chain id when the record has none. */
+    @Test
+    fun theStatusIsTrackedWithTheChainIdOfTheSwapsProvider() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            val trackRequest = SwapkitTrackRequestDto(hash = "deposittxid", chainId = "second")
+            coEvery { swapkitApiProvider.track(trackRequest) } returns
+                SwapkitTrackResponseDto(status = "swapping", fromAsset = "ZEC.ZEC", toAsset = "BTC.BTC")
+
+            val status =
+                twoProviders.checkSwapStatus(
+                    metadata().copy(provider = SECOND_PROVIDER.provider.value, chainId = null),
+                    supportedTokens = listOf(zec, btc)
+                )
+
+            assertEquals(SwapStatus.PROCESSING, status.status)
         }
 
     /** `/track` is keyed by the deposit transaction; slippage, deadline and fee come from the saved swap. */
@@ -514,16 +593,42 @@ class SwapkitSwapDataSourceTest {
             affiliateFee = BigDecimal("0.001"),
         )
 
+    private fun dataSource(configs: List<SwapkitProviderConfig>) =
+        SwapkitSwapDataSource(
+            configs = configs,
+            swapkitApiProvider = swapkitApiProvider,
+            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
+            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
+            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
+            addressResolver = SwapAddressResolver(synchronizerProvider),
+            clock =
+                object : Clock {
+                    override fun now() = this@SwapkitSwapDataSourceTest.now
+                }
+        )
+
+    /** Maya's quote of one request, or the failure that kept Maya from offering one. */
     private suspend fun requestQuote(destinationAsset: SwapkitSwapAsset = btc) =
-        dataSource.requestQuote(
-            swapMode = SwapMode.EXACT_INPUT,
+        dataSource
+            .requestQuotes(
+                pairs =
+                    mapOf(SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = destinationAsset))
+            ).getValue(SwapProvider.MAYA)
+            .getOrThrow()
+
+    private suspend fun SwapkitSwapDataSource.requestQuotes(pairs: Map<SwapProvider, SwapkitQuotePair>) =
+        requestQuotes(
             amount = BigDecimal("0.1"),
             refundAddress = REFUND,
-            originAsset = zec,
             destinationAddress = DESTINATION,
-            destinationAsset = destinationAsset,
+            pairs = pairs,
             slippage = BigDecimal("2"),
-            affiliateAddress = "affiliate"
+        )
+
+    private fun bothProviders() =
+        mapOf(
+            SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
+            SECOND_PROVIDER.provider to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
         )
 
     private fun givenQuote(
@@ -607,5 +712,17 @@ class SwapkitSwapDataSourceTest {
         const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
         const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
         val ZERO: BigDecimal = BigDecimal.ZERO
+
+        /**
+         * A stand-in for a second SwapKit-routed provider, tagged with another app-side provider so its results can
+         * be told apart from Maya's; its memo rules are Maya's.
+         */
+        val SECOND_PROVIDER =
+            SwapkitProviderConfig.MAYA.copy(
+                provider = SwapProvider.NEAR,
+                tokensNamespace = "SECOND",
+                quoteProviders = listOf("SECOND"),
+                trackChainId = "second",
+            )
     }
 }

@@ -15,7 +15,7 @@ import co.electriccoin.zcash.ui.common.repository.GiftCardSecretDetector.mayCont
  * Resolves a raw address string from a provider's quote/status response into the typed [SwapAddress]
  * the rest of the app expects: a [ZcashSwapAddress] (shielded/transparent, validated against the live
  * wallet) when the ZEC side of the swap owns that address, or a [DynamicSwapAddress] (foreign chain,
- * opaque to us) otherwise. Shared by every [SwapDataSource] implementation — the resolution rule only
+ * opaque to us) otherwise. Shared by [NearSwapDataSource] and [SwapkitSwapDataSource] — the resolution rule only
  * depends on which side of the swap is ZEC, not on the provider.
  */
 class SwapAddressResolver(
@@ -23,7 +23,8 @@ class SwapAddressResolver(
 ) {
     /**
      * Throws [GiftCardAddressNotAllowedException] when [destinationAddress] or [refundAddress] may carry a gift card
-     * secret. Every [SwapDataSource.requestQuote] calls this before anything is sent to its provider.
+     * secret. [NearSwapDataSource.requestQuote] and [SwapkitSwapDataSource.requestQuotes] call this before anything
+     * is sent to a provider.
      */
     fun requireNoGiftCardSecret(destinationAddress: String, refundAddress: String) {
         if (mayContainGiftCardSecret(destinationAddress) || mayContainGiftCardSecret(refundAddress)) {

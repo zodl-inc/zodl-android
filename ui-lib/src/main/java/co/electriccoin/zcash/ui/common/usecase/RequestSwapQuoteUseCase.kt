@@ -14,9 +14,10 @@ import java.math.BigDecimal
 
 /**
  * Requests a swap quote and, for a swap from ZEC, builds the deposit proposal of the selected quote before the
- * quote screen opens. Every provider asked uses its own fresh shielded address of the account as the ZEC side of
- * the swap: the refund address of a swap from ZEC, the destination of a swap into ZEC. A provider puts that
- * address on-chain in its swap memo, so sharing one would link the quotes of different providers.
+ * quote screen opens. Every quote source asked (NEAR, SwapKit) uses its own fresh shielded address of the account
+ * as the ZEC side of the swap: the refund address of a swap from ZEC, the destination of a swap into ZEC. A
+ * provider puts that address on-chain in its swap memo, so sharing one would link the quotes of different sources;
+ * the providers one SwapKit request routes share that request's address.
  */
 class RequestSwapQuoteUseCase(
     private val navigationRouter: NavigationRouter,

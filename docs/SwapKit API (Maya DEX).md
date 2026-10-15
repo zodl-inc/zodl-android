@@ -39,7 +39,9 @@ native **Zcash (ZEC)** swaps and often gives a better/al­ternate rate than NEAR
 
 The aggregator behaviour MOB-1396 asks for (fire both providers in parallel, default-select the
 higher "You get" amount, let the user override) maps cleanly onto: keep calling NEAR 1Click as
-provider A, add SwapKit/Maya as provider B, and compare the receive amounts.
+one quote source, add SwapKit as a second one, and compare the receive amounts. One SwapKit `/v3/quote`
+naming several providers returns one route per provider that can route the pair, so the SwapKit source quotes
+Maya (and any further SwapKit-routed provider) with a single call.
 
 ## 2. Base URL, environments, docs
 
@@ -133,7 +135,7 @@ Typical lifecycle: `/providers` + `/tokens` + `/price` (cache) → `/v3/quote` (
 > `sourceAddress`/`destinationAddress` produces a route whose addresses are placeholders (`"{sourceAddress}"`),
 > and `/v3/swap` then rejects it with **`500 invalidRoute`** ("Must have source and destination addresses, and
 > they cannot be dummy addresses or like `{destinationAddress}`, `{sourceAddress}`"). So
-> `SwapkitSwapDataSource.requestQuote` sends `sourceAddress` (the wallet's unified address, which becomes the
+> `SwapkitSwapDataSource.requestQuotes` sends `sourceAddress` (the wallet's unified address, which becomes the
 > refund address) and `destinationAddress` on the **`/v3/quote`** call, not only on `/v3/swap`.
 >
 > **⚠️ Verified (live):** `invalidRoute` *also* fires for **dummy** destination addresses — the bitcoinjs
@@ -182,8 +184,12 @@ Typical lifecycle: `/providers` + `/tokens` + `/price` (cache) → `/v3/quote` (
 **Aggregator selection note (MOB-1396):** the app's rule is "default-select the higher *You get*
 amount after fees". Use `route.expectedBuyAmount` for that comparison against the NEAR quote's
 `amountOutFormatted`. SwapKit's `meta.tags` (`RECOMMENDED`/`CHEAPEST`) is SwapKit's *internal*
-cross-route ranking and is **not** the same thing as our two-provider comparison — don't conflate
-them. If we pass `providers: ["MAYACHAIN_STREAMING"]` we'll generally get the single Maya route to compare.
+cross-route ranking and is **not** the same thing as our provider comparison — don't conflate
+them. The app passes the `quoteProviders` of every SwapKit-routed provider (today `["MAYACHAIN_STREAMING"]`)
+and gets at most one route per provider to compare. Verified live: one `/v3/quote` with
+`providers: ["MAYACHAIN_STREAMING", "FLASHNET"]` returns one route per provider (`route.providers` names it); a
+provider that cannot route the pair (e.g. Flashnet with a `u1` source) is simply absent from `routes`, with no
+error.
 
 ### Example request
 
@@ -307,7 +313,8 @@ curl -X POST "https://api.swapkit.dev/v3/swap" \
 
 ### Constructing the app's `SwapQuote`
 
-Built in `SwapkitSwapDataSource.requestQuote` from `/v3/quote` + `/v3/swap` + request inputs.
+Built in `SwapkitSwapDataSource.requestQuotes` from `/v3/quote` + `/v3/swap` + request inputs, one per
+provider whose route the `/v3/quote` returned.
 
 | `SwapQuote` field | Source for Maya |
 |---|---|
@@ -500,9 +507,10 @@ timestamp}`; `metadata` is a **required** boolean.)
 
 ### Building the token list
 
-`getSupportedTokens()` fetches `/tokens?provider=MAYACHAIN` and `POST /price` on every call, which
-`SwapRepository.requestRefreshAssets()` makes on a 30 s loop. The repository keeps the priced list and caches
-the asset metadata per provider; the data source holds no state. A dedicated metadata cache that refreshes
+`getSupportedTokens(provider)` fetches `/tokens?provider=MAYACHAIN` (the provider's namespace) and
+`POST /price` on every call, which `SwapRepository.requestRefreshAssets()` makes on a 30 s loop for every
+provider. The SwapKit repository keeps one priced list and one asset metadata cache per provider and lists them
+side by side; the data source keeps only each provider's asset identifiers for the memo guard. A dedicated metadata cache that refreshes
 `/price` alone is a possible optimisation, not part of the shipped design.
 
 **Use `/tokens?provider=MAYACHAIN` as the asset source — not `/swapTo`/`/swapFrom`.** Verified
@@ -520,31 +528,38 @@ KUJI, XRD, ARB.ETH + ARB/ETH ERC-20s such as USDC/USDT/WBTC/wstETH/GLD/LEO/TGT/Y
 decimals vary (ZEC/BTC/RUNE 8, ETH/XRD/wstETH 18, USDC/USDT/KUJI 6, LEO 3); the `MAYA.*` synthetics are
 8 and `MAYA.CACAO` is 10 — another reason to read `decimals` per asset, never assume.
 
-A partial `/price` failure degrades gracefully — `refreshAssetsInternal` already drops null-price assets.
+A partial `/price` failure degrades gracefully — the asset refresh already drops null-price assets.
 
 ## 13. How this maps onto the app's swap layer
 
-The app abstracts a provider behind `SwapDataSource`:
+The app abstracts a quote source behind `SwapRepository`, whose request can settle to several quotes:
 
 ```kotlin
-interface SwapDataSource {
-    suspend fun getSupportedTokens(): List<SwapAsset>
-    suspend fun requestQuote(/* … */): SwapQuote
-    suspend fun submitDepositTransaction(txHash: String, depositAddress: String)
-    suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata, supportedTokens: List<SwapAsset>): SwapQuoteStatus
+interface SwapRepository {
+    val providers: List<SwapProvider>
+    val quotes: Flow<List<SwapQuoteData>?> // one result per provider that answered
+    val quote: Flow<SwapQuoteData?>         // the selected one of quotes
+    fun selectProvider(provider: SwapProvider)
+    /* assets, quote requests, submitDepositTransaction, checkSwapStatus, … */
 }
 ```
 
+NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); SwapKit is
+`SwapkitSwapRepositoryImpl` over one `SwapkitSwapDataSource` for every SwapKit-routed provider.
+
 - **`KtorSwapkitApiProvider`** — Ktor client hitting `/tokens`, `/price`, `/v3/quote`, `/v3/swap`, `/track`
   with the `x-api-key` header through the Tor-aware `HttpClientProvider`.
-- **`SwapkitSwapDataSource`** — one provider-generic data source driven by a `SwapkitProviderConfig` (tokens
-  namespace, quote provider ids, sell-only and exact-output flags, the shielded memo deposit requirement, memo
-  amount precision and short codes, the `/track` chain id). Maya is `SwapkitProviderConfig.MAYA`; another
-  SwapKit-routed provider is another config entry.
-- **Aggregator** — `SwapAggregatorRepository` fans swaps from ZEC out to NEAR and Maya, selects the higher
-  "You get" and lets the Comparison view switch; swaps into ZEC and Pay go to NEAR alone.
-- **Asset list** — `/tokens?provider=MAYACHAIN` + `POST /price` on every refresh; the repository keeps the
-  priced list and a metadata cache per provider.
+- **`SwapkitSwapDataSource`** — one data source for every SwapKit-routed provider, each driven by its
+  `SwapkitProviderConfig` (tokens namespace, quote provider ids, excluded assets, memo amount precision and
+  short codes, the `/track` chain id). `requestQuotes` makes one `/v3/quote` naming every provider's quote ids,
+  maps each route to its provider by `route.providers` and builds and checks that provider's quote; a provider
+  without a route has no result. Maya is `SwapkitProviderConfig.MAYA`; another SwapKit-routed provider is a
+  `SwapProvider` entry plus a config in `SwapkitProviderConfig.ALL`.
+- **Aggregator** — `SwapAggregatorRepository` holds two sources, NEAR and SwapKit, sends swaps from ZEC to both,
+  concatenates their quotes, selects the higher "You get" across all of them and lets the Comparison view
+  switch; swaps into ZEC and Pay go to NEAR alone. Each source resolves its own fresh ZEC address per request.
+- **Asset list** — `/tokens?provider=<namespace>` + `POST /price` on every refresh per provider; the SwapKit
+  repository keeps a priced list and a metadata cache per provider.
 
 ## 14. Open questions
 
@@ -567,4 +582,4 @@ interface SwapDataSource {
 - [SwapKit — Maya Protocol](https://swapkit.dev/maya-protocol/)
 - [SwapKit docs — full export](https://docs.swapkit.dev/llms-full.txt)
 - Authoritative schema (verify field names): `https://api.swapkit.dev/docs/json`
-- Internal: `SwapDataSource.kt`, `SwapkitSwapDataSource.kt`, `SwapkitProviderConfig.kt`, `SwapkitApiProvider.kt`, `SwapAggregatorRepository.kt` (ui-lib)
+- Internal: `SwapDataSource.kt`, `SwapkitSwapDataSource.kt`, `SwapkitProviderConfig.kt`, `SwapkitApiProvider.kt`, `SwapkitSwapRepositoryImpl.kt`, `SwapAggregatorRepository.kt` (ui-lib)

@@ -22,27 +22,35 @@
 | Pay / Crosspay (`EXACT_OUTPUT`) | NEAR only — Maya has no exact-output quotes |
 
 Maya is live for **shielded** ZEC: the wallet sells ZEC from its shielded pool and Maya refunds to the wallet's
-unified address. Further SwapKit-routed providers are added as configuration of the same SwapKit data source
-(§3); none besides Maya is wired yet.
+unified address. Further SwapKit-routed providers are added as configuration of the same SwapKit source
+(§3): a `SwapProvider` entry with its icon and strings, and a `SwapkitProviderConfig` in
+`SwapkitProviderConfig.ALL`. None besides Maya is wired yet.
 
 ---
 
 ## 1. Architecture overview
 
-The `SwapDataSource` → `SwapRepository` abstraction hides the provider. Each provider gets its own
-`SwapRepositoryImpl`, and an aggregator repository sits on top of them.
+The `SwapRepository` abstraction hides the provider. The aggregator holds two **quote sources**, NEAR and
+SwapKit, each a `SwapRepository`. A source can return several quotes, one per provider it routes: every
+`SwapRepository` exposes `quotes` (the results of the current request, one per provider that answered) and
+`quote` (the selected one of them), and `selectProvider` chooses among them. NEAR's list has one entry; the
+SwapKit source asks every SwapKit-routed provider with one `/v3/quote`.
 
 ```
-SwapRepositoryImpl(named NEAR) ── NearSwapDataSource ── KtorNearApiProvider (1Click)
-SwapRepositoryImpl(named MAYA) ── SwapkitSwapDataSource(SwapkitProviderConfig.MAYA) ── KtorSwapkitApiProvider
-SwapAggregatorRepositoryImpl(Map<SwapProvider, SwapRepository>) ── merges assets, fans out quotes
+SwapRepositoryImpl(NEAR) ── NearSwapDataSource ── KtorNearApiProvider (1Click)
+SwapkitSwapRepositoryImpl ── SwapkitSwapDataSource(SwapkitProviderConfig.ALL) ── KtorSwapkitApiProvider
+SwapAggregatorRepositoryImpl(listOf(NEAR source, SwapKit source)) ── merges assets, concatenates quotes
 
 Swap screen → SwapAggregatorRepository (the default SwapRepository binding)
 Pay  screen → assets from SwapRepository(named NEAR); quotes through the aggregator's NEAR-only exact output
 ```
 
-Pay reads its asset universe from the NEAR repository but requests quotes through the aggregator, whose
-exact-output request clears every other provider first, so the shared quote screen can never show a stale
+`SwapRepository(named(provider))` resolves to the source that owns the provider: `NEAR` to the NEAR source,
+`MAYA` (and every provider of `SwapkitProviderConfig.ALL`) to the SwapKit source. Submission, status and
+support lookups of a swap are routed the same way by the provider its quote or metadata names.
+
+Pay reads its asset universe from the NEAR source but requests quotes through the aggregator, whose
+exact-output request clears every other source first, so the shared quote screen can never show a stale
 Maya quote under Pay.
 
 ---
@@ -69,8 +77,8 @@ Maya quote under Pay.
 
 ## 3. The SwapKit data source
 
-`SwapkitSwapDataSource(config: SwapkitProviderConfig, …)` serves any SwapKit-routed provider. The config holds
-everything that differs between providers:
+One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves every SwapKit-routed provider
+(`SwapkitProviderConfig.ALL`). Each provider's config holds everything that differs between providers:
 
 | Field | Maya |
 |---|---|
@@ -81,13 +89,21 @@ everything that differs between providers:
 | `memoAssetShortCodes` | `a` `ARB.ETH`, `b` `BTC.BTC`, `c`/`m` `MAYA.CACAO`, `d` `DASH.DASH`, `e` `ETH.ETH`, `k` `KUJI.KUJI`, `r` `THOR.RUNE`, `x` `XRD.XRD`, `z` `ZEC.ZEC` |
 | `trackChainId` (`/track` `chainId`) | `zcash` |
 
-- **`getSupportedTokens`** — `/tokens?provider=<namespace>` enriched with `POST /price`.
+- **`getSupportedTokens(provider)`** — `/tokens?provider=<namespace>` enriched with `POST /price`, per provider.
+  Each provider keeps its own catalog and asset cache (`swap_asset_metadata_cache_maya_v1` for Maya, NEAR keeps
+  `swap_asset_metadata_cache_v1`); the SwapKit source lists every provider's assets side by side, each naming
+  its provider, so the aggregator merges them into composites with NEAR's.
 - Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
   plain-send path, and the shared vault `targetAddress` is never deposited to.
-- **`requestQuote`** — rejects a gift card link first, then requires `EXACT_INPUT` with ZEC as the origin.
-  `/v3/quote` with `sourceAddress` = the wallet's fresh unified address, then `/v3/swap` with
-  `disableBuildTx: true`. Only a route of a configured quote provider is used — there is no fallback to another
-  route — and its `sellAsset`/`buyAsset` must echo the request.
+- **`requestQuotes`** — rejects a gift card link first, then requires ZEC as the origin of every provider's
+  pair (exact input only). One `/v3/quote` names the `quoteProviders` of every provider asked (only providers
+  whose catalog has the pair are asked), with `sourceAddress` = one fresh unified address of the wallet for the
+  whole request. Each returned route is matched to its provider by `route.providers`; its `sellAsset`/`buyAsset`
+  must echo the request, and that provider's quote is built with its own `/v3/swap` (`disableBuildTx: true`)
+  and checked with its own config. A provider SwapKit returned no route for has no result — no error; only
+  when no provider answered at all does the request fail (mapped error code, else
+  `SwapRouteNotFoundException`). Providers whose pairs name different SwapKit identifiers would get one
+  `/v3/quote` per pair.
 - **Fail closed** with `SwapQuoteUnusableException` (generic quote error) when `txHint` is not
   `transferWithMemo`, `shieldedMemo.unifiedAddress` is missing or not a **Unified** address, the memo is blank
   or over 512 bytes (`Memo.MAX_MEMO_LENGTH_BYTES`), the memo is not a swap instruction, or no slippage floor
@@ -101,12 +117,15 @@ everything that differs between providers:
 - **Error codes** — `sellAssetAmountTooSmall` → `QuoteLowAmountException`; `noRoutesFound` / `invalidRoute` →
   `SwapRouteNotFoundException`; `invalidSourceAddress` / `invalidDestinationAddress` →
   `SwapAddressRejectedException`; anything else propagates as `ResponseWithSwapkitErrorException`.
-- **`submitDepositTransaction`** — no-op: Maya detects the deposit on-chain. The deposit transaction id is
+- **No deposit submission** — `SwapkitSwapRepositoryImpl.submitDepositTransaction` is a no-op: Maya detects
+  the deposit on-chain. The deposit transaction id is
   persisted with the swap metadata instead (§7).
-- **`checkSwapStatus`** — `POST /track {hash: depositTxId, chainId}` (§7).
+- **`checkSwapStatus`** — `POST /track {hash: depositTxId, chainId}` (§7), with the `trackChainId` of the
+  provider the swap metadata names when the record has no chain id.
 
-`SwapRepositoryImpl` takes its `provider`, so a rejection the data source could not attach a provider to is
-still reported against the right one.
+`SwapkitSwapRepositoryImpl` checks every provider's quote against the request on its own and reports a
+rejection against the provider it came from, so a rejection the data source could not attach a provider to is
+still reported against the right one; another provider's quote of the same request is still offered.
 
 ---
 
@@ -114,20 +133,27 @@ still reported against the right one.
 
 `SwapAggregatorRepositoryImpl` behaviour:
 
-- **Fan-out is synchronous.** Each provider request marks its provider `Loading` before returning, so every
-  participant is `Loading` by the time `requestExactInputQuote` returns. Providers that cannot serve the asset
-  are cleared.
-- **No stale replay.** `quotes` and `quote` are cold combines over the provider state, so a new collector
+- **Dispatch is synchronous.** Each source request marks its source `Loading` before returning, so every
+  participant is `Loading` by the time `requestExactInputQuote` returns. A source gets the part of the selected
+  composite its providers quote: NEAR its sub-asset, SwapKit the composite of its providers' sub-assets.
+  Sources that cannot serve the asset are cleared.
+- **Quotes.** `quotes` concatenates the sources' results — one per provider that answered — and `quote` is
+  the selected one across all of them.
+- **No stale replay.** `quotes` and `quote` are cold combines over the sources' state, so a new collector
   always reads the current round.
-- **Into ZEC and exact output are NEAR only**, every other provider cleared first. When no provider serves the
+- **Into ZEC and exact output are NEAR only**, every other source cleared first. When no source serves the
   pair the round settles to `SwapQuoteData.Error(SwapPairUnsupportedException)` instead of hanging the caller.
-- **Selection.** The user's selected provider when it succeeded, else the higher "You get". A gift card
-  rejection from any provider wins over every success; without a success, a mismatch rejection is reported
-  ahead of other errors so the mismatch sheet shows.
-- **Assets.** Whatever every provider has loaded is merged; a provider without data never blocks the others,
-  and the merged snapshot is loading while any provider is. Once none is, an error is kept only when the merged
-  data has no usable live prices (MOB-1923).
-- A provider repository whose ZEC asset is not loaded settles to `Error(SwapAssetsUnavailableException)`.
+- **Selection** (`selectSwapQuote`, shared by the sources and the aggregator). The user's selected provider
+  when it succeeded, else the higher "You get". A gift card rejection wins over every success; without a
+  success, a mismatch rejection is reported ahead of other errors so the mismatch sheet shows.
+- **Slow sources.** A source still loading 15 s into a round, once another source offered a quote, is settled
+  as a `SwapQuoteTimeoutException` and its request cancelled. The timeout applies per source, so the SwapKit
+  source's providers time out together.
+- **Assets.** Whatever every source has loaded is merged; a source without data never blocks the others, and
+  the merged snapshot is loading while any source is. Once none is, an error is kept only when the merged data
+  has no usable live prices (MOB-1923). The SwapKit source's ZEC is one asset per provider; the merged ZEC holds
+  one sub-asset per provider.
+- A source none of whose providers has its ZEC asset loaded settles to `Error(SwapAssetsUnavailableException)`.
 
 ---
 
@@ -144,8 +170,9 @@ row. `meta.affiliateFee` and the affiliate fee entries are 0 today.
 
 ## 6. Proposal, provider switch, confirm and deadline
 
-- **Addresses.** Every quote request uses `AccountDataSource.requestNextShieldedAddress()` (a fresh unified
-  address) as the ZEC side: the refund of a swap from ZEC, the destination of a swap into ZEC.
+- **Addresses.** Every quote source asked uses `AccountDataSource.requestNextShieldedAddress()` (a fresh unified
+  address) as the ZEC side: the refund of a swap from ZEC, the destination of a swap into ZEC. NEAR and SwapKit
+  each resolve their own; the providers of one SwapKit request share that request's address.
 - **`CreateSwapProposalUseCase`** — clears the Zashi, Keystone and Ledger proposals, then builds
   `ZecSend(destination = depositAddress, amount = exact amountIn, memo = Memo(depositMemo ?: ""))` through the
   selected account's pipeline (`ZashiProposalRepository`, `KeystoneProposalRepository` + PCZT,
@@ -220,5 +247,5 @@ JSON names unchanged; NEAR records leave them null): `depositTxId`, `chainId`, `
 - [SwapKit API (Maya DEX).md](SwapKit%20API%20%28Maya%20DEX%29.md) — external API reference.
 - Linear **MOB-1396** + Figma `191-17420`.
 - Codebase: `SwapkitSwapDataSource.kt`, `SwapkitProviderConfig.kt`, `SwapkitSwapMemo.kt`,
-  `SwapAggregatorRepository.kt`, `CreateSwapProposalUseCase.kt`, `SelectSwapProviderUseCase.kt`,
-  `ExpiredSwapQuoteGuardUseCase.kt`, `ProcessSwapTransactionUseCase.kt`, `MetadataRepository.kt`.
+  `SwapAggregatorRepository.kt`, `SwapkitSwapRepositoryImpl.kt`, `SwapAssetCatalog.kt`,
+  `CreateSwapProposalUseCase.kt`, `SelectSwapProviderUseCase.kt`, `ExpiredSwapQuoteGuardUseCase.kt`, `ProcessSwapTransactionUseCase.kt`, `MetadataRepository.kt`.

@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -151,27 +152,28 @@ class SwapRepositoryImplTest {
             }
         }
 
-    /** The repository resolves its ZEC address for its own provider while loading, and quotes with it. */
+    /** The repository resolves its ZEC address once while loading, and quotes with it. */
     @Test
-    fun theZecAddressIsResolvedForTheRepositoryProvider() =
+    fun theZecAddressIsResolvedOncePerRequest() =
         runTest {
             val dataSource = dataSourceReturning(fakeQuote(refundAddress = "ua-near"))
             val repository = loadedRepository(dataSource)
-            val askedFor = mutableListOf<SwapProvider>()
+            var resolved = 0
 
             repository.requestExactInputQuote(
                 amount = BigDecimal("1"),
                 address = "destination",
-                refundAddress = { provider ->
-                    askedFor += provider
-                    "ua-${provider.value}"
+                refundAddress = {
+                    resolved++
+                    "ua-near"
                 },
                 destinationAsset = btc,
                 slippage = BigDecimal("3")
             )
 
-            assertEquals(listOf(SwapProvider.NEAR), askedFor)
+            assertEquals(1, resolved)
             assertIs<SwapQuoteData.Success>(repository.quote.value)
+            assertEquals<List<SwapQuoteData>?>(listOfNotNull(repository.quote.value), repository.quotes.first())
             coVerify(exactly = 1) {
                 dataSource.requestQuote(any(), any(), "ua-near", any(), any(), any(), any(), any())
             }

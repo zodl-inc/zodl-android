@@ -20,7 +20,7 @@ interface SwapAssetCacheProvider {
 
 /**
  * Caches the asset metadata of one [swapProvider]. Each provider gets its own preference key, so the
- * provider repositories never overwrite each other's catalog; NEAR keeps the original key so
+ * provider catalogs never overwrite each other; NEAR keeps the original key so
  * existing installs keep their cache.
  */
 class SwapAssetCacheProviderImpl(
