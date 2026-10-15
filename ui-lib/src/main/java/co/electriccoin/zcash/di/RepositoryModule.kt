@@ -52,10 +52,13 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
-/** The NEAR quote source, which [SwapProvider.NEAR]'s qualifier resolves to. */
-private val NEAR_SWAP_SOURCE = named("swap_source_near")
+/**
+ * The NEAR quote source, the only provider-qualified [SwapRepository]: no other provider has a source of its own, so
+ * looking one up fails instead of resolving another provider's source.
+ */
+private val NEAR_SWAP_SOURCE = named(SwapProvider.NEAR)
 
-/** The SwapKit quote source, which the qualifier of every provider in [SwapkitProviderConfig.ALL] resolves to. */
+/** The SwapKit quote source of every provider in [SwapkitProviderConfig.ALL]. */
 private val SWAPKIT_SWAP_SOURCE = named("swap_source_swapkit")
 
 val repositoryModule =
@@ -91,12 +94,6 @@ val repositoryModule =
                         config.provider to get<SwapAssetCacheProvider>(named(config.provider))
                     },
             )
-        }
-        SwapProvider.entries.forEach { swapProvider ->
-            single<SwapRepository>(named(swapProvider)) {
-                val isRoutedBySwapkit = SwapkitProviderConfig.ALL.any { it.provider == swapProvider }
-                get(if (isRoutedBySwapkit) SWAPKIT_SWAP_SOURCE else NEAR_SWAP_SOURCE)
-            }
         }
         single<SwapAggregatorRepository> {
             SwapAggregatorRepositoryImpl(

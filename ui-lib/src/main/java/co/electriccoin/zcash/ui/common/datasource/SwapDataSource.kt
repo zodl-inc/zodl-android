@@ -34,8 +34,8 @@ interface SwapDataSource {
     suspend fun submitDepositTransaction(txHash: String, depositAddress: String)
 
     /**
-     * Looks up the status of the persisted swap [swapMetadata]: by its deposit address for a provider that
-     * gives every swap its own, by its deposit transaction for one whose deposit address is shared.
+     * Looks up the status of the persisted swap [swapMetadata] by its deposit address, which the provider gives
+     * every swap of its own.
      */
     @Throws(ResponseException::class, AssetNotFoundException::class)
     suspend fun checkSwapStatus(

@@ -179,6 +179,38 @@ class SwapRepositoryImplTest {
             }
         }
 
+    /**
+     * A request replaced while its job is already past its last suspension point never writes its result over the
+     * newer request, which stays loading.
+     */
+    @Test
+    fun aReplacedRequestNeverWritesItsResult() =
+        runTest {
+            var calls = 0
+            lateinit var repository: SwapRepositoryImpl
+            val request = {
+                repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("3"))
+            }
+            val dataSource =
+                mockk<SwapDataSource> {
+                    coEvery { getSupportedTokens() } returns listOf(zec, btc)
+                    coEvery { requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+                        if (calls++ == 0) {
+                            request()
+                            fakeQuote()
+                        } else {
+                            awaitCancellation()
+                        }
+                    }
+                }
+            repository = loadedRepository(dataSource)
+
+            request()
+
+            assertEquals(2, calls)
+            assertEquals(SwapQuoteData.Loading, repository.quote.value)
+        }
+
     /** An address that cannot be resolved settles the request as an error instead of leaving it loading. */
     @Test
     fun aFailingAddressSourceSettlesTheQuoteAsAnError() =

@@ -402,6 +402,56 @@ class SwapkitSwapDataSourceTest {
             assertIs<SwapQuoteUnusableException>(quotes.getValue(SECOND_PROVIDER.provider).exceptionOrNull())
         }
 
+    /**
+     * A route naming several configured providers belongs to none of them, so it is never built twice; each
+     * provider is quoted only with a route naming it alone.
+     */
+    @Test
+    fun aRouteNamingSeveralProvidersIsNeverClaimed() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(
+                routes =
+                    listOf(
+                        route(providers = listOf("MAYACHAIN_STREAMING", "SECOND")),
+                        route(providers = listOf("SECOND")).copy(routeId = "second-route"),
+                    )
+            )
+
+            val quotes = twoProviders.requestQuotes(pairs = bothProviders())
+
+            assertEquals(setOf(SECOND_PROVIDER.provider), quotes.keys)
+            coVerify(exactly = 0) { swapkitApiProvider.buildSwap(match { it.routeId == "route-id" }) }
+            coVerify(exactly = 1) { swapkitApiProvider.buildSwap(match { it.routeId == "second-route" }) }
+        }
+
+    /** Only a shared route came back, so no provider has a route of its own and the request fails. */
+    @Test
+    fun onlyASharedRouteFailsTheRequest() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenQuote(routes = listOf(route(providers = listOf("MAYACHAIN_STREAMING", "SECOND"))))
+
+            assertFailsWith<SwapRouteNotFoundException> { twoProviders.requestQuotes(pairs = bothProviders()) }
+            coVerify(exactly = 0) { swapkitApiProvider.buildSwap(any()) }
+        }
+
+    /** Providers asked about different pairs of assets fail the request before anything is sent. */
+    @Test
+    fun providersAskedAboutDifferentPairsFailTheRequest() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
+            val pairs =
+                mapOf(
+                    SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
+                    SECOND_PROVIDER.provider to SwapkitQuotePair(originAsset = zec, destinationAsset = usdc),
+                )
+
+            assertFailsWith<IllegalArgumentException> { twoProviders.requestQuotes(pairs = pairs) }
+            coVerify(exactly = 0) { swapkitApiProvider.requestQuote(any()) }
+        }
+
     /** When no provider answered with a route, the request fails as a whole. */
     @Test
     fun noRouteForAnyProviderFailsTheRequest() =

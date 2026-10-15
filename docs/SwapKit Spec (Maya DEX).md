@@ -98,12 +98,14 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
 - **`requestQuotes`** — rejects a gift card link first, then requires ZEC as the origin of every provider's
   pair (exact input only). One `/v3/quote` names the `quoteProviders` of every provider asked (only providers
   whose catalog has the pair are asked), with `sourceAddress` = one fresh unified address of the wallet for the
-  whole request. Each returned route is matched to its provider by `route.providers`; its `sellAsset`/`buyAsset`
+  whole request. Every provider's pair must name the same two SwapKit identifiers (they are provider-independent);
+  differing pairs fail the request before anything is sent. Each returned route is assigned to a provider by
+  `route.providers`: only a route naming exactly one configured provider is used, the first such route per
+  provider, so no route is built twice; its `sellAsset`/`buyAsset`
   must echo the request, and that provider's quote is built with its own `/v3/swap` (`disableBuildTx: true`)
   and checked with its own config. A provider SwapKit returned no route for has no result — no error; only
   when no provider answered at all does the request fail (mapped error code, else
-  `SwapRouteNotFoundException`). Providers whose pairs name different SwapKit identifiers would get one
-  `/v3/quote` per pair.
+  `SwapRouteNotFoundException`).
 - **Fail closed** with `SwapQuoteUnusableException` (generic quote error) when `txHint` is not
   `transferWithMemo`, `shieldedMemo.unifiedAddress` is missing or not a **Unified** address, the memo is blank
   or over 512 bytes (`Memo.MAX_MEMO_LENGTH_BYTES`), the memo is not a swap instruction, or no slippage floor

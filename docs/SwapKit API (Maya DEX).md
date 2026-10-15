@@ -552,7 +552,8 @@ NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); 
 - **`SwapkitSwapDataSource`** — one data source for every SwapKit-routed provider, each driven by its
   `SwapkitProviderConfig` (tokens namespace, quote provider ids, excluded assets, memo amount precision and
   short codes, the `/track` chain id). `requestQuotes` makes one `/v3/quote` naming every provider's quote ids,
-  maps each route to its provider by `route.providers` and builds and checks that provider's quote; a provider
+  assigns each route naming exactly one configured provider to that provider by `route.providers` and builds and
+  checks that provider's quote; a provider
   without a route has no result. Maya is `SwapkitProviderConfig.MAYA`; another SwapKit-routed provider is a
   `SwapProvider` entry plus a config in `SwapkitProviderConfig.ALL`.
 - **Aggregator** — `SwapAggregatorRepository` holds two sources, NEAR and SwapKit, sends swaps from ZEC to both,

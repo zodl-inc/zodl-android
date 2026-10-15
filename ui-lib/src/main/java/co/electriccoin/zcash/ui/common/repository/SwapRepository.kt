@@ -224,7 +224,15 @@ class SwapRepositoryImpl(
 
     private var requestQuoteJob: Job? = null
 
-    /** Nothing to choose: the one provider's quote is always the selected one. */
+    /**
+     * Identifies the current request; [startRequest] bumps it under [requestLock], so a job of an earlier request
+     * that is already past its last suspension point when cancelled cannot write its result over this one.
+     */
+    private var requestId = 0L
+
+    private val requestLock = Any()
+
+    /** Nothing to choose: the one provider's quote is always the selected one, and the aggregator selects itself. */
     override fun selectProvider(provider: SwapProvider) = Unit
 
     override fun requestRefreshAssets() = catalog.requestRefresh()
@@ -273,13 +281,13 @@ class SwapRepositoryImpl(
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        requestQuoteJob?.cancel()
+        val id = startRequest()
         quote.update { SwapQuoteData.Loading }
         requestQuoteJob =
             scope.launch {
                 val destinationAsset = assets.value.zecAsset
                 if (destinationAsset == null) {
-                    quote.update { SwapQuoteData.Error(FLEX_INPUT, SwapAssetsUnavailableException()) }
+                    settle(id, SwapQuoteData.Error(FLEX_INPUT, SwapAssetsUnavailableException()))
                     return@launch
                 }
                 var receivedQuote: SwapQuote? = null
@@ -327,19 +335,20 @@ class SwapRepositoryImpl(
                         expected = zecAddress,
                         actual = result.destinationAddress.address
                     )
-                    quote.update { SwapQuoteData.Success(quote = result) }
+                    settle(id, SwapQuoteData.Success(quote = result))
                 } catch (e: SwapQuoteMismatchException) {
                     GlobalCrashReporter.reportCaughtException(swapQuoteMismatchSignal(e))
-                    quote.update {
+                    settle(
+                        id,
                         SwapQuoteData.Error(
                             mode = FLEX_INPUT,
                             exception = e.withQuoteReportContext(provider, receivedQuote, originAsset, destinationAsset)
                         )
-                    }
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    quote.update { SwapQuoteData.Error(FLEX_INPUT, e) }
+                    settle(id, SwapQuoteData.Error(FLEX_INPUT, e))
                 }
             }
     }
@@ -353,13 +362,13 @@ class SwapRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        requestQuoteJob?.cancel()
+        val id = startRequest()
         quote.update { SwapQuoteData.Loading }
         requestQuoteJob =
             scope.launch {
                 val originAsset = assets.value.zecAsset
                 if (originAsset == null) {
-                    quote.update { SwapQuoteData.Error(mode, SwapAssetsUnavailableException()) }
+                    settle(id, SwapQuoteData.Error(mode, SwapAssetsUnavailableException()))
                     return@launch
                 }
                 var receivedQuote: SwapQuote? = null
@@ -387,19 +396,20 @@ class SwapRepositoryImpl(
                         address = address,
                         zecAddress = zecAddress
                     )
-                    quote.update { SwapQuoteData.Success(quote = result) }
+                    settle(id, SwapQuoteData.Success(quote = result))
                 } catch (e: SwapQuoteMismatchException) {
                     GlobalCrashReporter.reportCaughtException(swapQuoteMismatchSignal(e))
-                    quote.update {
+                    settle(
+                        id,
                         SwapQuoteData.Error(
                             mode = mode,
                             exception = e.withQuoteReportContext(provider, receivedQuote, originAsset, destinationAsset)
                         )
-                    }
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    quote.update { SwapQuoteData.Error(mode, e) }
+                    settle(id, SwapQuoteData.Error(mode, e))
                 }
             }
     }
@@ -427,10 +437,22 @@ class SwapRepositoryImpl(
     }
 
     override fun clearQuote() {
-        requestQuoteJob?.cancel()
-        requestQuoteJob = null
+        startRequest()
         quote.update { null }
     }
+
+    /** Cancels the current request and starts a new one, returning its id. */
+    private fun startRequest(): Long =
+        synchronized(requestLock) {
+            val id = ++requestId
+            requestQuoteJob?.cancel()
+            requestQuoteJob = null
+            id
+        }
+
+    /** Settles request [id] as [result], unless a newer request has started since. */
+    private fun settle(id: Long, result: SwapQuoteData) =
+        synchronized(requestLock) { if (requestId == id) quote.update { result } }
 }
 
 val DEFAULT_SLIPPAGE = BigDecimal("2")

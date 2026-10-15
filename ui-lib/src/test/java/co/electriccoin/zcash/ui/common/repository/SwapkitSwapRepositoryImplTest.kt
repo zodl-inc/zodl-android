@@ -23,6 +23,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -203,6 +204,30 @@ class SwapkitSwapRepositoryImplTest {
 
             val settled = assertIs<SwapQuoteData.Error>(repository.quote.first())
             assertIs<GiftCardAddressNotAllowedException>(settled.exception)
+        }
+
+    /**
+     * A request replaced while its job is already past its last suspension point never writes its result over the
+     * newer request, which stays loading.
+     */
+    @Test
+    fun aReplacedRequestNeverWritesItsResult() =
+        runTest {
+            repository.requestRefreshAssetsOnce()
+            var calls = 0
+            coEvery { dataSource.requestQuotes(any(), any(), any(), any(), any()) } coAnswers {
+                if (calls++ == 0) {
+                    request(btc)
+                    mapOf(SwapProvider.MAYA to Result.success(quote(SwapProvider.MAYA, amountOut = "5")))
+                } else {
+                    awaitCancellation()
+                }
+            }
+
+            request(btc)
+
+            assertEquals(2, calls)
+            assertEquals(listOf<SwapQuoteData>(SwapQuoteData.Loading), repository.quotes.first())
         }
 
     /** SwapKit-routed providers only sell ZEC with an exact input. */

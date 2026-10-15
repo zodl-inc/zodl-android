@@ -86,6 +86,15 @@ class SwapkitSwapRepositoryImpl(
 
     private var requestQuoteJob: Job? = null
 
+    /**
+     * Identifies the current request; [startRequest] bumps it under [requestLock], so a job of an earlier request
+     * that is already past its last suspension point when cancelled cannot write its result over this one.
+     */
+    private var requestId = 0L
+
+    private val requestLock = Any()
+
+    /** Not called by the aggregator, which selects across its sources itself; kept for the contract. */
     override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
 
     override fun requestRefreshAssets() = catalogs.values.forEach { it.requestRefresh() }
@@ -103,12 +112,12 @@ class SwapkitSwapRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        startRequest()
+        val id = startRequest()
         results.update { listOf(SwapQuoteData.Loading) }
         requestQuoteJob =
             scope.launch {
                 val settled = requestSellQuotes(amount, address, refundAddress, destinationAsset, slippage)
-                results.update { settled }
+                synchronized(requestLock) { if (requestId == id) results.update { settled } }
             }
     }
 
@@ -128,21 +137,28 @@ class SwapkitSwapRepositoryImpl(
         slippage: BigDecimal
     ) = settleUnsupported(SwapMode.FLEX_INPUT)
 
+    /** Not reached through the aggregator, which routes these modes to NEAR alone; settles a direct call. */
     private fun settleUnsupported(mode: SwapMode) {
         startRequest()
         results.update { listOf(SwapQuoteData.Error(mode, SwapPairUnsupportedException())) }
     }
 
-    private fun startRequest() {
-        requestQuoteJob?.cancel()
-        requestQuoteJob = null
-        selectedProvider.update { null }
-    }
+    /** Cancels the current request and starts a new one, returning its id. */
+    private fun startRequest(): Long =
+        synchronized(requestLock) {
+            val id = ++requestId
+            requestQuoteJob?.cancel()
+            requestQuoteJob = null
+            selectedProvider.update { null }
+            id
+        }
 
     /**
      * Asks every provider whose catalog has both ZEC and a sub-asset of [destinationAsset], and checks each quote
      * returned against the request. A request no provider can be asked settles as one error: the assets are
-     * unavailable when a provider lists the asset but has no ZEC loaded, the pair is unsupported otherwise.
+     * unavailable when a provider lists the asset but has no ZEC loaded, the pair is unsupported otherwise. The
+     * aggregator only asks this source for an asset one of its providers lists, so the unsupported case is reached
+     * only by a direct call.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun requestSellQuotes(
