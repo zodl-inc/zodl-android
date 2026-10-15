@@ -540,6 +540,38 @@ class SwapVMTest {
             assertNull(harness.capturedState.swapAsset)
         }
 
+    /** A selected asset is kept, as the refreshed composite, when its composite gains or loses a provider. */
+    @Test
+    fun theSelectedAssetSurvivesItsCompositeGainingAndLosingAProvider() =
+        runTest {
+            val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+            val mayaBtc =
+                SwapkitSwapAsset(
+                    provider = SwapProvider.MAYA,
+                    tokenTicker = "btc",
+                    tokenName = stringRes("BTC"),
+                    tokenIcon = imageRes(0),
+                    blockchain = SwapAssetTestFixture.blockchain("btc"),
+                    usdPrice = BigDecimal("100000"),
+                    assetId = "BTC.BTC",
+                    decimals = 8,
+                )
+            val nearOnly = CompositeSwapAsset(listOf(nearBtc))
+            val assets = MutableStateFlow(SwapAssetTestFixture.assetsData(data = listOf(nearOnly)))
+            val harness = harness(preselect = nearOnly, assetsFlow = assets)
+            harness.collectState(this)
+            harness.onChangeButtonClick()
+            assertEquals(nearOnly, harness.capturedState.swapAsset)
+
+            val gained = CompositeSwapAsset(listOf(nearBtc, mayaBtc))
+            assets.value = SwapAssetTestFixture.assetsData(data = listOf(gained))
+            assertEquals(gained, harness.capturedState.swapAsset)
+
+            val lost = CompositeSwapAsset(listOf(mayaBtc))
+            assets.value = SwapAssetTestFixture.assetsData(data = listOf(lost))
+            assertEquals(lost, harness.capturedState.swapAsset)
+        }
+
     @Test
     fun addressClickForwardsRefundAddressInfoArgs() =
         runTest {
@@ -568,7 +600,8 @@ class SwapVMTest {
         recipient: EnhancedABContact? = null,
         scanResult: ScanResult? = null,
         assets: SwapAssetsData = SwapAssetTestFixture.assetsData(),
-        refundWarningResult: Boolean = true
+        refundWarningResult: Boolean = true,
+        assetsFlow: MutableStateFlow<SwapAssetsData> = MutableStateFlow(assets)
     ): Harness {
         val navigateToSlippage =
             mockk<NavigateToSlippageUseCase> {
@@ -610,7 +643,7 @@ class SwapVMTest {
             }
         val mapper = mockk<SwapVMMapper>()
         val swapRepository =
-            mockk<SwapRepository>(relaxed = true) { every { this@mockk.assets } returns MutableStateFlow(assets) }
+            mockk<SwapRepository>(relaxed = true) { every { this@mockk.assets } returns assetsFlow }
 
         val harness =
             Harness(

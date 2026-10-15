@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.hasUsdPrice
 import co.electriccoin.zcash.ui.common.model.near.requireMatchingAsset
 import co.electriccoin.zcash.ui.common.model.near.requireQuoteMatchesUserAmount
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
@@ -146,6 +147,24 @@ data class SwapAssetsData(
         get() =
             data?.any { asset -> asset.usdPrice?.let { it > BigDecimal.ZERO } == true } == true &&
                 zecAsset?.usdPrice?.let { it > BigDecimal.ZERO } == true
+}
+
+/**
+ * These catalog snapshots, to be listed side by side, without the unpriced assets of a snapshot that stopped loading
+ * without usable live prices while another snapshot has them. Such a catalog failed its live load and holds only
+ * cached metadata, so its unpriced assets could be picked but never quoted, and its error is not shown next to the
+ * live catalog (the MOB-1923 rule): an asset only it listed disappears, and a composite keeps its other providers'
+ * sub-assets. Without any live snapshot everything is kept, so the error and its retry show over the cached metadata.
+ */
+internal fun List<SwapAssetsData>.withoutStaleUnpricedAssets(): List<SwapAssetsData> {
+    if (none { it.hasUsableLivePrices }) return this
+    return map { snapshot ->
+        if (snapshot.isLoading || snapshot.hasUsableLivePrices) {
+            snapshot
+        } else {
+            snapshot.copy(data = snapshot.data?.filter { it.hasUsdPrice })
+        }
+    }
 }
 
 /** Thrown by [SwapRepository.checkSwapStatus] when the supported-asset list could not be loaded. */

@@ -41,7 +41,8 @@ The aggregator behaviour MOB-1396 asks for (fire both providers in parallel, def
 higher "You get" amount, let the user override) maps cleanly onto: keep calling NEAR 1Click as
 one quote source, add SwapKit as a second one, and compare the receive amounts. One SwapKit `/v3/quote`
 naming several providers returns one route per provider that can route the pair, so the SwapKit source quotes
-Maya (and any further SwapKit-routed provider) with a single call.
+Maya (and any further SwapKit-routed provider) with a single call — one per pair of identifiers when providers
+list a token under different contracts.
 
 ## 2. Base URL, environments, docs
 
@@ -186,7 +187,8 @@ amount after fees". Use `route.expectedBuyAmount` for that comparison against th
 `amountOutFormatted`. SwapKit's `meta.tags` (`RECOMMENDED`/`CHEAPEST`) is SwapKit's *internal*
 cross-route ranking and is **not** the same thing as our provider comparison — don't conflate
 them. The app passes the `quoteProviders` of every SwapKit-routed provider (today `["MAYACHAIN_STREAMING"]`)
-and gets at most one route per provider to compare. Verified live: one `/v3/quote` with
+and gets at most one route per provider to compare; providers whose catalogs name the buy token by different
+identifiers (contracts) are asked by one `/v3/quote` per identifier pair. Verified live: one `/v3/quote` with
 `providers: ["MAYACHAIN_STREAMING", "FLASHNET"]` returns one route per provider (`route.providers` names it); a
 provider that cannot route the pair (e.g. Flashnet with a `u1` source) is simply absent from `routes`, with no
 error.

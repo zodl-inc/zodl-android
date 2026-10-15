@@ -9,6 +9,8 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.subAssetFor
+import co.electriccoin.zcash.ui.common.model.swapContract
+import co.electriccoin.zcash.ui.common.model.swapIdentifier
 import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.model.swapProvider
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +36,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Aggregates the quote sources — NEAR and SwapKit, which routes several providers (Maya) — behind the same
- * interface. Assets that resolve to the same (chain, ticker) across providers are merged into a single
+ * interface. Assets that stand for the same token across providers — the same SwapKit identifier, or the same
+ * (chain, ticker) where an identifier is not exposed (see [mergeGroup]) — are merged into a single
  * [CompositeSwapAsset]; a quote request goes to every source with a provider whose sub-asset the composite has, each
  * source resolving its own ZEC address; [quotes] concatenates the sources' results, one per provider that answered,
  * the better "You get" across all of them is auto-selected and [selectProvider] lets the UI override it. A source
@@ -214,7 +217,9 @@ class SwapAggregatorRepositoryImpl(
      * Once [SLOW_PROVIDER_TIMEOUT] has passed and one of the [requested] sources offered a quote, settles each one
      * still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
      * keeps waiting for whichever source answers first, and the watcher ends once no source is loading. The
-     * timeout is applied only while the round it was started for is still current.
+     * timeout is applied only while the round it was started for is still current, and only to a source still
+     * loading when re-read after the quote was offered: the combined snapshot can lag a source that settled in the
+     * meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after it.
      */
     private fun watchSlowSources(mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
@@ -222,12 +227,13 @@ class SwapAggregatorRepositoryImpl(
         slowSourceJob =
             scope.launch {
                 delay(SLOW_PROVIDER_TIMEOUT)
-                val results =
+                val offered =
                     combine(requested.map { index -> sources[index].quote }) { it.toList() }
                         .first { results ->
                             results.any { it is SwapQuoteData.Success } || results.none { it == SwapQuoteData.Loading }
                         }
-                if (results.none { it is SwapQuoteData.Success }) return@launch
+                if (offered.none { it is SwapQuoteData.Success }) return@launch
+                val results = requested.map { index -> sources[index].quote.first() }
                 synchronized(roundLock) {
                     if (round != watchedRound) return@launch
                     results.forEachIndexed { position, result ->
@@ -292,9 +298,11 @@ class SwapAggregatorRepositoryImpl(
      * its providers' ZEC assets is unpacked, so the merged ZEC holds one sub-asset per provider. Once nothing is
      * loading, an error is kept only when the merged data has no usable live prices (the MOB-1923 rule each provider
      * catalog applies on its own), so a failed provider never hides another provider's live catalog but the user
-     * can still retry when nothing usable loaded.
+     * can still retry when nothing usable loaded; a source that failed that way lists only its priced assets next to
+     * a live one (see [withoutStaleUnpricedAssets]), so nothing it can't quote is offered.
      */
-    private fun mergeAssets(active: List<SwapAssetsData>): SwapAssetsData {
+    private fun mergeAssets(snapshots: List<SwapAssetsData>): SwapAssetsData {
+        val active = snapshots.withoutStaleUnpricedAssets()
         val withData = active.filter { it.data != null }
         val merged =
             if (withData.isEmpty()) {
@@ -320,19 +328,52 @@ class SwapAggregatorRepositoryImpl(
     }
 
     /**
-     * Merges the assets of one (chain, ticker) across providers only. A provider listing several assets under it
-     * (such as two USDC tokens of one chain) makes the match ambiguous, so the group is then kept apart, one entry
-     * per asset, in catalog order.
+     * Merges the assets of one (chain, ticker) across providers. SwapKit assets merge by their [swapIdentifier], so
+     * different contracts sharing a ticker stay apart. Any other asset (NEAR's) joins the one SwapKit entry it
+     * stands for: the one with its [swapContract] when it exposes one that an entry shares, else by (chain, ticker)
+     * alone with an entry that does not expose a different contract. It is kept apart when that is ambiguous —
+     * several entries it could join, or another asset of its provider that would join the same one — and no entry
+     * ever holds two assets of one provider. Entries and their sub-assets keep catalog order.
      */
     private fun mergeGroup(group: List<SwapAsset>): List<CompositeSwapAsset> {
-        val isUnambiguous =
+        val entries =
             group
-                .groupingBy { it.swapProvider }
-                .eachCount()
+                .filter { it.swapIdentifier != null }
+                .groupBy { it.swapIdentifier }
                 .values
-                .all { it == 1 }
-        return if (isUnambiguous) listOf(CompositeSwapAsset(group)) else group.map { CompositeSwapAsset(listOf(it)) }
+                .flatMap { sameIdentifier ->
+                    if (sameIdentifier.isOfDistinctProviders()) listOf(sameIdentifier) else sameIdentifier.map(::listOf)
+                }.map { it.toMutableList() }
+        val others = group.filter { it.swapIdentifier == null }
+        val targets = others.map { asset -> entries.entryFor(asset) }
+        others.forEachIndexed { index, asset ->
+            val target = targets[index] ?: return@forEachIndexed
+            val isContested =
+                others.indices.any { other ->
+                    other != index && others[other].swapProvider == asset.swapProvider && targets[other] === target
+                }
+            if (!isContested) target += asset
+        }
+        val alone = others.filter { asset -> entries.none { entry -> entry.any { it === asset } } }.map(::listOf)
+        val position = group.withIndex().associate { (index, asset) -> asset to index }
+        return (entries + alone)
+            .map { members -> members.sortedBy { position[it] } }
+            .sortedBy { members -> position[members.first()] }
+            .map(::CompositeSwapAsset)
     }
+
+    /** The one entry [asset] can join: by its contract when an entry shares it, else by (chain, ticker). */
+    private fun List<MutableList<SwapAsset>>.entryFor(asset: SwapAsset): MutableList<SwapAsset>? {
+        val contract = asset.swapContract
+        val byContract = filter { entry -> contract != null && entry.first().swapContract.equals(contract, true) }
+        val candidates =
+            byContract.ifEmpty { filter { entry -> contract == null || entry.first().swapContract == null } }
+        return candidates
+            .singleOrNull()
+            ?.takeIf { entry -> entry.none { it.swapProvider == asset.swapProvider } }
+    }
+
+    private fun List<SwapAsset>.isOfDistinctProviders(): Boolean = distinctBy { it.swapProvider }.size == size
 }
 
 /** How long a round waits for a slow source once another source offered a quote. */

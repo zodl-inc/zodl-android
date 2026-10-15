@@ -14,8 +14,6 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
-import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
-import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -25,9 +23,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -247,46 +248,6 @@ class SwapAggregatorRepositoryImplTest {
             assertIs<SwapQuoteMismatchException>(settled.exception)
         }
 
-    /** A provider still loading never holds back the other's catalog; the merge is loading while any is. */
-    @Test
-    fun assetsMergeWhateverIsLoadedAndStayLoadingWhileAnyProviderIs() =
-        runTest {
-            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
-            maya.assets.value = SwapAssetsData(isLoading = true)
-
-            val merged = aggregator.assets.first { it.data != null }
-
-            assertEquals(listOf("btc:btc"), merged.data?.map { it.swapMergeKey })
-            assertEquals(true, merged.isLoading)
-            assertNull(merged.error)
-        }
-
-    /** A failed provider never hides the other's live catalog behind an error. */
-    @Test
-    fun aFailedProviderKeepsNoErrorWhileAnotherHasLivePrices() =
-        runTest {
-            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
-            maya.assets.value = SwapAssetsData(error = IllegalStateException("maya"))
-
-            val merged = aggregator.assets.first { it.data != null && !it.isLoading }
-
-            assertNull(merged.error)
-        }
-
-    /** Nothing usable loaded: the error is kept so the user can retry (MOB-1923). */
-    @Test
-    fun theErrorIsKeptWhenNoProviderHasLivePrices() =
-        runTest {
-            val failure = IllegalStateException("near")
-            near.assets.value = SwapAssetsData(error = failure)
-            maya.assets.value = SwapAssetsData(error = IllegalStateException("maya"))
-
-            val merged = aggregator.assets.first { it.error != null }
-
-            assertEquals(failure, merged.error)
-            assertNull(merged.data)
-        }
-
     /** Each participating source gets the address source, and Loading is still set synchronously. */
     @Test
     fun exactInputHandsEverySourceTheAddressSource() {
@@ -403,36 +364,6 @@ class SwapAggregatorRepositoryImplTest {
             timed.cancelScope()
         }
 
-    /** Two assets of one provider under the same chain and ticker stay apart, and Maya's joins neither. */
-    @Test
-    fun assetsOfOneProviderNeverMergeAndAnAmbiguousGroupStaysApart() =
-        runTest {
-            val usdcA = nearHypercoreUsdc("hypercore-usdc-a")
-            val usdcB = nearHypercoreUsdc("hypercore-usdc-b")
-            val mayaUsdc = mayaAsset(tokenTicker = "usdc", chainTicker = "hypercore", assetId = "HYPERCORE.USDC")
-            near.assets.value = SwapAssetsData(data = listOf(usdcA, usdcB), zecAsset = SwapAssetTestFixture.zecAsset())
-            maya.assets.value = SwapAssetsData(data = listOf(mayaUsdc))
-
-            val merged = aggregator.assets.first { it.data?.size == 3 }
-
-            assertEquals(
-                listOf(listOf(usdcA), listOf(usdcB), listOf(mayaUsdc)),
-                merged.data?.map { (it as CompositeSwapAsset).assets }
-            )
-        }
-
-    /** One asset per provider under the same chain and ticker merges into a single composite. */
-    @Test
-    fun oneAssetPerProviderMergesAcrossProviders() =
-        runTest {
-            near.assets.value = SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
-            maya.assets.value = SwapAssetsData(data = listOf(mayaBtc))
-
-            val merged = aggregator.assets.first { it.data?.size == 1 && !it.isLoading }
-
-            assertEquals(listOf(nearBtc, mayaBtc), (merged.data?.single() as CompositeSwapAsset).assets)
-        }
-
     /**
      * A source that routes several providers settles to several results at once: the aggregate lists them all
      * next to NEAR's, and selects the best "You get" across every source.
@@ -540,6 +471,37 @@ class SwapAggregatorRepositoryImplTest {
             assertFailsWith<IllegalArgumentException> { nearOnly.checkSwapStatus(mayaSwap) }
         }
 
+    /**
+     * A slow source that settled after the watcher's snapshot but before its timeout applied keeps its result: the
+     * source is re-read before it is timed out.
+     */
+    @Test
+    fun aSourceSettlingBeforeTheTimeoutAppliesIsNotTimedOut() =
+        runTest {
+            val settling = SettlingSource(maya)
+            val timed =
+                SwapAggregatorRepositoryImpl(
+                    sources = listOf(near, settling),
+                    scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+                )
+            timed.requestExactInputQuote(
+                BigDecimal.ONE,
+                "address",
+                { "refund" },
+                CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                TWO
+            )
+            val mayaQuote = SwapQuoteData.Success(quote(amountOutFormatted = "2", provider = SwapProvider.MAYA))
+            settling.settleOnReRead = mayaQuote
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            advanceTimeBy(16.seconds)
+            runCurrent()
+
+            assertEquals(0, maya.clearQuoteCallCount)
+            assertEquals(mayaQuote, timed.quote.first())
+            timed.cancelScope()
+        }
+
     private fun TestScope.timedAggregator(): SwapAggregatorRepositoryImpl =
         SwapAggregatorRepositoryImpl(
             sources = listOf(near, maya),
@@ -547,29 +509,6 @@ class SwapAggregatorRepositoryImplTest {
         )
 
     private fun SwapAggregatorRepositoryImpl.cancelScope() = scope.cancel()
-
-    private fun nearHypercoreUsdc(assetId: String) =
-        NearSwapAsset(
-            tokenTicker = "usdc",
-            tokenName = stringRes("USDC"),
-            tokenIcon = imageRes(0),
-            usdPrice = BigDecimal.ONE,
-            assetId = assetId,
-            decimals = 6,
-            blockchain = SwapAssetTestFixture.blockchain("hypercore")
-        )
-
-    private fun mayaAsset(tokenTicker: String, chainTicker: String, assetId: String) =
-        SwapkitSwapAsset(
-            provider = SwapProvider.MAYA,
-            tokenTicker = tokenTicker,
-            tokenName = stringRes(tokenTicker.uppercase()),
-            tokenIcon = imageRes(0),
-            blockchain = SwapAssetTestFixture.blockchain(chainTicker),
-            usdPrice = BigDecimal.ONE,
-            assetId = assetId,
-            decimals = 8,
-        )
 
     private val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
 
@@ -584,6 +523,10 @@ class SwapAggregatorRepositoryImplTest {
             assetId = "BTC.BTC",
             decimals = 8,
         )
+
+    private companion object {
+        val TWO = BigDecimal("2")
+    }
 
     private fun quote(amountOutFormatted: String, provider: SwapProvider): SwapQuote =
         FakeSwapQuote(
@@ -605,7 +548,7 @@ class SwapAggregatorRepositoryImplTest {
  * drive that source's results directly, and [quoteFlow] its single result, without going through the real
  * (network-backed) request/settle machinery that [SwapRepositoryImplTest] already covers.
  */
-private class FakeSwapRepository(
+internal class FakeSwapRepository(
     override val providers: List<SwapProvider>
 ) : SwapRepository {
     override val assets = MutableStateFlow(SwapAssetsData())
@@ -694,8 +637,29 @@ private class FakeSwapRepository(
     }
 }
 
+/**
+ * [delegate] whose [quote], collected a second time, first settles to [settleOnReRead]: a source settling between the
+ * slow-source watcher's snapshot and its re-read.
+ */
+private class SettlingSource(
+    private val delegate: FakeSwapRepository
+) : SwapRepository by delegate {
+    var settleOnReRead: SwapQuoteData? = null
+
+    private var collections = 0
+
+    override val quote: Flow<SwapQuoteData?> =
+        flow {
+            if (collections++ > 0) {
+                settleOnReRead?.let { settled -> delegate.quoteFlow.value = settled }
+                settleOnReRead = null
+            }
+            emitAll(delegate.quote)
+        }
+}
+
 /** A view of [quotes] as one result: reading it gives the only entry, setting it replaces the list with it. */
-private class SingleQuote(
+internal class SingleQuote(
     private val quotes: MutableStateFlow<List<SwapQuoteData>?>
 ) {
     var value: SwapQuoteData?

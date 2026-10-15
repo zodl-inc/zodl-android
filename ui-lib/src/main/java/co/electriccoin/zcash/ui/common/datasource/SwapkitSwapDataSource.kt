@@ -50,7 +50,8 @@ import kotlin.time.toKotlinInstant
  *
  * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price` for one provider, fetched fresh on every
  *   call.
- * - [requestQuotes] = one `/v3/quote` naming the `quoteProviders` of every provider asked, then, for each provider
+ * - [requestQuotes] = one `/v3/quote` per pair of assets asked about (normally one), naming the `quoteProviders` of
+ *   every provider asked about it, then, for each provider
  *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit target and memo of its route. Every
  *   such provider sells ZEC with an exact input only: the deposit is a shielded send to the provider's unified
  *   address carrying the swap memo, checked against the request by [requireSwapkitMemoMatchesRequest] with that
@@ -143,14 +144,16 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * Quotes selling [amount] ZEC with every provider of [pairs] through one `/v3/quote`, which names every one of
-     * their `quoteProviders`. SwapKit identifies assets the same way for every provider, so every pair must name the
-     * same two assets; pairs that differ fail the request before anything is sent. Each route returned is assigned to
-     * a provider by `route.providers` (see [assignRoutes]).
+     * Quotes selling [amount] ZEC with every provider of [pairs]. SwapKit identifies assets the same way for every
+     * provider, so the providers asked about the same two identifiers share one `/v3/quote` naming every one of their
+     * `quoteProviders`; providers whose catalogs name the asset by different identifiers (different contracts) get a
+     * `/v3/quote` per pair, run concurrently. Each route returned is assigned to a provider of its request by
+     * `route.providers` (see [assignRoutes]).
      *
      * Returns the result of every provider that answered with a route: its quote, or why that quote cannot be
-     * offered. A provider without a route has no entry. When no provider answered at all, the failure of the
-     * request (a mapped SwapKit error code, else [SwapRouteNotFoundException]) is thrown instead.
+     * offered. A provider without a route has no entry. A request whose providers got no route at all fails with a
+     * mapped SwapKit error code, else [SwapRouteNotFoundException]: when another request answered, each of its
+     * providers' entries is that failure; when none did, the first failure is thrown instead.
      *
      * Throws [GiftCardAddressNotAllowedException], before anything is sent to SwapKit, when [refundAddress] or
      * [destinationAddress] is a gift card link.
@@ -164,8 +167,7 @@ class SwapkitSwapDataSource(
         slippage: BigDecimal,
     ): Map<SwapProvider, Result<SwapQuote>> {
         addressResolver.requireNoGiftCardSecret(destinationAddress = destinationAddress, refundAddress = refundAddress)
-        val pair = requireOnePair(pairs)
-        val askedConfigs = pairs.keys.map(::configFor)
+        requireZecSellingPairs(pairs)
         val request =
             QuotesRequest(
                 amount = amount,
@@ -173,6 +175,45 @@ class SwapkitSwapDataSource(
                 destinationAddress = destinationAddress,
                 slippage = slippage
             )
+        val groups =
+            pairs.entries
+                .groupBy({ (_, pair) -> pair.assetIds }, { (provider, pair) -> provider to pair })
+                .values
+                .map { it.toMap() }
+        val outcomes =
+            coroutineScope {
+                groups.map { group -> async { catching { requestGroupQuotes(group, request) } } }.awaitAll()
+            }
+        if (outcomes.none { it.isSuccess }) throw outcomes.firstNotNullOf { it.exceptionOrNull() }
+        return groups
+            .zip(outcomes)
+            .flatMap { (group, outcome) ->
+                outcome.fold(
+                    onSuccess = { it.toList() },
+                    onFailure = { failure -> group.keys.map { provider -> provider to Result.failure(failure) } }
+                )
+            }.toMap()
+    }
+
+    /** Every provider of [pairs] must be routed through SwapKit and sell ZEC. */
+    private fun requireZecSellingPairs(pairs: Map<SwapProvider, SwapkitQuotePair>) {
+        require(pairs.isNotEmpty()) { "No SwapKit provider was asked for a quote" }
+        pairs.forEach { (provider, pair) ->
+            configFor(provider)
+            require(pair.originAsset.isZCashAsset) { "$provider only sells ZEC" }
+        }
+    }
+
+    /**
+     * The quotes of one `/v3/quote` asking every provider of [group], which all name the same two SwapKit
+     * identifiers. Fails when none of them got a route.
+     */
+    private suspend fun requestGroupQuotes(
+        group: Map<SwapProvider, SwapkitQuotePair>,
+        request: QuotesRequest,
+    ): Map<SwapProvider, Result<SwapQuote>> {
+        val pair = group.values.first()
+        val quoteProviders = group.keys.flatMap { configFor(it).quoteProviders }.distinct()
         val quoteResponse =
             callSwapkit(pair.originAsset) {
                 swapkitApiProvider.requestQuote(
@@ -181,13 +222,13 @@ class SwapkitSwapDataSource(
                         buyAsset = pair.destinationAsset.assetId,
                         sellAmount = request.amount.toPlainString(),
                         slippage = request.slippage.toDouble(),
-                        providers = askedConfigs.flatMap { it.quoteProviders }.distinct(),
+                        providers = quoteProviders,
                         sourceAddress = request.refundAddress,
                         destinationAddress = request.destinationAddress,
                     )
                 )
             }
-        val routes = assignRoutes(quoteResponse.routes).filter { (config, _) -> config.provider in pairs }
+        val routes = assignRoutes(quoteResponse.routes).filter { (config, _) -> config.provider in group }
         if (routes.isEmpty()) {
             throw quoteResponse.error?.let { errorCodeToException(it, pair.originAsset, cause = null) }
                 ?: SwapRouteNotFoundException()
@@ -197,28 +238,11 @@ class SwapkitSwapDataSource(
                 .map { (config, route) ->
                     async {
                         config.provider to
-                            catching { requestProviderQuote(config, route, pairs.getValue(config.provider), request) }
+                            catching { requestProviderQuote(config, route, group.getValue(config.provider), request) }
                     }
                 }.awaitAll()
                 .toMap()
         }
-    }
-
-    /**
-     * The one pair of assets every provider of [pairs] is asked about. Each provider must be routed through SwapKit
-     * and sell ZEC, and every pair must name the same two SwapKit identifiers.
-     */
-    private fun requireOnePair(pairs: Map<SwapProvider, SwapkitQuotePair>): SwapkitQuotePair {
-        require(pairs.isNotEmpty()) { "No SwapKit provider was asked for a quote" }
-        pairs.forEach { (provider, pair) ->
-            configFor(provider)
-            require(pair.originAsset.isZCashAsset) { "$provider only sells ZEC" }
-        }
-        val pair = pairs.values.first()
-        require(pairs.values.all { it.assetIds == pair.assetIds }) {
-            "The SwapKit providers asked must quote the same pair of assets, not ${pairs.values.map { it.assetIds }}"
-        }
-        return pair
     }
 
     /**
@@ -589,7 +613,7 @@ data class SwapkitQuotePair(
     val destinationAsset: SwapAsset,
 )
 
-/** The SwapKit identifiers of the pair, which every pair of one `/v3/quote` must share. */
+/** The SwapKit identifiers of the pair: the providers whose pairs share them are asked by one `/v3/quote`. */
 private val SwapkitQuotePair.assetIds: Pair<String, String>
     get() = originAsset.assetId.uppercase() to destinationAsset.assetId.uppercase()
 

@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.sharedMergeKeys
+import co.electriccoin.zcash.ui.common.model.swapContract
+import co.electriccoin.zcash.ui.common.model.swapMergeKey
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -14,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,13 +71,14 @@ class SwapAssetPickerVM(
             data =
                 when {
                     assets.data != null -> {
+                        val sharedMergeKeys = assets.data.sharedMergeKeys()
                         SwapAssetPickerDataState.Success(
                             assets.data.map {
                                 ListItemState(
                                     bigIcon = it.tokenIcon,
                                     smallIcon = it.chainIcon,
                                     title = stringRes(it.tokenTicker),
-                                    subtitle = it.chainName,
+                                    subtitle = subtitleOf(it, sharedMergeKeys),
                                     onClick = { onSwapAssetClick(it) },
                                     contentType = "token",
                                     key = "${it.chainTicker}_${it.tokenTicker}_${it.assetId}"
@@ -102,6 +107,22 @@ class SwapAssetPickerVM(
             title = stringRes(R.string.swap_select_token)
         )
 
+    /**
+     * The chain of [asset], followed by its shortened contract when another row shows the same token on the same
+     * chain (assets kept apart because they are different tokens), so the rows can be told apart.
+     */
+    private fun subtitleOf(asset: SwapAsset, sharedMergeKeys: Set<String>): StringResource {
+        val contract = asset.swapContract?.takeIf { asset.swapMergeKey in sharedMergeKeys }
+        return if (contract == null) asset.chainName else asset.chainName + " · ${shortContract(contract)}"
+    }
+
+    private fun shortContract(contract: String): String =
+        if (contract.length > SHORT_CONTRACT_LENGTH) {
+            "${contract.take(SHORT_CONTRACT_PREFIX)}…${contract.takeLast(SHORT_CONTRACT_SUFFIX)}"
+        } else {
+            contract
+        }
+
     private fun createTextFieldState(it: String): TextFieldState =
         TextFieldState(
             value = stringRes(it),
@@ -120,3 +141,7 @@ class SwapAssetPickerVM(
 
     private fun onRetryClick() = swapRepository.requestRefreshAssets()
 }
+
+private const val SHORT_CONTRACT_PREFIX = 6
+private const val SHORT_CONTRACT_SUFFIX = 4
+private const val SHORT_CONTRACT_LENGTH = SHORT_CONTRACT_PREFIX + SHORT_CONTRACT_SUFFIX + 1

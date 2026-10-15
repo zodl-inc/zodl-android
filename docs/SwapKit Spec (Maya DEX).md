@@ -62,10 +62,20 @@ Maya quote under Pay.
   same address, so Maya swaps are told apart by their deposit transaction (§7).
 - **`ProviderSwapAsset`** — a `SwapAsset` quoted by exactly one provider. `NearSwapAsset` and
   `SwapkitSwapAsset` implement it; `SwapkitSwapAsset` carries its `provider` from the config.
-- **`CompositeSwapAsset`** — one picker row per (chain, token): the aggregator merges provider assets by
-  `swapMergeKey` (`chain:token`, lowercase). Its `assetId` concatenates the sub-asset ids and changes when a
-  provider joins or leaves, so a selection is matched across catalog refreshes by `swapMergeKey`, never by
-  `assetId`. `subAssetFor(provider)` / `isServedBy(provider)` route a composite to each provider.
+- **`CompositeSwapAsset`** — one picker row per token: the aggregator groups provider assets by
+  `swapMergeKey` (`chain:token`, lowercase) and merges within a group by identity. SwapKit assets merge by their
+  `swapIdentifier` (the provider-independent `CHAIN.TICKER[-CONTRACT]`, uppercase), so two contracts sharing a
+  ticker never merge. A NEAR asset joins the SwapKit asset of its `swapContract` when its id encodes one (the
+  Omni-bridged `nep141:<chain>-0x<address>.omft.near` form), else the single SwapKit asset of its (chain, token)
+  that exposes no other contract; NEAR's `/tokens` `contractAddress` is not read, and its other ids (native tokens,
+  hashed or other bridges' ids) expose no contract. An ambiguous match (several candidates, or two NEAR assets for
+  one) keeps the assets apart, and the picker then appends the shortened contract to the chain of every row that
+  shares its (chain, token) with another row (`sharedMergeKeys`). The composite's ticker, name, icon, price,
+  decimals and chain come from its first sub-asset with a positive price, NEAR's first, so cached unpriced
+  metadata of one provider never hides another provider's live price. Its `assetId` concatenates the sub-asset
+  ids and changes when a provider joins or leaves, so a selection is matched across catalog refreshes by
+  `findSameAsset` (the same `assetId`, else a shared `providerAssetIds` entry), never by `assetId` alone.
+  `subAssetFor(provider)` / `isServedBy(provider)` route a composite to each provider.
 - **`SwapkitSwapQuote`** — built from `/v3/quote` + `/v3/swap`. Exact input only. `depositAddress` is Maya's
   unified address (`shieldedMemo.unifiedAddress`), `depositMemo` the swap memo, `swapId` and `trackingChainId`
   (`zcash`) are kept for tracking. `deadline` is the `/v3/swap` `expiration` (unix seconds, about 75 minutes
@@ -96,10 +106,12 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
 - Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
   plain-send path, and the shared vault `targetAddress` is never deposited to.
 - **`requestQuotes`** — rejects a gift card link first, then requires ZEC as the origin of every provider's
-  pair (exact input only). One `/v3/quote` names the `quoteProviders` of every provider asked (only providers
-  whose catalog has the pair are asked), with `sourceAddress` = one fresh unified address of the wallet for the
-  whole request. Every provider's pair must name the same two SwapKit identifiers (they are provider-independent);
-  differing pairs fail the request before anything is sent. Each returned route is assigned to a provider by
+  pair (exact input only). The providers asked (only providers whose catalog has the pair) are grouped by the two
+  SwapKit identifiers of their pair, which are provider-independent, so normally there is one group; each group
+  gets one `/v3/quote` naming its providers' `quoteProviders`, run concurrently, with `sourceAddress` = one fresh
+  unified address of the wallet for the whole request. A group whose request fails (or gets no route) gives each
+  of its providers that failure while another group answered; when no group answered, the first failure fails
+  the request. Each returned route is assigned to a provider of its group by
   `route.providers`: only a route naming exactly one configured provider is used, the first such route per
   provider, so no route is built twice; its `sellAsset`/`buyAsset`
   must echo the request, and that provider's quote is built with its own `/v3/swap` (`disableBuildTx: true`)
@@ -150,11 +162,15 @@ still reported against the right one; another provider's quote of the same reque
   success, a mismatch rejection is reported ahead of other errors so the mismatch sheet shows.
 - **Slow sources.** A source still loading 15 s into a round, once another source offered a quote, is settled
   as a `SwapQuoteTimeoutException` and its request cancelled. The timeout applies per source, so the SwapKit
-  source's providers time out together.
+  source's providers time out together; a source is re-read right before it is timed out, so one that settled
+  in the meantime keeps its result.
 - **Assets.** Whatever every source has loaded is merged; a source without data never blocks the others, and
   the merged snapshot is loading while any source is. Once none is, an error is kept only when the merged data
-  has no usable live prices (MOB-1923). The SwapKit source's ZEC is one asset per provider; the merged ZEC holds
-  one sub-asset per provider.
+  has no usable live prices (MOB-1923). A source (or, inside the SwapKit source, a provider) that stopped
+  loading without usable live prices — its live load failed over cached metadata — lists only its priced assets
+  while another one is live, so an asset it alone listed is not offered unquotable and a composite keeps its other
+  sub-assets; with nothing live, the cached metadata stays next to the error and its retry. The SwapKit source's
+  ZEC is one asset per provider; the merged ZEC holds one sub-asset per provider.
 - A source none of whose providers has its ZEC asset loaded settles to `Error(SwapAssetsUnavailableException)`.
 
 ---

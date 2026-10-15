@@ -436,20 +436,58 @@ class SwapkitSwapDataSourceTest {
             coVerify(exactly = 0) { swapkitApiProvider.buildSwap(any()) }
         }
 
-    /** Providers asked about different pairs of assets fail the request before anything is sent. */
+    /**
+     * Providers asked about different identifiers of a token (different contracts) get one `/v3/quote` each, naming
+     * only their own quote providers, and the results are merged.
+     */
     @Test
-    fun providersAskedAboutDifferentPairsFailTheRequest() =
+    fun providersAskedAboutDifferentPairsGetAQuoteRequestEach() =
         runBlocking<Unit> {
             val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
-            val usdc = mayaAsset(tokenTicker = "usdc", assetId = ETH_USDC)
-            val pairs =
-                mapOf(
-                    SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
-                    SECOND_PROVIDER.provider to SwapkitQuotePair(originAsset = zec, destinationAsset = usdc),
-                )
+            givenTwoPairQuotes()
 
-            assertFailsWith<IllegalArgumentException> { twoProviders.requestQuotes(pairs = pairs) }
-            coVerify(exactly = 0) { swapkitApiProvider.requestQuote(any()) }
+            val quotes = twoProviders.requestQuotes(pairs = differentPairs())
+
+            assertEquals(MEMO, quotes.getValue(SwapProvider.MAYA).getOrThrow().depositMemo)
+            assertEquals(USDC_MEMO, quotes.getValue(SECOND_PROVIDER.provider).getOrThrow().depositMemo)
+            coVerify(exactly = 2) { swapkitApiProvider.requestQuote(any()) }
+            coVerify(exactly = 1) {
+                swapkitApiProvider.requestQuote(
+                    match { it.buyAsset == "BTC.BTC" && it.providers == listOf("MAYACHAIN_STREAMING") }
+                )
+            }
+            coVerify(exactly = 1) {
+                swapkitApiProvider.requestQuote(match { it.buyAsset == ETH_USDC && it.providers == listOf("SECOND") })
+            }
+        }
+
+    /** One pair's request failing is that pair's providers' failure and never drops the other pair's quote. */
+    @Test
+    fun aFailedPairRequestNeverDropsTheOtherPairsQuote() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenTwoPairQuotes()
+            coEvery { swapkitApiProvider.requestQuote(match { it.buyAsset == ETH_USDC }) } throws
+                swapkitError("sellAssetAmountTooSmall")
+
+            val quotes = twoProviders.requestQuotes(pairs = differentPairs())
+
+            assertIs<SwapkitSwapQuote>(quotes.getValue(SwapProvider.MAYA).getOrThrow())
+            assertIs<QuoteLowAmountException>(quotes.getValue(SECOND_PROVIDER.provider).exceptionOrNull())
+        }
+
+    /** When every pair's request failed, the first failure fails the request as a whole. */
+    @Test
+    fun everyPairRequestFailingFailsTheRequest() =
+        runBlocking<Unit> {
+            val twoProviders = dataSource(listOf(SwapkitProviderConfig.MAYA, SECOND_PROVIDER))
+            givenTwoPairQuotes()
+            coEvery { swapkitApiProvider.requestQuote(match { it.buyAsset == "BTC.BTC" }) } throws
+                swapkitError("sellAssetAmountTooSmall")
+            coEvery { swapkitApiProvider.requestQuote(match { it.buyAsset == ETH_USDC }) } returns
+                SwapkitQuoteResponseDto(routes = emptyList())
+
+            assertFailsWith<QuoteLowAmountException> { twoProviders.requestQuotes(pairs = differentPairs()) }
         }
 
     /** When no provider answered with a route, the request fails as a whole. */
@@ -681,6 +719,26 @@ class SwapkitSwapDataSourceTest {
             SECOND_PROVIDER.provider to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
         )
 
+    private fun differentPairs() =
+        mapOf(
+            SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = btc),
+            SECOND_PROVIDER.provider to
+                SwapkitQuotePair(originAsset = zec, destinationAsset = mayaAsset(tokenTicker = "usdc", ETH_USDC)),
+        )
+
+    /** Maya's route of ZEC to BTC and the second provider's route of ZEC to [ETH_USDC], each answering its pair. */
+    private fun givenTwoPairQuotes() {
+        givenQuote()
+        coEvery { swapkitApiProvider.requestQuote(match { it.buyAsset == "BTC.BTC" }) } returns
+            SwapkitQuoteResponseDto(routes = listOf(route()))
+        coEvery { swapkitApiProvider.requestQuote(match { it.buyAsset == ETH_USDC }) } returns
+            SwapkitQuoteResponseDto(
+                routes = listOf(route(providers = listOf("SECOND")).copy(routeId = "usdc-route", buyAsset = ETH_USDC))
+            )
+        coEvery { swapkitApiProvider.buildSwap(match { it.routeId == "usdc-route" }) } returns
+            swapResponse(memo = USDC_MEMO)
+    }
+
     private fun givenQuote(
         routes: List<SwapkitRouteDto> = listOf(route()),
         swap: SwapkitSwapResponseDto = swapResponse(),
@@ -761,6 +819,7 @@ class SwapkitSwapDataSourceTest {
         const val MAX_MEMO_BYTES = 512
         const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
         const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+        const val USDC_MEMO = "=:$ETH_USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
         val ZERO: BigDecimal = BigDecimal.ZERO
 
         /**

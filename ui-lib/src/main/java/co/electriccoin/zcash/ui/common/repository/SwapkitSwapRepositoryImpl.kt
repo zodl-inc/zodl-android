@@ -38,9 +38,10 @@ import java.math.BigDecimal
 
 /**
  * The SwapKit quote source: the quotes and assets of every liquidity provider SwapKit routes. A request asks all
- * of them at once through one `/v3/quote` (see [SwapkitSwapDataSource.requestQuotes]) with one ZEC address resolved
- * for the request, and [quotes] then holds one result per provider that answered; [quote] is the selected one.
- * Each result is checked against the request on its own, and a rejection reports the provider it came from.
+ * of them at once — one `/v3/quote` per pair of SwapKit identifiers, normally one (see
+ * [SwapkitSwapDataSource.requestQuotes]) — with one ZEC address resolved for the request, and [quotes] then holds
+ * one result per provider that answered; [quote] is the selected one. Each result is checked against the request on
+ * its own, and a rejection reports the provider it came from.
  *
  * Every provider keeps its own asset catalog and cache; [assets] lists their assets side by side, each naming its
  * provider, so the aggregator merges them with the other source's into composites. Every SwapKit-routed provider
@@ -282,11 +283,14 @@ class SwapkitSwapRepositoryImpl(
 /**
  * Lists the catalogs of several providers side by side: a provider still loading or without data never holds the
  * others back, and the result is loading while any provider is. ZEC is one asset per provider, kept together as a
- * [CompositeSwapAsset] when there are several. Once nothing is loading, an error is kept only when no usable live
- * prices loaded (the MOB-1923 rule each catalog applies on its own). A single catalog is returned as it is.
+ * [CompositeSwapAsset] when there are several. A provider whose catalog stopped loading without live prices lists
+ * only its priced assets while another provider's are live (see [withoutStaleUnpricedAssets]). Once nothing is
+ * loading, an error is kept only when no usable live prices loaded (the MOB-1923 rule each catalog applies on its
+ * own). A single catalog is returned as it is.
  */
-private fun mergeProviderAssets(snapshots: List<SwapAssetsData>): SwapAssetsData {
-    snapshots.singleOrNull()?.let { return it }
+private fun mergeProviderAssets(providerSnapshots: List<SwapAssetsData>): SwapAssetsData {
+    providerSnapshots.singleOrNull()?.let { return it }
+    val snapshots = providerSnapshots.withoutStaleUnpricedAssets()
     val withData = snapshots.mapNotNull { it.data }
     val zecAssets = snapshots.mapNotNull { it.zecAsset }
     val merged =
