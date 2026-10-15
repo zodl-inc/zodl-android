@@ -38,14 +38,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
- * Flashnet next to Maya in one [SwapkitSwapDataSource] of [SwapkitProviderConfig.ALL]: both are asked by one
- * `/v3/quote`, a Flashnet quote is offered only as a shielded memo deposit passing the memo guard, its absence or
- * failure never affects Maya, and its catalog leaves out tokenized stocks.
+ * Flashnet next to Maya in one [SwapkitSwapDataSource] of both configs, as it runs once it is added back to
+ * [SwapkitProviderConfig.ALL]: both are asked by one `/v3/quote`, a Flashnet quote is offered only as a shielded memo
+ * deposit passing the memo guard, which rejects every one while Flashnet's memo amount precision is unconfirmed, its
+ * absence or failure never affects Maya, and its catalog leaves out tokenized stocks.
  */
 class SwapkitSwapDataSourceFlashnetTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
@@ -54,16 +56,25 @@ class SwapkitSwapDataSourceFlashnetTest {
     private val synchronizerProvider =
         mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
     private val now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
-    private val dataSource = dataSource(SwapkitProviderConfig.ALL)
+    private val dataSource = dataSource(MAYA_AND_FLASHNET)
 
     private val mayaZec = asset(SwapProvider.MAYA, tokenTicker = "zec", assetId = "ZEC.ZEC")
     private val mayaBtc = asset(SwapProvider.MAYA, tokenTicker = "btc", assetId = "BTC.BTC")
     private val flashnetZec = asset(SwapProvider.FLASHNET, tokenTicker = "zec", assetId = "ZEC.ZEC")
     private val flashnetBtc = asset(SwapProvider.FLASHNET, tokenTicker = "btc", assetId = "BTC.BTC")
 
+    /** Flashnet is off: the active providers are Maya alone, and the Flashnet config stays defined to re-enable. */
+    @Test
+    fun flashnetIsNotAnActiveProvider() {
+        assertEquals(listOf(SwapkitProviderConfig.MAYA), SwapkitProviderConfig.ALL)
+        assertEquals(listOf(SwapProvider.MAYA), dataSource(SwapkitProviderConfig.ALL).providers)
+        assertNull(SwapkitProviderConfig.FLASHNET.memoAmountDecimals)
+    }
+
     /**
      * One `/v3/quote` names both Maya's and Flashnet's quote providers, and each answering provider gets its own
-     * quote, a shielded memo deposit to its own unified address.
+     * result. Flashnet's memo amount precision is unconfirmed, so its quote is unusable however valid its memo looks,
+     * and Maya's is offered.
      */
     @Test
     fun oneQuoteRequestCarriesMayaAndFlashnet() =
@@ -75,15 +86,30 @@ class SwapkitSwapDataSourceFlashnetTest {
             assertEquals(setOf(SwapProvider.MAYA, SwapProvider.FLASHNET), quotes.keys)
             val maya = quotes.getValue(SwapProvider.MAYA).getOrThrow()
             assertEquals(MAYA_UA, maya.depositAddress.address)
+            assertIs<SwapQuoteUnusableException>(quotes.getValue(SwapProvider.FLASHNET).exceptionOrNull())
+            coVerify(exactly = 1) { swapkitApiProvider.requestQuote(any()) }
+            coVerify(exactly = 1) {
+                swapkitApiProvider.requestQuote(match { it.providers == listOf("MAYACHAIN_STREAMING", "FLASHNET") })
+            }
+        }
+
+    /** Once its memo amount precision is configured, a Flashnet memo passing the guard is offered as a quote. */
+    @Test
+    fun aFlashnetQuoteIsOfferedOnceItsMemoUnitsAreConfigured() =
+        runBlocking<Unit> {
+            givenMayaAndFlashnetRoutes()
+            val configured =
+                dataSource(
+                    listOf(SwapkitProviderConfig.MAYA, SwapkitProviderConfig.FLASHNET.copy(memoAmountDecimals = 8))
+                )
+
+            val quotes = requestQuotes(configured)
+
             val flashnet = assertIs<SwapkitSwapQuote>(quotes.getValue(SwapProvider.FLASHNET).getOrThrow())
             assertEquals(SwapProvider.FLASHNET, flashnet.provider)
             assertEquals(FLASHNET_UA, flashnet.depositAddress.address)
             assertEquals(FLASHNET_MEMO, flashnet.depositMemo)
             assertEquals("zcash", flashnet.trackingChainId)
-            coVerify(exactly = 1) { swapkitApiProvider.requestQuote(any()) }
-            coVerify(exactly = 1) {
-                swapkitApiProvider.requestQuote(match { it.providers == listOf("MAYACHAIN_STREAMING", "FLASHNET") })
-            }
         }
 
     /** Flashnet answering with no route has no entry; Maya's quote is offered alone and no error is raised. */
@@ -210,8 +236,8 @@ class SwapkitSwapDataSourceFlashnetTest {
             }
         }
 
-    private suspend fun requestQuotes() =
-        dataSource.requestQuotes(
+    private suspend fun requestQuotes(source: SwapkitSwapDataSource = dataSource) =
+        source.requestQuotes(
             amount = BigDecimal("0.1"),
             refundAddress = REFUND,
             destinationAddress = DESTINATION,
@@ -322,6 +348,7 @@ class SwapkitSwapDataSourceFlashnetTest {
     )
 
     private companion object {
+        val MAYA_AND_FLASHNET = listOf(SwapkitProviderConfig.MAYA, SwapkitProviderConfig.FLASHNET)
         const val MAYA_PROVIDER = "MAYACHAIN_STREAMING"
         const val FLASHNET_PROVIDER = "FLASHNET"
         const val MAYA_ROUTE = "maya-route"

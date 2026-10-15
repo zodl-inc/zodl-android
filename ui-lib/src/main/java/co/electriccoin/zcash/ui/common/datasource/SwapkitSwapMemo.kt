@@ -40,11 +40,14 @@ internal fun parseSwapkitSwapMemo(memo: String): SwapkitSwapMemo? {
  * Rejects a quote whose memo would not do what the user asked for. The memo alone instructs the provider, so it
  * must buy [buyAssetId], pay [destinationAddress], refund to [refundAddress] and set a limit no lower than
  * [minAmountOutFormatted], the slippage floor of the quote. The limit is compared in the memo's base units of
- * [SwapkitProviderConfig.memoAmountDecimals], allowing one unit for the provider's rounding. [catalogAssetIds] are
- * the identifiers of every asset the provider lists, which decide whether a memo naming a token without its
- * contract still names exactly one asset.
+ * [SwapkitProviderConfig.memoAmountDecimals], allowing one unit for the provider's rounding; while that precision
+ * is unconfirmed (null) the limit cannot be checked, so the guard fails closed and the quote is unusable. The asset
+ * and the addresses are checked first, so a memo paying elsewhere is still reported as a mismatch.
+ * [catalogAssetIds] are the identifiers of every asset the provider lists, which decide whether a memo naming a
+ * token without its contract still names exactly one asset.
  *
- * @throws SwapQuoteUnusableException when the memo cannot be parsed.
+ * @throws SwapQuoteUnusableException when the memo cannot be parsed, or the provider's memo amount precision is
+ * unconfirmed.
  * @throws SwapQuoteMismatchException.Rejected when a field disagrees with the request.
  */
 @Suppress("ThrowsCount")
@@ -76,9 +79,12 @@ internal fun requireSwapkitMemoMatchesRequest(
             message = "Swap memo address mismatch: expected refundAddress=$refundAddress"
         )
     }
+    val memoAmountDecimals =
+        config.memoAmountDecimals
+            ?: throw SwapQuoteUnusableException("the memo amount units of ${config.provider} are unconfirmed")
     val floor =
         minAmountOutFormatted
-            .movePointRight(config.memoAmountDecimals)
+            .movePointRight(memoAmountDecimals)
             .setScale(0, RoundingMode.DOWN)
             .subtract(BigDecimal.ONE)
     if (minAmountOutFormatted.signum() <= 0 || parsed.minAmountOut < floor) {

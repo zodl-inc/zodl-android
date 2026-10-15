@@ -146,17 +146,56 @@ class SwapkitSwapMemoTest {
         assertNull(parseSwapkitSwapMemo("=:b:$DESTINATION:notanumber"))
     }
 
+    /**
+     * Flashnet's memo amount precision is unconfirmed, so even a memo naming the right asset, both addresses and a
+     * limit that looks valid is unusable rather than checked against an assumed precision.
+     */
+    @Test
+    fun aFlashnetMemoIsUnusableWhileItsMemoUnitsAreUnconfirmed() {
+        assertFailsWith<SwapQuoteUnusableException> {
+            guard(memo = memo(asset = "BTC.BTC"), config = SwapkitProviderConfig.FLASHNET, catalog = emptySet())
+        }
+    }
+
+    /** A memo paying elsewhere is still a mismatch for Flashnet: the addresses are checked before the limit. */
+    @Test
+    fun aFlashnetMemoRefundingElsewhereIsStillAMismatch() {
+        assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) {
+            guard(
+                memo = memo(asset = "BTC.BTC", refund = "u1attacker"),
+                config = SwapkitProviderConfig.FLASHNET,
+                catalog = emptySet()
+            )
+        }
+    }
+
+    /**
+     * Maya writes the limit in 1e8 base units whatever the asset's own decimals, so an 18-decimal asset's floor is
+     * truncated to 1e8 units: the truncated floor less one unit passes, anything lower is rejected.
+     */
+    @Test
+    fun aMayaLimitOfAnAssetWithMoreThanEightDecimalsIsComparedInOneE8Units() {
+        val floor = BigDecimal("0.123456789012345678")
+        guard(memo = memo(asset = "e", minOut = "12345678"), buyAssetId = "ETH.ETH", minAmountOutFormatted = floor)
+        guard(memo = memo(asset = "e", minOut = "12345677"), buyAssetId = "ETH.ETH", minAmountOutFormatted = floor)
+        assertMismatch(SwapQuoteMismatchType.SLIPPAGE_EXCEEDED) {
+            guard(memo = memo(asset = "e", minOut = "12345676"), buyAssetId = "ETH.ETH", minAmountOutFormatted = floor)
+        }
+    }
+
     private fun guard(
         memo: String,
         buyAssetId: String = "BTC.BTC",
         catalog: Set<String> = CATALOG,
+        config: SwapkitProviderConfig = SwapkitProviderConfig.MAYA,
+        minAmountOutFormatted: BigDecimal = BigDecimal("0.00714956"),
     ) = requireSwapkitMemoMatchesRequest(
         memo = memo,
-        config = SwapkitProviderConfig.MAYA,
+        config = config,
         buyAssetId = buyAssetId,
         destinationAddress = DESTINATION,
         refundAddress = REFUND,
-        minAmountOutFormatted = BigDecimal("0.00714956"),
+        minAmountOutFormatted = minAmountOutFormatted,
         catalogAssetIds = catalog
     )
 

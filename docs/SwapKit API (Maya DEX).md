@@ -1,7 +1,7 @@
 # SwapKit API (Maya DEX) — integration reference
 
 > **Status: implemented (MOB-1396).** This document describes the **external SwapKit API** the app uses for
-> its SwapKit-routed swap providers, Maya Protocol (Maya DEX) and Flashnet (§11a, shielded flow unconfirmed). The internal build spec is
+> its SwapKit-routed swap providers, Maya Protocol (Maya DEX), and Flashnet (§11a), configured but switched off while its shielded flow is unconfirmed. The internal build spec is
 > [SwapKit Spec (Maya DEX).md](SwapKit%20Spec%20%28Maya%20DEX%29.md).
 >
 > Everything below is sourced from SwapKit's public docs **and verified against the live production API**
@@ -492,8 +492,8 @@ Maya's predictable, tight fee band is one reason it's an attractive second route
 
 ## 11a. Flashnet specifics
 
-**Status: queried by the app, shielded flow unconfirmed** (verified against the live API on 2026-10-15, no funds
-moved).
+**Status: switched off in the app, shielded flow unconfirmed** (verified against the live API on 2026-10-15, no
+funds moved). The app keeps Flashnet's config but does not query it until SwapKit confirms the shielded flow.
 
 | | |
 |---|---|
@@ -503,8 +503,9 @@ moved).
 | **Swap** | `/v3/swap` of a ZEC→BTC Flashnet route from a `t1…` source fails with `quoteError "Unknown Error"`. No `shieldedMemo` or memo has been seen yet; a BTC→ZEC swap answered `txHint: "simpleTransfer"` to a `bc1p…` target. |
 | **Zcash** | Shielded flow unconfirmed; SwapKit has been asked. |
 
-The app treats Flashnet exactly like Maya: a quote is offered only when `/v3/swap` returns a shielded deposit
-unified address and a memo that passes the memo guard; `targetAddress` is never deposited to. Tokenized stocks
+Once enabled, the app treats Flashnet like Maya: a quote is offered only when `/v3/swap` returns a shielded deposit
+unified address and a memo that passes the memo guard; `targetAddress` is never deposited to. Its memo amount
+precision is unconfirmed, so the guard rejects every Flashnet quote until it is configured. Tokenized stocks
 (`HOOD.*` and the Solana xStocks) are left out of the wallet's offer by product choice.
 
 ## 12. Token pricing

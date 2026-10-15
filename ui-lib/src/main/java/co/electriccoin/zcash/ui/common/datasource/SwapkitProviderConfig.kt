@@ -14,7 +14,9 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
  * @param excludedIdentifierPrefixes asset identifier prefixes the wallet does not offer for this provider.
  * @param excludedIdentifierPatterns asset identifiers matching any of these patterns are not offered for this
  * provider either; for exclusions a prefix cannot express.
- * @param memoAmountDecimals the decimal precision of the amounts inside the swap memo.
+ * @param memoAmountDecimals the decimal precision of the amounts inside the swap memo, or null while it is not
+ * confirmed for the provider: the memo guard then cannot check the slippage floor and rejects every quote of the
+ * provider as unusable, so a wrong assumed precision can never let a memo with a lower limit through.
  * @param memoAssetShortCodes the short asset codes a swap memo may name its buy asset by, to the identifier each
  * stands for.
  * @param trackChainId the chain id `/track` takes alongside the deposit transaction hash.
@@ -25,7 +27,7 @@ data class SwapkitProviderConfig(
     val quoteProviders: List<String>,
     val excludedIdentifierPrefixes: List<String>,
     val excludedIdentifierPatterns: List<Regex>,
-    val memoAmountDecimals: Int,
+    val memoAmountDecimals: Int?,
     val memoAssetShortCodes: Map<String, String>,
     val trackChainId: String,
 ) {
@@ -67,12 +69,14 @@ data class SwapkitProviderConfig(
             )
 
         /**
-         * Flashnet. `/tokens` and `/v3/quote` both use the `FLASHNET` id. Its shielded deposit flow is not confirmed
-         * yet: a quote is offered only when `/v3/swap` answers with a shielded deposit unified address and a memo
-         * that passes the same memo guard as Maya's (asset, destination, refund address, slippage floor), so a route
-         * without them is never offered and its transparent `targetAddress` is never deposited to. The memo amount
-         * precision follows Maya's 1e8 base units and no short asset codes are known, so a memo must name its asset
-         * by its identifier or a bare `CHAIN.TICKER`.
+         * Flashnet. `/tokens` and `/v3/quote` both use the `FLASHNET` id. It is off: it is not in [ALL], so its
+         * catalog is not loaded, priced or quoted, until SwapKit confirms its shielded deposit flow; re-enabling it
+         * is adding it back to [ALL]. Even then a quote is offered only when `/v3/swap` answers with a shielded
+         * deposit unified address and a memo that passes the memo guard (asset, destination, refund address,
+         * slippage floor), so a route without them is never offered and its transparent `targetAddress` is never
+         * deposited to. The precision of its memo amounts is unconfirmed, so [memoAmountDecimals] is null and the
+         * guard rejects every Flashnet quote until it is set. No short asset codes are known, so a memo must name
+         * its asset by its identifier or a bare `CHAIN.TICKER`.
          *
          * By product choice tokenized stocks are left out of the offer, which is easy to change here: every asset
          * of the Robinhood chain (`HOOD.*`, tokenized stocks, ETFs and memecoins) and the Solana xStocks, whose
@@ -86,15 +90,16 @@ data class SwapkitProviderConfig(
                 quoteProviders = listOf("FLASHNET"),
                 excludedIdentifierPrefixes = listOf("HOOD."),
                 excludedIdentifierPatterns = listOf(Regex("^SOL\\.[^-]+x-Xs")),
-                memoAmountDecimals = 8,
+                memoAmountDecimals = null,
                 memoAssetShortCodes = emptyMap(),
                 trackChainId = "zcash",
             )
 
         /**
          * Every SwapKit-routed provider the app quotes, all with one `/v3/quote` per request. Adding one takes a
-         * [SwapProvider] entry (with its icon and strings) and its config here.
+         * [SwapProvider] entry (with its icon and strings) and its config here. [FLASHNET] is defined but off until
+         * SwapKit confirms its shielded deposit flow.
          */
-        val ALL = listOf(MAYA, FLASHNET)
+        val ALL = listOf(MAYA)
     }
 }
