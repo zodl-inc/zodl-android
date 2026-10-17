@@ -8,6 +8,7 @@ import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
+import co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
@@ -15,6 +16,7 @@ import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
@@ -34,10 +36,11 @@ import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
 
 /**
- * Builds the ZEC deposit proposal of a swap quote for the selected account: a send of the quote's exact input to
- * its deposit address carrying its [SwapQuote.depositMemo], through the Zashi, Keystone (PCZT) or Ledger
- * pipeline. A provider with a shielded memo deposit is paid at its unified address, so the proposal pays the
- * address's Orchard receiver, the one a Ledger can sign for.
+ * Builds the ZEC deposit proposal of a swap quote for the selected account, through the Zashi, Keystone (PCZT) or
+ * Ledger pipeline. A quote without a [SwapQuote.depositMemoAddress] is paid by a send of its exact input to its
+ * deposit address carrying its [SwapQuote.depositMemo]. A quote with one (the SwapKit-routed providers) is paid by
+ * one transaction with two outputs, proposed from the ZIP-321 request of [SwapMemoNoteDepositRequest]: the exact
+ * input to the deposit address without a memo, and a zero-valued note carrying the memo to the memo note address.
  */
 class CreateSwapProposalUseCase(
     private val navigationRouter: NavigationRouter,
@@ -126,8 +129,45 @@ class CreateSwapProposalUseCase(
     private fun TransactionProposal?.isDepositOf(quote: SwapQuote): Boolean =
         (this as? SwapTransactionProposal)?.pays(quote) == true
 
-    @Suppress("ThrowsCount")
     private suspend fun createProposal(quote: SwapQuote) {
+        val memoAddress = quote.depositMemoAddress
+        if (memoAddress == null) createSendProposal(quote) else createMemoNoteProposal(quote, memoAddress)
+    }
+
+    /**
+     * The two-output deposit of [quote], which sells with an exact input only: its value to the deposit address and
+     * a zero-valued note carrying the deposit memo to [memoAddress].
+     */
+    private suspend fun createMemoNoteProposal(quote: SwapQuote, memoAddress: SwapAddress) {
+        if (quote.mode != EXACT_INPUT) {
+            throw UnsupportedOperationException("A memo note deposit pays an exact input only, not ${quote.mode}")
+        }
+        val zip321Uri =
+            SwapMemoNoteDepositRequest.uri(
+                vaultAddress = quote.depositAddress.address,
+                amount = quote.amountIn.toExactQuoteZatoshi(),
+                memoAddress = memoAddress.address,
+                memo = checkNotNull(quote.depositMemo) { "A memo note deposit needs a deposit memo" },
+            )
+        when (accountDataSource.getSelectedAccount()) {
+            is KeystoneAccount -> {
+                keystoneProposalRepository.createExactInputMemoNoteSwapProposal(zip321Uri, quote)
+                keystoneProposalRepository.createPCZTFromProposal()
+            }
+
+            is LedgerAccount -> {
+                ledgerProposalPipeline.createExactInputMemoNoteSwapProposal(zip321Uri, quote)
+                ledgerProposalPipeline.createPCZTFromProposal()
+            }
+
+            is ZashiAccount -> {
+                zashiProposalRepository.createExactInputMemoNoteSwapProposal(zip321Uri, quote)
+            }
+        }
+    }
+
+    @Suppress("ThrowsCount")
+    private suspend fun createSendProposal(quote: SwapQuote) {
         val send =
             ZecSend(
                 destination = getWalletAddress(quote.depositAddress.address),

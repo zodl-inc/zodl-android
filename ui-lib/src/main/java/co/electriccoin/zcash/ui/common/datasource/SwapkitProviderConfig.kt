@@ -4,8 +4,9 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 
 /**
  * Everything that differs between the liquidity providers SwapKit routes, so one [SwapkitSwapDataSource] serves
- * all of them. Every such provider sells ZEC with an exact input, paid by a shielded send to the provider's
- * unified address carrying the swap memo.
+ * all of them. Every such provider sells ZEC with an exact input, paid by one transaction with two outputs: the
+ * value to the provider's shared transparent vault, and a zero-valued shielded note to the provider's unified
+ * address carrying the swap memo.
  *
  * @param provider the app-side provider the data source's assets and quotes report.
  * @param tokensNamespace the `/tokens?provider=` namespace the asset list is read from.
@@ -71,12 +72,12 @@ data class SwapkitProviderConfig(
         /**
          * Flashnet. `/tokens` and `/v3/quote` both use the `FLASHNET` id. It is off: it is not in [ALL], so its
          * catalog is not loaded, priced or quoted, until SwapKit confirms its shielded deposit flow; re-enabling it
-         * is adding it back to [ALL]. Even then a quote is offered only when `/v3/swap` answers with a shielded
-         * deposit unified address and a memo that passes the memo guard (asset, destination, refund address,
-         * slippage floor), so a route without them is never offered and its transparent `targetAddress` is never
-         * deposited to. The precision of its memo amounts is unconfirmed, so [memoAmountDecimals] is null and the
-         * guard rejects every Flashnet quote until it is set. No short asset codes are known, so a memo must name
-         * its asset by its identifier or a bare `CHAIN.TICKER`.
+         * is adding it back to [ALL]. Even then a quote is offered only when `/v3/swap` answers with a transparent
+         * vault (`inboundAddress`), a unified memo note address and a memo that passes the memo guard (asset,
+         * destination, refund address, slippage floor), so a route without them is never offered. The precision
+         * of its memo amounts is unconfirmed, so [memoAmountDecimals] is null and the guard rejects every Flashnet
+         * quote until it is set. No short asset codes are known, so a memo must name its asset by its identifier
+         * or a bare `CHAIN.TICKER`.
          *
          * By product choice tokenized stocks are left out of the offer, which is easy to change here: every asset
          * of the Robinhood chain (`HOOD.*`, tokenized stocks, ETFs and memecoins) and the Solana xStocks, whose

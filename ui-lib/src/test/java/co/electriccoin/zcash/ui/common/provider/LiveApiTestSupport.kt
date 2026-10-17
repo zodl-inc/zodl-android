@@ -26,6 +26,14 @@ internal val BTC_ADDRESS: String =
     System.getenv("ZCASH_LIVE_BTC_ADDRESS") ?: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
 
 /**
+ * ETH payout for the Maya deposit-structure test (the buy side, USDC on Ethereum): an EIP-55 checksummed test
+ * address by default; override it with the `ZCASH_LIVE_ETH_ADDRESS` env var. With `disableBuildTx` no funds ever
+ * move.
+ */
+internal val ETH_ADDRESS: String =
+    System.getenv("ZCASH_LIVE_ETH_ADDRESS") ?: "0x52908400098527886E0F7030069857D2E4169EE7"
+
+/**
  * Gate for the live swap-API integration tests ([KtorNearApiProviderLiveTest], [KtorSwapkitApiProviderLiveTest]).
  * They hit the real NEAR 1Click and SwapKit/Maya APIs over the network, so they are skipped unless
  * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` is set and must never run in CI. Run them manually with, e.g.:

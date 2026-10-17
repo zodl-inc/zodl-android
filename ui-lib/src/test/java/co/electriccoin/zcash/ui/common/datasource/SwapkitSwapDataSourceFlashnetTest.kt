@@ -52,7 +52,10 @@ import kotlin.time.toKotlinInstant
 class SwapkitSwapDataSourceFlashnetTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
     private val walletSynchronizer =
-        mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        mockk<Synchronizer> {
+            coEvery { validateAddress(any()) } returns AddressType.Unified
+            coEvery { validateAddress(VAULT) } returns AddressType.Transparent
+        }
     private val synchronizerProvider =
         mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
     private val now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
@@ -85,7 +88,8 @@ class SwapkitSwapDataSourceFlashnetTest {
 
             assertEquals(setOf(SwapProvider.MAYA, SwapProvider.FLASHNET), quotes.keys)
             val maya = quotes.getValue(SwapProvider.MAYA).getOrThrow()
-            assertEquals(MAYA_UA, maya.depositAddress.address)
+            assertEquals(VAULT, maya.depositAddress.address)
+            assertEquals(MAYA_UA, maya.depositMemoAddress?.address)
             assertIs<SwapQuoteUnusableException>(quotes.getValue(SwapProvider.FLASHNET).exceptionOrNull())
             coVerify(exactly = 1) { swapkitApiProvider.requestQuote(any()) }
             coVerify(exactly = 1) {
@@ -107,7 +111,8 @@ class SwapkitSwapDataSourceFlashnetTest {
 
             val flashnet = assertIs<SwapkitSwapQuote>(quotes.getValue(SwapProvider.FLASHNET).getOrThrow())
             assertEquals(SwapProvider.FLASHNET, flashnet.provider)
-            assertEquals(FLASHNET_UA, flashnet.depositAddress.address)
+            assertEquals(VAULT, flashnet.depositAddress.address)
+            assertEquals(FLASHNET_UA, flashnet.depositMemoAddress.address)
             assertEquals(FLASHNET_MEMO, flashnet.depositMemo)
             assertEquals("zcash", flashnet.trackingChainId)
         }
@@ -126,8 +131,8 @@ class SwapkitSwapDataSourceFlashnetTest {
         }
 
     /**
-     * A Flashnet swap without a shielded deposit address is unusable, whatever transparent `targetAddress` it
-     * names, and never affects Maya's quote.
+     * A Flashnet swap without a shielded memo note address is unusable, whatever transparent vault it names, and
+     * never affects Maya's quote.
      */
     @Test
     fun aFlashnetSwapWithoutAShieldedDepositIsNeverOffered() =
@@ -292,7 +297,8 @@ class SwapkitSwapDataSourceFlashnetTest {
         txHint: String = "transferWithMemo",
     ) = SwapkitSwapResponseDto(
         swapId = "swap-id",
-        targetAddress = "t1sharedvault",
+        targetAddress = VAULT,
+        inboundAddress = VAULT,
         memo = memo,
         shieldedMemo = depositAddress?.let { SwapkitShieldedMemoDto(unifiedAddress = it) },
         txHint = txHint,
@@ -353,8 +359,9 @@ class SwapkitSwapDataSourceFlashnetTest {
         const val FLASHNET_PROVIDER = "FLASHNET"
         const val MAYA_ROUTE = "maya-route"
         const val FLASHNET_ROUTE = "flashnet-route"
-        const val MAYA_UA = "u1mayavault"
-        const val FLASHNET_UA = "u1flashnetvault"
+        const val VAULT = "t1sharedvault"
+        const val MAYA_UA = "u1mayamemo"
+        const val FLASHNET_UA = "u1flashnetmemo"
         const val REFUND = "u1refund"
         const val DESTINATION = "bc1qdestination"
         const val MAYA_MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"

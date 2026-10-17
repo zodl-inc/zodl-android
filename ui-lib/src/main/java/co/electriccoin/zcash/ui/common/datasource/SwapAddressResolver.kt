@@ -45,13 +45,23 @@ class SwapAddressResolver(
         if (originAsset.isZCashAsset) zcashSwapAddress(address) else DynamicSwapAddress(address)
 
     /**
-     * A provider's deposit address that must be a unified address, so the deposit pays its Orchard receiver;
-     * anything else fails closed with [SwapQuoteUnusableException].
+     * A provider's memo note address that must be a unified address, so the note carrying the swap memo pays a
+     * shielded receiver; anything else fails closed with [SwapQuoteUnusableException].
      */
     suspend fun requireUnifiedAddress(address: String): ZcashSwapAddress =
         when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
             AddressType.Unified -> ZcashShieldedSwapAddress(address)
-            else -> throw SwapQuoteUnusableException("the deposit address is not a unified address")
+            else -> throw SwapQuoteUnusableException("the memo note address is not a unified address")
+        }
+
+    /**
+     * A provider's deposit vault that must be a plain transparent address, so the deposit pays it in a single
+     * step; anything else, a TEX address included, fails closed with [SwapQuoteUnusableException].
+     */
+    suspend fun requireTransparentAddress(address: String): ZcashSwapAddress =
+        when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
+            AddressType.Transparent -> ZcashTransparentSwapAddress(address)
+            else -> throw SwapQuoteUnusableException("the deposit address is not a transparent address")
         }
 
     private suspend fun zcashSwapAddress(address: String): ZcashSwapAddress =

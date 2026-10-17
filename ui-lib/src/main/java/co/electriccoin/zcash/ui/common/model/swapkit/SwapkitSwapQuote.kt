@@ -17,8 +17,9 @@ import kotlin.time.Instant
 /**
  * A [SwapQuote] built in `SwapkitSwapDataSource.requestQuotes` from `/v3/quote` + `/v3/swap`, the request inputs
  * and the loaded assets. SwapKit-routed providers sell ZEC with an exact input ([SwapMode.EXACT_INPUT]): the
- * wallet sends [amountIn] to [depositAddress], the provider's unified address, with [depositMemo] as the
- * shielded memo that instructs the swap.
+ * deposit is one transaction paying [amountIn] to [depositAddress], the provider's shared transparent vault,
+ * without a memo, and a zero-valued shielded note to [depositMemoAddress], the provider's unified address, carrying
+ * [depositMemo], the memo that instructs the swap.
  *
  * USD amounts come from the quote-time prices. The provider takes its fees, the affiliate share included, from
  * the swap itself, so none of them is added to what the wallet sends: [providerFeesUsd] (every itemised fee)
@@ -27,7 +28,8 @@ import kotlin.time.Instant
  *
  * @param providerFeesUsd the USD value of every itemised fee of the quote.
  * @param affiliateFeeUsd the USD value of the affiliate fees among them.
- * @param depositMemo the swap instruction memo the deposit carries.
+ * @param depositMemo the swap instruction memo the deposit's memo note carries.
+ * @param depositMemoAddress the provider's unified address the zero-valued memo note is paid to.
  * @param swapId the provider's id of the swap, kept for tracking and support.
  * @param trackingChainId the chain id the provider tracks the deposit transaction on.
  * @param minAmountOutFormatted the least the destination receives within the slippage tolerance.
@@ -50,6 +52,7 @@ class SwapkitSwapQuote(
     override val timestamp: Instant,
     override val deadline: Instant,
     override val depositMemo: String,
+    override val depositMemoAddress: SwapAddress,
     override val swapId: String?,
     override val trackingChainId: String?,
     val minAmountOutFormatted: BigDecimal,

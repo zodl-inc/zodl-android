@@ -145,9 +145,11 @@ data class SwapkitSwapRequestDto(
 )
 
 /**
- * Response of `POST /v3/swap`. For a shielded Zcash source the deposit is a shielded send to
- * [shieldedMemo]`.unifiedAddress` carrying [memo] as its memo ([txHint] `transferWithMemo`); [targetAddress] names
- * the provider's shared transparent vault and is never deposited to.
+ * Response of `POST /v3/swap`. For a shielded Zcash source ([txHint] `transferWithMemo`) the deposit is one
+ * transaction with two outputs: the value, [sellAmount], paid to the provider's shared transparent vault
+ * [inboundAddress] without a memo, and a zero-valued shielded note to [shieldedMemo]`.unifiedAddress` carrying
+ * [memo]. The provider skips a shielded deposit without a nonzero transparent output to the vault. No `tx` is
+ * returned for a unified source.
  */
 @JsonIgnoreUnknownKeys
 @Serializable
@@ -155,6 +157,7 @@ data class SwapkitSwapResponseDto(
     @SerialName("swapId") val swapId: String? = null,
     @SerialName("routeId") val routeId: String? = null,
     @SerialName("targetAddress") val targetAddress: String? = null,
+    @SerialName("inboundAddress") val inboundAddress: String? = null,
     @SerialName("memo") val memo: String? = null,
     @SerialName("shieldedMemo") val shieldedMemo: SwapkitShieldedMemoDto? = null,
     @SerialName("txHint") val txHint: String? = null,
@@ -175,7 +178,10 @@ data class SwapkitSwapResponseDto(
     @SerialName("meta") val meta: SwapkitMetaDto? = null,
 )
 
-/** The shielded deposit target of a swap from a shielded Zcash source: the provider's unified address. */
+/**
+ * The shielded memo target of a swap from a shielded Zcash source: the provider's unified address, which receives
+ * the zero-valued note carrying the swap memo, never the value.
+ */
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitShieldedMemoDto(

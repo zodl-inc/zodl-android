@@ -58,11 +58,12 @@ import kotlin.time.toKotlinInstant
  *   same cycle share one `/price` call (see [loadPrices]). A failed call is never reused.
  * - [requestQuotes] = one `/v3/quote` per pair of assets asked about (normally one), naming the `quoteProviders` of
  *   every provider asked about it, then, for each provider
- *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit target and memo of its route. Every
- *   such provider sells ZEC with an exact input only: the deposit is a shielded send to the provider's unified
- *   address carrying the swap memo, checked against the request by [requireSwapkitMemoMatchesRequest] with that
- *   provider's config before the quote is offered. The shared transparent vault `/v3/swap` also names
- *   (`targetAddress`) is never deposited to.
+ *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit targets and memo of its route.
+ *   Every such provider sells ZEC with an exact input only: the deposit is one transaction paying the exact input
+ *   to the provider's shared transparent vault (`inboundAddress`) without a memo, plus a zero-valued shielded note
+ *   to the provider's unified address (`shieldedMemo.unifiedAddress`) carrying the swap memo, which is checked
+ *   against the request by [requireSwapkitMemoMatchesRequest] with that provider's config before the quote is
+ *   offered.
  * - There is no deposit submission: the provider detects the deposit on-chain and there is no submit endpoint. The
  *   deposit transaction id is persisted with the swap metadata instead.
  * - [checkSwapStatus] = `POST /track` keyed by the deposit transaction hash and the provider's
@@ -351,25 +352,29 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * The address and memo the deposit pays: the deposit unified address of `shieldedMemo` and a memo that fits a
-     * shielded output, with the `transferWithMemo` hint. Anything else fails closed; the shared vault of
-     * `targetAddress` is never a fallback.
+     * The addresses and memo the deposit pays, with the `transferWithMemo` hint: the vault of `inboundAddress` the
+     * value is paid to, the unified address of `shieldedMemo` the zero-valued memo note is paid to, and a memo that
+     * fits a shielded output. Anything missing fails closed: a deposit without the vault output is ignored by the
+     * provider, so no quote is offered without `inboundAddress`, and `targetAddress` is never a fallback for it.
      */
     @Suppress("ThrowsCount")
     private fun requireDepositTarget(response: SwapkitSwapResponseDto): DepositTarget {
         if (response.txHint != TX_HINT_TRANSFER_WITH_MEMO) {
             throw SwapQuoteUnusableException("unsupported deposit hint ${response.txHint}")
         }
-        val address =
+        val vaultAddress =
+            response.inboundAddress?.takeIf { it.isNotBlank() }
+                ?: throw SwapQuoteUnusableException("no deposit vault address")
+        val memoAddress =
             response.shieldedMemo
                 ?.unifiedAddress
                 ?.takeIf { it.isNotBlank() }
-                ?: throw SwapQuoteUnusableException("no shielded deposit address")
+                ?: throw SwapQuoteUnusableException("no shielded memo note address")
         val memo = response.memo?.takeIf { it.isNotBlank() } ?: throw SwapQuoteUnusableException("no deposit memo")
         if (!Memo.isWithinMaxLength(memo)) {
             throw SwapQuoteUnusableException("the deposit memo exceeds ${Memo.MAX_MEMO_LENGTH_BYTES} bytes")
         }
-        return DepositTarget(address = address, memo = memo)
+        return DepositTarget(vaultAddress = vaultAddress, memoAddress = memoAddress, memo = memo)
     }
 
     private suspend fun buildQuote(
@@ -423,7 +428,7 @@ class SwapkitSwapDataSource(
             provider = config.provider,
             originAsset = originAsset,
             destinationAsset = destinationAsset,
-            depositAddress = addressResolver.requireUnifiedAddress(depositTarget.address),
+            depositAddress = addressResolver.requireTransparentAddress(depositTarget.vaultAddress),
             destinationAddress = addressResolver.destinationAddress(request.destinationAddress, originAsset),
             refundAddress = addressResolver.refundAddress(request.refundAddress, originAsset),
             amountInFormatted = swapResponse.sellAmount ?: route.sellAmount,
@@ -432,6 +437,7 @@ class SwapkitSwapDataSource(
             timestamp = now,
             deadline = deadlineFrom(swapResponse.expiration) ?: (now + DEFAULT_QUOTE_TTL),
             depositMemo = depositTarget.memo,
+            depositMemoAddress = addressResolver.requireUnifiedAddress(depositTarget.memoAddress),
             swapId = swapResponse.swapId,
             trackingChainId = config.trackChainId,
             minAmountOutFormatted = minAmountOutFormatted,
@@ -727,7 +733,8 @@ class SwapkitSwapDataSource(
     )
 
     private data class DepositTarget(
-        val address: String,
+        val vaultAddress: String,
+        val memoAddress: String,
         val memo: String,
     )
 }

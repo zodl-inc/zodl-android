@@ -55,14 +55,18 @@ import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
- * [SwapkitSwapDataSource] turns a SwapKit Maya quote into a shielded memo deposit to Maya's unified address, and
- * fails closed on anything it cannot verify. Several routed providers are quoted by one `/v3/quote`, one result per
- * provider that answered with a route.
+ * [SwapkitSwapDataSource] turns a SwapKit Maya quote into a two-output deposit, the value to Maya's transparent vault
+ * and a zero-valued memo note to Maya's unified address, and fails closed on anything it cannot verify (the deposit
+ * targets themselves are covered by [SwapkitSwapDataSourceDepositTest]). Several routed providers are quoted by one
+ * `/v3/quote`, one result per provider that answered with a route.
  */
 class SwapkitSwapDataSourceTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
     private val walletSynchronizer =
-        mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        mockk<Synchronizer> {
+            coEvery { validateAddress(any()) } returns AddressType.Unified
+            coEvery { validateAddress(MAYA_VAULT) } returns AddressType.Transparent
+        }
     private val synchronizerProvider =
         mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
     private var now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
@@ -70,25 +74,6 @@ class SwapkitSwapDataSourceTest {
 
     private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
     private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC")
-
-    @Test
-    fun theDepositIsAShieldedMemoSendToMayasUnifiedAddress() =
-        runBlocking<Unit> {
-            givenQuote()
-
-            val quote = assertIs<SwapkitSwapQuote>(requestQuote())
-
-            assertEquals(SwapProvider.MAYA, quote.provider)
-            assertEquals(MAYA_UA, quote.depositAddress.address)
-            assertEquals(MEMO, quote.depositMemo)
-            assertEquals("swap-id", quote.swapId)
-            assertEquals("zcash", quote.trackingChainId)
-            assertEquals(SwapMode.EXACT_INPUT, quote.mode)
-            assertEquals(BigDecimal("10000000"), quote.amountIn)
-            assertEquals(Instant.ofEpochSecond(EXPIRATION).toKotlinInstant(), quote.deadline)
-            assertEquals(REFUND, quote.refundAddress.address)
-            assertEquals(DESTINATION, quote.destinationAddress.address)
-        }
 
     /**
      * Every itemised fee is priced in USD except the inbound one, the ZEC network fee of the deposit the wallet
@@ -134,42 +119,6 @@ class SwapkitSwapDataSourceTest {
             val quote = assertIs<SwapkitSwapQuote>(requestQuote())
 
             assertEquals(0, BigDecimal("3").compareTo(quote.providerFeesUsd))
-        }
-
-    @Test
-    fun aQuoteWithoutAShieldedDepositAddressIsUnusable() =
-        runBlocking<Unit> {
-            givenQuote(swap = swapResponse(shieldedMemo = null))
-            assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
-        }
-
-    @Test
-    fun aQuoteWithAnotherDepositHintIsUnusable() =
-        runBlocking<Unit> {
-            givenQuote(swap = swapResponse(txHint = "transfer"))
-            assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
-        }
-
-    @Test
-    fun aQuoteWithoutAMemoIsUnusable() =
-        runBlocking<Unit> {
-            givenQuote(swap = swapResponse(memo = " "))
-            assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
-        }
-
-    @Test
-    fun aMemoLongerThanAShieldedMemoIsUnusable() =
-        runBlocking<Unit> {
-            givenQuote(swap = swapResponse(memo = MEMO + "x".repeat(MAX_MEMO_BYTES)))
-            assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
-        }
-
-    @Test
-    fun aDepositAddressThatIsNotUnifiedIsUnusable() =
-        runBlocking<Unit> {
-            coEvery { walletSynchronizer.validateAddress(MAYA_UA) } returns AddressType.Transparent
-            givenQuote()
-            assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
         }
 
     /** A memo refunding elsewhere is a rejected quote that names Maya, so the mismatch sheet can report it. */
@@ -778,9 +727,11 @@ class SwapkitSwapDataSourceTest {
         shieldedMemo: SwapkitShieldedMemoDto? = SwapkitShieldedMemoDto(unifiedAddress = MAYA_UA),
         txHint: String = "transferWithMemo",
         memo: String = MEMO,
+        inboundAddress: String? = MAYA_VAULT,
     ) = SwapkitSwapResponseDto(
         swapId = "swap-id",
-        targetAddress = "t1sharedvault",
+        targetAddress = MAYA_VAULT,
+        inboundAddress = inboundAddress,
         memo = memo,
         shieldedMemo = shieldedMemo,
         txHint = txHint,
@@ -803,12 +754,12 @@ class SwapkitSwapDataSourceTest {
         )
 
     private companion object {
-        const val MAYA_UA = "u1mayavault"
+        const val MAYA_VAULT = "t1mayavault"
+        const val MAYA_UA = "u1mayamemo"
         const val REFUND = "u1refund"
         const val DESTINATION = "bc1qdestination"
         const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
         const val EXPIRATION = 1_800_000_000L
-        const val MAX_MEMO_BYTES = 512
         const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
         const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
         const val USDC_MEMO = "=:$ETH_USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"

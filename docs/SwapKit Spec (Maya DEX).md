@@ -1,7 +1,8 @@
 # SwapKit Spec (Maya DEX) — MOB-1396 implementation spec
 
-> **Status: implemented.** Describes the shipped design: Maya (via SwapKit) sells ZEC with a shielded memo
-> deposit to Maya's unified address, for Zashi, Keystone and Ledger accounts.
+> **Status: implemented.** Describes the shipped design: Maya (via SwapKit) sells ZEC with a two-output deposit,
+> the value to Maya's transparent vault and a zero-valued memo note to Maya's unified address, for Zashi,
+> Keystone and Ledger accounts.
 >
 > Companion to [SwapKit API (Maya DEX).md](SwapKit%20API%20%28Maya%20DEX%29.md) — that doc is the *external*
 > SwapKit/Maya API reference (endpoints, field shapes, live-verified quirks). **This** doc is the *internal*
@@ -78,11 +79,13 @@ Maya quote under Pay.
   `findSameAsset` (the same `assetId`, else a shared `providerAssetIds` entry), never by `assetId` alone.
   `subAssetFor(provider)` / `isServedBy(provider)` route a composite to each provider.
 - **`SwapkitSwapQuote`** — built from `/v3/quote` + `/v3/swap`. Exact input only. `depositAddress` is Maya's
-  unified address (`shieldedMemo.unifiedAddress`), `depositMemo` the swap memo, `swapId` and `trackingChainId`
+  transparent vault (`inboundAddress`), the address the value is paid to and the swap metadata saves;
+  `depositMemoAddress` is Maya's unified address (`shieldedMemo.unifiedAddress`), the target of the zero-valued
+  memo note; `depositMemo` is the swap memo; `swapId` and `trackingChainId`
   (`zcash`) are kept for tracking. `deadline` is the `/v3/swap` `expiration` (unix seconds, about 75 minutes
   out); a 75-minute fallback applies only if it is ever absent. Fees: see §5.
-- **`SwapQuote.depositMemo` / `swapId` / `trackingChainId`** — default to null; NEAR keeps a plain send with an
-  empty memo to its per-swap deposit address.
+- **`SwapQuote.depositMemo` / `depositMemoAddress` / `swapId` / `trackingChainId`** — default to null; NEAR keeps
+  a plain send with an empty memo to its per-swap deposit address.
 
 ---
 
@@ -109,8 +112,10 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
   `swap_asset_metadata_cache_flashnet_v1` for Flashnet, NEAR keeps `swap_asset_metadata_cache_v1`); the SwapKit
   source lists every provider's assets side by side, each naming its provider, so the aggregator merges them into
   composites with NEAR's.
-- Every SwapKit-routed provider sells ZEC with an exact input through a shielded memo deposit; there is no
-  plain-send path, and the shared vault `targetAddress` is never deposited to.
+- Every SwapKit-routed provider sells ZEC with an exact input through a two-output deposit: the value to the
+  shared transparent vault (`inboundAddress`) and a zero-valued memo note to the provider's unified address
+  (SwapKit's [Zcash shielded and unified addresses guide](https://docs.swapkit.dev/guides/chain-specific-guides/zcash-shielded-and-unified-addresses)).
+  Maya ignores a shielded deposit without the vault output; there is no single-send path.
 - **`requestQuotes`** — rejects a gift card link first, then requires ZEC as the origin of every provider's
   pair (exact input only). The providers asked (only providers whose catalog has the pair) are grouped by the two
   SwapKit identifiers of their pair, which are provider-independent, so normally there is one group; each group
@@ -125,7 +130,8 @@ One `SwapkitSwapDataSource(configs: List<SwapkitProviderConfig>, …)` serves ev
   when no provider answered at all does the request fail (mapped error code, else
   `SwapRouteNotFoundException`).
 - **Fail closed** with `SwapQuoteUnusableException` (generic quote error) when `txHint` is not
-  `transferWithMemo`, `shieldedMemo.unifiedAddress` is missing or not a **Unified** address, the memo is blank
+  `transferWithMemo`, `inboundAddress` is missing or not a plain **Transparent** address (`targetAddress` is never
+  a fallback), `shieldedMemo.unifiedAddress` is missing or not a **Unified** address, the memo is blank
   or over 512 bytes (`Memo.MAX_MEMO_LENGTH_BYTES`), the memo is not a swap instruction, or no slippage floor
   (`expectedBuyAmountMaxSlippage`) is given.
 - **Memo guard** (`requireSwapkitMemoMatchesRequest`, security) — the memo
@@ -162,10 +168,9 @@ it is asked in the same `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING",
 `FLASHNET` alone is Flashnet's. The rest of this section describes it in that state.
 
 - **Safety.** A Flashnet quote goes through exactly Maya's checks: `/v3/swap` must answer `txHint:
-  "transferWithMemo"` with a `shieldedMemo.unifiedAddress` and a memo that fits a shielded output, and the memo
-  guard must accept the asset, the destination, the wallet's unified refund address and the slippage floor.
-  Anything else makes Flashnet's quote unusable for that request; `targetAddress` (transparent or not ZEC) is
-  never deposited to. Flashnet has no known memo short codes, so its memo must name the buy asset by its
+  "transferWithMemo"` with a transparent `inboundAddress`, a `shieldedMemo.unifiedAddress` and a memo that fits
+  a shielded output, and the memo guard must accept the asset, the destination, the wallet's unified refund
+  address and the slippage floor. Anything else makes Flashnet's quote unusable for that request. Flashnet has no known memo short codes, so its memo must name the buy asset by its
   identifier, a contract suffix or a bare `CHAIN.TICKER` the catalog lists once. The precision of its memo
   amounts is unconfirmed, so `memoAmountDecimals` is `null` and the guard fails closed: after the asset and
   address checks (a memo paying elsewhere is still a mismatch) every Flashnet quote is unusable, because a wrong
@@ -173,8 +178,8 @@ it is asked in the same `/v3/quote` as Maya (`providers: ["MAYACHAIN_STREAMING",
 - **What happens today.** With the wallet's `u1…` address as `sourceAddress`, SwapKit returns no Flashnet route,
   so Flashnet has no entry and the user sees NEAR and Maya as before. With a transparent source Flashnet does
   route, but `/v3/swap` fails (`quoteError "Unknown Error"`); the wallet never quotes from a transparent source
-  anyway. Flashnet's `/v3/swap` shape for a shielded source is unknown; if it ever answers without a shielded
-  memo deposit, its quote stays unusable rather than offered. A failing Flashnet catalog never hides Maya's or
+  anyway. Flashnet's `/v3/swap` shape for a shielded source is unknown; if it ever answers without a vault and a
+  memo note address, its quote stays unusable rather than offered. A failing Flashnet catalog never hides Maya's or
   NEAR's assets.
 - **Asset filter (product choice).** Tokenized stocks are left out of Flashnet's offer: every `HOOD.*` asset
   (the Robinhood chain: tokenized stocks, ETFs and memecoins, plus `HOOD.ETH`/`HOOD.USDG`) and the Solana xStocks,
@@ -236,17 +241,29 @@ row. `meta.affiliateFee` and the affiliate fee entries are 0 today.
 - **Addresses.** Every quote source asked uses `AccountDataSource.requestNextShieldedAddress()` (a fresh unified
   address) as the ZEC side: the refund of a swap from ZEC, the destination of a swap into ZEC. NEAR and SwapKit
   each resolve their own; the providers of one SwapKit request share that request's address.
-- **`CreateSwapProposalUseCase`** — clears the Zashi, Keystone and Ledger proposals, then builds
-  `ZecSend(destination = depositAddress, amount = exact amountIn, memo = Memo(depositMemo ?: ""))` through the
-  selected account's pipeline (`ZashiProposalRepository`, `KeystoneProposalRepository` + PCZT,
-  `LedgerProposalPipeline` + PCZT). For Maya the destination is `WalletAddress.Unified`; the SDK pays a unified
-  address through its Orchard receiver, the only one a Ledger signs (Ledger refuses Sapling outputs). The memo
-  travels in the proposal, so it reaches the Keystone PCZT and the Ledger. A printable-ASCII memo needs Ledger
-  Zcash app 3.9.2 or later; an older app surfaces as the existing app-too-old error.
+- **`CreateSwapProposalUseCase`** — clears the Zashi, Keystone and Ledger proposals, then builds the deposit
+  through the selected account's pipeline (`ZashiProposalRepository`, `KeystoneProposalRepository` + PCZT,
+  `LedgerProposalPipeline` + PCZT):
+  - a quote without `depositMemoAddress` (NEAR):
+    `ZecSend(destination = depositAddress, amount = exact amountIn, memo = Memo(depositMemo ?: ""))`, unchanged;
+  - a quote with one (Maya, exact input only): the two-payment ZIP-321 request of `SwapMemoNoteDepositRequest`,
+    built with the ZIP-321 library, `address.1` = the vault with `amount.1` = the exact input and no memo,
+    `address.2` = Maya's unified address with `amount.2=0` and `memo.2` = the base64url swap memo, proposed with
+    `proposeFulfillingPaymentUri` (`createExactInputMemoNoteSwapProposal`). The proposal is an
+    `ExactInputSwapTransactionProposal` whose destination and amount are the vault payment and whose `memoNote`
+    is the memo note, both read back from the request handed to the SDK. librustzcash accepts a zero-valued
+    payment to a shielded recipient. Since NU6.3 it builds every payment to an Orchard receiver in the Ironwood
+    bundle (the Orchard turnstile), so the memo note is an Ironwood output; whether Maya reads the memo of an
+    Ironwood output is an open question with SwapKit/Maya and is not worked around.
+
+  The memo travels in the proposal, so it reaches the Keystone PCZT and the Ledger. A printable-ASCII memo needs
+  Ledger Zcash app 3.9.2 or later; an older app surfaces as the existing app-too-old error.
 - **`SelectSwapProviderUseCase`** — Comparison tap: clears every proposal, selects the provider, rebuilds the
   proposal for the newly shown quote, with the same error routing as a quote request.
 - **Confirm gating** (`SwapQuoteVM` / `SwapQuoteVMMapper`) — only a proposal that pays the shown quote
-  (`SwapTransactionProposal.pays`: same provider, deposit address and exact input) is used for totals and
+  (`SwapTransactionProposal.pays`: same provider, deposit address and exact input; for a quote with a memo note
+  address, no memo on the vault output and a memo note of zero ZEC to that address carrying exactly the deposit
+  memo, for any other quote no memo note and the same memo) is used for totals and
   fees; Confirm is enabled only with it and shows loading while it is being built. A swap into ZEC needs no
   proposal.
 - **Deadline** (`ExpiredSwapQuoteGuardUseCase`) — checked when Confirm is pressed and again before a Keystone or
@@ -272,13 +289,16 @@ without a refunded amount shows no refunded amount row.
   deposit address otherwise (NEAR). Records are added/replaced, updated and merged across metadata files by
   `swapKey`.
 - **Write.** `ProcessSwapTransactionUseCase` saves a Maya swap with the last transaction id of the submit result
-  (the one paying the deposit address), the tracking chain id, swap id, slippage, deadline, affiliate fee, amount
+  (the one paying the deposit address; both outputs of the two-output deposit are in that one transaction), the
+  vault as its deposit address, the tracking chain id, swap id, slippage, deadline, affiliate fee, amount
   sent, destination and refund addresses, both quote-time USD values, both asset identifiers and the quoted amount
   received. A Maya swap without a created transaction
   is not saved — nothing could track it.
 - **Lookup.** A transaction's swap is matched by `depositTxId` first; a swap without one by deposit address,
   except for a provider with a shared deposit address. `GetSwapStatusUseCase`, the transaction detail and the
-  activity status updater all key on `swapKey`.
+  activity status updater all key on `swapKey`. The transaction detail shows such a swap's saved deposit address
+  (the vault) as its deposit address rather than the transaction's displayed recipient, which may be the memo
+  note's unified address; the deposit's memo row still shows the swap memo.
 - **Status.** `/track {hash, chainId: "zcash"}`; an unknown hash answers `txNotFound`. The transaction id is the
   SDK's `txIdString()`, i.e. display (explorer) byte order. `/track` echoes no quote, so `maxSlippage`,
   `amountInFee` (the saved total fees in ZEC, else the affiliate fee), `timestamp` and `deadline` come from the
@@ -329,8 +349,12 @@ without a refunded amount shows no refunded amount row.
 ## 9. Open points
 
 - **Ledger Orchard receiver** — the receiver choice for a unified address is made by the SDK's proposal builder,
-  which prefers Orchard. Confirm on a device that a Maya deposit from a Ledger account signs without
-  `SaplingPresent`.
+  which prefers Orchard (since NU6.3, Ironwood). Confirm on a device that a Maya deposit from a Ledger account
+  signs without `SaplingPresent`.
+- **Hardware signers and the two-output deposit** — confirm on a device that Keystone and the Ledger Zcash app
+  sign a transaction with a transparent output to the vault plus a zero-valued shielded memo output.
+- **Memo note in the Ironwood bundle** — confirm with SwapKit/Maya that Maya reads the memo of the zero-valued
+  note now that it is an Ironwood output rather than an Orchard one.
 - **Transaction id byte order** — the app sends the display-order id to `/track`; confirm with a real deposit
   that SwapKit resolves it.
 - **Refund semantics** — the memo refund is the wallet's unified address; confirm with SwapKit how a refund to a
@@ -341,7 +365,7 @@ without a refunded amount shows no refunded amount row.
   resolves a bare or shortened token to its deepest pool.
 - **Tie-breaker** for identical "You get" amounts and persistence of a manual provider choice across swaps.
 - **Flashnet shielded flow** — SwapKit has been asked how Flashnet sells shielded ZEC; until a `u1…` source gets
-  a Flashnet route whose `/v3/swap` returns a shielded memo deposit, Flashnet stays off (§3a). Its memo format is
+  a Flashnet route whose `/v3/swap` returns a vault and a memo note address, Flashnet stays off (§3a). Its memo format is
   assumed to follow Maya's; its amount precision must be confirmed and set before any Flashnet quote can pass.
 
 ---
@@ -352,5 +376,6 @@ without a refunded amount shows no refunded amount row.
 - Linear **MOB-1396** + Figma `191-17420`.
 - Codebase: `SwapkitSwapDataSource.kt`, `SwapkitProviderConfig.kt`, `SwapkitSwapMemo.kt`,
   `SwapAggregatorRepository.kt`, `SwapkitSwapRepositoryImpl.kt`, `SwapAssetCatalog.kt`,
-  `CreateSwapProposalUseCase.kt`, `SelectSwapProviderUseCase.kt`, `ExpiredSwapQuoteGuardUseCase.kt`,
-  `ProcessSwapTransactionUseCase.kt`, `MetadataRepository.kt`.
+  `CreateSwapProposalUseCase.kt`, `SwapMemoNoteDepositRequest.kt`, `ProposalDataSource.kt`,
+  `SelectSwapProviderUseCase.kt`, `ExpiredSwapQuoteGuardUseCase.kt`, `ProcessSwapTransactionUseCase.kt`,
+  `MetadataRepository.kt`.

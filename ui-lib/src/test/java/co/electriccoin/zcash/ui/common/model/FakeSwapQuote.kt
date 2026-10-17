@@ -26,8 +26,10 @@ class FakeSwapQuote(
     override val provider: SwapProvider = SwapProvider.NEAR,
     override val depositMemo: String? = null,
     override val deadline: Instant = Instant.DISTANT_FUTURE,
+    depositMemoAddress: String? = null,
 ) : SwapQuote {
     override val depositAddress: SwapAddress = DynamicSwapAddress(depositAddress)
+    override val depositMemoAddress: SwapAddress? = depositMemoAddress?.let { DynamicSwapAddress(it) }
     override val destinationAddress: SwapAddress = DynamicSwapAddress(destinationAddress)
     override val refundAddress: SwapAddress = DynamicSwapAddress(refundAddress)
     override val zecExchangeRate: BigDecimal = BigDecimal.ONE

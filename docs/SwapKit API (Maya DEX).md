@@ -5,7 +5,7 @@
 > [SwapKit Spec (Maya DEX).md](SwapKit%20Spec%20%28Maya%20DEX%29.md).
 >
 > Everything below is sourced from SwapKit's public docs **and verified against the live production API**
-> (`/tokens`, `/price`, `/v3/quote`, `/v3/swap`, `/track`, the last verification on 2026-10-14 with
+> (`/tokens`, `/price`, `/v3/quote`, `/v3/swap`, `/track`, the last verification on 2026-10-17 with
 > `disableBuildTx`, so no funds moved). Cross-check the OpenAPI (`https://api.swapkit.dev/docs/json`) if
 > shapes change.
 
@@ -13,13 +13,18 @@
 > - **Quote/route provider id is `MAYACHAIN_STREAMING`, not `MAYACHAIN`.** `MAYACHAIN` is only the
 >   `/tokens?provider=` namespace; `providers:["MAYACHAIN"]` on `/v3/quote` returns `noRoutesFound`.
 > - **Maya is live for shielded ZEC, selling ZEC only.** With `sourceAddress` = the wallet's unified `u1…`
->   address, `/v3/swap` returns a `shieldedMemo` with Maya's own unified address and `txHint:
->   "transferWithMemo"`: the deposit is a **shielded send to that unified address carrying the swap memo as the
->   shielded memo** (§7). The wallet does not use Maya to buy ZEC.
+>   address, `/v3/swap` returns `inboundAddress` (Maya's transparent vault), a `shieldedMemo` with Maya's own
+>   unified address and `txHint: "transferWithMemo"`: the deposit is **one transaction with two outputs**, the
+>   value to the vault without a memo and a **zero-valued shielded note to that unified address carrying the swap
+>   memo** (§7, per SwapKit's
+>   [Zcash shielded and unified addresses guide](https://docs.swapkit.dev/guides/chain-specific-guides/zcash-shielded-and-unified-addresses)).
+>   The wallet does not use Maya to buy ZEC.
 > - **The memo puts the wallet's unified address in as the refund address** (§7), so refunds go back to the
 >   shielded wallet.
-> - **`targetAddress` / `inboundAddress` are Maya's shared transparent vault.** Never deposit there: a
->   transparent send carries no memo, so Maya would get no swap instruction.
+> - **`inboundAddress` (also echoed as `targetAddress`) is Maya's shared transparent vault, and the deposit's
+>   value must go there.** Maya skips a shielded transaction without a nonzero transparent output to its vault:
+>   a single shielded send to the unified address, the shape the app built until 2026-10-17, was ignored on
+>   mainnet. The memo note never carries value.
 > - **`/track` is keyed by `{hash, chainId: "zcash"}`** of the deposit transaction; `{depositAddress}` answers
 >   `404 depositChannelNotFound` because the vault is shared (§8).
 > - **No price on `/tokens`**; quote `meta.assets[].price` carries quote-time USD, `POST /price` the list prices.
@@ -260,14 +265,31 @@ build from shielded notes, so the app builds and signs the ZEC deposit itself th
 |---|---|---|
 | `swapId` | string | Id of the swap; kept for tracking and support |
 | `routeId`, `quoteCreatedAt`, `createdAt` | | Echo of the route and timestamps |
-| `shieldedMemo` | object | **`unifiedAddress`** — Maya's unified address (178 chars, Orchard + Sapling receivers), the deposit target; `uivk` — its incoming viewing key |
-| `memo` | string | **The swap instruction**, sent as the shielded memo of the deposit (about 238–246 bytes) |
-| `txHint` | string | `"transferWithMemo"` — a send carrying `memo` |
-| `targetAddress` / `inboundAddress` | string | Maya's **shared transparent vault**. Not used: never deposit there |
+| `inboundAddress` | string | Maya's **shared transparent vault** (`t1…`/`t3…`): the deposit's value, `sellAmount` in zatoshi, is paid here without a memo. Required: no quote is offered without it |
+| `targetAddress` | string | The same vault, echoed; never read as a fallback for `inboundAddress` |
+| `shieldedMemo` | object | **`unifiedAddress`** — Maya's unified address (178 chars, Orchard + Sapling receivers), the target of the zero-valued memo note; `uivk` — its incoming viewing key |
+| `memo` | string | **The swap instruction**, carried by the zero-valued memo note (about 238–246 bytes) |
+| `txHint` | string | `"transferWithMemo"` — a transfer to the vault plus a memo note |
 | `expiration` | number | Unix seconds after which the deposit is no longer honoured (about 75 min out) |
 | `sellAmount`, `expectedBuyAmount`, `expectedBuyAmountMaxSlippage`, `totalSlippageBps`, `fees`, `legs`, `meta`, `providers`, `warnings`, `estimatedTime` | | Carried over from the quote for final confirmation |
 
 With a transparent `t1…` source there is **no** `shieldedMemo`; the app always quotes with a unified address.
+For a unified source the response carries **no `tx`**.
+
+Live response, 2026-10-17 (`ZEC.ZEC` → `ETH.USDC`, `sellAmount` 0.002, `u1…` source, `disableBuildTx`):
+
+```json
+{
+  "swapId": "5fe79526-6956-4a51-929b-21f7b0088e0d",
+  "inboundAddress": "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r",
+  "targetAddress": "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r",
+  "shieldedMemo": { "unifiedAddress": "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vnr90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582", "uivk": "uivk14t7z…" },
+  "memo": "=:ETH.USDC:0x5290…9EE7/<wallet u1…>:213858300/3/0:_/nc:15/0",
+  "txHint": "transferWithMemo",
+  "sellAmount": "0.002",
+  "expiration": "1792266940"
+}
+```
 
 Common errors: `insufficientBalance`, `unableToBuildTransaction`, `invalidRoute` (dummy/placeholder
 addresses), `invalidSourceAddress` / `invalidDestinationAddress`, plus quote expiry (re-quote after about
@@ -293,10 +315,29 @@ memo.
 
 ### Signing the deposit
 
-`ZecSend(destination = Unified(shieldedMemo.unifiedAddress), amount = exact sellAmount, memo = memo)`, built by
-the Zashi, Keystone (PCZT) or Ledger pipeline. The SDK pays a unified address through its Orchard receiver;
-a Ledger refuses Sapling outputs, so Orchard is required there. A printable-ASCII memo needs Ledger Zcash
-app 3.9.2 or later.
+One transaction with two outputs, proposed from a two-payment ZIP-321 request (`SwapMemoNoteDepositRequest`,
+built with the ZIP-321 library) through `proposeFulfillingPaymentUri`, by the Zashi, Keystone (PCZT) or Ledger
+pipeline:
+
+```
+zcash:?address.1=<inboundAddress>&amount.1=<sellAmount>&address.2=<shieldedMemo.unifiedAddress>&amount.2=0&memo.2=<base64url(memo)>
+```
+
+1. **Value** — the exact `sellAmount` to `inboundAddress`, without a memo (a transparent output cannot carry one).
+2. **Memo note** — zero ZEC to `shieldedMemo.unifiedAddress`, carrying `memo`. librustzcash allows a
+   zero-valued payment to a shielded recipient; only a zero-valued transparent output is rejected.
+
+Before signing and again before broadcast the app checks that the proposal is exactly these two payments of
+the selected quote (`pays`). A printable-ASCII memo needs Ledger Zcash app 3.9.2 or later.
+
+Open questions:
+
+- **Ironwood.** Since NU6.3 librustzcash builds every payment to an Orchard receiver in the Ironwood bundle
+  (the Orchard turnstile of `zcash_client_backend` input selection), so the memo note is an Ironwood output,
+  not an Orchard one. Whether Maya reads the memo of an Ironwood output is still to be confirmed with
+  SwapKit/Maya; the app does not work around it.
+- **Hardware signers.** Whether Keystone and the Ledger Zcash app sign a transaction with a transparent output
+  plus a zero-valued shielded memo output is not yet verified on a device.
 
 ### Example request
 
@@ -321,7 +362,8 @@ provider whose route the `/v3/quote` returned.
 | `SwapQuote` field | Source for Maya |
 |---|---|
 | `originAsset` / `destinationAsset` | ✅ request (ZEC + the selected asset) |
-| `depositAddress` | ✅ `/v3/swap` `shieldedMemo.unifiedAddress`, validated as a Unified address |
+| `depositAddress` | ✅ `/v3/swap` `inboundAddress`, validated as a plain Transparent address (the value output) |
+| `depositMemoAddress` | ✅ `/v3/swap` `shieldedMemo.unifiedAddress`, validated as a Unified address (the memo note) |
 | `depositMemo` | ✅ `/v3/swap` `memo` |
 | `swapId` | ✅ `/v3/swap` `swapId` |
 | `destinationAddress` / `refundAddress` | ✅ request inputs, checked against the memo |
@@ -494,7 +536,7 @@ single-hop Maya ZEC→token swap expect one leg.
 | **Outbound fee** | Network-specific, scales with congestion |
 | **Markup** | None — SwapKit passes Maya's native fees through transparently |
 | **Swap modes** | **Exact-input only** (`sellAmount` → `expectedBuyAmount`); no exact-output (see §6) |
-| **Zcash** | ✅ Shielded ZEC sold via a memo deposit to Maya's unified address (§7); `ZEC.ZEC`, chain id `zcash` |
+| **Zcash** | ✅ Shielded ZEC sold via a two-output deposit: the value to Maya's transparent vault and a zero-valued memo note to Maya's unified address (§7); `ZEC.ZEC`, chain id `zcash` |
 | Other chains | BTC (Taproot+), ETH/ERC-20, BSC/BEP-20, DASH, KUJI/USK, Arbitrum, Radix (XRD) |
 
 Maya's predictable, tight fee band is one reason it's an attractive second route for ZEC.
@@ -512,8 +554,8 @@ funds moved). The app keeps Flashnet's config but does not query it until SwapKi
 | **Swap** | `/v3/swap` of a ZEC→BTC Flashnet route from a `t1…` source fails with `quoteError "Unknown Error"`. No `shieldedMemo` or memo has been seen yet; a BTC→ZEC swap answered `txHint: "simpleTransfer"` to a `bc1p…` target. |
 | **Zcash** | Shielded flow unconfirmed; SwapKit has been asked. |
 
-Once enabled, the app treats Flashnet like Maya: a quote is offered only when `/v3/swap` returns a shielded deposit
-unified address and a memo that passes the memo guard; `targetAddress` is never deposited to. Its memo amount
+Once enabled, the app treats Flashnet like Maya: a quote is offered only when `/v3/swap` returns a transparent
+`inboundAddress`, a unified memo note address and a memo that passes the memo guard. Its memo amount
 precision is unconfirmed, so the guard rejects every Flashnet quote until it is configured. Tokenized stocks
 (`HOOD.*` and the Solana xStocks) are left out of the wallet's offer by product choice.
 
@@ -629,15 +671,19 @@ NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); 
 
 ## 14. Open questions
 
-- **Ledger receiver** — confirm on a device that the SDK pays Maya's unified address through its Orchard
-  receiver for a Ledger account (a Sapling output fails with `SaplingPresent`).
+- **Ledger receiver** — confirm on a device that the SDK pays the memo note to Maya's unified address through
+  its Orchard (since NU6.3, Ironwood) receiver for a Ledger account (a Sapling output fails with `SaplingPresent`).
+- **Memo note in the Ironwood bundle** — since NU6.3 the zero-valued memo note is an Ironwood output, not an
+  Orchard one (§7); confirm with SwapKit/Maya that Maya reads its memo.
+- **Hardware signers** — confirm Keystone and the Ledger Zcash app sign a transparent output plus a zero-valued
+  shielded memo output (§7).
 - ~~**Transaction id byte order**~~ — resolved 2026-10-15: `/track` resolves the display-order id the SDK's
   `txIdString()` produces, as a real mined Maya deposit showed (§8).
 - **Refunds to a unified address** — confirm with SwapKit how a refund to the memo's unified address is paid.
 - **Memo short codes** — the app maps Maya's documented short names plus the live `c`; any other short code is
   rejected until mapped.
 - **Tie-breaker** — when Maya and NEAR return identical "You get", which one is selected by default.
-- **Flashnet shielded flow** — whether Flashnet can sell ZEC from a `u1…` source with a shielded memo deposit,
+- **Flashnet shielded flow** — whether Flashnet can sell ZEC from a `u1…` source with a memo note deposit,
   and its memo format and amount precision (§11a).
 - **Tor latency** — the quote→swap path is two sequential round-trips over the Tor-aware client.
 
@@ -648,6 +694,7 @@ NEAR is `SwapRepositoryImpl` over `NearSwapDataSource` (one quote per request); 
 - [SwapKit API — Quote and Swap implementation flow](https://docs.swapkit.dev/swapkit-api/quote-and-swap-implementation-flow)
 - [SwapKit API — `/track`](https://docs.swapkit.dev/swapkit-api/track-request-the-status-of-a-swap)
 - [SwapKit API — Swap Types](https://docs.swapkit.dev/swapkit-api/swap-types)
+- [SwapKit — Zcash shielded and unified addresses](https://docs.swapkit.dev/guides/chain-specific-guides/zcash-shielded-and-unified-addresses)
 - [SwapKit — Maya Protocol](https://swapkit.dev/maya-protocol/)
 - [SwapKit docs — full export](https://docs.swapkit.dev/llms-full.txt)
 - Authoritative schema (verify field names): `https://api.swapkit.dev/docs/json`

@@ -33,10 +33,19 @@ interface SwapQuote {
     val slippage: BigDecimal
 
     /**
-     * The memo the ZEC deposit to [depositAddress] must carry, or null when the deposit is a plain send. A
-     * provider that requires it identifies the swap by this memo alone.
+     * The memo the ZEC deposit must carry, or null when the deposit is a plain send. A provider that requires it
+     * identifies the swap by this memo alone. It rides on the deposit to [depositAddress], or, when
+     * [depositMemoAddress] is set, on a separate zero-valued note to that address.
      */
     val depositMemo: String?
+        get() = null
+
+    /**
+     * The address of the zero-valued shielded note that carries [depositMemo], or null when the memo, if any, rides
+     * on the deposit to [depositAddress] itself. When set, the deposit is one transaction with two outputs: the
+     * exact input to [depositAddress] without a memo, and the memo note to this address, which never carries value.
+     */
+    val depositMemoAddress: SwapAddress?
         get() = null
 
     /** The provider's id of this swap, when it has one besides the deposit address. */

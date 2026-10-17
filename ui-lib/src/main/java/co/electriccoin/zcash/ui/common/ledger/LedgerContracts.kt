@@ -44,6 +44,17 @@ interface LedgerProposalPipeline {
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactInputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactInputSwapTransactionProposal
 
+    /**
+     * Creates the two-output exact input deposit of [quote] from [zip321Uri], the request of
+     * [co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest]: the value to the quote's deposit
+     * address and a zero-valued memo note to its [SwapQuote.depositMemoAddress].
+     */
+    @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
+    suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote
+    ): ExactInputSwapTransactionProposal
+
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactOutputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactOutputSwapTransactionProposal
 

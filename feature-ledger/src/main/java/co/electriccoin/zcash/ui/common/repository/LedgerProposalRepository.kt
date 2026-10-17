@@ -183,6 +183,18 @@ class LedgerProposalRepositoryImpl(
             )
         }
 
+    override suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        createProposalInternal {
+            proposalDataSource.createExactInputMemoNoteProposal(
+                account = accountDataSource.getSelectedAccount(),
+                zip321Uri = zip321Uri,
+                quote = quote
+            )
+        }
+
     override suspend fun createExactOutputSwapProposal(
         zecSend: ZecSend,
         quote: SwapQuote,

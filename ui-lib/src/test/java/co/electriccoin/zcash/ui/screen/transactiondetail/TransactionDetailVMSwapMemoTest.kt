@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.transactiondetail
 
 import cash.z.ecc.android.sdk.model.TransactionId
+import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuoteStatus
@@ -38,7 +39,8 @@ import kotlin.test.assertTrue
 
 /**
  * The swap detail shows the memo of the deposit transaction, the swap instruction of a memo deposit such as
- * Maya's, and a tap copies it; a swap whose deposit carries no memo, such as a NEAR swap, shows none.
+ * Maya's, and a tap copies it; a swap whose deposit carries no memo, such as a NEAR swap, shows none. A Maya swap's
+ * deposit address is the vault saved with it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionDetailVMSwapMemoTest {
@@ -80,11 +82,52 @@ class TransactionDetailVMSwapMemoTest {
             assertEquals(emptyList(), swapInfo(memos = emptyList()).memo.memos)
         }
 
-    private fun TestScope.swapInfo(memos: List<String>?): SendSwapState {
+    /**
+     * A two-output Maya deposit shows the vault its value went to, saved with the swap, as its deposit address,
+     * never the transaction's displayed recipient, which may be the memo note's unified address.
+     */
+    @Test
+    fun aSharedDepositSwapShowsTheSavedVaultAsItsDepositAddress() =
+        runTest {
+            val info =
+                swapInfo(
+                    memos = listOf(MEMO),
+                    recipient = WalletAddress.Unified.new("u1mayamemo"),
+                    depositAddress = "t1mayavault"
+                )
+
+            info.onDepositAddressClick()
+
+            verify(exactly = 1) { copyToClipboard(value = "t1mayavault") }
+        }
+
+    /** A NEAR swap's deposit address stays the transaction's recipient, as before. */
+    @Test
+    fun aNearSwapShowsTheTransactionRecipientAsItsDepositAddress() =
+        runTest {
+            val info =
+                swapInfo(
+                    memos = null,
+                    recipient = WalletAddress.Transparent.new("t1neardeposit"),
+                    provider = "near",
+                    depositAddress = "t1saved"
+                )
+
+            info.onDepositAddressClick()
+
+            verify(exactly = 1) { copyToClipboard(value = "t1neardeposit") }
+        }
+
+    private fun TestScope.swapInfo(
+        memos: List<String>?,
+        recipient: WalletAddress? = null,
+        provider: String = "maya",
+        depositAddress: String = "t1mayavault",
+    ): SendSwapState {
         val swapMetadata =
             TransactionSwapMetadata(
-                depositAddress = "u1mayavault",
-                provider = "maya",
+                depositAddress = depositAddress,
+                provider = provider,
                 totalFees = Zatoshi(0),
                 totalFeesUsd = BigDecimal.ZERO,
                 lastUpdated = Instant.ofEpochSecond(1_700_000_000),
@@ -120,7 +163,7 @@ class TransactionDetailVMSwapMemoTest {
                         metadata = swapMetadata
                     ),
                 reloadHandle = mockk(relaxed = true),
-                recipient = null,
+                recipient = recipient,
             )
         val vm =
             TransactionDetailVM(

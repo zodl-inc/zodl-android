@@ -11,6 +11,8 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
+import co.electriccoin.zcash.ui.common.datasource.SwapDepositPayment
+import co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
@@ -41,6 +43,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -64,6 +67,22 @@ class CreateSwapProposalUseCaseTest {
             destinationAddress = "destination",
             refundAddress = "refund",
             provider = SwapProvider.MAYA
+        )
+
+    private val memoNoteQuote =
+        FakeSwapQuote(
+            originAsset = SwapAssetTestFixture.zecAsset(),
+            destinationAsset = SwapAssetTestFixture.asset(),
+            mode = SwapMode.EXACT_INPUT,
+            amountIn = BigDecimal(MEMO_NOTE_AMOUNT),
+            amountInFormatted = BigDecimal("0.002"),
+            amountOutFormatted = BigDecimal.ONE,
+            depositAddress = VAULT,
+            destinationAddress = "destination",
+            refundAddress = "refund",
+            provider = SwapProvider.MAYA,
+            depositMemo = MEMO,
+            depositMemoAddress = MAYA_UA
         )
 
     private val zashiProposal = MutableStateFlow<TransactionProposal?>(null)
@@ -253,6 +272,152 @@ class CreateSwapProposalUseCaseTest {
             verify(exactly = 0) { navigationRouter.backTo(any()) }
         }
 
+    /**
+     * A quote with a memo note address is proposed from the two-payment ZIP-321 request, its value to the vault and
+     * a zero-valued note carrying its memo to its unified address, through the selected account's pipeline; never
+     * as a single send.
+     */
+    @Test
+    fun aMemoNoteQuoteOfAZashiAccountIsProposedFromTheTwoPaymentRequest() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+
+            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+
+            coVerify(exactly = 1) {
+                zashiProposalRepository.createExactInputMemoNoteSwapProposal(
+                    match { it.isMemoNoteRequestOf(memoNoteQuote) },
+                    memoNoteQuote
+                )
+            }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactInputSwapProposal(any(), any()) }
+        }
+
+    @Test
+    fun aMemoNoteQuoteOfAKeystoneAccountIsProposedFromTheTwoPaymentRequestWithItsPczt() =
+        runBlocking {
+            val useCase = useCase(mockk<KeystoneAccount>())
+
+            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+
+            coVerifyOrder {
+                keystoneProposalRepository.createExactInputMemoNoteSwapProposal(
+                    match { it.isMemoNoteRequestOf(memoNoteQuote) },
+                    memoNoteQuote
+                )
+                keystoneProposalRepository.createPCZTFromProposal()
+            }
+            coVerify(exactly = 0) { keystoneProposalRepository.createExactInputSwapProposal(any(), any()) }
+        }
+
+    @Test
+    fun aMemoNoteQuoteOfALedgerAccountIsProposedFromTheTwoPaymentRequestWithItsPczt() =
+        runBlocking {
+            val useCase = useCase(mockk<LedgerAccount>())
+
+            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+
+            coVerifyOrder {
+                ledgerProposalPipeline.createExactInputMemoNoteSwapProposal(
+                    match { it.isMemoNoteRequestOf(memoNoteQuote) },
+                    memoNoteQuote
+                )
+                ledgerProposalPipeline.createPCZTFromProposal()
+            }
+            coVerify(exactly = 0) { ledgerProposalPipeline.createExactInputSwapProposal(any(), any()) }
+        }
+
+    /** A quote without a memo note address, such as NEAR's, keeps its single send carrying its memo. */
+    @Test
+    fun aQuoteWithoutAMemoNoteAddressKeepsItsSingleSend() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            val nearQuote =
+                FakeSwapQuote(
+                    originAsset = SwapAssetTestFixture.zecAsset(),
+                    destinationAsset = SwapAssetTestFixture.asset(),
+                    mode = SwapMode.EXACT_INPUT,
+                    amountIn = BigDecimal("100"),
+                    amountInFormatted = BigDecimal.ONE,
+                    amountOutFormatted = BigDecimal.ONE,
+                    depositAddress = "deposit",
+                    destinationAddress = "destination",
+                    refundAddress = "refund",
+                    provider = SwapProvider.NEAR,
+                    depositMemo = "near-memo"
+                )
+
+            assertTrue(useCase(nearQuote, mockk(relaxed = true)))
+
+            coVerify(exactly = 1) {
+                zashiProposalRepository.createExactInputSwapProposal(
+                    match {
+                        it.destination.address == "deposit" &&
+                            it.amount == Zatoshi(100) &&
+                            it.memo.value == "near-memo"
+                    },
+                    nearQuote
+                )
+            }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
+        }
+
+    /** A memo note deposit pays an exact input only; any other mode fails without proposing anything. */
+    @Test
+    fun aMemoNoteQuoteWithAnExactOutputIsNeverProposed() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            val exactOutput =
+                FakeSwapQuote(
+                    originAsset = SwapAssetTestFixture.zecAsset(),
+                    destinationAsset = SwapAssetTestFixture.asset(),
+                    mode = SwapMode.EXACT_OUTPUT,
+                    amountIn = BigDecimal(MEMO_NOTE_AMOUNT),
+                    amountInFormatted = BigDecimal("0.002"),
+                    amountOutFormatted = BigDecimal.ONE,
+                    depositAddress = VAULT,
+                    destinationAddress = "destination",
+                    refundAddress = "refund",
+                    provider = SwapProvider.MAYA,
+                    depositMemo = MEMO,
+                    depositMemoAddress = MAYA_UA
+                )
+
+            assertFalse(useCase(exactOutput, mockk(relaxed = true)))
+
+            coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
+        }
+
+    @Test
+    fun aMemoNoteProposalPayingTheQuoteIsBuilt() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            zashiProposal.value =
+                ExactInputSwapTransactionProposal(
+                    destination = WalletAddress.Transparent.new(VAULT),
+                    amount = Zatoshi(MEMO_NOTE_AMOUNT),
+                    memo = Memo(""),
+                    proposal = mockk<Proposal>(relaxed = true),
+                    quote = memoNoteQuote,
+                    memoNote = SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = MEMO),
+                )
+
+            assertTrue(useCase.isBuilt(memoNoteQuote))
+        }
+
+    private fun String.isMemoNoteRequestOf(quote: FakeSwapQuote): Boolean =
+        SwapMemoNoteDepositRequest.payments(this, ParserContext.MAINNET) ==
+            listOf(
+                SwapDepositPayment(
+                    address = quote.depositAddress.address,
+                    amount = Zatoshi(quote.amountIn.toLong()),
+                    memo = null
+                ),
+                SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = quote.depositMemo),
+            )
+
     private suspend fun useCase(account: WalletAccount): CreateSwapProposalUseCase {
         coEvery { accountDataSource.getSelectedAccount() } returns account
         val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
@@ -276,4 +441,13 @@ class CreateSwapProposalUseCaseTest {
             proposal = mockk<Proposal>(relaxed = true),
             quote = quote,
         )
+
+    private companion object {
+        const val MEMO_NOTE_AMOUNT = 200_000L
+        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+        const val MAYA_UA =
+            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
+                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+        const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
+    }
 }

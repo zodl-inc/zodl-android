@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus.EXPIRED
 import co.electriccoin.zcash.ui.common.model.SwapStatus.FAILED
 import co.electriccoin.zcash.ui.common.model.SwapStatus.INCOMPLETE_DEPOSIT
@@ -163,6 +164,17 @@ class TransactionDetailVM(
         navigationRouter.forward(TransactionNote(transactionDetailArgs.transactionId))
     }
 
+    /**
+     * The address a swap's deposit paid: for a provider with a shared deposit address, the one saved with the swap,
+     * the vault its value went to, as the transaction's displayed recipient may be the memo note's address of a
+     * two-output deposit; for every other provider the transaction's recipient.
+     */
+    private fun DetailedTransactionData.swapDepositAddress(): String =
+        metadata.swapMetadata
+            ?.takeIf { SwapProvider.from(it.provider).isDepositAddressShared }
+            ?.depositAddress
+            ?: recipient?.address.orEmpty()
+
     @Suppress("CyclomaticComplexMethod")
     private fun createTransactionInfoState(transaction: DetailedTransactionData): TransactionDetailInfoState {
         log("createTransactionInfoState ${transaction.transaction}")
@@ -183,10 +195,7 @@ class TransactionDetailVM(
                                     originAsset = transaction.swap.originAsset,
                                     destinationAsset = transaction.swap.destinationAsset
                                 ),
-                            depositAddress =
-                                stringResByAddress(
-                                    value = transaction.recipient?.address.orEmpty()
-                                ),
+                            depositAddress = stringResByAddress(value = transaction.swapDepositAddress()),
                             totalFees =
                                 transaction.metadata.swapMetadata
                                     ?.totalFees
@@ -210,7 +219,7 @@ class TransactionDetailVM(
                                 onCopyToClipboard(transaction.transaction.id.txIdString())
                             },
                             onDepositAddressClick = {
-                                onCopyToClipboard(transaction.recipient?.address.orEmpty())
+                                onCopyToClipboard(transaction.swapDepositAddress())
                             },
                             onRecipientAddressClick =
                                 if (recipient == null) {

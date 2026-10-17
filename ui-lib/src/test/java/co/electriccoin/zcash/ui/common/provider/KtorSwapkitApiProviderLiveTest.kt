@@ -109,6 +109,48 @@ class KtorSwapkitApiProviderLiveTest {
             assertEquals(UA_ADDRESS, parsed.refund)
         }
 
+    /**
+     * The two-output deposit of a small ZEC to USDC swap from a unified source: `/v3/swap` names the transparent
+     * vault the value is paid to (`inboundAddress`), the unified address the zero-valued memo note is paid to and
+     * the memo, and builds no transaction for a unified source.
+     */
+    @Test
+    fun buildSwapFromUnifiedAddressNamesTheVaultAndTheMemoNoteAddress() =
+        runBlocking {
+            assumeLiveApiTestsEnabled()
+
+            val routeId =
+                provider
+                    .requestQuote(
+                        SwapkitQuoteRequestDto(
+                            sellAsset = "ZEC.ZEC",
+                            buyAsset = ETH_USDC,
+                            sellAmount = "0.002",
+                            slippage = 2.0,
+                            providers = listOf("MAYACHAIN_STREAMING"),
+                            sourceAddress = UA_ADDRESS,
+                            destinationAddress = ETH_ADDRESS
+                        )
+                    ).routes
+                    .first()
+                    .routeId
+
+            val swap =
+                provider.buildSwap(
+                    SwapkitSwapRequestDto(
+                        routeId = routeId,
+                        sourceAddress = UA_ADDRESS,
+                        destinationAddress = ETH_ADDRESS
+                    )
+                )
+
+            val inbound = assertNotNull(swap.inboundAddress, "the vault the value is paid to must be returned")
+            assertTrue(inbound.startsWith("t1") || inbound.startsWith("t3"), "the vault must be transparent")
+            assertTrue(swap.shieldedMemo?.unifiedAddress?.startsWith("u1") == true, "a memo note UA must be returned")
+            assertTrue(Memo.isWithinMaxLength(assertNotNull(swap.memo)), "the memo must fit a shielded output")
+            assertTrue((swap.sellAmount ?: BigDecimal.ZERO).signum() > 0, "a sell amount must be returned")
+        }
+
     /** Flashnet lists ZEC under its own `/tokens` namespace. */
     @Test
     fun getFlashnetSupportedTokensReturnsZec() =
@@ -187,3 +229,5 @@ class KtorSwapkitApiProviderLiveTest {
             providers = listOf("MAYACHAIN_STREAMING")
         )
 }
+
+private const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"

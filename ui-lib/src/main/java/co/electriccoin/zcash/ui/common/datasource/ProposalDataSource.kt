@@ -33,6 +33,7 @@ import org.zecdev.zip321.ZIP321
 import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
 
+@Suppress("TooManyFunctions")
 interface ProposalDataSource {
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createProposal(account: WalletAccount, send: ZecSend): RegularTransactionProposal
@@ -44,6 +45,19 @@ interface ProposalDataSource {
     suspend fun createExactInputProposal(
         account: WalletAccount,
         send: ZecSend,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal
+
+    /**
+     * The exact input deposit of [quote] proposed from [zip321Uri], the two-payment request of
+     * [SwapMemoNoteDepositRequest]: its value payment becomes the proposal's destination, amount and (empty) memo,
+     * its memo note payment the proposal's [ExactInputSwapTransactionProposal.memoNote], both read back from
+     * [zip321Uri] itself, so [pays] checks what was actually proposed.
+     */
+    @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
+    suspend fun createExactInputMemoNoteProposal(
+        account: WalletAccount,
+        zip321Uri: String,
         quote: SwapQuote,
     ): ExactInputSwapTransactionProposal
 
@@ -168,6 +182,28 @@ class ProposalDataSourceImpl(
                     memo = send.memo,
                     proposal = synchronizer.proposeSend(account.sdkAccount, send),
                     quote = quote,
+                )
+            }
+        }
+
+    override suspend fun createExactInputMemoNoteProposal(
+        account: WalletAccount,
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        withContext(Dispatchers.IO) {
+            getOrThrow { synchronizer ->
+                val payments = SwapMemoNoteDepositRequest.payments(zip321Uri)
+                require(payments.size == 2) { "A memo note deposit has two payments, not ${payments.size}" }
+                val (value, memoNote) = payments
+                require(value.memo == null) { "The value payment of a memo note deposit carries no memo" }
+                ExactInputSwapTransactionProposal(
+                    destination = synchronizer.validateAddress(value.address).toWalletAddress(value.address),
+                    amount = value.amount,
+                    memo = Memo(""),
+                    proposal = synchronizer.proposeFulfillingPaymentUri(account = account.sdkAccount, uri = zip321Uri),
+                    quote = quote,
+                    memoNote = memoNote,
                 )
             }
         }
@@ -463,12 +499,28 @@ sealed interface SwapTransactionProposal : SendTransactionProposal {
  * input and with the same deposit memo. A provider with a shared deposit address tells its swaps apart by the memo
  * alone. A proposal of another quote, such as the one the quote screen showed before the user picked a different
  * provider, must never be confirmed under [quote].
+ *
+ * A quote with a [SwapQuote.depositMemoAddress] is paid only by a two-output deposit: the value to the deposit
+ * address without a memo, and a [ExactInputSwapTransactionProposal.memoNote] of zero ZEC to the memo note address
+ * carrying exactly the deposit memo. A quote without one is paid only by a single-output deposit carrying the memo.
  */
 fun SwapTransactionProposal.pays(quote: SwapQuote): Boolean =
     this.quote.provider == quote.provider &&
         destination.address == quote.depositAddress.address &&
         BigDecimal(amount.value).compareTo(quote.amountIn) == 0 &&
-        memo.value == quote.depositMemo.orEmpty()
+        paysDepositMemo(quote)
+
+private fun SwapTransactionProposal.paysDepositMemo(quote: SwapQuote): Boolean {
+    val memoNote = (this as? ExactInputSwapTransactionProposal)?.memoNote
+    val memoAddress = quote.depositMemoAddress
+    return if (memoAddress == null) {
+        memoNote == null && memo.value == quote.depositMemo.orEmpty()
+    } else {
+        val expectedNote =
+            SwapDepositPayment(address = memoAddress.address, amount = Zatoshi(0L), memo = quote.depositMemo)
+        memo.value.isEmpty() && !quote.depositMemo.isNullOrEmpty() && memoNote == expectedNote
+    }
+}
 
 data class ShieldTransactionProposal(
     override val proposal: Proposal,
@@ -488,12 +540,20 @@ data class Zip321TransactionProposal(
     override val proposal: Proposal
 ) : SendTransactionProposal
 
+/**
+ * The exact input deposit of [quote].
+ *
+ * @param memoNote the zero-valued note carrying the deposit memo of a two-output deposit (see
+ * [SwapQuote.depositMemoAddress]), whose value is paid to [destination] without a memo; null for a single-output
+ * deposit carrying [memo] itself.
+ */
 data class ExactInputSwapTransactionProposal(
     override val destination: WalletAddress,
     override val amount: Zatoshi,
     override val memo: Memo,
     override val proposal: Proposal,
     override val quote: SwapQuote,
+    val memoNote: SwapDepositPayment? = null,
 ) : SwapTransactionProposal
 
 data class ExactOutputSwapTransactionProposal(
