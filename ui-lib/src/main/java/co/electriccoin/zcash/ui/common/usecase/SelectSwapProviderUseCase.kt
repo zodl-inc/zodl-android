@@ -16,8 +16,9 @@ import kotlinx.coroutines.withContext
  * changes nothing once its proposal is fully built (for Keystone and Ledger, with its PCZT); otherwise the
  * proposal is rebuilt, so a selection whose build was cancelled never leaves Confirm waiting. When the tapped
  * provider has no quote to show, the selection falls back to another provider's quote and the proposal is built
- * for that one. The previous proposal is dropped first; a failure to build the new one is routed like a failure
- * after a quote request (see [CreateSwapProposalUseCase]).
+ * for that one. The previous proposal is dropped first; a failure to build the new one closes the quote screen,
+ * which has no quote left to show, and is then routed like a failure after a quote request (see
+ * [CreateSwapProposalUseCase]).
  */
 class SelectSwapProviderUseCase(
     private val swapRepository: SwapAggregatorRepository,
@@ -31,7 +32,7 @@ class SelectSwapProviderUseCase(
             swapRepository.selectProvider(provider)
             val selected = swapRepository.quote.settled() as? SwapQuoteData.Success ?: return@withContext
             if (!selected.quote.destinationAsset.isZCashAsset) {
-                createSwapProposal(selected.quote, swapRepository)
+                createSwapProposal(selected.quote, swapRepository, isQuoteScreenOpen = true)
             }
         }
 

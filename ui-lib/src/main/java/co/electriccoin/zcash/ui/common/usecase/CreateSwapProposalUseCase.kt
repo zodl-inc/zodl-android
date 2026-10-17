@@ -27,6 +27,8 @@ import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
+import co.electriccoin.zcash.ui.screen.pay.PayArgs
+import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
 import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
@@ -51,10 +53,17 @@ class CreateSwapProposalUseCase(
      * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds or error screen. A build
      * cancelled midway clears every proposal too, so a proposal whose PCZT was never created cannot be confirmed.
      *
+     * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
+     * provider: on failure the quote screen, which has no quote left to show, is closed back to the swap or pay
+     * form before the failure is shown.
      * @return whether the proposal was built.
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend operator fun invoke(quote: SwapQuote, swapRepository: SwapRepository): Boolean {
+    suspend operator fun invoke(
+        quote: SwapQuote,
+        swapRepository: SwapRepository,
+        isQuoteScreenOpen: Boolean = false,
+    ): Boolean {
         clearProposals()
         return try {
             createProposal(quote)
@@ -63,21 +72,26 @@ class CreateSwapProposalUseCase(
             clearProposals()
             throw e
         } catch (_: TexUnsupportedOnKSException) {
-            swapRepository.clearQuote()
-            clearProposals()
+            dropQuote(quote, swapRepository, isQuoteScreenOpen)
             val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
             navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
             false
         } catch (_: InsufficientFundsException) {
-            swapRepository.clearQuote()
-            clearProposals()
+            dropQuote(quote, swapRepository, isQuoteScreenOpen)
             navigationRouter.forward(InsufficientFundsArgs)
             false
         } catch (e: Exception) {
-            swapRepository.clearQuote()
-            clearProposals()
+            dropQuote(quote, swapRepository, isQuoteScreenOpen)
             navigateToErrorUseCase(ErrorArgs.General(e))
             false
+        }
+    }
+
+    private fun dropQuote(quote: SwapQuote, swapRepository: SwapRepository, isQuoteScreenOpen: Boolean) {
+        swapRepository.clearQuote()
+        clearProposals()
+        if (isQuoteScreenOpen) {
+            navigationRouter.backTo(if (quote.mode == EXACT_OUTPUT) PayArgs::class else SwapArgs::class)
         }
     }
 

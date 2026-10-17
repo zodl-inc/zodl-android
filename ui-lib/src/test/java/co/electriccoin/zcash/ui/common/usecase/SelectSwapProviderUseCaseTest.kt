@@ -36,7 +36,7 @@ class SelectSwapProviderUseCaseTest {
             coVerifyOrder {
                 createSwapProposal.clearProposals()
                 repository.selectProvider(SwapProvider.MAYA)
-                createSwapProposal(mayaQuote, repository)
+                createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true)
             }
         }
 
@@ -51,7 +51,7 @@ class SelectSwapProviderUseCaseTest {
 
             coVerify(exactly = 0) { createSwapProposal.clearProposals() }
             coVerify(exactly = 0) { repository.selectProvider(any()) }
-            coVerify(exactly = 0) { createSwapProposal(any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal(any(), any(), any()) }
         }
 
     /**
@@ -69,7 +69,7 @@ class SelectSwapProviderUseCaseTest {
 
             coVerifyOrder {
                 createSwapProposal.clearProposals()
-                createSwapProposal(mayaQuote, repository)
+                createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true)
             }
         }
 
@@ -83,7 +83,7 @@ class SelectSwapProviderUseCaseTest {
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.NEAR)
 
             coVerify(exactly = 0) { createSwapProposal.clearProposals() }
-            coVerify(exactly = 0) { createSwapProposal(any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal(any(), any(), any()) }
         }
 
     /**
@@ -100,7 +100,7 @@ class SelectSwapProviderUseCaseTest {
             coVerifyOrder {
                 createSwapProposal.clearProposals()
                 repository.selectProvider(SwapProvider.MAYA)
-                createSwapProposal(nearQuote, repository)
+                createSwapProposal(nearQuote, repository, isQuoteScreenOpen = true)
             }
         }
 
@@ -112,7 +112,7 @@ class SelectSwapProviderUseCaseTest {
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
-            coVerify(exactly = 0) { createSwapProposal(any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal(any(), any(), any()) }
         }
 
     private fun repository(shown: FakeSwapQuote, afterSelection: FakeSwapQuote): SwapAggregatorRepository {

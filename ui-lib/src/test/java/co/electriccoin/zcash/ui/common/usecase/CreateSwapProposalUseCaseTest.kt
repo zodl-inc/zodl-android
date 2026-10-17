@@ -7,8 +7,10 @@ import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
@@ -23,10 +25,16 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
+import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
+import co.electriccoin.zcash.ui.screen.pay.PayArgs
+import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -88,6 +96,8 @@ class CreateSwapProposalUseCaseTest {
             }
         }
     private val accountDataSource = mockk<AccountDataSource>()
+    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+    private val navigateToErrorUseCase = mockk<NavigateToErrorUseCase>(relaxed = true)
 
     @Test
     fun aZashiProposalPayingTheQuoteIsBuilt() =
@@ -158,12 +168,97 @@ class CreateSwapProposalUseCaseTest {
             coVerify(exactly = 0) { swapRepository.clearQuote() }
         }
 
+    /**
+     * A build failing under the open quote screen, as after picking another provider, drops the quote and closes
+     * the quote screen back to the swap form before the failure is shown, so no quote screen without a quote is
+     * left waiting behind the failure dialog.
+     */
+    @Test
+    fun aFailureUnderTheOpenQuoteScreenClosesItBeforeTheFailureIsShown() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
+                InsufficientFundsException()
+            val swapRepository = mockk<SwapRepository>(relaxed = true)
+
+            assertFalse(useCase(quote, swapRepository, isQuoteScreenOpen = true))
+
+            coVerifyOrder {
+                swapRepository.clearQuote()
+                navigationRouter.backTo(SwapArgs::class)
+                navigationRouter.forward(InsufficientFundsArgs)
+            }
+        }
+
+    /** The quote screen of a swap paying an exact output was opened from the pay form, so it closes back to it. */
+    @Test
+    fun aFailedExactOutputBuildUnderTheOpenQuoteScreenClosesBackToThePayForm() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            val exactOutput =
+                FakeSwapQuote(
+                    originAsset = SwapAssetTestFixture.zecAsset(),
+                    destinationAsset = SwapAssetTestFixture.asset(),
+                    mode = SwapMode.EXACT_OUTPUT,
+                    amountIn = BigDecimal("100"),
+                    amountInFormatted = BigDecimal.ONE,
+                    amountOutFormatted = BigDecimal.ONE,
+                    depositAddress = "deposit",
+                    destinationAddress = "destination",
+                    refundAddress = "refund",
+                    provider = SwapProvider.MAYA
+                )
+            coEvery { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) } throws
+                IllegalStateException("build failed")
+
+            assertFalse(useCase(exactOutput, mockk(relaxed = true), isQuoteScreenOpen = true))
+
+            verify(exactly = 1) { navigationRouter.backTo(PayArgs::class) }
+            verify(exactly = 0) { navigationRouter.backTo(SwapArgs::class) }
+            verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
+        }
+
+    /**
+     * Before the quote screen opens, a failed build only routes to the failure: there is no quote screen to close
+     * and the swap form stays where it is.
+     */
+    @Test
+    fun aFailureBeforeTheQuoteScreenOpensNavigatesNowhereBack() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
+                InsufficientFundsException()
+            val swapRepository = mockk<SwapRepository>(relaxed = true)
+
+            assertFalse(useCase(quote, swapRepository))
+
+            coVerify(exactly = 1) { swapRepository.clearQuote() }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 1) { navigationRouter.forward(InsufficientFundsArgs) }
+        }
+
+    @Test
+    fun aSuccessfulBuildUnderTheOpenQuoteScreenKeepsIt() =
+        runBlocking {
+            val useCase = useCase(mockk<ZashiAccount>())
+            coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } coAnswers {
+                proposal(quote).also { zashiProposal.value = it }
+            }
+            val swapRepository = mockk<SwapRepository>(relaxed = true)
+
+            assertTrue(useCase(quote, swapRepository, isQuoteScreenOpen = true))
+
+            assertTrue(useCase.isBuilt(quote))
+            coVerify(exactly = 0) { swapRepository.clearQuote() }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
+        }
+
     private suspend fun useCase(account: WalletAccount): CreateSwapProposalUseCase {
         coEvery { accountDataSource.getSelectedAccount() } returns account
         val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
         return CreateSwapProposalUseCase(
-            navigationRouter = mockk(relaxed = true),
-            navigateToErrorUseCase = mockk(relaxed = true),
+            navigationRouter = navigationRouter,
+            navigateToErrorUseCase = navigateToErrorUseCase,
             zashiProposalRepository = zashiProposalRepository,
             keystoneProposalRepository = keystoneProposalRepository,
             ledgerProposalPipeline = ledgerProposalPipeline,

@@ -28,21 +28,21 @@ class MetadataSerializer {
     @OptIn(ExperimentalSerializationApi::class)
     fun deserialize(inputStream: InputStream): MetadataV3 {
         val json = inputStream.reader().readText()
-        val jsonElement = Json.parseToJsonElement(json)
+        val jsonElement = decodingJson.parseToJsonElement(json)
         require(jsonElement is JsonObject)
         val versionField = jsonElement.firstNotNullOf { (key, value) -> if (key == "version") value else null }
         require(versionField is JsonPrimitive)
 
         return when (versionField.int) {
             METADATA_SERIALIZATION_V1_V2 -> migrateV2ToV3(json)
-            METADATA_SERIALIZATION_V3 -> Json.decodeFromString(json)
+            METADATA_SERIALIZATION_V3 -> decodingJson.decodeFromString(json)
             else -> throw IllegalArgumentException("Unknown metadata version: ${versionField.int}")
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun migrateV2ToV3(json: String): MetadataV3 {
-        val old = Json.decodeFromString<MetadataV2>(json)
+        val old = decodingJson.decodeFromString<MetadataV2>(json)
         return MetadataV3(
             lastUpdated = old.lastUpdated,
             accountMetadata =
@@ -89,5 +89,13 @@ class MetadataSerializer {
                         )
                 )
         )
+    }
+
+    private companion object {
+        /**
+         * Reads a metadata file whatever keys it carries beyond the ones this version knows, such as those a newer
+         * app version or another wallet writes into the same file. Encoding keeps the default [Json].
+         */
+        val decodingJson = Json { ignoreUnknownKeys = true }
     }
 }
