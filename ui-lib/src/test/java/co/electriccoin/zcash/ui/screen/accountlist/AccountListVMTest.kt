@@ -104,7 +104,7 @@ class AccountListVMTest {
         }
 
     @Test
-    fun theSecondaryCallToActionOpensTheVendorPicker() =
+    fun theSecondaryCallToActionReplacesTheSheetWithTheVendorPicker() =
         runTest {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
             val vm = vm(listOf(zashi(isSelected = true)), navigationRouter = navigationRouter)
@@ -114,7 +114,8 @@ class AccountListVMTest {
             assertEquals(ButtonStyle.SECONDARY, button.style)
             button.onClick()
 
-            verify(exactly = 1) { navigationRouter.forward(ChooseHWWalletArgs) }
+            verify(exactly = 1) { navigationRouter.replace(ChooseHWWalletArgs) }
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
         }
 
     @Test

@@ -80,7 +80,11 @@ class AccountListVM(
             selectWalletAccount(account)
         }
 
-    private fun onAddWalletButtonClicked() = navigationRouter.forward(ChooseHWWalletArgs)
+    /**
+     * The account list is a dialog destination, which nav-compose pops anyway once a screen opens on top of it;
+     * replace states that hand-over here instead of leaving it to the navigation library.
+     */
+    private fun onAddWalletButtonClicked() = navigationRouter.replace(ChooseHWWalletArgs)
 
     private fun onBack() = navigationRouter.back()
 }
