@@ -8,11 +8,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 interface NavigationRouter {
     /**
      * Add [routes] to backstack.
@@ -57,6 +60,17 @@ interface NavigationRouter {
     fun backToRoot()
 
     fun observePipeline(): Flow<BaseNavigationCommand>
+
+    /**
+     * The navigation host reports the routes of its current back stack, bottom first, on every change.
+     */
+    fun onBackStackChanged(routes: List<String?>)
+
+    /**
+     * Emits the routes that were on the previously reported back stack and are gone from the new one, whichever pop
+     * removed them: the predictive back gesture, system back, a back command or a replace.
+     */
+    fun observeRoutesLeftBackStack(): Flow<Set<String>>
 }
 
 @Suppress("TooManyFunctions")
@@ -68,6 +82,10 @@ class NavigationRouterImpl : NavigationRouter {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
 
     private val channel = Channel<BaseNavigationCommand>()
+
+    private var previousBackStack = emptyList<String?>()
+
+    private val routesLeftBackStack = MutableSharedFlow<Set<String>>(extraBufferCapacity = 64)
 
     override fun forward(vararg routes: Any) = navigateWithBackoff(NavigationCommand.Forward(routes.toList()))
 
@@ -92,6 +110,16 @@ class NavigationRouterImpl : NavigationRouter {
 
     override fun observePipeline() = channel.receiveAsFlow()
 
+    override fun onBackStackChanged(routes: List<String?>) {
+        val left = routesLeftBackStack(previous = previousBackStack, current = routes)
+        previousBackStack = routes
+        if (left.isNotEmpty()) {
+            routesLeftBackStack.tryEmit(left)
+        }
+    }
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = routesLeftBackStack.asSharedFlow()
+
     private fun navigateWithBackoff(command: BaseNavigationCommand) {
         if (job?.isActive == true && command == lastNavCommand) {
             return // skip if already running
@@ -104,6 +132,15 @@ class NavigationRouterImpl : NavigationRouter {
             }
     }
 }
+
+/**
+ * The routes of [previous] that are no longer on [current]. A route still on the back stack, such as a form under a
+ * screen opened forward from it, has not left.
+ */
+internal fun routesLeftBackStack(
+    previous: List<String?>,
+    current: List<String?>
+): Set<String> = previous.filterNotNull().toSet() - current.filterNotNull().toSet()
 
 sealed interface BaseNavigationCommand
 

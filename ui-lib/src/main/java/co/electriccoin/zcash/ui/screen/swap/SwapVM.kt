@@ -18,7 +18,6 @@ import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
-import co.electriccoin.zcash.ui.common.usecase.ClearSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
@@ -29,6 +28,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObserveSwapSessionEndUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.InnerTextFieldState
@@ -193,7 +193,7 @@ internal class SwapVM(
     /**
      * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
      * predictive back gesture can preview. The toolbar arrow runs [CancelSwapUseCase], whose return to the root is
-     * that same pop because only Home opens this screen; on the gesture, [ClearSwapSessionUseCase] ends the swap
+     * that same pop because only Home opens this screen; either way, [ObserveSwapSessionEndUseCase] ends the swap
      * session when this screen leaves the back stack. Otherwise [onBack] decides.
      */
     private fun createBack(

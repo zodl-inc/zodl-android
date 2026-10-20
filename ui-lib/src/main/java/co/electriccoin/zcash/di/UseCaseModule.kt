@@ -7,7 +7,6 @@ import co.electriccoin.zcash.ui.common.usecase.CancelProposalFlowUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ClearClipboardUseCase
-import co.electriccoin.zcash.ui.common.usecase.ClearSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ConfirmResyncUseCase
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateFlexaTransactionUseCase
@@ -103,6 +102,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUse
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObserveSwapSessionEndUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveTransactionSubmitStateUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveZashiAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
@@ -270,7 +270,7 @@ val useCaseModule =
         factoryOf(::SetAppearanceModeUseCase)
         factoryOf(::NavigateToSwapUseCase)
         factoryOf(::CancelSwapUseCase)
-        factoryOf(::ClearSwapSessionUseCase)
+        factoryOf(::ObserveSwapSessionEndUseCase)
         factoryOf(::GetCuratedSwapAssetsUseCase)
         factoryOf(::EnsureSwapAssetsLoadedUseCase)
         factoryOf(::FilterSwapAssetsUseCase)

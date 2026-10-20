@@ -6,7 +6,6 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.repository.LedgerProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SubmitProposalState
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -30,7 +29,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SubmitLedgerProposalUseCaseTest {
     @Test
-    fun submitsClearsSwapStateAndNavigatesToProgress() =
+    fun submitsAndNavigatesToProgress() =
         runTest {
             val fx = useCase()
             fx.givenProposal(mockk<TransactionProposal>())
@@ -38,7 +37,6 @@ class SubmitLedgerProposalUseCaseTest {
             fx.useCase()
 
             coVerify(exactly = 1) { fx.ledgerProposalRepository.submit() }
-            verify(exactly = 1) { fx.swapRepository.clear() }
             verify(exactly = 1) { fx.navigationRouter.replaceAll(TransactionProgressArgs) }
         }
 
@@ -128,14 +126,12 @@ class SubmitLedgerProposalUseCaseTest {
         val navigationRouter = mockk<NavigationRouter>(relaxed = true)
         val ledgerProposalRepository =
             mockk<LedgerProposalRepository>(relaxed = true)
-        val swapRepository = mockk<SwapRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
         val useCase =
             SubmitLedgerProposalUseCase(
                 ledgerProposalRepository = ledgerProposalRepository,
                 navigationRouter = navigationRouter,
-                swapRepository = swapRepository,
                 processSwapTransaction = processSwapTransaction,
                 prefillSend = prefillSend,
             )

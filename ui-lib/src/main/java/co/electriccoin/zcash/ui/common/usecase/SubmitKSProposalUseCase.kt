@@ -6,7 +6,6 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +15,6 @@ import kotlinx.coroutines.launch
 class SubmitKSProposalUseCase(
     private val keystoneProposalRepository: KeystoneProposalRepository,
     private val navigationRouter: NavigationRouter,
-    private val swapRepository: SwapRepository,
     private val processSwapTransaction: ProcessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
 ) {
@@ -29,7 +27,6 @@ class SubmitKSProposalUseCase(
      */
     suspend operator fun invoke() {
         val proposal = keystoneProposalRepository.getTransactionProposal()
-        swapRepository.clear()
         submitKSProposal(proposal)
         navigationRouter.replace(TransactionProgressArgs)
     }

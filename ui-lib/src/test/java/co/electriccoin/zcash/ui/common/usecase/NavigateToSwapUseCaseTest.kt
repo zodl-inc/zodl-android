@@ -4,23 +4,24 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import io.mockk.mockk
+import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlin.test.Test
 
 /**
- * [NavigateToSwapUseCase] starts every Swap session from a cleared swap state, because a back gesture on the Swap form
- * pops it without clearing, and only then starts the asset refresh and opens the form.
+ * [NavigateToSwapUseCase] starts the asset refresh and opens the Swap form. It leaves the swap state alone:
+ * the previous session ended when its form left the back stack, see [ObserveSwapSessionEndUseCase].
  */
 class NavigateToSwapUseCaseTest {
     @Test
-    fun clearsSwapStateBeforeRefreshingAssetsAndNavigating() {
+    fun refreshesAssetsAndNavigatesWithoutClearingSwapState() {
         val swapRepository = mockk<SwapRepository>(relaxed = true)
         val navigationRouter = mockk<NavigationRouter>(relaxed = true)
 
         NavigateToSwapUseCase(swapRepository, navigationRouter)()
 
+        verify(exactly = 0) { swapRepository.clear() }
         verifyOrder {
-            swapRepository.clear()
             swapRepository.requestRefreshAssets()
             navigationRouter.forward(SwapArgs)
         }

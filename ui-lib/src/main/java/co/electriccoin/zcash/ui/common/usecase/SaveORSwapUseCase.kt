@@ -29,7 +29,6 @@ class SaveORSwapUseCase(
                 destination = quote.destinationAsset
             )
             // ephemeralAddressRepository.invalidate()
-            swapRepository.clear()
             navigationRouter.backToRoot()
         }
     }

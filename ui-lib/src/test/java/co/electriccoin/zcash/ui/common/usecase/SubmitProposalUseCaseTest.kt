@@ -16,7 +16,6 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionArgs
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
@@ -36,8 +35,8 @@ import kotlin.test.Test
 /**
  * [SubmitProposalUseCase] is gated by a biometric prompt and then branches on account type:
  * - a failed/cancelled biometric does nothing;
- * - Keystone accounts navigate to the PCZT signing flow (no clear, no submit here);
- * - Zashi accounts clear swap state, submit the proposal off-thread, then navigate to progress.
+ * - Keystone accounts navigate to the PCZT signing flow (no submit here);
+ * - Zashi accounts submit the proposal off-thread, then navigate to progress.
  *
  * Swap proposals additionally record the destination asset in history, and a successful Zashi submit
  * of a swap proposal kicks off [ProcessSwapTransactionUseCase]. The off-thread submit always clears
@@ -82,7 +81,6 @@ class SubmitProposalUseCaseTest {
             verify(exactly = 1) { fx.navigationRouter.replace(SignKeystoneTransactionArgs) }
             // Keystone defers submission to the PCZT flow — nothing is cleared, submitted, processed,
             // or prefill-cleared on this path.
-            verify(exactly = 0) { fx.swapRepository.clear() }
             coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
             coVerify(exactly = 0) { fx.keystoneProposalRepository.submit() }
             coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
@@ -103,7 +101,7 @@ class SubmitProposalUseCaseTest {
         }
 
     @Test
-    fun ledgerProposalOpensTheSignSheetWithoutSubmittingOrClearingSwapState() =
+    fun ledgerProposalOpensTheSignSheetWithoutSubmitting() =
         runTest {
             val fx = useCase()
             fx.givenLedger(mockk<TransactionProposal>())
@@ -111,13 +109,12 @@ class SubmitProposalUseCaseTest {
             fx.useCase()
 
             verify(exactly = 1) { fx.ledgerNavigator.forwardToSign() }
-            verify(exactly = 0) { fx.swapRepository.clear() }
             verify(exactly = 0) { fx.prefillSend.clear() }
             verify(exactly = 0) { fx.navigationRouter.replace(*anyVararg()) }
         }
 
     @Test
-    fun zashiSwapProposalAddsHistoryClearsSubmitsProcessesAndNavigates() =
+    fun zashiSwapProposalAddsHistorySubmitsProcessesAndNavigates() =
         runTest {
             val fx = useCase()
             val proposal = swapProposal(tokenTicker = "eth", chainTicker = "eth")
@@ -127,14 +124,11 @@ class SubmitProposalUseCaseTest {
             fx.useCase()
 
             verify(exactly = 1) { fx.metadataRepository.addSwapAssetToHistory("eth", "eth") }
-            verify(exactly = 1) { fx.swapRepository.clear() }
             coVerify(exactly = 1) { fx.zashiProposalRepository.submit() }
             coVerify(exactly = 1) { fx.processSwapTransaction(proposal, submitResult) }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
             verify(exactly = 1) { fx.prefillSend.clear() }
-            // Swap state is cleared before submitting, and navigation happens after submit is kicked off.
             coVerifyOrder {
-                fx.swapRepository.clear()
                 fx.zashiProposalRepository.submit()
                 fx.navigationRouter.replace(TransactionProgressArgs)
             }
@@ -149,7 +143,6 @@ class SubmitProposalUseCaseTest {
             fx.useCase()
 
             verify(exactly = 0) { fx.metadataRepository.addSwapAssetToHistory(any(), any()) }
-            verify(exactly = 1) { fx.swapRepository.clear() }
             coVerify(exactly = 1) { fx.zashiProposalRepository.submit() }
             coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
@@ -221,7 +214,6 @@ class SubmitProposalUseCaseTest {
         val ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true)
         val ledgerNavigator = mockk<LedgerNavigator>(relaxed = true)
         val biometricRepository = mockk<BiometricRepository>(relaxed = true)
-        val swapRepository = mockk<SwapRepository>(relaxed = true)
         val metadataRepository = mockk<MetadataRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
@@ -234,7 +226,6 @@ class SubmitProposalUseCaseTest {
                 ledgerProposalPipeline = ledgerProposalPipeline,
                 ledgerNavigator = ledgerNavigator,
                 biometricRepository = biometricRepository,
-                swapRepository = swapRepository,
                 metadataRepository = metadataRepository,
                 processSwapTransaction = processSwapTransaction,
                 prefillSend = prefillSend

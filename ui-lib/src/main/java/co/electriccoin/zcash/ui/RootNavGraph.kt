@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,7 +14,6 @@ import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
-import co.electriccoin.zcash.ui.common.usecase.ClearSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
@@ -34,7 +34,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
- * Ends the swap session as soon as the Swap or Pay form leaves the back stack, see [ClearSwapSessionUseCase].
+ * Reports every back stack change to [NavigationRouter.onBackStackChanged], including the pops navigation-compose
+ * makes by itself on a completed predictive back gesture.
  *
  * Also opens the gift card scanner for a gift card link that arrived from outside the app. Such a link can arrive
  * before there is a wallet, or before the wallet graph is shown (cold start, onboarding); MainActivity only records
@@ -56,7 +57,6 @@ fun RootNavGraph(
     val migrationAppHooks = koinInject<MigrationAppHooks>()
     val giftCardLinkStore = koinInject<GiftCardLinkStore>()
     val navigateToRedeemGiftCard = koinInject<NavigateToRedeemGiftCardUseCase>()
-    val clearSwapSession = koinInject<ClearSwapSessionUseCase>()
     val navController = LocalNavController.current
     val activity = LocalActivity.current
     val navigator: Navigator =
@@ -89,9 +89,10 @@ fun RootNavGraph(
         }
     }
 
+    @SuppressLint("RestrictedApi")
     LaunchedEffect(navController) {
-        navController.collectRoutesLeavingBackStack(watched = ClearSwapSessionUseCase.SWAP_FORM_ROUTES) {
-            clearSwapSession()
+        navController.currentBackStack.collect { entries ->
+            navigationRouter.onBackStackChanged(entries.map { it.destination.route })
         }
     }
 

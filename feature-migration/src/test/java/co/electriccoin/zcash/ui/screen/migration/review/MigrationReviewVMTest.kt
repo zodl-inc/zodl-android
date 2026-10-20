@@ -385,5 +385,9 @@ class MigrationReviewVMTest {
         override fun backToRoot() = Unit
 
         override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+        override fun onBackStackChanged(routes: List<String?>) = Unit
+
+        override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
     }
 }

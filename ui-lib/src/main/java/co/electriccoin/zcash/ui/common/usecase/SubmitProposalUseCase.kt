@@ -18,7 +18,6 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionArgs
@@ -36,7 +35,6 @@ class SubmitProposalUseCase(
     private val ledgerProposalPipeline: LedgerProposalPipeline,
     private val ledgerNavigator: LedgerNavigator,
     private val biometricRepository: BiometricRepository,
-    private val swapRepository: SwapRepository,
     private val metadataRepository: MetadataRepository,
     private val processSwapTransaction: ProcessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
@@ -85,7 +83,6 @@ class SubmitProposalUseCase(
                 }
 
                 is ZashiAccount -> {
-                    swapRepository.clear()
                     submitZashiProposal(proposal)
                     navigationRouter.replace(TransactionProgressArgs)
                 }
