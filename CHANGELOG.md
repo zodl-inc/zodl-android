@@ -7,6 +7,24 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Changed:
+
+- The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
+  the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
+  back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back
+  arrow and with the system back gesture.
+- The back swipe on a bottom sheet now slides the sheet down with your finger and fades the dim behind it; letting
+  go closes the sheet, a cancelled swipe brings it back. Sheets that cannot be closed with back, such as the cancel
+  prompt while a Swap or Pay quote is loading, keep their current behaviour, and the back swipe on the Swap and Pay
+  form now previews the previous screen too.
+
+### Fixed:
+
+- Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
+  sliding over it, and rounds that screen's corners to match the display while it slides.
+- Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
+  while the migration is being restarted.
+
 ## [3.17.1 (3155)] - 2026-10-14
 
 ### Changed:
@@ -87,14 +105,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   and still grow for wrapped text. Stacked or adjacent buttons are 8 dp apart, and the space between a button and
   any other content is 4 dp larger than before, so the visible gap stays as it was.
 - Swap and Pay now restore asset and network choices immediately while current prices load in the background (MOB-1923).
-- The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
-  the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
-  back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back
-  arrow and with the system back gesture.
-- The back swipe on a bottom sheet now slides the sheet down with your finger and fades the dim behind it; letting
-  go closes the sheet, a cancelled swipe brings it back. Sheets that cannot be closed with back, such as the cancel
-  prompt while a Swap or Pay quote is loading, keep their current behaviour, and the back swipe on the Swap and Pay
-  form now previews the previous screen too.
 
 ### Fixed:
 
@@ -114,10 +124,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   gradually as the sheet opens, closes or is dragged, instead of fading on a timer, and no longer flashes dark
   for a moment when a sheet opens.
 - The currency, swap asset and slippage sheets no longer close when dragged down.
-- Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
-  sliding over it, and rounds that screen's corners to match the display while it slides.
-- Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
-  while the migration is being restarted.
 
 ## [3.14.0 (2738)] - 2026-09-16
 
