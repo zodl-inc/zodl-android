@@ -445,6 +445,22 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Make room on the disk for the emulator
+        # With SDK_COMMIT_PIN set, the SDK's Rust build, the APKs and the extra swap
+        # files leave 4 to 5.5 GB on the runner's only disk. The emulator needs 7.4 GB
+        # for its userdata partition, so it refused to start ("Not enough space to create
+        # userdata partition", then "Timeout waiting for emulator to boot"). The build is
+        # over, so the second swap file goes, and so do preinstalled tools this job never calls.
+        run: |
+          df -h /
+          if [ -f /mnt/companion.swap ]; then
+            sudo swapoff /mnt/companion.swap || true
+            sudo rm -f /mnt/companion.swap
+          fi
+          sudo rm -rf /usr/lib/google-cloud-sdk /opt/az /usr/share/miniconda /usr/local/julia* \
+            /opt/microsoft /opt/google/chrome /usr/lib/firefox
+          swapon --show
+          df -h /
       # Boot once from a fresh AVD. The separate cache-warming boot timed out
       # before the library tests started; tests do not need a saved snapshot.
       - name: Run instrumentation tests
