@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.model.BlockSpacing
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
@@ -36,40 +35,21 @@ class WalletSnapshotDataSourceImpl(
                 if (synchronizer == null) {
                     flowOf(null)
                 } else {
-                    val blocksRemainingFlow =
-                        combine(
-                            synchronizer.networkHeight,
-                            synchronizer.fullyScannedHeight,
-                        ) { networkHeight, fullyScannedHeight ->
-                            if (networkHeight != null && fullyScannedHeight != null) {
-                                val blocks = (networkHeight.value - fullyScannedHeight.value).coerceAtLeast(0L)
-                                val seconds =
-                                    BlockSpacing.targetSecondsBetween(
-                                        synchronizer.network,
-                                        fullyScannedHeight,
-                                        networkHeight
-                                    )
-                                blocks to seconds
-                            } else {
-                                -1L to -1L
-                            }
-                        }
                     combine(
-                        synchronizer.status,
+                        combine(synchronizer.status, synchronizer.isChainTipFresh, ::Pair),
                         synchronizer.progress,
                         synchronizerProvider.error,
                         synchronizer.areFundsSpendable,
                         walletRestoringStateProvider.observe()
-                    ) { status, progress, error, isSpendable, restoringState ->
+                    ) { (status, isChainTipFresh), progress, error, isSpendable, restoringState ->
                         WalletSnapshot(
                             status = status,
                             progress = progress,
                             synchronizerError = error,
                             isSpendable = isSpendable,
                             restoringState = restoringState,
+                            isChainTipFresh = isChainTipFresh,
                         )
-                    }.combine(blocksRemainingFlow) { snapshot, (blocksRemaining, behindSeconds) ->
-                        snapshot.copy(blocksRemaining = blocksRemaining, behindSeconds = behindSeconds)
                     }
                 }
             }.retainWhileWalletExists(persistableWalletProvider)

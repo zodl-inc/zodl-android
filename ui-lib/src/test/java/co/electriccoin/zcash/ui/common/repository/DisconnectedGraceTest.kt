@@ -75,5 +75,6 @@ class DisconnectedGraceTest {
         }
 
     @Test
-    fun `the server selection grace is twenty seconds`() = assertEquals(20L, SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS)
+    fun `the server selection grace is twenty seconds`() =
+        assertEquals(20L, SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS)
 }

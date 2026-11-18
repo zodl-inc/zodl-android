@@ -33,6 +33,22 @@ fun ZashiCircularProgressIndicator(
     )
 }
 
+/** Indeterminate variant: spins without a progress value. */
+@Composable
+fun ZashiCircularProgressIndicator(
+    modifier: Modifier = Modifier,
+    colors: ZashiCircularProgressIndicatorColors =
+        LocalZashiCircularProgressIndicatorColors.current
+            ?: ZashiCircularProgressIndicatorDefaults.colors()
+) {
+    CircularProgressIndicator(
+        modifier = modifier,
+        color = colors.progressColor,
+        trackColor = colors.trackColor,
+        strokeWidth = 3.dp
+    )
+}
+
 @Composable
 fun ZashiCircularProgressIndicatorByPercent(
     progressPercent: Float,

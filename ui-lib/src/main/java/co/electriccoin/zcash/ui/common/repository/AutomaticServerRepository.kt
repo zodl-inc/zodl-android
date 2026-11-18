@@ -358,8 +358,7 @@ class AutomaticServerRepositoryImpl(
             synchronizerProvider.synchronizer
                 .flatMapLatest {
                     it?.status?.isDisconnectedFor(SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS.seconds) ?: emptyFlow()
-                }
-                .filter { it }
+                }.filter { it }
                 .map { SwitchTrigger.CONNECTIVITY },
         )
 

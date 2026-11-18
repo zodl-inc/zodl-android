@@ -60,6 +60,18 @@ sealed interface HomeMessageData {
 
     data object Disconnected : RuntimeMessage()
 
+    /** The device has no network with internet capability. */
+    data object NoInternet : RuntimeMessage()
+
+    /** No server reached yet in this process; [isOverTor] picks the Tor wording once [isStillConnecting]. */
+    data class Connecting(
+        val isStillConnecting: Boolean,
+        val isOverTor: Boolean,
+    ) : RuntimeMessage()
+
+    /** A server was reached earlier in this process, but none is reached now. */
+    data object Reconnecting : RuntimeMessage()
+
     data class Restoring(
         val isSpendable: Boolean,
         val progress: Float

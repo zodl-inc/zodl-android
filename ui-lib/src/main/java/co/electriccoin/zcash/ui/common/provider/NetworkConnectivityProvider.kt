@@ -27,12 +27,25 @@ interface NetworkConnectivityProvider {
      * implementations that cannot observe changes.
      */
     fun observeOnline(): Flow<Boolean> = flow { emit(isOnline()) }
+
+    /**
+     * Emits whether the device has a network with internet capability now and on every change, validated or not:
+     * unlike [observeOnline], a network the system has not validated yet (or a captive portal) still counts. The
+     * default only reports [isOnline] once, for implementations that cannot observe changes.
+     */
+    fun observeHasNetwork(): Flow<Boolean> = flow { emit(isOnline()) }
 }
 
 class NetworkConnectivityProviderImpl(
     private val context: Context
 ) : NetworkConnectivityProvider {
-    override fun observeOnline(): Flow<Boolean> =
+    override fun observeOnline(): Flow<Boolean> = observeCapability(requireValidated = true)
+
+    override fun observeHasNetwork(): Flow<Boolean> = observeCapability(requireValidated = false)
+
+    override fun isOnline(): Boolean = hasConnection(requireValidated = true)
+
+    private fun observeCapability(requireValidated: Boolean): Flow<Boolean> =
         callbackFlow {
             val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             if (manager == null) {
@@ -43,26 +56,26 @@ class NetworkConnectivityProviderImpl(
             val callback =
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
-                        trySend(isOnline())
+                        trySend(hasConnection(requireValidated))
                     }
 
                     override fun onLost(network: Network) {
-                        trySend(isOnline())
+                        trySend(hasConnection(requireValidated))
                     }
 
                     override fun onCapabilitiesChanged(
                         network: Network,
                         networkCapabilities: NetworkCapabilities
                     ) {
-                        trySend(isOnline())
+                        trySend(hasConnection(requireValidated))
                     }
                 }
-            trySend(isOnline())
+            trySend(hasConnection(requireValidated))
             manager.registerDefaultNetworkCallback(callback)
             awaitClose { manager.unregisterNetworkCallback(callback) }
         }.distinctUntilChanged()
 
-    override fun isOnline(): Boolean {
+    private fun hasConnection(requireValidated: Boolean): Boolean {
         val connectivityManager =
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         if (connectivityManager == null) {
@@ -75,7 +88,7 @@ class NetworkConnectivityProviderImpl(
             val capabilities = network?.let { connectivityManager.getNetworkCapabilities(it) }
             capabilities?.let {
                 it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    (!requireValidated || it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
             } ?: false
         } else {
             @Suppress("DEPRECATION")

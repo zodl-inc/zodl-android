@@ -11,7 +11,9 @@ data class WalletSnapshot(
     val synchronizerError: SynchronizerError?,
     val isSpendable: Boolean,
     val restoringState: WalletRestoringState,
-    val blocksRemaining: Long = -1L,
-    /** Target time (ZIP 208/218, so 25 s per block from NU7) of the blocks not yet scanned; -1 if unknown. */
-    val behindSeconds: Long = -1L,
+    /**
+     * [cash.z.ecc.android.sdk.Synchronizer.isChainTipFresh]: whether this synchronizer has obtained the chain tip from
+     * a server, which tells "connecting to a server" apart from "syncing".
+     */
+    val isChainTipFresh: Boolean,
 )

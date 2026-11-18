@@ -31,6 +31,7 @@ import co.electriccoin.zcash.ui.screen.home.backup.SeedBackupInfo
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupDetail
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupMessageState
 import co.electriccoin.zcash.ui.screen.home.coinholderpolling.CoinholderPollingMessageState
+import co.electriccoin.zcash.ui.screen.home.connection.WalletConnectionMessageState
 import co.electriccoin.zcash.ui.screen.home.currency.EnableCurrencyConversionMessageState
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedMessageState
@@ -244,6 +245,38 @@ class HomeVM(
             HomeMessageData.Disconnected -> {
                 WalletDisconnectedMessageState(
                     onClick = ::onWalletDisconnectedMessageClick
+                )
+            }
+
+            HomeMessageData.NoInternet -> {
+                WalletConnectionMessageState(
+                    title = stringRes(R.string.home_message_no_internet_title),
+                    subtitle = stringRes(R.string.home_message_no_internet_subtitle),
+                    isInProgress = false,
+                    onClick = ::onWalletDisconnectedMessageClick
+                )
+            }
+
+            is HomeMessageData.Connecting -> {
+                WalletConnectionMessageState(
+                    title =
+                        when {
+                            !data.isStillConnecting -> stringRes(R.string.home_message_connecting_title)
+                            data.isOverTor -> stringRes(R.string.home_message_still_connecting_tor_title)
+                            else -> stringRes(R.string.home_message_still_connecting_title)
+                        },
+                    subtitle = stringRes(R.string.home_message_connecting_subtitle),
+                    isInProgress = true,
+                    onClick = null
+                )
+            }
+
+            HomeMessageData.Reconnecting -> {
+                WalletConnectionMessageState(
+                    title = stringRes(R.string.home_message_reconnecting_title),
+                    subtitle = stringRes(R.string.home_message_reconnecting_subtitle),
+                    isInProgress = true,
+                    onClick = null
                 )
             }
 

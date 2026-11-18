@@ -39,6 +39,8 @@ import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupMessage
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupMessageState
 import co.electriccoin.zcash.ui.screen.home.coinholderpolling.CoinholderPollingMessage
 import co.electriccoin.zcash.ui.screen.home.coinholderpolling.CoinholderPollingMessageState
+import co.electriccoin.zcash.ui.screen.home.connection.WalletConnectionMessage
+import co.electriccoin.zcash.ui.screen.home.connection.WalletConnectionMessageState
 import co.electriccoin.zcash.ui.screen.home.currency.EnableCurrencyConversionMessage
 import co.electriccoin.zcash.ui.screen.home.currency.EnableCurrencyConversionMessageState
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedMessage
@@ -149,6 +151,14 @@ fun HomeMessage(
                     ShieldFundsMessage(
                         innerModifier = innerModifier,
                         state = normalizedState as ShieldFundsMessageState,
+                        contentPadding = contentPadding
+                    )
+                }
+
+                is WalletConnectionMessageState -> {
+                    WalletConnectionMessage(
+                        innerModifier = innerModifier,
+                        state = normalizedState as WalletConnectionMessageState,
                         contentPadding = contentPadding
                     )
                 }

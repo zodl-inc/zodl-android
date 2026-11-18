@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.common.repository.ApplicationStateRepository
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
 import co.electriccoin.zcash.ui.common.repository.FlexaRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
@@ -47,6 +48,7 @@ class ZcashApplication : CoroutineApplication() {
     private val getAvailableCrashReporters: CrashReportersProvider by inject()
     private val homeMessageCacheRepository: HomeMessageCacheRepository by inject()
     private val walletSnapshotRepository: WalletSnapshotRepository by inject()
+    private val walletConnectionStatusRepository: WalletConnectionStatusRepository by inject()
     private val crashReportingStorageProvider: CrashReportingStorageProvider by inject()
     private val applicationStateRepository: ApplicationStateRepository by inject {
         parametersOf(ProcessLifecycleOwner.get().lifecycle)
@@ -104,6 +106,7 @@ class ZcashApplication : CoroutineApplication() {
         flexaRepository.init()
         homeMessageCacheRepository.init()
         walletSnapshotRepository.init()
+        walletConnectionStatusRepository.init()
         applicationStateRepository.init()
         automaticServerRepository.init()
         walletRepository.init()
