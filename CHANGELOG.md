@@ -9,9 +9,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
-- [MOB-2505] Voting: the wallet now checks that the proposals and option labels a vote server returns belong to the
-  round it authenticated. It recomputes the round's proposals hash and round id and drops the round when they do not
-  match, so a malicious server can no longer swap option labels under a signed round (GHSA-jf66).
+- [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
+  voting round it has verified. A round whose content does not match is not shown.
+- [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
 
 ## [3.21.0 (3881)] - 2026-11-16
 
