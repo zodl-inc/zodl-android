@@ -20,6 +20,41 @@ class RoundContentVerifierTest {
     }
 
     @Test
+    fun proposalsHashMatchesTheVectorTheIosAppPins() {
+        // Same proposals and golden hash as zodlTests/VotingTests/RoundContentVerifierTests.swift, so both
+        // wallets prove they serialize to identical bytes. Expected value comes from Node's JSON.stringify.
+        val proposals =
+            listOf(
+                Proposal(
+                    id = 1,
+                    title = "Say \"hi\" \\ / é 日本 \uD83D\uDE00 \u2028",
+                    description = "line1\nline2\ttab \u0001 \u007f \b \u000C",
+                    options =
+                        listOf(
+                            VoteOption(id = 0, label = "Yes"),
+                            VoteOption(id = 1, label = "No", description = "nope <&>"),
+                            VoteOption(id = 2, label = "Abstain")
+                        )
+                ),
+                Proposal(
+                    id = 2,
+                    title = "B",
+                    description = "",
+                    options =
+                        listOf(
+                            VoteOption(id = 0, label = "A"),
+                            VoteOption(id = 1, label = "B", description = "")
+                        )
+                )
+            )
+
+        assertEquals(
+            "3dfbea0ed9e77776ad318a267d0cc7e0bc80c2fc5507adf9a59d1f8486a0cb60",
+            RoundContentVerifier.proposalsHash(proposals).toHex()
+        )
+    }
+
+    @Test
     fun canonicalJsonLeavesOutAnEmptyOptionDescriptionButKeepsAnEmptyProposalDescription() {
         val json =
             RoundContentVerifier.canonicalProposalsJson(
