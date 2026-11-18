@@ -248,6 +248,10 @@ class KtorVotingApiProvider(
                     authenticateVotingSession(session, decision)
                 }
             }
+        } catch (exception: VotingRoundAuthenticationException) {
+            // Same as the iOS app: a round that fails authentication is hidden like "no active round".
+            Log.w(TAG, "Hiding unauthenticated active voting round ${exception.roundIdHex}: ${exception.status}")
+            null
         } catch (exception: Exception) {
             if (exception.isNoActiveRoundFailure()) {
                 null
@@ -809,11 +813,14 @@ class KtorVotingApiProvider(
             throw VotingRoundAuthenticationException(status = status, roundIdHex = roundIdHex)
         }
         // The signature pins the round id, not the labels the server sends with it (GHSA-jf66).
-        if (!RoundContentVerifier.isConsistent(session, votingCryptoClient::deriveRoundId)) {
-            throw VotingRoundAuthenticationException(
-                status = RoundAuthStatus.CONTENT_MISMATCH,
-                roundIdHex = roundIdHex
-            )
+        val contentStatus =
+            when (RoundContentVerifier.check(session, votingCryptoClient::deriveRoundId)) {
+                RoundContentVerifier.Result.CONSISTENT -> null
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH -> RoundAuthStatus.PROPOSALS_HASH_MISMATCH
+                RoundContentVerifier.Result.ROUND_ID_MISMATCH -> RoundAuthStatus.ROUND_ID_MISMATCH
+            }
+        if (contentStatus != null) {
+            throw VotingRoundAuthenticationException(status = contentStatus, roundIdHex = roundIdHex)
         }
         return session
     }

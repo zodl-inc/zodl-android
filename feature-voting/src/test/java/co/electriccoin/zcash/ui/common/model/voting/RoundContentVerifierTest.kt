@@ -7,8 +7,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class RoundContentVerifierTest {
     @Test
@@ -83,7 +81,10 @@ class RoundContentVerifierTest {
         runTest {
             val session = session()
 
-            assertTrue(RoundContentVerifier.isConsistent(session, deriverReturning(session.voteRoundId)))
+            assertEquals(
+                RoundContentVerifier.Result.CONSISTENT,
+                RoundContentVerifier.check(session, deriverReturning(session.voteRoundId))
+            )
         }
 
     @Test
@@ -92,7 +93,7 @@ class RoundContentVerifierTest {
             val session = session()
             var seen: List<Any?>? = null
 
-            RoundContentVerifier.isConsistent(session) { height, blockhash, proposalsHash, endTime, nf, nc ->
+            RoundContentVerifier.check(session) { height, blockhash, proposalsHash, endTime, nf, nc ->
                 seen = listOf(height, blockhash, proposalsHash, endTime, nf, nc)
                 session.voteRoundId
             }
@@ -127,7 +128,30 @@ class RoundContentVerifierTest {
                         }
                 )
 
-            assertFalse(RoundContentVerifier.isConsistent(swapped, deriverReturning(swapped.voteRoundId)))
+            assertEquals(
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH,
+                RoundContentVerifier.check(swapped, deriverReturning(swapped.voteRoundId))
+            )
+        }
+
+    @Test
+    fun changedOptionDescriptionIsRejectedEvenWhenTheServerKeepsItsOwnHash() =
+        runTest {
+            val honest = session()
+            val changed =
+                honest.copy(
+                    proposals =
+                        honest.proposals.map { proposal ->
+                            proposal.copy(
+                                options = proposal.options.map { it.copy(description = "Sends everything to the attacker") }
+                            )
+                        }
+                )
+
+            assertEquals(
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH,
+                RoundContentVerifier.check(changed, deriverReturning(changed.voteRoundId))
+            )
         }
 
     @Test
@@ -145,7 +169,7 @@ class RoundContentVerifierTest {
             // The chain's derivation over the forged content gives a different id than the signed one.
             val chainDeriver = deriverReturning(ByteArray(32) { 9 })
 
-            assertFalse(RoundContentVerifier.isConsistent(forged, chainDeriver))
+            assertEquals(RoundContentVerifier.Result.ROUND_ID_MISMATCH, RoundContentVerifier.check(forged, chainDeriver))
         }
 
     @Test
@@ -153,8 +177,9 @@ class RoundContentVerifierTest {
         runTest {
             val session = session()
 
-            assertFalse(
-                RoundContentVerifier.isConsistent(session) { _, _, _, _, _, _ ->
+            assertEquals(
+                RoundContentVerifier.Result.ROUND_ID_MISMATCH,
+                RoundContentVerifier.check(session) { _, _, _, _, _, _ ->
                     throw IllegalArgumentException("nc_root is not a canonical Pallas field element")
                 }
             )
@@ -164,7 +189,7 @@ class RoundContentVerifierTest {
     fun cancellationIsNotSwallowed() =
         runTest {
             assertFailsWith<CancellationException> {
-                RoundContentVerifier.isConsistent(session()) { _, _, _, _, _, _ -> throw CancellationException() }
+                RoundContentVerifier.check(session()) { _, _, _, _, _, _ -> throw CancellationException() }
             }
         }
 

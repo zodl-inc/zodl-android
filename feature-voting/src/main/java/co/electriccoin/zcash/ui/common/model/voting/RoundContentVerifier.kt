@@ -32,10 +32,23 @@ object RoundContentVerifier {
         ): ByteArray
     }
 
-    /** True when the session's proposals and round id are consistent with each other. */
-    suspend fun isConsistent(session: VotingSession, deriver: RoundIdDeriver): Boolean {
+    /** Which check a round failed, so a log can tell a tampered response from a non-standard publisher. */
+    enum class Result {
+        CONSISTENT,
+
+        /** The proposals do not hash to the `proposals_hash` the server sent. */
+        PROPOSALS_HASH_MISMATCH,
+
+        /** The recomputed round id is not the authenticated one, or it cannot be derived. */
+        ROUND_ID_MISMATCH
+    }
+
+    /** Checks the session's proposals and round id against each other. */
+    suspend fun check(session: VotingSession, deriver: RoundIdDeriver): Result {
         val expectedProposalsHash = proposalsHash(session.proposals)
-        if (!MessageDigest.isEqual(expectedProposalsHash, session.proposalsHash)) return false
+        if (!MessageDigest.isEqual(expectedProposalsHash, session.proposalsHash)) {
+            return Result.PROPOSALS_HASH_MISMATCH
+        }
 
         val derivedRoundId =
             try {
@@ -56,9 +69,13 @@ object RoundContentVerifier {
             ) {
                 // The native layer rejects malformed input, such as a root that is not a canonical
                 // field element. A round that cannot be derived cannot be authenticated.
-                return false
+                return Result.ROUND_ID_MISMATCH
             }
-        return MessageDigest.isEqual(derivedRoundId, session.voteRoundId)
+        return if (MessageDigest.isEqual(derivedRoundId, session.voteRoundId)) {
+            Result.CONSISTENT
+        } else {
+            Result.ROUND_ID_MISMATCH
+        }
     }
 
     /**
