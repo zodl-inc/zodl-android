@@ -8,13 +8,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
- * How long a [Synchronizer.Status.DISCONNECTED] status must last before the app acts on it: the
- * connectivity edge of the automatic server selection ([AutomaticServerRepository]) and the
- * "Disconnected" home message (`GetHomeMessageUseCase`) both wait this long, so one failed call or a
- * status blip around a lifecycle change neither probes the gateway nor flashes the banner.
+ * How long, in seconds, a [Synchronizer.Status.DISCONNECTED] status must last before the automatic server selection
+ * ([AutomaticServerRepository]) treats it as a connectivity edge, so one failed call or a status blip around a
+ * lifecycle change does not probe the gateway. Server selection only: the home connection status has its own
+ * timings in `WalletStatusTimings.kt`.
  *
  * The timer is uninterrupted on purpose, which relies on the SDK reporting a sustained outage as a
  * steady DISCONNECTED: the slipstream engine retrying a failed initial pass alternates state 1 (an
@@ -22,9 +21,9 @@ import kotlin.time.Duration.Companion.seconds
  * those attempts until a snapshot shows the server was reached (`nextStatus`/`serverReached` in
  * `slipstream-lib`), so the flapping never resets this grace; a failed engine restart reads as
  * DISCONNECTED too (`hostWantsRunning`). Were the SDK to flap, an outage shorter than the next idle gap
- * would never be shown - keep the two in step.
+ * would never be acted on - keep the two in step.
  */
-internal val DISCONNECTED_GRACE = 20.seconds
+internal const val SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS = 20L
 
 /**
  * Whether the status has been [Synchronizer.Status.DISCONNECTED] for at least [grace] without
@@ -33,7 +32,7 @@ internal val DISCONNECTED_GRACE = 20.seconds
  * anything else; equal values are not repeated, so a sustained outage reads as one `false -> true` edge.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun Flow<Synchronizer.Status>.isDisconnectedFor(grace: Duration = DISCONNECTED_GRACE): Flow<Boolean> =
+internal fun Flow<Synchronizer.Status>.isDisconnectedFor(grace: Duration): Flow<Boolean> =
     map { it == Synchronizer.Status.DISCONNECTED }
         .distinctUntilChanged()
         .transformLatest { disconnected ->

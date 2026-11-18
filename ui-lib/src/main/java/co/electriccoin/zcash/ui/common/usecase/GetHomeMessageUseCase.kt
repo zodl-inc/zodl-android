@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.RuntimeMessage
+import co.electriccoin.zcash.ui.common.repository.SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS
 import co.electriccoin.zcash.ui.common.repository.isDisconnectedFor
 import co.electriccoin.zcash.ui.common.voting.VotingHomeMessageSource
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
@@ -157,13 +158,13 @@ class GetHomeMessageUseCase(
     private fun observeRuntimeMessage(): Flow<RuntimeMessage?> {
         /*
          * The wallet snapshot alongside [isDisconnectedFor] of its status: a status that is DISCONNECTED for less
-         * than [co.electriccoin.zcash.ui.common.repository.DISCONNECTED_GRACE] - one failed call, the blip around
+         * than [SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS] - one failed call, the blip around
          * a lifecycle change - shows no banner. The same grace the automatic server selection applies before it
          * treats the status as a connectivity edge.
          */
         val snapshots = walletSnapshotDataSource.observe().filterNotNull()
         val snapshotsWithGrace =
-            combine(snapshots, snapshots.map { it.status }.isDisconnectedFor()) { snapshot, sustained ->
+            combine(snapshots, snapshots.map { it.status }.isDisconnectedFor(SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS.seconds)) { snapshot, sustained ->
                 snapshot to sustained
             }
         return channelFlow {
