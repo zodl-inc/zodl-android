@@ -365,6 +365,21 @@ interface VotingCryptoClient {
     suspend fun extractPcztSighash(pcztBytes: ByteArray): ByteArray
 
     /**
+     * Recomputes a vote round id from its fields, the way the vote chain derives it.
+     * Stateless: needs neither a DB handle nor an open round session.
+     * @throws RuntimeException if an argument is malformed, e.g. a root is not a canonical field element.
+     */
+    @Throws(RuntimeException::class)
+    suspend fun deriveRoundId(
+        createdAtHeight: Long,
+        snapshotBlockhash: ByteArray,
+        proposalsHash: ByteArray,
+        voteEndTime: Long,
+        nullifierImtRoot: ByteArray,
+        ncRoot: ByteArray
+    ): ByteArray
+
+    /**
      * Extracts the 64-byte RedPallas spend-authorization signature from a Keystone-signed PCZT.
      * Stateless, like [extractPcztSighash]. [actionIndex] is the expected action index; the
      * backend tries it first and otherwise scans every action, which stays unambiguous because a
@@ -741,6 +756,25 @@ class VotingCryptoClientImpl : VotingCryptoClient {
     override suspend fun extractPcztSighash(pcztBytes: ByteArray): ByteArray =
         withContext(Dispatchers.IO) {
             votingSdk().extractPcztSighash(pcztBytes)
+        }
+
+    override suspend fun deriveRoundId(
+        createdAtHeight: Long,
+        snapshotBlockhash: ByteArray,
+        proposalsHash: ByteArray,
+        voteEndTime: Long,
+        nullifierImtRoot: ByteArray,
+        ncRoot: ByteArray
+    ): ByteArray =
+        withContext(Dispatchers.IO) {
+            votingSdk().deriveRoundId(
+                createdAtHeight,
+                snapshotBlockhash,
+                proposalsHash,
+                voteEndTime,
+                nullifierImtRoot,
+                ncRoot
+            )
         }
 
     override suspend fun extractSpendAuthSig(

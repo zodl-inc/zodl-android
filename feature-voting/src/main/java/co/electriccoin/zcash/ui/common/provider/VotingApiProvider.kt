@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.model.voting.DelegationRegistration
 import co.electriccoin.zcash.ui.common.model.voting.PinnedConfigSource
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthStatus
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthenticator
+import co.electriccoin.zcash.ui.common.model.voting.RoundContentVerifier
 import co.electriccoin.zcash.ui.common.model.voting.ShareConfirmationResult
 import co.electriccoin.zcash.ui.common.model.voting.SharePayload
 import co.electriccoin.zcash.ui.common.model.voting.StaticVotingConfig
@@ -806,6 +807,13 @@ class KtorVotingApiProvider(
             )
         if (status != RoundAuthStatus.AUTHENTICATED) {
             throw VotingRoundAuthenticationException(status = status, roundIdHex = roundIdHex)
+        }
+        // The signature pins the round id, not the labels the server sends with it (GHSA-jf66).
+        if (!RoundContentVerifier.isConsistent(session, votingCryptoClient::deriveRoundId)) {
+            throw VotingRoundAuthenticationException(
+                status = RoundAuthStatus.CONTENT_MISMATCH,
+                roundIdHex = roundIdHex
+            )
         }
         return session
     }
