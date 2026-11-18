@@ -5,7 +5,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Checks that the ballot content a vote server returned belongs to the round id the wallet
- * authenticated (GHSA-jf66).
+ * authenticated.
  *
  * The signed dynamic config pins a `vote_round_id`, but a server answers with the round's
  * proposals, option labels and `proposals_hash` in the same response. Comparing the labels to

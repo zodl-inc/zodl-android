@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.provider
 
 import co.electriccoin.lightwallet.client.OhttpHttpClient
 import co.electriccoin.zcash.configuration.model.map.Configuration
+import co.electriccoin.zcash.ui.common.model.voting.ChainActiveRoundResponse
 import co.electriccoin.zcash.ui.common.model.voting.ChainProposalDto
 import co.electriccoin.zcash.ui.common.model.voting.ChainRoundDto
 import co.electriccoin.zcash.ui.common.model.voting.ChainRoundsResponse
@@ -38,7 +39,7 @@ import kotlin.test.assertEquals
 
 /**
  * Proves that [KtorVotingApiProvider.fetchAllRounds] applies [RoundContentVerifier] on top of the
- * signature check (GHSA-jf66): a round whose signed id and `ea_pk` are fine but whose proposals or
+ * signature check: a round whose signed id and `ea_pk` are fine but whose proposals or
  * option labels were altered by the vote server is dropped.
  */
 class VotingRoundContentProviderTest {
@@ -65,9 +66,16 @@ class VotingRoundContentProviderTest {
     @Test
     fun swappedLabelsWithTheOriginalProposalsHashAreDropped() =
         runBlocking {
-            val result = fetch(serverRound(swappedLabelProposals(), hashOf(originalProposals())))
+            val derivations = mutableListOf<ByteArray>()
+            val result =
+                fetch(
+                    serverRound(swappedLabelProposals(), hashOf(originalProposals())),
+                    onDerive = { derivations += it }
+                )
 
             assertEquals(emptyList(), result.map { it.round.id })
+            // The proposals hash check alone rejects it: the round id derivation is never reached.
+            assertEquals(0, derivations.size)
         }
 
     @Test
@@ -89,9 +97,16 @@ class VotingRoundContentProviderTest {
     @Test
     fun changedOptionDescriptionWithTheOriginalProposalsHashIsDropped() =
         runBlocking {
-            val result = fetch(serverRound(changedDescriptionProposals(), hashOf(originalProposals())))
+            val derivations = mutableListOf<ByteArray>()
+            val result =
+                fetch(
+                    serverRound(changedDescriptionProposals(), hashOf(originalProposals())),
+                    onDerive = { derivations += it }
+                )
 
             assertEquals(emptyList(), result.map { it.round.id })
+            // The proposals hash check alone rejects it: the round id derivation is never reached.
+            assertEquals(0, derivations.size)
         }
 
     @Test
@@ -100,6 +115,26 @@ class VotingRoundContentProviderTest {
             val result = fetch(serverRound(changedDescriptionProposals(), hashOf(changedDescriptionProposals())))
 
             assertEquals(emptyList(), result.map { it.round.id })
+        }
+
+    @Test
+    fun activeRoundWhoseContentMatchesIsReturned() =
+        runBlocking {
+            val session =
+                newProvider(serverRound(originalProposals(), hashOf(originalProposals())), onDerive = {})
+                    .fetchActiveVotingSession(decision = DIRECT)
+
+            assertEquals(ROUND_ID_HEX, session?.voteRoundId?.joinToString("") { "%02x".format(it) })
+        }
+
+    @Test
+    fun activeRoundWithSwappedLabelsIsHiddenLikeNoActiveRound() =
+        runBlocking {
+            val session =
+                newProvider(serverRound(swappedLabelProposals(), hashOf(originalProposals())), onDerive = {})
+                    .fetchActiveVotingSession(decision = DIRECT)
+
+            assertEquals(null, session)
         }
 
     private class Fetched(
@@ -119,6 +154,7 @@ class VotingRoundContentProviderTest {
         onDerive: (ByteArray) -> Unit
     ): KtorVotingApiProvider {
         val roundsBody = Json.encodeToString(ChainRoundsResponse(rounds = listOf(round)))
+        val activeBody = Json.encodeToString(ChainActiveRoundResponse(round = round))
         val dynamicBody = Json.encodeToString(dynamicConfig())
         val staticBody = staticConfig()
         return KtorVotingApiProvider(
@@ -142,6 +178,7 @@ class VotingRoundContentProviderTest {
                                         "/static-voting-config.json" -> staticBody
                                         "/dynamic-voting-config.json" -> dynamicBody
                                         "/shielded-vote/v1/rounds" -> roundsBody
+                                        "/shielded-vote/v1/rounds/active" -> activeBody
                                         else -> null
                                     }
                                 if (body == null) {
