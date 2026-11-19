@@ -19,6 +19,14 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   `scripts/ohttp-build-values.py` local cache script, the `scripts/check_ohttp_release_values.py` release guard and
   the OHTTP secrets in the release, deploy, Firebase and E2E workflows. The guard's checks now run as a unit test.
 
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
+
 ## [3.21.0 (3881)] - 2026-11-16
 
 ### Added:
