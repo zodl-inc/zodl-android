@@ -232,10 +232,12 @@ private fun validateChainProposals(proposals: List<Proposal>) {
  * `https` URL with a host and no user-info is kept; anything else is dropped before it can be opened.
  */
 internal fun String?.toSafeLinkOrNull(): String? {
-    if (isNullOrEmpty()) return null
-    val uri = runCatching { URI(this) }.getOrNull() ?: return null
+    val uri = if (isNullOrEmpty()) null else runCatching { URI(this) }.getOrNull()
     return takeIf {
-        uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrEmpty() && uri.rawUserInfo == null
+        uri != null &&
+            uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrEmpty() &&
+            uri.rawUserInfo == null
     }
 }
 

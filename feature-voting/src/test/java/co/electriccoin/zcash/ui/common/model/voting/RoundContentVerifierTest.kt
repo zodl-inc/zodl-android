@@ -143,7 +143,8 @@ class RoundContentVerifierTest {
                     proposals =
                         honest.proposals.map { proposal ->
                             proposal.copy(
-                                options = proposal.options.map { it.copy(description = "Sends everything to the attacker") }
+                                options =
+                                    proposal.options.map { it.copy(description = "Sends everything to the attacker") }
                             )
                         }
                 )
@@ -193,7 +194,10 @@ class RoundContentVerifierTest {
             // The chain's derivation over the forged content gives a different id than the signed one.
             val chainDeriver = deriverReturning(ByteArray(32) { 9 })
 
-            assertEquals(RoundContentVerifier.Result.ROUND_ID_MISMATCH, RoundContentVerifier.check(forged, chainDeriver))
+            assertEquals(
+                RoundContentVerifier.Result.ROUND_ID_MISMATCH,
+                RoundContentVerifier.check(forged, chainDeriver)
+            )
         }
 
     @Test

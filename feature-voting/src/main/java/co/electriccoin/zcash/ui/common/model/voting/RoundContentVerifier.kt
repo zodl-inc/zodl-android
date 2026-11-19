@@ -50,7 +50,7 @@ object RoundContentVerifier {
             return Result.PROPOSALS_HASH_MISMATCH
         }
 
-        val derivedRoundId =
+        val derivedRoundId: ByteArray? =
             try {
                 deriver.derive(
                     createdAtHeight = session.createdAtHeight,
@@ -69,9 +69,9 @@ object RoundContentVerifier {
             ) {
                 // The native layer rejects malformed input, such as a root that is not a canonical
                 // field element. A round that cannot be derived cannot be authenticated.
-                return Result.ROUND_ID_MISMATCH
+                null
             }
-        return if (MessageDigest.isEqual(derivedRoundId, session.voteRoundId)) {
+        return if (derivedRoundId != null && MessageDigest.isEqual(derivedRoundId, session.voteRoundId)) {
             Result.CONSISTENT
         } else {
             Result.ROUND_ID_MISMATCH
