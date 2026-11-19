@@ -28,9 +28,10 @@ class ActivityMapperTest {
     private val mapper = ActivityMapper()
     private val id = TransactionId.new(ByteArray(32) { 1 })
     private val amount = Zatoshi(100_000)
-    private val overview = mockk<TransactionOverview> {
-        every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
-    }
+    private val overview =
+        mockk<TransactionOverview> {
+            every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
+        }
 
     @Test
     fun failedOnChainTransactionsOmitTheirAmount() {
