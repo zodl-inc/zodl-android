@@ -26,6 +26,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
 - [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
   significant digits were shown rounded while the exact amount was paid.
+- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
+  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
+  default voting servers still go only through the private connection, never directly: the app hands each default
+  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
+  app then tries the next server. A refused server does not count as an unhealthy one.
 
 ## [3.21.0 (3881)] - 2026-11-16
 

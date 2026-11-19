@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.provider
 
 import android.util.Log
 import co.electriccoin.lightwallet.client.OhttpHttpClient
+import co.electriccoin.lightwallet.client.OhttpUnsupportedHostException
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.voting.CastVoteSignature
 import co.electriccoin.zcash.ui.common.model.voting.ChainActiveRoundResponse
@@ -852,13 +853,11 @@ class KtorVotingApiProvider(
         "tor=$isTor, ohttp=$isOhttpAvailable"
 
     private suspend fun resolveVoteRoute(
-        url: String,
         decision: co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision,
         ohttpClient: OhttpHttpClient,
     ): VoteRoute {
-        if (decision.usesOhttp && !ohttpClient.canHandle(url)) {
-            error("Cannot reach predefined vote server at unsupported destination $url with Tor disabled")
-        }
+        // A predefined server with Tor off is handed to the SDK as it is: the SDK decides by the OHTTP gateway's
+        // own host list whether the gateway carries it, and refuses it (never going direct) when it does not.
         return if (decision.usesOhttp) {
             VoteRoute.Ohttp(ohttpClient)
         } else {
@@ -885,7 +884,7 @@ class KtorVotingApiProvider(
     ): T {
         val ohttpClient = httpClientProvider.createOhttp()
 
-        return when (val route = resolveVoteRoute(url, decision, ohttpClient)) {
+        return when (val route = resolveVoteRoute(decision, ohttpClient)) {
             is VoteRoute.Ohttp -> {
                 val response =
                     try {
@@ -895,6 +894,8 @@ class KtorVotingApiProvider(
                                 headers = listOf("Cache-Control" to "no-cache"),
                             ),
                         )
+                    } catch (exception: OhttpUnsupportedHostException) {
+                        throw UnsupportedVoteServerException(exception)
                     } catch (exception: Exception) {
                         exception.rethrowIfCancellation()
                         val errorType = exception::class.simpleName ?: "unknown error"
@@ -1017,10 +1018,12 @@ class KtorVotingApiProvider(
     ): Boolean {
         val ohttpClient = httpClientProvider.createOhttp()
         val url = "$serverUrl/shielded-vote/v1/shares"
+        // The gateway does not carry this server: nothing was sent, and the server is not unhealthy.
+        var refused = false
 
         val success =
             try {
-                when (val route = resolveVoteRoute(serverUrl, decision, ohttpClient)) {
+                when (val route = resolveVoteRoute(decision, ohttpClient)) {
                     is VoteRoute.Ohttp -> {
                         val response =
                             try {
@@ -1036,6 +1039,9 @@ class KtorVotingApiProvider(
                                         body = body.toByteArray(Charsets.UTF_8),
                                     ),
                                 )
+                            } catch (_: OhttpUnsupportedHostException) {
+                                refused = true
+                                null
                             } catch (exception: Exception) {
                                 exception.rethrowIfCancellation()
                                 null
@@ -1066,7 +1072,7 @@ class KtorVotingApiProvider(
 
         if (success) {
             serverHealthTracker.recordSuccess(serverUrl)
-        } else {
+        } else if (!refused) {
             serverHealthTracker.recordFailure(serverUrl)
         }
         return success

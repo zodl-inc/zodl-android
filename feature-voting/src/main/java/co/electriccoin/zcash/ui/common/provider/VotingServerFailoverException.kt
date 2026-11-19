@@ -14,6 +14,16 @@ internal class VotingServerFailoverException(
         lastError
     )
 
+/**
+ * The OHTTP gateway does not carry this predefined vote server (its host list, which the SDK keeps, does not
+ * name it), so the SDK refused the request before anything was sent. The server is not broken and nothing went
+ * out another way (never direct, never over Tor): another server of the voting service may be carried, so the
+ * failover walk moves on to the next one. The message names no host.
+ */
+internal class UnsupportedVoteServerException(
+    cause: Throwable? = null
+) : IllegalStateException("The OHTTP gateway does not carry this vote server", cause)
+
 internal suspend fun <T> withVoteServerFailover(
     path: String,
     serverUrls: List<String>,
@@ -30,6 +40,9 @@ internal suspend fun <T> withVoteServerFailover(
     }
 
     var lastError: Throwable? = null
+    // A refusal only counts while no real error was seen, so it never hides one: when every server fails, the
+    // last real error is thrown, as before servers could be refused, and a refusal only when every server was.
+    var hasRealError = false
     for (serverUrl in normalizedServerUrls) {
         try {
             return operation(serverUrl)
@@ -42,13 +55,22 @@ internal suspend fun <T> withVoteServerFailover(
             // per-attempt timeout would be misread as genuine outer cancellation and abort the
             // walk instead of falling through to the next server.
             lastError = exception
+            hasRealError = true
             if (!shouldTryNext(exception)) {
                 throw exception
             }
         } catch (exception: CancellationException) {
             throw exception
+        } catch (exception: UnsupportedVoteServerException) {
+            if (!hasRealError) {
+                lastError = exception
+            }
+            if (!shouldTryNext(exception)) {
+                throw exception
+            }
         } catch (exception: Exception) {
             lastError = exception
+            hasRealError = true
             if (!shouldTryNext(exception)) {
                 throw exception
             }
@@ -85,9 +107,11 @@ private fun shouldTryNextVoteServer(
     throwable: Throwable,
     retryOnTimeout: Boolean
 ): Boolean =
+    // A server the gateway does not carry is not broken: another one may be carried, so it is tried next.
     when (throwable) {
         is TimeoutCancellationException -> retryOnTimeout
         is CancellationException -> false
+        is UnsupportedVoteServerException -> true
         is VotingConfigException -> false
         is ResponseException -> throwable.response.status.value >= HTTP_BAD_REQUEST
         else -> true

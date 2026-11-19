@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.provider
 
 import co.electriccoin.lightwallet.client.OhttpHttpClient
+import co.electriccoin.lightwallet.client.OhttpUnsupportedHostException
 import co.electriccoin.zcash.configuration.model.entry.ConfigKey
 import co.electriccoin.zcash.configuration.model.map.Configuration
 import co.electriccoin.zcash.ui.common.model.voting.EncryptedShare
@@ -211,6 +212,7 @@ class VotingApiProviderOhttpRoutingTest {
                     ohttpCanHandle = { url -> !url.startsWith(VOTE_SERVER_URL) }
                 )
 
+            // The SDK refused every target (nothing sent, never direct): none accepted the share.
             assertFailsWith<IllegalStateException> {
                 provider.delegateShares(
                     listOf(testShare()),
@@ -247,11 +249,8 @@ class VotingApiProviderOhttpRoutingTest {
                 }
 
             assertTrue(
-                failure.lastError
-                    ?.message
-                    .orEmpty()
-                    .contains("unsupported destination"),
-                "vote server GET should fail closed on the unsupported destination"
+                failure.lastError is UnsupportedVoteServerException,
+                "every server was refused by the SDK, so the refusal is what the walk ends with"
             )
             assertTrue(
                 directRequests.none { it.endsWith(ROUNDS_PATH) },
@@ -480,6 +479,9 @@ class VotingApiProviderOhttpRoutingTest {
             every { canHandle(any()) } answers { handles(firstArg()) }
             coEvery { execute(any()) } answers {
                 val request = firstArg<OhttpHttpClient.Request>()
+                // The SDK decides by the gateway's host list: a host it does not carry is refused before
+                // anything is sent, and nothing is reached another way.
+                if (!handles(request.url)) throw OhttpUnsupportedHostException(request.url)
                 requests += request.url
                 OhttpHttpClient.Response(
                     status = 200,
