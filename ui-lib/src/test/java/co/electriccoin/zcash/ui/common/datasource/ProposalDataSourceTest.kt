@@ -22,10 +22,17 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import org.zecdev.zip321.ZIP321
+import org.zecdev.zip321.parser.ParserContext
+import java.nio.ByteBuffer
+import java.util.Base64
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -264,7 +271,7 @@ class ProposalDataSourceTest {
     fun aSinglePaymentZip321UriIsProposedWithinTheSignersBound() =
         runBlocking {
             val synchronizer = mockk<Synchronizer>()
-            val proposal = mockk<Proposal>()
+            val proposal = proposalPaying(Zatoshi(150_000_000L))
             val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
             val uri = "zcash:$address?amount=1.5&memo=SGk"
             coEvery { synchronizer.validateAddress(address) } returns AddressType.Unified
@@ -278,6 +285,123 @@ class ProposalDataSourceTest {
             assertSame(proposal, result.proposal)
             coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) }
         }
+
+    /**
+     * The SDK's Rust ZIP-321 parser and the Kotlin one may read an unusual key spelling or an unknown parameter
+     * differently. Each such URI is either refused on the Kotlin side before the SDK is asked, or proposed from the
+     * canonical rebuild of the one payment the Kotlin parser saw, never from the URI as scanned.
+     */
+    @Test
+    fun aZip321UriTheParsersMightReadDifferentlyIsRefusedOrProposedFromTheCanonicalUri() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val proposed = mutableListOf<String>()
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), capture(proposed), bound)
+            } returns proposalPaying(Zatoshi(100_000_000L))
+            val refused =
+                listOf(
+                    "zcash:?address=$address&amount=1&ADDRESS.1=$TRANSPARENT&AMOUNT.1=2",
+                    "zcash:$address?amount=1&address%2E1=$TRANSPARENT&amount%2E1=2",
+                    "zcash:$address?amount=1&address%2e1=$TRANSPARENT",
+                    "zcash:?address=$address&address=$TRANSPARENT&amount=1",
+                    "zcash:?address=$address&amount=1&address=$address",
+                    "zcash:$address?amount=1&req-split=$TRANSPARENT",
+                    "zcash:$address?amount=1&split.1=$TRANSPARENT",
+                )
+            val acceptedAsSingle =
+                listOf(
+                    "zcash:$address?amount=1&ADDRESS=$TRANSPARENT&AMOUNT=2",
+                    "zcash:$address?amount=1&Address=$TRANSPARENT",
+                    "zcash:$address?amount=1&split=$TRANSPARENT&also-pay=$TRANSPARENT",
+                    "zcash:?amount=1&label=Shop&message=Thanks&address=$address",
+                    "zcash:?address.1=$address&amount.1=1",
+                )
+
+            for (uri in refused) {
+                assertFailsWith<TransactionProposalNotCreatedException>(uri) {
+                    dataSource(synchronizer).createZip321Proposal(account, uri)
+                }
+            }
+            coVerify(exactly = 0) { synchronizer.proposeFulfillingPaymentUri(any(), any(), any()) }
+
+            for (uri in acceptedAsSingle) {
+                dataSource(synchronizer).createZip321Proposal(account, uri)
+            }
+
+            assertEquals(List(acceptedAsSingle.size) { "zcash:$address?amount=1" }, proposed)
+        }
+
+    @Test
+    fun aBinaryMemoReachesTheCanonicalUriByteForByte() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val memo = byteArrayOf(0xFF.toByte(), 0x00, 0xC3.toByte(), 0x28, 0x80.toByte(), 0xFE.toByte(), 0x3E, 0x3F)
+            assertTrue(runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(memo)) }.isFailure)
+            val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(memo)
+            val proposed = slot<String>()
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), capture(proposed), bound)
+            } returns proposalPaying(Zatoshi(200_000L))
+
+            dataSource(synchronizer).createZip321Proposal(account, "zcash:$address?memo=$encoded&amount=0.002")
+
+            assertEquals("zcash:$address?amount=0.002&memo=$encoded", proposed.captured)
+            val reparsed =
+                assertIs<ZIP321.ParserResult.Request>(ZIP321.request(proposed.captured, ParserContext.MAINNET, null))
+            assertContentEquals(
+                memo,
+                reparsed.paymentRequest.payments
+                    .single()
+                    .memo
+                    ?.data
+            )
+        }
+
+    /**
+     * The zip321 renderer rounds an amount to eight significant digits, so the canonical URI writes the amount
+     * itself: what the SDK proposes and what the review screen shows are the requested amount to the zatoshi.
+     */
+    @Test
+    fun anAmountOfMoreThanEightSignificantDigitsIsProposedAndShownExactly() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val proposed = slot<String>()
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), capture(proposed), bound)
+            } returns proposalPaying(Zatoshi(1_234_567_891L))
+
+            val result = dataSource(synchronizer).createZip321Proposal(account, "zcash:$address?amount=12.34567891")
+
+            assertEquals("zcash:$address?amount=12.34567891", proposed.captured)
+            assertEquals(Zatoshi(1_234_567_891L), result.amount)
+        }
+
+    @Test
+    fun aProposalThatDoesNotPayTheShownAmountIsRefused() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), any(), bound)
+            } returns proposalPaying(Zatoshi(1_100_000_000L))
+
+            val thrown =
+                assertFailsWith<TransactionProposalNotCreatedException> {
+                    dataSource(synchronizer).createZip321Proposal(account, "zcash:$address?amount=1")
+                }
+
+            assertTrue(thrown.cause is IllegalStateException)
+        }
+
+    private fun proposalPaying(amount: Zatoshi): Proposal = mockk { every { totalPaymentAmount() } returns amount }
 
     /**
      * The exception a coroutine hands back can be a stack-trace-recovered copy rather than the very
