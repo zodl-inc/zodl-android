@@ -40,25 +40,29 @@ class Zip321ParseUriValidationUseCase(
                 }
             }
 
-        Twig.info { "Payment Request Zip321 validation result: $paymentRequest." }
+        val result =
+            when (paymentRequest) {
+                is ZIP321.ParserResult.Request -> {
+                    val payments = paymentRequest.paymentRequest.payments
+                    when {
+                        payments.size > 1 -> Zip321ParseUriValidation.MultiplePayments
+                        payments.size == 1 -> Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
+                        else -> Zip321ParseUriValidation.Invalid
+                    }
+                }
 
-        return when (paymentRequest) {
-            is ZIP321.ParserResult.Request -> {
-                if (paymentRequest.paymentRequest.payments.size == 1) {
-                    Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
-                } else {
-                    Zip321ParseUriValidation.MultiplePayments
+                is ZIP321.ParserResult.SingleAddress -> {
+                    Zip321ParseUriValidation.SingleAddress(paymentRequest.singleRecipient.value)
+                }
+
+                else -> {
+                    Zip321ParseUriValidation.Invalid
                 }
             }
 
-            is ZIP321.ParserResult.SingleAddress -> {
-                Zip321ParseUriValidation.SingleAddress(paymentRequest.singleRecipient.value)
-            }
+        Twig.info { "Payment Request Zip321 validation result: ${result::class.simpleName}." }
 
-            else -> {
-                Zip321ParseUriValidation.Invalid
-            }
-        }
+        return result
     }
 
     /**
