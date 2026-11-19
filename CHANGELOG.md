@@ -7,6 +7,10 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-1970] Activity hides the amount for failed and expired transactions.
+
 ### Changed:
 
 - The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
