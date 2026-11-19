@@ -9,7 +9,7 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
-- The OHTTP configuration now comes from the `com.zodl.android:zodl-ohttp-values` dependency instead of `BuildConfig`
+- The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
   fields that the build filled from CI secrets or a local AWS cache. Every build, including F-Droid, has the same
   source of the values.
 
