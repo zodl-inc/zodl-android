@@ -155,6 +155,30 @@ class RoundContentVerifierTest {
         }
 
     @Test
+    fun changedProposalTitleIsRejectedEvenWhenTheServerKeepsItsOwnHash() =
+        runTest {
+            val honest = session()
+            val changed = honest.copy(proposals = honest.proposals.map { it.copy(title = "Send all funds") })
+
+            assertEquals(
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH,
+                RoundContentVerifier.check(changed, deriverReturning(changed.voteRoundId))
+            )
+        }
+
+    @Test
+    fun changedProposalIdIsRejectedEvenWhenTheServerKeepsItsOwnHash() =
+        runTest {
+            val honest = session()
+            val changed = honest.copy(proposals = honest.proposals.map { it.copy(id = it.id + 1) })
+
+            assertEquals(
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH,
+                RoundContentVerifier.check(changed, deriverReturning(changed.voteRoundId))
+            )
+        }
+
+    @Test
     fun serverThatRecomputesItsHashForSwappedLabelsIsRejectedByTheRoundId() =
         runTest {
             val honest = session()
