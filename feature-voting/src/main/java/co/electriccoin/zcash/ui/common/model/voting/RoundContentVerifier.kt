@@ -43,7 +43,10 @@ object RoundContentVerifier {
         ROUND_ID_MISMATCH
     }
 
-    /** Checks the session's proposals and round id against each other. */
+    /**
+     * Checks the session's proposals and round id against each other. A round that cannot be
+     * derived, for example because a root is not a canonical field element, counts as a mismatch.
+     */
     suspend fun check(session: VotingSession, deriver: RoundIdDeriver): Result {
         val expectedProposalsHash = proposalsHash(session.proposals)
         if (!MessageDigest.isEqual(expectedProposalsHash, session.proposalsHash)) {
@@ -67,8 +70,6 @@ object RoundContentVerifier {
             } catch (
                 @Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException
             ) {
-                // The native layer rejects malformed input, such as a root that is not a canonical
-                // field element. A round that cannot be derived cannot be authenticated.
                 null
             }
         return if (derivedRoundId != null && MessageDigest.isEqual(derivedRoundId, session.voteRoundId)) {

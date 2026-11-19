@@ -766,16 +766,14 @@ class VotingCryptoClientImpl : VotingCryptoClient {
         nullifierImtRoot: ByteArray,
         ncRoot: ByteArray
     ): ByteArray =
-        withContext(Dispatchers.IO) {
-            votingSdk().deriveRoundId(
-                createdAtHeight,
-                snapshotBlockhash,
-                proposalsHash,
-                voteEndTime,
-                nullifierImtRoot,
-                ncRoot
-            )
-        }
+        votingSdk().deriveRoundId(
+            createdAtHeight,
+            snapshotBlockhash,
+            proposalsHash,
+            voteEndTime,
+            nullifierImtRoot,
+            ncRoot
+        )
 
     override suspend fun extractSpendAuthSig(
         signedPcztBytes: ByteArray,
