@@ -44,7 +44,11 @@ class Zip321ParseUriValidationUseCase(
 
         return when (paymentRequest) {
             is ZIP321.ParserResult.Request -> {
-                Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
+                if (paymentRequest.paymentRequest.payments.size == 1) {
+                    Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
+                } else {
+                    Zip321ParseUriValidation.MultiplePayments
+                }
             }
 
             is ZIP321.ParserResult.SingleAddress -> {
@@ -82,10 +86,17 @@ class Zip321ParseUriValidationUseCase(
         }
 
     sealed class Zip321ParseUriValidation {
+        /** A request for exactly one payment, the only kind the app pays. */
         data class Valid(
             val zip321Uri: String,
             val payment: PaymentRequest,
         ) : Zip321ParseUriValidation()
+
+        /**
+         * A well-formed request for more than one payment. It is refused: the app shows and confirms only one
+         * recipient, so any other payment would be signed without the user seeing it.
+         */
+        data object MultiplePayments : Zip321ParseUriValidation()
 
         data class SingleAddress(
             val address: String

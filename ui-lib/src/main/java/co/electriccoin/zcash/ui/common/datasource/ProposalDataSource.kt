@@ -129,6 +129,11 @@ class ProposalDataSourceImpl(
             }
         }
 
+    /**
+     * Refuses any request that is not for exactly one payment, so the proposal never pays a recipient the review
+     * screen does not show. The URI itself is still what the SDK proposes from: a ZIP-321 memo is arbitrary bytes,
+     * which [Synchronizer.proposeTransfer] (a text memo) cannot carry unchanged.
+     */
     override suspend fun createZip321Proposal(account: WalletAccount, zip321Uri: String): Zip321TransactionProposal =
         withContext(Dispatchers.IO) {
             account.requireSpendable()
@@ -147,11 +152,18 @@ class ProposalDataSourceImpl(
                                     validatingRecipients = null
                                 )
                     ) {
-                        is ZIP321.ParserResult.Request -> request.paymentRequest.payments[0]
+                        is ZIP321.ParserResult.Request -> {
+                            request.paymentRequest.payments.singleOrNull()
+                                ?: throw TransactionProposalNotCreatedException(
+                                    IllegalArgumentException("ZIP321 URI must request exactly one payment"),
+                                )
+                        }
 
-                        else -> throw TransactionProposalNotCreatedException(
-                            IllegalArgumentException("Invalid ZIP321 URI"),
-                        )
+                        else -> {
+                            throw TransactionProposalNotCreatedException(
+                                IllegalArgumentException("Invalid ZIP321 URI"),
+                            )
+                        }
                     }
 
                 if (payment.nonNegativeAmount == null) {

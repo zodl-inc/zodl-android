@@ -4,12 +4,14 @@ import cash.z.ecc.android.sdk.Broadcaster
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
+import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
+import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.isProposalTooLarge
@@ -22,6 +24,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -234,6 +237,48 @@ class ProposalDataSourceTest {
             assertTrue(thrown.causeChain().any { it === raw })
         }
 
+    @Test
+    fun aMultiPaymentZip321UriIsRefusedBeforeTheSdkIsAsked() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val uris =
+                listOf(
+                    "zcash:$address?amount=0.001&address.1=$TRANSPARENT&amount.1=10",
+                    "zcash:?address.3=$address&amount.3=1&address.7=$TRANSPARENT&amount.7=2",
+                    "zcash:$address?amount=1&address.1=$address&amount.1=2"
+                )
+
+            for (uri in uris) {
+                assertFailsWith<TransactionProposalNotCreatedException>(uri) {
+                    dataSource(synchronizer).createZip321Proposal(account, uri)
+                }
+            }
+
+            coVerify(exactly = 0) { synchronizer.proposeFulfillingPaymentUri(any(), any(), any()) }
+            coVerify(exactly = 0) { synchronizer.proposeTransfer(any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun aSinglePaymentZip321UriIsProposedWithinTheSignersBound() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val proposal = mockk<Proposal>()
+            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val uri = "zcash:$address?amount=1.5&memo=SGk"
+            coEvery { synchronizer.validateAddress(address) } returns AddressType.Unified
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } returns proposal
+
+            val result = dataSource(synchronizer).createZip321Proposal(account, uri)
+
+            assertEquals(address, result.destination.address)
+            assertEquals(Zatoshi(150_000_000L), result.amount)
+            assertEquals("Hi", result.memo.value)
+            assertSame(proposal, result.proposal)
+            coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) }
+        }
+
     /**
      * The exception a coroutine hands back can be a stack-trace-recovered copy rather than the very
      * instance that was thrown, so identity is asserted against the whole cause chain.
@@ -258,5 +303,6 @@ class ProposalDataSourceTest {
     private companion object {
         const val RECIPIENT = "recipient"
         const val AMOUNT = 100_000L
+        const val TRANSPARENT = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"
     }
 }

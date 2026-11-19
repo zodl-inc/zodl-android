@@ -7,6 +7,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+
 ## [3.21.0 (3881)] - 2026-11-16
 
 ### Added:
