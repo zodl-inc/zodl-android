@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QA_REVISION: b2e31e7381d592eb04cecd1c9d69696ceff6901f
+  QA_REVISION: main
 
 jobs:
   validate_artifact_privacy:
