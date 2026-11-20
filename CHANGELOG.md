@@ -9,6 +9,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
+- [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
+  "Add Wallet".
 - The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
   fields that the build filled from CI secrets or a local AWS cache. Every build, including F-Droid, has the same
   source of the values.

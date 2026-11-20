@@ -59,7 +59,7 @@ import co.electriccoin.zcash.ui.R as UiR
  * The full-screen "Wallets & Hardware" selector: the wallets grouped into Zodl, Keystone, Ledger and
  * view-only sections in that order whatever order they arrive in, each row with its avatar, its
  * balance (privacy-sensitive, a placeholder while unknown) and its trailing action; the Keystone
- * promo while no Keystone is connected; and the "Add Account" call to action once the wallets
+ * promo while no Keystone is connected; and the "Add Wallet" call to action once the wallets
  * are loaded. Every row carries its own account's coloured icon, and a colour change redraws only
  * that row.
  */
