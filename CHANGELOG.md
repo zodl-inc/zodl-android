@@ -9,7 +9,7 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
-- [MOB-1970] Activity hides the amount for failed and expired transactions.
+- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
 
 ### Changed:
 
