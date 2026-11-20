@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -145,6 +146,32 @@ class VotingApiProviderOhttpRoutingTest {
         }
 
     @Test
+    fun predefinedConfigNotCarriedByTheGatewayFailsClosedWithTorOff() =
+        runBlocking {
+            val ohttpRequests = mutableListOf<String>()
+            val directRequests = mutableListOf<String>()
+            val decision = VotingRouteDecision(isTor = false, isCustomServer = false)
+            val provider =
+                providerWithOhttpTracking(
+                    ohttpRequests = ohttpRequests,
+                    directRequests = directRequests,
+                    decision = decision,
+                    ohttpCanHandle = { false }
+                )
+
+            assertFails { provider.fetchServiceConfig(decision = decision) }
+
+            assertTrue(
+                ohttpRequests.none { it.contains("voting-config.json") },
+                "a refused config host is never reached through the gateway"
+            )
+            assertTrue(
+                directRequests.none { it.contains("voting-config.json") },
+                "a config host the gateway does not carry is never fetched direct with Tor off"
+            )
+        }
+
+    @Test
     fun voteServerGetGoesDirectForCustomServerWhenTorDisabled() =
         runBlocking {
             val ohttpRequests = mutableListOf<String>()
@@ -212,7 +239,6 @@ class VotingApiProviderOhttpRoutingTest {
                     ohttpCanHandle = { url -> !url.startsWith(VOTE_SERVER_URL) }
                 )
 
-            // The SDK refused every target (nothing sent, never direct): none accepted the share.
             assertFailsWith<IllegalStateException> {
                 provider.delegateShares(
                     listOf(testShare()),
@@ -479,8 +505,6 @@ class VotingApiProviderOhttpRoutingTest {
             every { canHandle(any()) } answers { handles(firstArg()) }
             coEvery { execute(any()) } answers {
                 val request = firstArg<OhttpHttpClient.Request>()
-                // The SDK decides by the gateway's host list: a host it does not carry is refused before
-                // anything is sent, and nothing is reached another way.
                 if (!handles(request.url)) throw OhttpUnsupportedHostException(request.url)
                 requests += request.url
                 OhttpHttpClient.Response(

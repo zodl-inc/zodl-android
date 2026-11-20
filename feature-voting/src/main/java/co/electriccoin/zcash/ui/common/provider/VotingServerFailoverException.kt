@@ -40,8 +40,6 @@ internal suspend fun <T> withVoteServerFailover(
     }
 
     var lastError: Throwable? = null
-    // A refusal only counts while no real error was seen, so it never hides one: when every server fails, the
-    // last real error is thrown, as before servers could be refused, and a refusal only when every server was.
     var hasRealError = false
     for (serverUrl in normalizedServerUrls) {
         try {
@@ -107,7 +105,6 @@ private fun shouldTryNextVoteServer(
     throwable: Throwable,
     retryOnTimeout: Boolean
 ): Boolean =
-    // A server the gateway does not carry is not broken: another one may be carried, so it is tried next.
     when (throwable) {
         is TimeoutCancellationException -> retryOnTimeout
         is CancellationException -> false

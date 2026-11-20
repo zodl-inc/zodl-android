@@ -129,7 +129,6 @@ class HttpPirSnapshotResolver(
                     )
                 )
             } catch (_: OhttpUnsupportedHostException) {
-                // The SDK refused it by the gateway's own host list; it is never probed another way.
                 error("PIR server is not carried by the OHTTP gateway")
             } catch (exception: Exception) {
                 exception.rethrowIfCancellation()

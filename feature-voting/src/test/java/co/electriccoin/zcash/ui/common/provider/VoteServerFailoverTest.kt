@@ -234,7 +234,6 @@ class VoteServerFailoverTest {
                             ),
                         shouldTryNext = ::shouldTryNextVoteServerForRead
                     ) { serverUrl ->
-                        // A real error first, then refusals: the real one is what the walk reports.
                         if (serverUrl == "https://first.example.com") throw timeout
                         throw UnsupportedVoteServerException()
                     }

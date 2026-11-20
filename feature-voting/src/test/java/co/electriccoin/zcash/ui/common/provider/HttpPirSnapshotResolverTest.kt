@@ -47,7 +47,6 @@ class HttpPirSnapshotResolverTest {
                 resolver.resolve(VotingRouteDecision(isTor = false, isCustomServer = false), listOf(PIR_URL), HEIGHT)
             }
             assertTrue(direct.isEmpty(), "an unsupported predefined PIR host must not fall back to direct")
-            // The SDK was asked, and refused it: nothing was sent through the gateway.
             coVerify(exactly = 1) { ohttpClient.execute(any()) }
         }
 
@@ -172,7 +171,6 @@ class HttpPirSnapshotResolverTest {
         mockk {
             every { canHandle(any()) } returns canHandle
             coEvery { execute(any()) } answers {
-                // The SDK refuses a host the gateway's list does not carry, before anything is sent.
                 if (!canHandle) throw OhttpUnsupportedHostException(firstArg<OhttpHttpClient.Request>().url)
                 requests += firstArg<OhttpHttpClient.Request>().url
                 OhttpHttpClient.Response(status = 200, body = ROOT_JSON.toByteArray())
