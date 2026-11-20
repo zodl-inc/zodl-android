@@ -21,6 +21,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
 - [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
   voting round it has verified. A round whose content does not match is not shown.
 - [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
