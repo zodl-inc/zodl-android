@@ -9,6 +9,7 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
+- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
 - [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
 
 ### Changed:
