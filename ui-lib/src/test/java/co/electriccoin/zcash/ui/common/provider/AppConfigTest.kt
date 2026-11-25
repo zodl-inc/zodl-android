@@ -92,7 +92,10 @@ class AppConfigTest {
     @Test
     fun relay_lists_share_no_relay_between_networks() {
         assertTrue(
-            mainnet.relayUrls.split(",").intersect(testnet.relayUrls.split(",").toSet()).isEmpty(),
+            mainnet.relayUrls
+                .split(",")
+                .intersect(testnet.relayUrls.split(",").toSet())
+                .isEmpty(),
             "a relay is listed on both networks"
         )
     }
