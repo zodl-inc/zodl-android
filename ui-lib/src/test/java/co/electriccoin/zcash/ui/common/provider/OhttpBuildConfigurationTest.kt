@@ -41,6 +41,37 @@ class OhttpBuildConfigurationTest {
     }
 
     @Test
+    fun theRelayListAndTheWeightsKeyReachTheSdkConfiguration() {
+        val listed =
+            mainnet.copy(
+                relayUrls = "${mainnet.relayUrl},https://relay-mainnet-b.example/relay",
+                relayWeightsPublicKey = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+            )
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = listed, testnet = none)).mainnet
+        assertEquals(listed.relayUrls, configured?.relayUrl)
+        assertEquals(listed.relayWeightsPublicKey, configured?.relayWeightsPublicKey)
+    }
+
+    @Test
+    fun withoutAListTheSingleRelayAndNoWeightsKeyStay() {
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = mainnet, testnet = none)).mainnet
+        assertEquals(mainnet.relayUrl, configured?.relayUrl)
+        assertEquals("", configured?.relayWeightsPublicKey)
+    }
+
+    @Test
+    fun theListAndTheWeightsKeyAreNeverShown() {
+        val values =
+            mainnet.copy(
+                relayUrls = "${mainnet.relayUrl},https://relay-mainnet-b.example/relay",
+                relayWeightsPublicKey = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+            )
+        val shown = values.toString() + OhttpBuildConfiguration.of(values, none).toString()
+        assertFalse(shown.contains(values.relayUrls), shown)
+        assertFalse(shown.contains(values.relayWeightsPublicKey), shown)
+    }
+
+    @Test
     fun theValuesAreNeverShown() {
         val shown = mainnet.toString() + OhttpBuildConfiguration.of(mainnet, testnet).toString()
         listOf(mainnet, testnet).forEach { values ->

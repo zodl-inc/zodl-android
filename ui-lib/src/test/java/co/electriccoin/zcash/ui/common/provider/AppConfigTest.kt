@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.provider
 
 import com.zodl.appconfig.AppConfig
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -17,6 +18,8 @@ class AppConfigTest {
         val relayUrl: String,
         val keysDnsName: String,
         val signingPublicKey: String,
+        val relayUrls: String,
+        val relayWeightsPublicKey: String,
     )
 
     private val mainnet =
@@ -26,6 +29,8 @@ class AppConfigTest {
             relayUrl = AppConfig.Ohttp.RELAY_URL_MAINNET,
             keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_MAINNET,
             signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_MAINNET,
+            relayUrls = AppConfig.Ohttp.RELAY_URLS_MAINNET,
+            relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_MAINNET,
         )
 
     private val testnet =
@@ -35,12 +40,15 @@ class AppConfigTest {
             relayUrl = AppConfig.Ohttp.RELAY_URL_TESTNET,
             keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_TESTNET,
             signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_TESTNET,
+            relayUrls = AppConfig.Ohttp.RELAY_URLS_TESTNET,
+            relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_TESTNET,
         )
 
-    private fun Network.values() = listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey)
+    private fun Network.values() =
+        listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey, relayUrls, relayWeightsPublicKey)
 
     @Test
-    fun all_eight_values_are_set() {
+    fun all_twelve_values_are_set() {
         listOf(mainnet, testnet).forEach { n ->
             n.values().forEachIndexed { index, value ->
                 assertTrue(value.isNotEmpty(), "${n.name} value #$index is empty")
@@ -56,6 +64,45 @@ class AppConfigTest {
             assertTrue(HTTPS_URL.matches(n.relayUrl), "${n.name} relay URL is not an https URL with a host")
             assertTrue(HEX_64.matches(n.signingPublicKey), "${n.name} signing key is not 64 lowercase hex characters")
         }
+    }
+
+    @Test
+    fun relay_list_starts_with_the_stable_relay_and_has_no_duplicates() {
+        listOf(mainnet, testnet).forEach { n ->
+            val relays = n.relayUrls.split(",")
+            assertTrue(relays.size in 1..MAX_RELAYS, "${n.name} relay list has ${relays.size} entries")
+            assertEquals(n.relayUrl, relays.first(), "${n.name} relay list does not start with the stable relay")
+            assertEquals(relays.size, relays.toSet().size, "${n.name} relay list names a relay twice")
+            relays.forEach { assertTrue(HTTPS_URL.matches(it), "${n.name} relay list entry is not an https URL") }
+        }
+    }
+
+    @Test
+    fun weights_key_is_a_key_of_its_own() {
+        listOf(mainnet, testnet).forEach { n ->
+            assertTrue(
+                HEX_64_ANY_CASE.matches(n.relayWeightsPublicKey),
+                "${n.name} relay weights key is not 64 hex characters"
+            )
+        }
+        val keys = listOf(mainnet, testnet).flatMap { listOf(it.signingPublicKey, it.relayWeightsPublicKey) }
+        assertEquals(4, keys.map { it.lowercase() }.toSet().size, "a signing or relay weights key is shared")
+    }
+
+    @Test
+    fun relay_lists_share_no_relay_between_networks() {
+        assertTrue(
+            mainnet.relayUrls.split(",").intersect(testnet.relayUrls.split(",").toSet()).isEmpty(),
+            "a relay is listed on both networks"
+        )
+    }
+
+    @Test
+    fun fee_recipient_is_set() {
+        assertTrue(
+            HEX_64.matches(AppConfig.Near.FEE_RECIPIENT),
+            "NEAR fee recipient is not 64 lowercase hex characters"
+        )
     }
 
     @Test
@@ -80,5 +127,7 @@ class AppConfigTest {
         val DNS_NAME = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
         val HTTPS_URL = Regex("^https://[^/\\s]+(/\\S*)?$")
         val HEX_64 = Regex("^[0-9a-f]{64}$")
+        val HEX_64_ANY_CASE = Regex("^[0-9a-fA-F]{64}$")
+        const val MAX_RELAYS = 8
     }
 }
