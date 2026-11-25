@@ -139,7 +139,7 @@ class AccountListVM(
     private fun onKeystonePromoClick() = navigationRouter.forward(ExternalUrl(KEYSTONE_PROMO_URL))
 
     /**
-     * Opens the "Add Account" options, which offer a hardware wallet only while a vendor is still
+     * Opens the "Add Wallet" options, which offer a hardware wallet only while a vendor is still
      * unconnected and always offer importing a viewing key.
      */
     private fun onAddAccountClick() = viewOnlyNavigator.forwardToAddAccount()

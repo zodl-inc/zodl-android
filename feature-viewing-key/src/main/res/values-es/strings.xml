@@ -2,7 +2,7 @@
 <resources>
     <string name="view_only_account_default_name">Cuenta de solo lectura</string>
     <string name="view_only_top_bar_subtitle">Solo lectura</string>
-    <string name="view_only_add_account">Agregar cuenta</string>
+    <string name="view_only_add_account">Agregar billetera</string>
     <string name="view_only_account_list_section">Cuenta de solo lectura</string>
     <string name="view_only_account_list_section_plural">Cuentas de solo lectura</string>
     <string name="view_only_unsupported_title">No disponible</string>

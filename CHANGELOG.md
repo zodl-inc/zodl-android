@@ -7,6 +7,34 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
+
+### Changed:
+
+- [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
+  "Add Wallet".
+
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
+- [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
+  voting round it has verified. A round whose content does not match is not shown.
+- [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
+- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
+  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
+  default voting servers still go only through the private connection, never directly: the app hands each default
+  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
+  app then tries the next server. A refused server does not count as an unhealthy one.
+
+## [3.21.1 (3903)] - 2026-11-19
+
 ### Changed:
 
 - The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
@@ -18,19 +46,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 - The `ZODL_OHTTP_*` Gradle properties and environment variables, the 8 `BuildConfig.OHTTP_*` fields, the
   `scripts/ohttp-build-values.py` local cache script, the `scripts/check_ohttp_release_values.py` release guard and
   the OHTTP secrets in the release, deploy, Firebase and E2E workflows. The guard's checks now run as a unit test.
-
-### Fixed:
-
-- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
-  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
-  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
-- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
-  significant digits were shown rounded while the exact amount was paid.
-- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
-  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
-  default voting servers still go only through the private connection, never directly: the app hands each default
-  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
-  app then tries the next server. A refused server does not count as an unhealthy one.
 
 ## [3.21.0 (3881)] - 2026-11-16
 

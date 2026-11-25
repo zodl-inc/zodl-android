@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.model.voting.DelegationRegistration
 import co.electriccoin.zcash.ui.common.model.voting.PinnedConfigSource
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthStatus
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthenticator
+import co.electriccoin.zcash.ui.common.model.voting.RoundContentVerifier
 import co.electriccoin.zcash.ui.common.model.voting.ShareConfirmationResult
 import co.electriccoin.zcash.ui.common.model.voting.SharePayload
 import co.electriccoin.zcash.ui.common.model.voting.StaticVotingConfig
@@ -248,6 +249,9 @@ class KtorVotingApiProvider(
                     authenticateVotingSession(session, decision)
                 }
             }
+        } catch (exception: VotingRoundAuthenticationException) {
+            Log.w(TAG, "Hiding unauthenticated active voting round ${exception.roundIdHex}: ${exception.status}")
+            null
         } catch (exception: Exception) {
             if (exception.isNoActiveRoundFailure()) {
                 null
@@ -795,6 +799,15 @@ class KtorVotingApiProvider(
             )
         if (status != RoundAuthStatus.AUTHENTICATED) {
             throw VotingRoundAuthenticationException(status = status, roundIdHex = roundIdHex)
+        }
+        val contentStatus =
+            when (RoundContentVerifier.check(session, votingCryptoClient::deriveRoundId)) {
+                RoundContentVerifier.Result.CONSISTENT -> null
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH -> RoundAuthStatus.PROPOSALS_HASH_MISMATCH
+                RoundContentVerifier.Result.ROUND_ID_MISMATCH -> RoundAuthStatus.ROUND_ID_MISMATCH
+            }
+        if (contentStatus != null) {
+            throw VotingRoundAuthenticationException(status = contentStatus, roundIdHex = roundIdHex)
         }
         return session
     }
