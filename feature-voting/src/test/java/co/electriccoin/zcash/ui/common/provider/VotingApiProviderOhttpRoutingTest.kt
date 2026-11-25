@@ -149,18 +149,24 @@ class VotingApiProviderOhttpRoutingTest {
     fun predefinedConfigNotCarriedByTheGatewayFailsClosedWithTorOff() =
         runBlocking {
             val ohttpRequests = mutableListOf<String>()
+            val ohttpAttempts = mutableListOf<String>()
             val directRequests = mutableListOf<String>()
             val decision = VotingRouteDecision(isTor = false, isCustomServer = false)
             val provider =
                 providerWithOhttpTracking(
                     ohttpRequests = ohttpRequests,
+                    ohttpAttempts = ohttpAttempts,
                     directRequests = directRequests,
                     decision = decision,
                     ohttpCanHandle = { false }
                 )
 
-            assertFails { provider.fetchServiceConfig(decision = decision) }
+            val failure = assertFails { provider.fetchServiceConfig(decision = decision) }
 
+            assertTrue(
+                ohttpAttempts.any { it.contains("voting-config.json") },
+                "the config was asked of the gateway and refused there, not skipped for another reason: $failure"
+            )
             assertTrue(
                 ohttpRequests.none { it.contains("voting-config.json") },
                 "a refused config host is never reached through the gateway"
@@ -253,6 +259,43 @@ class VotingApiProviderOhttpRoutingTest {
             assertTrue(
                 ohttpRequests.none { it.contains(SHARES_PATH) },
                 "postShare must not send through OHTTP to an unsupported destination"
+            )
+        }
+
+    @Test
+    fun refusedShareDoesNotCountAgainstTheServerHealth() =
+        runBlocking {
+            val decision = VotingRouteDecision(isTor = false, isCustomServer = false)
+            val provider =
+                providerWithOhttpTracking(
+                    decision = decision,
+                    ohttpCanHandle = { url -> !url.startsWith(VOTE_SERVER_URL) }
+                )
+
+            assertFailsWith<IllegalStateException> { provider.delegateShares(listOf(testShare()), decision) }
+
+            assertEquals(
+                0,
+                consecutiveFailures(provider, VOTE_SERVER_URL),
+                "a refusal is the gateway's, not the server's"
+            )
+        }
+
+    @Test
+    fun failedShareCountsAgainstTheServerHealth() =
+        runBlocking {
+            val decision = VotingRouteDecision(isTor = false, isCustomServer = false)
+            val provider =
+                providerWithOhttpTracking(
+                    decision = decision,
+                    ohttpFailure = { url -> if (url.contains(SHARES_PATH)) java.io.IOException("down") else null }
+                )
+
+            runCatching { provider.delegateShares(listOf(testShare()), decision) }
+
+            assertTrue(
+                consecutiveFailures(provider, VOTE_SERVER_URL) > 0,
+                "the control of the refusal test: a real failure is counted, so that test can fail"
             )
         }
 
@@ -391,6 +434,20 @@ class VotingApiProviderOhttpRoutingTest {
             }
         }
 
+    /**
+     * The consecutive failures the provider holds for [serverUrl], read from its private health tracker: the
+     * tracker has no other view that tells a refused server from an untouched one.
+     */
+    private fun consecutiveFailures(
+        provider: KtorVotingApiProvider,
+        serverUrl: String
+    ): Int {
+        fun Any.field(name: String) = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
+        val tracker = provider.field("serverHealthTracker")
+        val states = tracker.field("statesByUrl") as Map<*, *>
+        return states[serverUrl]?.field("consecutiveFailures") as Int? ?: 0
+    }
+
     private fun testShare(): SharePayload =
         SharePayload(
             sharesHash = ByteArray(32) { 1 },
@@ -408,7 +465,9 @@ class VotingApiProviderOhttpRoutingTest {
         customPinnedSource: String = CUSTOM_PINNED_SOURCE,
         ohttpCanHandle: (String) -> Boolean = { !decision.isTor && !decision.isCustomServer },
         torFlags: MutableList<Boolean> = mutableListOf(),
-        repositoryIsCustom: Boolean = decision.isCustomServer
+        repositoryIsCustom: Boolean = decision.isCustomServer,
+        ohttpAttempts: MutableList<String> = mutableListOf(),
+        ohttpFailure: (String) -> Throwable? = { null }
     ): KtorVotingApiProvider =
         KtorVotingApiProvider(
             httpClientProvider =
@@ -425,7 +484,12 @@ class VotingApiProviderOhttpRoutingTest {
                     }
 
                     override suspend fun createOhttp(): OhttpHttpClient =
-                        fakeOhttpClient(ohttpRequests, handles = ohttpCanHandle)
+                        fakeOhttpClient(
+                            requests = ohttpRequests,
+                            handles = ohttpCanHandle,
+                            attempts = ohttpAttempts,
+                            failure = ohttpFailure
+                        )
 
                     override suspend fun create(): HttpClient =
                         HttpClient(
@@ -499,13 +563,17 @@ class VotingApiProviderOhttpRoutingTest {
      */
     private fun fakeOhttpClient(
         requests: MutableList<String>,
-        handles: (String) -> Boolean
+        handles: (String) -> Boolean,
+        attempts: MutableList<String> = mutableListOf(),
+        failure: (String) -> Throwable? = { null }
     ): OhttpHttpClient =
         mockk {
             every { canHandle(any()) } answers { handles(firstArg()) }
             coEvery { execute(any()) } answers {
                 val request = firstArg<OhttpHttpClient.Request>()
+                attempts += request.url
                 if (!handles(request.url)) throw OhttpUnsupportedHostException(request.url)
+                failure(request.url)?.let { throw it }
                 requests += request.url
                 OhttpHttpClient.Response(
                     status = 200,
