@@ -73,7 +73,7 @@ fun OhttpUnavailableView(
             Icon(
                 painter = painterResource(R.drawable.ic_ohttp_alert_circle),
                 contentDescription = null,
-                tint = ZashiColors.Text.textPrimary,
+                tint = ZashiColors.Utility.ErrorRed.utilityError600,
                 modifier =
                     Modifier
                         .background(ZashiColors.Surfaces.bgPrimary, CircleShape)

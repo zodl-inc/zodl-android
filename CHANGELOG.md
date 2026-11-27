@@ -11,8 +11,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 - [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
 - [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
-- [MOB-2432] The alert icon in the "Private connection unavailable" sheet now follows the app theme, so it is
-  visible in dark themes.
+- [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
+  theme.
 
 ### Changed:
 
