@@ -36,6 +36,15 @@ inputs:
     description: GitHub App private key for private slipstream-internal git dependency (companion SDK Rust build)
     required: false
     default: ''
+  prebuilt-native-libs:
+    description: >-
+      Directory holding the companion SDK's rustJniLibs output (android/<abi>/*.so) built by an
+      earlier job of the same workflow run. When set, this job does not compile Rust: the libraries
+      are put where rust-android-gradle writes them and the cargoBuild tasks are disabled. The
+      caller must build them with the same RUST_ANDROID_ABIS and the same kind of Gradle tasks
+      (Android test tasks enable the android-test-fixtures Cargo feature).
+    required: false
+    default: ''
 
 runs:
   using: "composite"
@@ -132,7 +141,7 @@ runs:
         SDKMANAGER=${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager
         echo "y" | "${SDKMANAGER}" "ndk;27.0.12077973"
     - name: Set up Rust toolchain for the companion SDK build
-      if: steps.pin.outputs.commit != ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
       shell: bash
       working-directory: .sdk-companion
       run: |
@@ -155,7 +164,7 @@ runs:
         # SDK_COMMIT_PIN off release branches.
         echo "rust.targets=x86_64" >> .sdk-companion/local.properties
     - name: Authorize cargo against the private slipstream repositories (companion SDK)
-      if: steps.pin.outputs.commit != '' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
       id: slipstream-token
       uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
       with:
@@ -183,8 +192,28 @@ runs:
         sudo rm -rf "${AGENT_TOOLSDIRECTORY}" || true
         echo "Disk space after cleanup:"
         df -h /
+    # Self-hosted runners carry SCCACHE_BUCKET: a shared compilation cache (S3, every run and pull
+    # request reads it) instead of this per-ref Actions cache, whose multi-GB target/ save on a pull
+    # request no other pull request can restore.
+    - name: Shared Rust compilation cache for the companion SDK build (self-hosted runners)
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && env.SCCACHE_BUCKET != ''
+      shell: bash
+      run: |
+        # The server reads its settings at start; later rustc calls (cargo spawned by Gradle)
+        # get the same values from GITHUB_ENV and reuse it, or restart it if it exited.
+        export SCCACHE_S3_KEY_PREFIX="${GITHUB_REPOSITORY#*/}"
+        export SCCACHE_IDLE_TIMEOUT=0
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_S3_KEY_PREFIX=${SCCACHE_S3_KEY_PREFIX}"
+          echo "SCCACHE_IDLE_TIMEOUT=0"
+          # sccache cannot cache incremental compilation (off for release anyway).
+          echo "CARGO_INCREMENTAL=0"
+        } >> "$GITHUB_ENV"
+        sccache --start-server
+        sccache --show-stats
     - name: Rust cache for the companion SDK build
-      if: steps.pin.outputs.commit != ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && env.SCCACHE_BUCKET == ''
       uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       with:
         # Cache for the companion SDK's backend-lib workspace (checked out to .sdk-companion/).
@@ -239,9 +268,42 @@ runs:
           echo "org.gradle.workers.max=2"
           echo "kotlin.daemon.jvmargs=-Xmx2g"
         } >> "${HOME}/.gradle/gradle.properties"
-        echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+        # The self-hosted runner pod has 3.5 vCPU / 14-16 GiB and mostly fetches crates from the
+        # compilation cache: more parallel rustc jobs there. The 7 GB standard runner keeps 2.
+        if [ -n "${SCCACHE_BUCKET:-}" ]; then
+          echo "CARGO_BUILD_JOBS=4" >> "$GITHUB_ENV"
+        else
+          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+        fi
         # Extra swap on the scratch disk, so a peak slows the build down instead of
         # freezing the runner agent.
         sudo fallocate -l 8G /mnt/companion.swap && sudo chmod 600 /mnt/companion.swap \
           && sudo mkswap /mnt/companion.swap > /dev/null && sudo swapon /mnt/companion.swap || true
         free -m
+    - name: Use the prebuilt companion SDK native libraries (no Rust build in this job)
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs != ''
+      shell: bash
+      env:
+        PREBUILT: ${{ inputs.prebuilt-native-libs }}
+      run: |
+        if ! find "${PREBUILT}/android" -name '*.so' -type f 2>/dev/null | grep -q .; then
+          echo "::error::No native library under ${PREBUILT}/android"
+          exit 1
+        fi
+        # rust-android-gradle writes cargo's output to backend-lib/build/rustJniLibs and adds that
+        # directory to the jniLibs sources; the merge tasks pick the libraries up from there.
+        DEST=.sdk-companion/backend-lib/build/rustJniLibs
+        mkdir -p "${DEST}"
+        cp -a "${PREBUILT}/." "${DEST}/"
+        find "${DEST}" -name '*.so' -type f -exec ls -l {} +
+        # Init scripts in GRADLE_USER_HOME/init.d apply to every build of the invocation,
+        # the included SDK build too.
+        mkdir -p "${HOME}/.gradle/init.d"
+        cat > "${HOME}/.gradle/init.d/prebuilt-rust-native-libs.gradle" <<'GRADLE'
+        // CI only (setup-sdk-companion prebuilt-native-libs): the native libraries were built by an
+        // earlier job of this workflow run and copied into build/rustJniLibs; never run cargo here.
+        allprojects {
+            tasks.matching { it.name.startsWith("cargoBuild") }.configureEach { enabled = false }
+        }
+        GRADLE
+        echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."
