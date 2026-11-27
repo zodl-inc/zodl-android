@@ -196,9 +196,16 @@ runs:
     # request reads it) instead of this per-ref Actions cache, whose multi-GB target/ save on a pull
     # request no other pull request can restore.
     - name: Shared Rust compilation cache for the companion SDK build (self-hosted runners)
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && env.SCCACHE_BUCKET != ''
+      id: sccache
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
       shell: bash
       run: |
+        # SCCACHE_BUCKET comes from the runner pod's environment, which the `env` expression
+        # context does not see, so the check is here.
+        if [ -z "${SCCACHE_BUCKET:-}" ] || ! command -v sccache >/dev/null; then
+          echo "No shared compilation cache on this runner"
+          exit 0
+        fi
         # The server reads its settings at start; later rustc calls (cargo spawned by Gradle)
         # get the same values from GITHUB_ENV and reuse it, or restart it if it exited.
         export SCCACHE_S3_KEY_PREFIX="${GITHUB_REPOSITORY#*/}"
@@ -212,8 +219,9 @@ runs:
         } >> "$GITHUB_ENV"
         sccache --start-server
         sccache --show-stats
+        echo "enabled=true" >> "$GITHUB_OUTPUT"
     - name: Rust cache for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && env.SCCACHE_BUCKET == ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && steps.sccache.outputs.enabled != 'true'
       uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       with:
         # Cache for the companion SDK's backend-lib workspace (checked out to .sdk-companion/).
@@ -268,13 +276,7 @@ runs:
           echo "org.gradle.workers.max=2"
           echo "kotlin.daemon.jvmargs=-Xmx2g"
         } >> "${HOME}/.gradle/gradle.properties"
-        # The self-hosted runner pod has 3.5 vCPU / 14-16 GiB and mostly fetches crates from the
-        # compilation cache: more parallel rustc jobs there. The 7 GB standard runner keeps 2.
-        if [ -n "${SCCACHE_BUCKET:-}" ]; then
-          echo "CARGO_BUILD_JOBS=4" >> "$GITHUB_ENV"
-        else
-          echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
-        fi
+        echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
         # Extra swap on the scratch disk, so a peak slows the build down instead of
         # freezing the runner agent.
         sudo fallocate -l 8G /mnt/companion.swap && sudo chmod 600 /mnt/companion.swap \

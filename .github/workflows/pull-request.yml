@@ -372,10 +372,10 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
         run: |
-          # The app's debug native libraries pull the SDK's cargoBuild in. An Android test task in the
-          # same invocation makes the SDK enable its android-test-fixtures Cargo feature, as it does in
-          # the shards' own builds (their assemble tasks are Android test tasks).
-          ./gradlew :app:mergeZcashmainnetStoreDebugNativeLibs :app:preZcashmainnetStoreDebugAndroidTestBuild \
+          # The SDK's cargoBuild, through the included build (.sdk-companion). An Android test task in
+          # the same invocation makes the SDK enable its android-test-fixtures Cargo feature, as it does
+          # in the shards' own builds (their assemble tasks are Android test tasks).
+          ./gradlew :.sdk-companion:backend-lib:cargoBuild :app:preZcashmainnetStoreDebugAndroidTestBuild \
             --max-workers=2 --no-parallel --stacktrace
           LIBS=.sdk-companion/backend-lib/build/rustJniLibs
           find "${LIBS}" -name '*.so' -type f -exec ls -l {} +
