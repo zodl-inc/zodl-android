@@ -9,8 +9,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
-- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
-- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
 - [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
   theme.
 
@@ -29,6 +27,17 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 - [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
   voting round it has verified. A round whose content does not match is not shown.
 - [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Fixed:
+
+- [MOB-2374] A sent transaction no longer shows as "Sending failed" when it was mined while the app was in the
+  background for a long time. The row stays "Sending" until the wallet has scanned the block that mined it, and only
+  turns failed once the wallet has scanned past the transaction's expiry height without finding it.
+- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
+- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- [MOB-2644] After a successful payment, tapping Check Status or Close no longer briefly shows the Sending screen again.
 
 ## [3.21.1 (3903)] - 2026-11-19
 
