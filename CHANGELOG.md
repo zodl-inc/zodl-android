@@ -7,6 +7,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
+  theme.
+
 ### Changed:
 
 - [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
