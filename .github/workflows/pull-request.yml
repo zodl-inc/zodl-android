@@ -403,7 +403,8 @@ jobs:
   test_android_modules_emulator:
     name: test_android_modules_emulator (${{ matrix.shard }})
     needs: [validate_gradle_wrapper, build_emulator_native_libs]
-    runs-on: ubuntu-24.04
+    # Self-hosted runners with /dev/kvm (EC2 nested virtualization) when LINUX_RUNNER_KVM is set; GitHub-hosted otherwise.
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04' }}
     # With SDK_COMMIT_PIN set, the SDK's native library comes from build_emulator_native_libs
     # (no Rust build here); the Kotlin/APK build and the tests remain. Previous 90 min caused
     # emulator death mid-run.
@@ -509,6 +510,11 @@ jobs:
           fi
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
