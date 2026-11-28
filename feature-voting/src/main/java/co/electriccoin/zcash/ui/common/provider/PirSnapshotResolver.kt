@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.provider
 
 import co.electriccoin.lightwallet.client.OhttpHttpClient
+import co.electriccoin.lightwallet.client.OhttpUnsupportedHostException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -119,7 +120,6 @@ class HttpPirSnapshotResolver(
         client: OhttpHttpClient,
         rootUrl: String
     ): String {
-        check(client.canHandle(rootUrl)) { "PIR server $rootUrl is not reachable through the OHTTP gateway" }
         val response =
             try {
                 client.execute(
@@ -128,6 +128,8 @@ class HttpPirSnapshotResolver(
                         headers = listOf("Cache-Control" to "no-cache")
                     )
                 )
+            } catch (_: OhttpUnsupportedHostException) {
+                error("PIR server is not carried by the OHTTP gateway")
             } catch (exception: Exception) {
                 exception.rethrowIfCancellation()
                 error("PIR probe via OHTTP failed: ${exception::class.simpleName}")
