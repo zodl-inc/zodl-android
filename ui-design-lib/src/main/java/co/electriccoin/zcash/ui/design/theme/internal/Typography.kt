@@ -4,49 +4,30 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
 import co.electriccoin.zcash.ui.design.R
 
-private val provider =
-    GoogleFont.Provider(
-        providerAuthority = "com.google.android.gms.fonts",
-        providerPackage = "com.google.android.gms",
-        certificates = R.array.com_google_android_gms_fonts_certs
-    )
-
-// We use bestEffort here to be able to get the closest font weight, if accidentally use
-// an unspecified font weight and not the default one.
-private val InterFont = GoogleFont(name = "Inter", bestEffort = true)
-private val ArchivoFont = GoogleFont(name = "Archivo", bestEffort = true)
-
+// Fonts are bundled in the app rather than downloaded from Google Fonts at runtime, so that
+// rendering text never makes a network request that reveals the user's IP address to Google.
 private val InterFontFamily =
     FontFamily(
-        // W400
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Normal),
-        // W500
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Medium),
-        // W600
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.SemiBold),
-        // W700
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Bold)
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold)
     )
 private val ArchivoFontFamily =
     FontFamily(
-        // W400
-        Font(googleFont = ArchivoFont, fontProvider = provider, weight = FontWeight.Normal),
-        // W500
-        Font(googleFont = ArchivoFont, fontProvider = provider, weight = FontWeight.Medium),
-        // W600
-        Font(googleFont = ArchivoFont, fontProvider = provider, weight = FontWeight.SemiBold),
-        // W700
-        Font(googleFont = ArchivoFont, fontProvider = provider, weight = FontWeight.Bold)
+        Font(R.font.archivo_regular, FontWeight.Normal),
+        Font(R.font.archivo_medium, FontWeight.Medium),
+        Font(R.font.archivo_semibold, FontWeight.SemiBold),
+        Font(R.font.archivo_bold, FontWeight.Bold)
     )
 
 // If you change this definition of our Typography, don't forget to check if you use only

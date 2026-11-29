@@ -7,6 +7,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Changed:
+
+- [#1389] The app's fonts (Inter, Archivo and Roboto Mono) are now bundled in the app instead of downloaded from Google
+  Fonts at runtime, so showing text no longer contacts Google's servers. Devices without Google Play Services now
+  show the intended fonts instead of falling back to system fonts.
+
 ## [3.21.2 (3921)] - 2026-11-26
 
 ### Fixed:

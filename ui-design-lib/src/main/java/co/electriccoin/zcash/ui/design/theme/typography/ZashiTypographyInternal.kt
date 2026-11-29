@@ -1,10 +1,9 @@
 package co.electriccoin.zcash.ui.design.theme.typography
 
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
 import co.electriccoin.zcash.ui.design.R
 
@@ -95,32 +94,18 @@ object ZashiTypographyInternal {
         )
 }
 
-private val provider =
-    GoogleFont.Provider(
-        providerAuthority = "com.google.android.gms.fonts",
-        providerPackage = "com.google.android.gms",
-        certificates = R.array.com_google_android_gms_fonts_certs
-    )
-
-private val InterFont = GoogleFont(name = "Inter", bestEffort = true)
-private val RobotoMonoFont = GoogleFont(name = "Roboto Mono", bestEffort = true)
-
+// Fonts are bundled in the app rather than downloaded from Google Fonts at runtime, so that
+// rendering text never makes a network request that reveals the user's IP address to Google.
 val InterFontFamily =
     FontFamily(
-        // W400
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Normal),
-        // W500
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Medium),
-        // W600
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.SemiBold),
-        // W700
-        Font(googleFont = InterFont, fontProvider = provider, weight = FontWeight.Bold)
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold)
     )
 
 val RobotoMonoFontFamily =
     FontFamily(
-        // W400
-        Font(googleFont = RobotoMonoFont, fontProvider = provider, weight = FontWeight.Normal),
-        // W500
-        Font(googleFont = RobotoMonoFont, fontProvider = provider, weight = FontWeight.Medium),
+        Font(R.font.roboto_mono_regular, FontWeight.Normal),
+        Font(R.font.roboto_mono_medium, FontWeight.Medium),
     )
