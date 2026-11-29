@@ -103,6 +103,7 @@ import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedVM
 import co.electriccoin.zcash.ui.screen.theme.ThemeVM
 import co.electriccoin.zcash.ui.screen.theme.darklook.ThemeDarkLookVM
 import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsVM
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesVM
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInVM
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsVM
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailVM
@@ -225,6 +226,7 @@ val viewModelModule =
         viewModelOf(::DebugOrchardBalanceVM)
         viewModelOf(::TEXUnsupportedVM)
         viewModelOf(::InsufficientFundsVM)
+        viewModelOf(::TooManyNotesVM)
         viewModelOf(::RestoreTorVM)
         viewModelOf(::ResetZashiVM)
         viewModelOf(::DisconnectVM)

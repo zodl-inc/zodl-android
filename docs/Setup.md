@@ -123,6 +123,14 @@ App module build variants:
 - `zcashmainnetDebug` - same as previous, but is built upon mainnet network
 - `zcashmainnetRelease` and `zcashtestnetRelease` - are usually used by our CI jobs to prepare binaries for testing and releasing to the Google Play Store
 
+### OHTTP configuration
+Nothing to set up. The SDK carries no OHTTP endpoint or key: the app passes its OHTTP configuration to the SDK at
+startup (`Ohttp.configure`). The eight values (gateway host, relay URL, key DNS name and signing public key, for mainnet
+and testnet) come from the `com.zodl.android:app-config` dependency, a tiny artifact published to Maven Central
+by the `app-config` repository, whose CI injects them from secrets. Every build, including local and
+F-Droid builds, uses it. To change a value, publish a new version of that artifact and bump `ZODL_APP_CONFIG_VERSION` in
+`gradle.properties`.
+
 ### Included builds
 This section is optional.
 

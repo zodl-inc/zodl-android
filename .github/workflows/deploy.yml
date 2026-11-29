@@ -87,14 +87,6 @@ jobs:
             exit 1
           fi
 
-      - name: Refuse to deploy with OHTTP relay URL override
-        timeout-minutes: 1
-        shell: bash
-        run: |
-          if [ -n "$ZODL_OHTTP_RELAY_URL_MAINNET" ] || [ -n "$ZODL_OHTTP_RELAY_URL_TESTNET" ]; then
-            echo '::error::OHTTP relay URL override is set — releases must use production relay URLs from zodl-ohttp-client.'
-            exit 1
-          fi
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -103,6 +95,11 @@ jobs:
         timeout-minutes: 10
         with:
           gradle-home-cache-cleanup: true
+      # Release builds must carry valid OHTTP values: the app-config artifact is checked for format,
+      # mainnet != testnet and a relay digest in INDEPENDENT_RELAY_URL_SHA256 (the former release-only script).
+      - name: Check the OHTTP values
+        timeout-minutes: 15
+        run: ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest --tests '*.AppConfigTest'
       - name: Export Google Services JSON
         env:
           FIREBASE_DEBUG_JSON_BASE64: ${{ secrets.FIREBASE_DEBUG_JSON_BASE64 }}

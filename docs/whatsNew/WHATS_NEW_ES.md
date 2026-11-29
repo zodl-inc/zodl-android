@@ -18,6 +18,33 @@ directly impact users rather than highlighting other key architectural updates.*
 
 - Ahora puedes enviar a nombres de Zcash como alice.zcash y guardarlos como contactos. Activa Nombres de Zcash en Configuración avanzada. Zodl busca los nombres en tu dispositivo, así el servicio de nombres nunca sabe qué nombre buscas.
 
+## [3.21.2 (3921)] - 2026-11-26
+
+### Cambiado:
+
+- Mostramos con más precisión los saldos menores a 0.001 ZEC en Inicio.
+- Ocultamos los montos de las transacciones fallidas en Actividad y facilitamos la identificación de sus íconos.
+
+### Corregido:
+
+- Corregimos el escaneo en CrossPay de códigos QR de pago de Bitcoin con direcciones en mayúsculas, incluidos los de las facturas de BTCPay Server.
+- Corregimos un error de sincronización de Slipstream que podía mostrar transacciones confirmadas como fallidas al volver a la app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+
+## [3.21.0 (3881)] - 2026-11-16
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
 ## [3.20.0 (3807)] - 2026-11-09
 
 ### Añadido:

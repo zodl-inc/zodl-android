@@ -18,6 +18,33 @@ directly impact users rather than highlighting other key architectural updates.*
 
 - You can now send to Zcash names like alice.zcash and save them as contacts. Turn on Zcash Names in Advanced Settings. Zodl looks names up on your device, so the name service never learns which name you look up.
 
+## [3.21.2 (3921)] - 2026-11-26
+
+### Changed:
+
+- We made Home show more digits for balances below 0.001 ZEC.
+- We hid amounts for failed transactions in Activity and made their icons easier to recognize.
+
+### Fixed:
+
+- We fixed CrossPay scanning for Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- We fixed a Slipstream sync issue that could show confirmed transactions as failed after you returned to the app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Added:
+
+- We added a Max button to Send, Swap and CrossPay that fills in your full spendable balance, with fees already taken into account.
+- We added payment request scanning to CrossPay. Scan a Bitcoin, Litecoin, Ethereum or Solana payment QR code and we fill in the address, asset and amount for you.
+
+
+## [3.21.0 (3881)] - 2026-11-16
+
+### Added:
+
+- We added a Max button to Send, Swap and CrossPay that fills in your full spendable balance, with fees already taken into account.
+- We added payment request scanning to CrossPay. Scan a Bitcoin, Litecoin, Ethereum or Solana payment QR code and we fill in the address, asset and amount for you.
+
 ## [3.20.0 (3807)] - 2026-11-09
 
 ### Added:
