@@ -43,13 +43,11 @@ APK with:
 apksigner verify --print-certs app-zcashmainnet-foss-release.apk
 ```
 
-**Expected certificate fingerprints:**
+**Expected certificate fingerprint** (the digest the release workflow enforces):
 
 | Algorithm | Fingerprint |
 |-----------|-------------|
 | SHA-256 | `412a1d2412a0be5ffbad9e7dd1eeedb9442dad8b9e9dffc334c07a0c3645ddfe` |
-| SHA-1 | `7bd525dc69da6b1fbfe91488b98329f82d55c0f5` |
-| MD5 | `33d742aafb8b57a35169cc6b527fec31` |
 
 **Certificate DN:** `C=01, ST=CO, L=Denver, O=Zerocash Electric Coin Company, OU=Core Engineering`
 *(Note: the DN reflects the original key created under the ECC/Zashi name — the signing key has not been rotated as part of the ZODL rebrand. `C=01` is what the certificate actually contains, not a standard ISO-3166 code. The SHA-256 fingerprint above is the canonical identifier for verification.)*

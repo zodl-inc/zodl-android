@@ -10,9 +10,7 @@
     {
       "description": "ZODL release key",
       "dn": "C=01, ST=CO, L=Denver, O=Zerocash Electric Coin Company, OU=Core Engineering",
-      "sha256": "412a1d2412a0be5ffbad9e7dd1eeedb9442dad8b9e9dffc334c07a0c3645ddfe",
-      "sha1": "7bd525dc69da6b1fbfe91488b98329f82d55c0f5",
-      "md5": "33d742aafb8b57a35169cc6b527fec31"
+      "sha256": "412a1d2412a0be5ffbad9e7dd1eeedb9442dad8b9e9dffc334c07a0c3645ddfe"
     }
   ],
   "releaseAssetFilter": "app-zcashmainnet-foss-release.apk",
