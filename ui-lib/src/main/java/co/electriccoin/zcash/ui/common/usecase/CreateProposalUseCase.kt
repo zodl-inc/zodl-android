@@ -11,9 +11,12 @@ import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedExceptio
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.common.zns.ZnsSendRecipient
+import co.electriccoin.zcash.ui.common.zns.ZnsSendRecipientRepository
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
 import co.electriccoin.zcash.ui.screen.reviewtransaction.ReviewTransactionArgs
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
@@ -24,12 +27,24 @@ class CreateProposalUseCase(
     private val zashiProposalRepository: ZashiProposalRepository,
     private val accountDataSource: AccountDataSource,
     private val navigationRouter: NavigationRouter,
+    private val znsSendRecipientRepository: ZnsSendRecipientRepository,
 ) {
+    /**
+     * Creates the proposal for [zecSend] and opens review. When the user typed the recipient as a ZNS name,
+     * [znsRecipient] is bound to the new proposal, so review shows the name and the check before sending runs for
+     * this proposal only.
+     */
     @Suppress("TooGenericExceptionCaught")
-    suspend operator fun invoke(zecSend: ZecSend, floor: Boolean) {
+    suspend operator fun invoke(
+        zecSend: ZecSend,
+        floor: Boolean,
+        znsRecipient: ZnsSendRecipient? = null,
+    ) {
         val normalized = if (floor) zecSend.copy(amount = zecSend.amount.floor()) else zecSend
+        znsSendRecipientRepository.clear()
         try {
-            when (accountDataSource.getSelectedAccount()) {
+            val account = accountDataSource.getSelectedAccount()
+            when (account) {
                 is KeystoneAccount -> {
                     keystoneProposalRepository.createProposal(normalized)
                     keystoneProposalRepository.createPCZTFromProposal()
@@ -48,6 +63,7 @@ class CreateProposalUseCase(
                     zashiProposalRepository.createProposal(normalized)
                 }
             }
+            if (znsRecipient != null) bindZnsRecipient(znsRecipient, account)
             navigationRouter.forward(ReviewTransactionArgs)
         } catch (_: TexUnsupportedOnKSException) {
             val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
@@ -66,5 +82,19 @@ class CreateProposalUseCase(
             zashiProposalRepository.clear()
             throw e
         }
+    }
+
+    private suspend fun bindZnsRecipient(
+        recipient: ZnsSendRecipient,
+        account: WalletAccount
+    ) {
+        val proposal =
+            when (account) {
+                is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
+                is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
+                is ViewOnlyAccount -> return
+                is ZodlAccount -> zashiProposalRepository.getTransactionProposal()
+            }
+        znsSendRecipientRepository.bind(recipient, proposal)
     }
 }

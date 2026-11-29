@@ -10,7 +10,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -21,6 +21,10 @@ import kotlin.time.Duration.Companion.seconds
  * the OHTTP gateway, so OHTTP is not an option here.
  *
  * Redirects are refused, so a resolver cannot hand the lookup to another host.
+ *
+ * A request that runs past [timeout] fails as [ZnsHostUnavailableException], so the resolver moves on to the next
+ * host. It must not surface as a `TimeoutCancellationException`: that is a `CancellationException`, which every
+ * caller rethrows as if the lookup had been cancelled.
  */
 class HttpZnsTransport(
     private val httpClientProvider: HttpClientProvider,
@@ -31,7 +35,7 @@ class HttpZnsTransport(
         body: String
     ): String =
         withContext(Dispatchers.IO) {
-            withTimeout(timeout) {
+            withTimeoutOrNull(timeout) {
                 httpClientProvider.create().use { base ->
                     base.config { followRedirects = false }.use { client ->
                         val response =
@@ -44,7 +48,7 @@ class HttpZnsTransport(
                         bytes.decodeToString()
                     }
                 }
-            }
+            } ?: throw ZnsHostUnavailableException("request timed out")
         }
 
     private companion object {

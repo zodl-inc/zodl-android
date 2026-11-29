@@ -94,6 +94,7 @@ class AddZashiABContactVM(
                 value = stringRes(address),
                 error = contactAddressError,
                 onValueChange = { newValue ->
+                    znsLookup.onAddressEdited()
                     contactAddress.update { newValue }
                 }
             )

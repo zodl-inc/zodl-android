@@ -1,10 +1,19 @@
 package co.electriccoin.zcash.ui.common.zns
 
+import co.electriccoin.zcash.ui.common.provider.HttpClientProvider
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -20,6 +29,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -228,6 +238,30 @@ class ZnsIndexNameResolverTest {
             val proxyPage =
                 FakeHost(listOf("alice" to "u1x")).apply { pageOverride = { _, _ -> "{\"error\":\"bad\"}" } }
             assertEquals("u1alice", resolver(PRIMARY to proxyPage, FALLBACK to fallback).resolve(alice)?.address)
+        }
+
+    @Test
+    fun aHostThatTimesOutFallsBackInsteadOfCancellingTheLookup() =
+        runTest {
+            val fallback = FakeHost(listOf("alice" to "u1alice"))
+            val engine =
+                MockEngine { request ->
+                    if (request.url.host == "primary.example") {
+                        // Hangs well past the transport's timeout, like a stalled Tor circuit.
+                        delay(1.minutes)
+                    }
+                    respond(fallback.answer((request.body as TextContent).text), HttpStatusCode.OK)
+                }
+            val httpClientProvider = mockk<HttpClientProvider> { coEvery { create() } answers { HttpClient(engine) } }
+            val resolver =
+                ZnsIndexNameResolver(
+                    endpoints = listOf(PRIMARY, FALLBACK),
+                    registryViewingKey = KEY,
+                    transport = HttpZnsTransport(httpClientProvider, timeout = 200.milliseconds),
+                    scope = resolverScope(),
+                )
+
+            assertEquals("u1alice", resolver.resolve(alice)?.address)
         }
 
     @Test

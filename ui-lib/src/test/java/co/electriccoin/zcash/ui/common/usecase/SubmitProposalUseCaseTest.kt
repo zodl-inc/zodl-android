@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavigator
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -195,8 +196,9 @@ class SubmitProposalUseCaseTest {
                     { givenLedger(it) }
                 ).forEach { given ->
                     val fx = useCase()
-                    fx.given(sendProposalTo(NAME_ADDRESS))
-                    fx.znsSendRecipientRepository.setRecipient(ZnsSendRecipient(ALICE, NAME_ADDRESS))
+                    val proposal = sendProposalTo(NAME_ADDRESS)
+                    fx.given(proposal)
+                    fx.znsSendRecipientRepository.bind(ZnsSendRecipient(ALICE, NAME_ADDRESS), proposal)
                     coEvery { fx.lookUpZnsRecipient.confirm(ALICE, NAME_ADDRESS) } returns confirmation
 
                     fx.useCase()
@@ -218,8 +220,9 @@ class SubmitProposalUseCaseTest {
     fun aSendToANameThatStillPointsToThePaidAddressGoesAhead() =
         runTest {
             val fx = useCase()
-            fx.givenZashi(sendProposalTo(NAME_ADDRESS))
-            fx.znsSendRecipientRepository.setRecipient(ZnsSendRecipient(ALICE, NAME_ADDRESS))
+            val proposal = sendProposalTo(NAME_ADDRESS)
+            fx.givenZashi(proposal)
+            fx.znsSendRecipientRepository.bind(ZnsSendRecipient(ALICE, NAME_ADDRESS), proposal)
             coEvery { fx.lookUpZnsRecipient.confirm(ALICE, NAME_ADDRESS) } returns ZnsConfirmation.UNCHANGED
 
             fx.useCase()
@@ -233,8 +236,9 @@ class SubmitProposalUseCaseTest {
     fun aProposalForAnotherAddressIsNotCheckedAgainstTheName() =
         runTest {
             val fx = useCase()
-            fx.givenZashi(sendProposalTo("u1other"))
-            fx.znsSendRecipientRepository.setRecipient(ZnsSendRecipient(ALICE, NAME_ADDRESS))
+            val proposal = sendProposalTo("u1other")
+            fx.givenZashi(proposal)
+            fx.znsSendRecipientRepository.bind(ZnsSendRecipient(ALICE, NAME_ADDRESS), proposal)
 
             fx.useCase()
 
@@ -242,8 +246,32 @@ class SubmitProposalUseCaseTest {
             coVerify(exactly = 1) { fx.zashiProposalRepository.submit() }
         }
 
+    @Test
+    fun aScannedPaymentToAnAddressPaidEarlierByNameIsNotCheckedAgainstTheName() =
+        runTest {
+            // 1. A send to alice.zcash paid NAME_ADDRESS; its binding outlived the send.
+            val fx = useCase()
+            fx.znsSendRecipientRepository.bind(ZnsSendRecipient(ALICE, NAME_ADDRESS), sendProposalTo(NAME_ADDRESS))
+            // 2. A scanned zcash: request to the same address made a new proposal without the send form.
+            fx.givenZashi(zip321ProposalTo(NAME_ADDRESS))
+            coEvery { fx.lookUpZnsRecipient.confirm(any(), any()) } returns ZnsConfirmation.UNCONFIRMED
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.lookUpZnsRecipient.confirm(any(), any()) }
+            coVerify(exactly = 0) { fx.cancelProposalFlow(any()) }
+            coVerify(exactly = 1) { fx.zashiProposalRepository.submit() }
+        }
+
     private fun sendProposalTo(address: String): SendTransactionProposal =
         mockk<RegularTransactionProposal>(relaxed = true) {
+            val walletAddress = mockk<WalletAddress>()
+            every { walletAddress.address } returns address
+            every { destination } returns walletAddress
+        }
+
+    private fun zip321ProposalTo(address: String): SendTransactionProposal =
+        mockk<Zip321TransactionProposal>(relaxed = true) {
             val walletAddress = mockk<WalletAddress>()
             every { walletAddress.address } returns address
             every { destination } returns walletAddress

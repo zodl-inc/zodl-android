@@ -135,7 +135,7 @@ class SubmitProposalUseCase(
      */
     @Suppress("ReturnCount")
     private suspend fun isZnsRecipientConfirmed(): Boolean {
-        val recipient = znsSendRecipientRepository.recipient.value ?: return true
+        if (!znsSendRecipientRepository.hasRecipient) return true
         val proposal =
             when (accountDataSource.getSelectedAccount()) {
                 is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
@@ -143,7 +143,9 @@ class SubmitProposalUseCase(
                 is ViewOnlyAccount -> return true
                 is ZodlAccount -> zashiProposalRepository.getTransactionProposal()
             }
-        if ((proposal as? SendTransactionProposal)?.destination?.address != recipient.address) return true
+        // Only the proposal the send form created from the name is checked: a scanned code or payment link to the
+        // same address never is.
+        val recipient = znsSendRecipientRepository.recipientFor(proposal) ?: return true
         val confirmation = lookUpZnsRecipient.confirm(name = recipient.name, address = recipient.address)
         if (confirmation == ZnsConfirmation.UNCHANGED) return true
         cancelProposalFlow(clearSendForm = false)

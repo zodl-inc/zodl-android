@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.common.zns.ZnsSendRecipientRepository
 import co.electriccoin.zcash.ui.screen.pay.PayArgs
 import co.electriccoin.zcash.ui.screen.send.Send
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
@@ -28,6 +29,7 @@ class CancelProposalFlowUseCase(
     private val accountDataSource: AccountDataSource,
     private val swapRepository: SwapRepository,
     private val migrationNavigator: MigrationNavigator,
+    private val znsSendRecipientRepository: ZnsSendRecipientRepository,
 ) {
     suspend operator fun invoke(clearSendForm: Boolean = true) {
         val proposal =
@@ -41,6 +43,7 @@ class CancelProposalFlowUseCase(
         zashiProposalRepository.clear()
         keystoneProposalRepository.clear()
         ledgerProposalPipeline.clear()
+        znsSendRecipientRepository.clear()
 
         when (proposal) {
             is ExactInputSwapTransactionProposal -> {

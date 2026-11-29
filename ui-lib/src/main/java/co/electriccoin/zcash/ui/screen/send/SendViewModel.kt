@@ -167,7 +167,7 @@ class SendViewModel(
         if (recipientAddressState.value == state) return
         recipientInputJob?.cancel()
         latestRecipientInput = null
-        znsSendRecipientRepository.setRecipient(null)
+        znsSendRecipientRepository.clear()
         recipientAddressState.update { state }
     }
 
@@ -179,7 +179,7 @@ class SendViewModel(
     fun onRecipientInput(input: String) {
         recipientInputJob?.cancel()
         latestRecipientInput = input
-        znsSendRecipientRepository.setRecipient(null)
+        znsSendRecipientRepository.clear()
         val name = ZnsName.fromRecipientInput(input)
         if (name == null) {
             // As before names: the field takes the text once it is validated.
@@ -268,15 +268,18 @@ class SendViewModel(
     ) {
         if (onCreateZecSendClickJob?.isActive == true) return
         val recipient = recipientAddressState.value
-        znsSendRecipientRepository.setRecipient(
+        val znsRecipient =
             (recipient.zns as? ZnsRecipientStatus.Resolved)
                 ?.takeIf { recipient.address == newZecSend.destination.address }
                 ?.let { ZnsSendRecipient(name = it.name, address = recipient.address) }
-        )
         onCreateZecSendClickJob =
             viewModelScope.launch {
                 try {
-                    createProposal(newZecSend, amountState.lastFieldChangedByUser == AmountField.FIAT)
+                    createProposal(
+                        zecSend = newZecSend,
+                        floor = amountState.lastFieldChangedByUser == AmountField.FIAT,
+                        znsRecipient = znsRecipient
+                    )
                 } catch (e: Exception) {
                     setSendStage(SendStage.SendFailure(e.cause?.message ?: e.message ?: ""))
                     Twig.error(e) { "Error creating proposal" }

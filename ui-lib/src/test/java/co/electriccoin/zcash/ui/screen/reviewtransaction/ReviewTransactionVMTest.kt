@@ -93,9 +93,10 @@ class ReviewTransactionVMTest {
     @Test
     fun aSendTypedAsANameShowsTheNameBesideTheAddress() =
         runTest {
+            val proposal = proposal()
             val repository = ZnsSendRecipientRepository()
-            repository.setRecipient(ZnsSendRecipient(checkNotNull(ZnsName.fromRegistryName("alice")), RECIPIENT))
-            val vm = vm(metadata = emptyMap(), znsSendRecipientRepository = repository)
+            repository.bind(ZnsSendRecipient(ALICE, RECIPIENT), proposal)
+            val vm = vm(metadata = emptyMap(), znsSendRecipientRepository = repository, proposal = proposal)
             collect(vm)
 
             assertEquals(stringRes("alice.zcash"), receiver(vm).name)
@@ -104,9 +105,22 @@ class ReviewTransactionVMTest {
     @Test
     fun aNameRecordedForAnotherAddressIsNotShown() =
         runTest {
+            val proposal = proposal()
             val repository = ZnsSendRecipientRepository()
-            repository.setRecipient(ZnsSendRecipient(checkNotNull(ZnsName.fromRegistryName("alice")), "u1other"))
-            val vm = vm(metadata = emptyMap(), znsSendRecipientRepository = repository)
+            repository.bind(ZnsSendRecipient(ALICE, "u1other"), proposal)
+            val vm = vm(metadata = emptyMap(), znsSendRecipientRepository = repository, proposal = proposal)
+            collect(vm)
+
+            assertNull(receiver(vm).name)
+        }
+
+    @Test
+    fun anotherProposalToTheNamesAddressIsNotShownWithTheName() =
+        runTest {
+            // A name send to RECIPIENT went out earlier; now a scanned code pays the same address.
+            val repository = ZnsSendRecipientRepository()
+            repository.bind(ZnsSendRecipient(ALICE, RECIPIENT), proposal())
+            val vm = vm(metadata = emptyMap(), znsSendRecipientRepository = repository, proposal = proposal())
             collect(vm)
 
             assertNull(receiver(vm).name)
@@ -118,8 +132,9 @@ class ReviewTransactionVMTest {
     private suspend fun vm(
         metadata: Map<AccountUuid, MetadataV3>,
         znsSendRecipientRepository: ZnsSendRecipientRepository = ZnsSendRecipientRepository(),
+        proposal: SendTransactionProposal? = null,
     ): ReviewTransactionVM {
-        val proposal = proposal()
+        val proposal = proposal ?: proposal()
         return ReviewTransactionVM(
             getWalletAccounts = EditAccountFixtures.getWalletAccounts(accounts),
             observeContactByAddress =
@@ -156,6 +171,7 @@ class ReviewTransactionVMTest {
 
     private companion object {
         const val RECIPIENT = "recipient"
+        val ALICE = checkNotNull(ZnsName.fromRegistryName("alice"))
         const val COLOR = 0xFFBE38F3
     }
 }

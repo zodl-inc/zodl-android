@@ -246,7 +246,10 @@ class AddGenericABContactVM(
 
     private fun onBack() = navigationRouter.back()
 
-    private fun onAddressChange(newValue: String) = contactAddress.update { newValue.trim() }
+    private fun onAddressChange(newValue: String) {
+        znsLookup.onAddressEdited()
+        contactAddress.update { newValue.trim() }
+    }
 
     private fun onSaveButtonClick() =
         viewModelScope.launch {

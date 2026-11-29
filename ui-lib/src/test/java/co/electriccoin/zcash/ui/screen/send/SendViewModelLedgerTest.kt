@@ -43,7 +43,7 @@ class SendViewModelLedgerTest {
                 vm(
                     createProposal =
                         mockk<CreateProposalUseCase> {
-                            coEvery { this@mockk.invoke(any(), any()) } throws RuntimeException("boom")
+                            coEvery { this@mockk.invoke(any(), any(), any()) } throws RuntimeException("boom")
                         },
                 )
 

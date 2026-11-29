@@ -179,9 +179,41 @@ class ContactZnsTest {
             }
         }
 
-    private fun zashiVm() =
+    @Test
+    fun aNameTheFormOpensWithFromAScanIsNeverLookedUp() =
+        runTest {
+            // Address Book > Scan opens the form with the scanned text. A scanned code never resolves a name.
+            listOf(
+                observe(genericVm(address = "alice.zcash").state),
+                observe(zashiVm(address = "alice.zcash").state)
+            ).forEach { state ->
+                state().contactName.onValueChange("Alice")
+                advanceTimeBy(351)
+                runCurrent()
+
+                assertNull(state().walletAddressStatus)
+                state().positiveButton.onClick()
+                runCurrent()
+            }
+            coVerify(exactly = 0) { lookUp(any()) }
+            verify(exactly = 0) { addressBookRepository.saveContact(any(), "u1alice", any()) }
+        }
+
+    @Test
+    fun aNameTypedOverTheTextTheFormOpensWithIsLookedUp() =
+        runTest {
+            val state = observe(genericVm(address = "something").state)
+
+            state().walletAddress.onValueChange("alice.zcash")
+            advanceTimeBy(351)
+            runCurrent()
+
+            assertEquals(ZnsFieldStatus.Resolved("u1alice"), state().walletAddressStatus)
+        }
+
+    private fun zashiVm(address: String? = null) =
         AddZashiABContactVM(
-            args = AddZashiABContactArgs(address = null),
+            args = AddZashiABContactArgs(address = address),
             validateContactAddress = validateZashiAddress,
             validateContactName = validateName,
             saveContact = SaveABContactUseCase(addressBookRepository, navigationRouter),
@@ -189,9 +221,9 @@ class ContactZnsTest {
             lookUpZnsRecipient = lookUp,
         )
 
-    private fun genericVm() =
+    private fun genericVm(address: String? = null) =
         AddGenericABContactVM(
-            args = AddGenericABContactArgs(address = null),
+            args = AddGenericABContactArgs(address = address),
             blockchainProvider = blockchainProvider,
             validateZashiABContactAddress = validateZashiAddress,
             validateSwapABContactAddress = validateSwapAddress,

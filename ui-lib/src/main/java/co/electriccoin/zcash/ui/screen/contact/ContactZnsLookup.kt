@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlin.time.Duration.Companion.milliseconds
 
 /** The ZNS state of a contact form's address field, for the field's text [input]. */
@@ -63,16 +65,23 @@ val ContactZnsState.fieldStatus: ZnsFieldStatus?
  * resolves it again, so a later change to the name cannot move payments. Every state is tied to the text it was
  * computed for, and [state] only ever describes the field's current text, so a late answer for earlier text can never
  * be saved.
+ *
+ * Only text the user typed is resolved. The text a form opens with can come from a scanned QR code, and a scanned code
+ * never resolves a name, so until the user edits the field it is validated as an address like any other text. The
+ * form reports each edit with [onAddressEdited] before it changes [address].
  */
 class ContactZnsLookup(
     lookUpZnsRecipient: LookUpZnsRecipientUseCase,
     private val address: StateFlow<String>,
     scope: CoroutineScope,
 ) {
+    /** Whether the user has edited the field. Until then its text came with the form and is never resolved. */
+    private val edited = MutableStateFlow(false)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val lookups: Flow<ContactZnsState> =
-        address.transformLatest { input ->
-            val name = ZnsName.fromRecipientInput(input) ?: return@transformLatest
+        combine(address, edited) { input, isEdited -> input.takeIf { isEdited } }.transformLatest { input ->
+            val name = input?.let(ZnsName::fromRecipientInput) ?: return@transformLatest
             delay(LOOKUP_DEBOUNCE)
             emit(lookUpZnsRecipient(input).toContactState(input, name))
         }
@@ -86,6 +95,9 @@ class ContactZnsLookup(
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
             initialValue = pendingFor(address.value)
         )
+
+    /** Call when the user edits the field, before [address] takes the new text. */
+    fun onAddressEdited() = edited.update { true }
 
     /** [address] with a typed name replaced by the address it resolved to. */
     fun effectiveAddress(address: Flow<String>): Flow<String> =
@@ -102,7 +114,10 @@ class ContactZnsLookup(
     }
 
     private fun pendingFor(input: String): ContactZnsState =
-        ZnsName.fromRecipientInput(input)?.let { ContactZnsState.LookingUp(input = input, name = it) }
+        ZnsName
+            .fromRecipientInput(input)
+            ?.takeIf { edited.value }
+            ?.let { ContactZnsState.LookingUp(input = input, name = it) }
             ?: ContactZnsState.NotAName(input)
 
     private fun ZnsLookupResult.toContactState(

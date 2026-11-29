@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.common.zns.ZnsSendRecipientRepository
 import co.electriccoin.zcash.ui.screen.send.Send
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -56,6 +57,7 @@ class CancelProposalFlowUseCaseTest {
                         },
                     swapRepository = mockk<SwapRepository>(relaxed = true),
                     migrationNavigator = migrationNavigator,
+                    znsSendRecipientRepository = ZnsSendRecipientRepository(),
                 )
 
             useCase()
@@ -87,6 +89,7 @@ class CancelProposalFlowUseCaseTest {
                         },
                     swapRepository = mockk<SwapRepository>(relaxed = true),
                     migrationNavigator = FakeMigrationNavigator(),
+                    znsSendRecipientRepository = ZnsSendRecipientRepository(),
                 )
 
             useCase()
@@ -124,6 +127,7 @@ class CancelProposalFlowUseCaseTest {
                         },
                     swapRepository = mockk<SwapRepository>(relaxed = true),
                     migrationNavigator = FakeMigrationNavigator(),
+                    znsSendRecipientRepository = ZnsSendRecipientRepository(),
                 )
 
             useCase()

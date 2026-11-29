@@ -13,11 +13,14 @@ import io.ktor.http.headersOf
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 class HttpZnsTransportTest {
     private val requests = mutableListOf<HttpRequestData>()
@@ -77,6 +80,22 @@ class HttpZnsTransportTest {
 
             assertFailsWith<ZnsHostUnavailableException> {
                 HttpZnsTransport(provider(engine)).post("https://resolver.example", "{}")
+            }
+        }
+
+    @Test
+    fun aRequestThatTimesOutIsAnUnavailableHostNotACancellation() =
+        runTest {
+            val engine =
+                MockEngine {
+                    delay(1.minutes)
+                    respond("{}", HttpStatusCode.OK)
+                }
+
+            // A TimeoutCancellationException would be rethrown as a cancellation by every caller, so the fallback
+            // host would never be tried and the field would stay on "Looking up name…".
+            assertFailsWith<ZnsHostUnavailableException> {
+                HttpZnsTransport(provider(engine), timeout = 100.milliseconds).post("https://resolver.example", "{}")
             }
         }
 }

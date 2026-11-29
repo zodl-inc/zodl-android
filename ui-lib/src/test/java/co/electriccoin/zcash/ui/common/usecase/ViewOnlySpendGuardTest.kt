@@ -102,6 +102,9 @@ class ViewOnlySpendGuardTest {
                     zashiProposalRepository = zashiProposalRepository,
                     accountDataSource = accountDataSource,
                     navigationRouter = navigationRouter,
+                    znsSendRecipientRepository =
+                        co.electriccoin.zcash.ui.common.zns
+                            .ZnsSendRecipientRepository(),
                 )
 
             assertViewOnly(assertFailsWith { useCase(zecSend = mockk(relaxed = true), floor = false) })

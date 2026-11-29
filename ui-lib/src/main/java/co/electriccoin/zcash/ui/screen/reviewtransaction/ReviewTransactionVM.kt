@@ -177,7 +177,7 @@ class ReviewTransactionVM(
                     name =
                         addressBookContact?.name?.let { stringRes(it) }
                             ?: znsSendRecipientRepository
-                                .nameFor(transactionProposal.destination.address)
+                                .nameFor(transactionProposal)
                                 ?.let { stringRes(it.displayName) },
                     address = stringResByAddress(transactionProposal.destination.address, Ellipsize.NONE)
                 ),

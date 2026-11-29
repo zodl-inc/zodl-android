@@ -4,6 +4,7 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.usecase.CreateProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateAddressUseCase
 import co.electriccoin.zcash.ui.common.zns.LookUpZnsRecipientUseCase
 import co.electriccoin.zcash.ui.common.zns.ZnsConfirmation
@@ -41,6 +42,7 @@ class SendViewModelZnsTest {
     private val resolved = ZnsLookupResult.Resolved(alice, "u1alice", AddressType.Unified)
 
     private val repository = ZnsSendRecipientRepository()
+    private val createProposal = mockk<CreateProposalUseCase>(relaxed = true)
     private val lookUp = mockk<LookUpZnsRecipientUseCase> { coEvery { this@mockk(any()) } returns resolved }
     private val validateAddress =
         mockk<ValidateAddressUseCase> { coEvery { this@mockk(any()) } returns AddressType.Unified }
@@ -134,11 +136,9 @@ class SendViewModelZnsTest {
             runCurrent()
 
             vm.onCreateZecSendClick(zecSendTo("u1alice"), mockk<AmountState>(relaxed = true)) {}
-            assertEquals(ZnsSendRecipient(alice, "u1alice"), repository.recipient.value)
-
-            vm.onRecipientInput("u1other")
             runCurrent()
-            assertNull(repository.recipient.value)
+
+            coVerify { createProposal(any(), any(), ZnsSendRecipient(alice, "u1alice")) }
         }
 
     @Test
@@ -149,8 +149,9 @@ class SendViewModelZnsTest {
             runCurrent()
 
             vm.onCreateZecSendClick(zecSendTo("u1alice"), mockk<AmountState>(relaxed = true)) {}
+            runCurrent()
 
-            assertNull(repository.recipient.value)
+            coVerify { createProposal(any(), any(), null) }
         }
 
     @Test
@@ -204,7 +205,7 @@ class SendViewModelZnsTest {
             exchangeRateRepository = mockk(relaxed = true),
             observeContactByAddress = mockk(relaxed = true),
             observeContactPicked = mockk(relaxed = true),
-            createProposal = mockk(relaxed = true),
+            createProposal = createProposal,
             observeWalletAccounts = mockk(relaxed = true),
             navigateToSelectRecipient = mockk(relaxed = true),
             navigationRouter = mockk(relaxed = true),
