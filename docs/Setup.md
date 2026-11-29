@@ -127,7 +127,9 @@ App module build variants:
 Nothing to set up. The SDK carries no OHTTP endpoint or key: the app passes its OHTTP configuration to the SDK at
 startup (`Ohttp.configure`). The values of each network (gateway host, relay URL, key DNS name and signing public key, the relay list and the
 relay weights public key) come from the `com.zodl.android:app-config` dependency, a tiny artifact published to Maven Central
-by the `zodl-inc/zodl-aux-libraries` repository, whose CI injects them from secrets. Every build, including local and
+by the `zodl-inc/zodl-aux-libraries` repository, whose CI injects them from secrets. The same artifact carries the list
+of independent relays (`INDEPENDENT_RELAY_URL_SHA256`, SHA-256 digests of the relay URLs, one list for both networks):
+the Private connection is shown as active only when every relay of the gateway is in it. Every build, including local and
 F-Droid builds, uses it. To change a value, publish a new version of that artifact and bump `ZODL_APP_CONFIG_VERSION` in
 `gradle.properties`.
 

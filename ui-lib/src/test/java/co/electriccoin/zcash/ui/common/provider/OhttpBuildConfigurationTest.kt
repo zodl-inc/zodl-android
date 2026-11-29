@@ -133,6 +133,33 @@ class OhttpBuildConfigurationTest {
     }
 
     @Test
+    fun theIndependentRelayListIsReadFailSafe() {
+        val first = LightWalletEndpointProvider.sha256Hex("https://relay-independent.example/relay")
+        val second = LightWalletEndpointProvider.sha256Hex("https://relay-independent-b.example/relay")
+
+        assertEquals(setOf(first, second), LightWalletEndpointProvider.parseRelayDigests("$first,$second"))
+        // A blank or malformed list makes no relay independent, so Private is not shown.
+        listOf(
+            "",
+            " ",
+            "$first,",
+            "$first,,$second",
+            "$first, $second",
+            first.uppercase(),
+            first.dropLast(1),
+            "$first,https://relay-independent-b.example/relay",
+        ).forEach { value ->
+            assertEquals(emptySet(), LightWalletEndpointProvider.parseRelayDigests(value), "accepted: $value")
+        }
+        assertFalse(
+            LightWalletEndpointProvider.isIndependentRelay(
+                "https://relay-independent.example/relay",
+                LightWalletEndpointProvider.parseRelayDigests("")
+            )
+        )
+    }
+
+    @Test
     fun everyRelayOfTheListMustBeIndependent() {
         val first = "https://relay-independent.example/relay"
         val second = "https://relay-independent-b.example/relay"

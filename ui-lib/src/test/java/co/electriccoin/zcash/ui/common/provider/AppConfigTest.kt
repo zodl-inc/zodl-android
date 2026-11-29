@@ -117,6 +117,24 @@ class AppConfigTest {
     }
 
     @Test
+    fun independent_relays_are_well_formed() {
+        val digests = AppConfig.Ohttp.INDEPENDENT_RELAY_URL_SHA256.split(",")
+        assertTrue(
+            digests.size in 1..MAX_INDEPENDENT_RELAYS,
+            "INDEPENDENT_RELAY_URL_SHA256 has ${digests.size} entries"
+        )
+        digests.forEachIndexed { index, digest ->
+            assertTrue(HEX_64.matches(digest), "INDEPENDENT_RELAY_URL_SHA256 entry #$index is not 64 lowercase hex")
+        }
+        assertEquals(digests.size, digests.toSet().size, "INDEPENDENT_RELAY_URL_SHA256 lists a digest twice")
+        assertEquals(
+            digests.toSet(),
+            LightWalletEndpointProvider.parseRelayDigests(AppConfig.Ohttp.INDEPENDENT_RELAY_URL_SHA256),
+            "the app does not read INDEPENDENT_RELAY_URL_SHA256 as listed"
+        )
+    }
+
+    @Test
     fun relays_are_the_independent_ones() {
         listOf(mainnet, testnet).forEach { n ->
             (listOf(n.relayUrl) + n.relayUrls.split(",")).forEachIndexed { index, relay ->
@@ -144,6 +162,7 @@ class AppConfigTest {
         val HEX_64 = Regex("^[0-9a-f]{64}$")
         val HEX_64_ANY_CASE = Regex("^[0-9a-fA-F]{64}$")
         const val MAX_RELAYS = 8
+        const val MAX_INDEPENDENT_RELAYS = 32
 
         /** SHA-256 of the NEAR fee recipient the app had as a literal before it came from app-config. */
         const val FEE_RECIPIENT_SHA256 = "d7d29b467795af8fb050810aeaf163ee88dd52c1deafdd02228a7930ae10921b"

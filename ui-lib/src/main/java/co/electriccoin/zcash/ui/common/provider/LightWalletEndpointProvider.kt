@@ -7,6 +7,7 @@ import cash.z.ecc.sdk.type.fromResources
 import co.electriccoin.lightwallet.client.LightWalletClient
 import co.electriccoin.lightwallet.client.model.LightWalletEndpoint
 import co.electriccoin.zcash.spackle.Twig
+import com.zodl.appconfig.AppConfig
 import java.net.URI
 import java.security.MessageDigest
 import kotlin.coroutines.cancellation.CancellationException
@@ -95,8 +96,8 @@ class LightWalletEndpointProvider(
      * False when this build can reach [gatewayHost] through any relay its operator also runs (a relay simulator
      * configured for a QA build), or when that cannot be determined. Every relay of the gateway's list counts,
      * because the SDK draws each request's relay from the whole list. The SDK leaves this to the app, which
-     * chose the relays: the relays operated independently of the gateway are listed in
-     * [INDEPENDENT_RELAY_URL_SHA256].
+     * chose the relays: the relays operated independently of the gateway are listed in the app-config value
+     * `AppConfig.Ohttp.INDEPENDENT_RELAY_URL_SHA256`.
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun usesIndependentRelay(gatewayHost: String): Boolean =
@@ -133,6 +134,10 @@ class LightWalletEndpointProvider(
          * of their exact URL, not as URLs, so this source does not publish the addresses (the URL is still in
          * the shipped app and visible in DNS and SNI). Any other value (a relay simulator, a trailing slash,
          * another letter case) is reported as not private.
+         *
+         * The digests come from the app-config value `INDEPENDENT_RELAY_URL_SHA256`, which has a source of its own,
+         * apart from the relay lists: a QA build whose relay list holds a relay simulator still gets the production
+         * list, so that relay is reported as not private.
          */
         internal fun isIndependentRelay(
             relayUrl: String,
@@ -151,14 +156,22 @@ class LightWalletEndpointProvider(
                 .digest(value.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
 
-        /** Moved here from the SDK, which no longer knows which relay the app uses. */
-        private val INDEPENDENT_RELAY_URL_SHA256 =
-            setOf(
-                "c9b2717f9d990d386cab9d8166d0bd6136c5e8015a22933e76e683130cbf00a5",
-                "a26f45dd94fb561cb15eedc7dc2933f262cb48562727c5ad014027f4bff9a2e7",
-                "8cb60f2ade8e7daa108997d01852201eeb1c9643ae431beba3d31abb110a46d6",
-                "4c34a41ee1c35aa1a17425f2c0411edcffb2bca957b6c9ffa789882becf08c37",
-            )
+        /**
+         * The digests of [value], comma-separated SHA-256 digests of 64 lower-case hex digits. Fails safe: a blank
+         * value, or one with any entry that is not such a digest, gives the empty set, so no relay counts as
+         * independent and the connection is not shown as private.
+         */
+        internal fun parseRelayDigests(value: String): Set<String> {
+            val entries = value.split(",")
+            return if (value.isNotBlank() && entries.all { SHA256_HEX.matches(it) }) entries.toSet() else emptySet()
+        }
+
+        private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+        /** The independently operated relays of both networks, from app-config. */
+        private val INDEPENDENT_RELAY_URL_SHA256: Set<String> by lazy {
+            parseRelayDigests(AppConfig.Ohttp.INDEPENDENT_RELAY_URL_SHA256)
+        }
 
         /** The gateway hosts of this build, mainnet then testnet; empty when it has OHTTP off. */
         val gatewayHosts: List<String>
