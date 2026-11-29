@@ -92,15 +92,16 @@ class LightWalletEndpointProvider(
         }
 
     /**
-     * False when this build reaches [gatewayHost] through a relay its operator also runs (a relay simulator
-     * configured for a QA build), or when that cannot be determined. The SDK leaves this to the app, which
-     * chose the relay: the relays operated independently of the gateway are listed in
+     * False when this build can reach [gatewayHost] through any relay its operator also runs (a relay simulator
+     * configured for a QA build), or when that cannot be determined. Every relay of the gateway's list counts,
+     * because the SDK draws each request's relay from the whole list. The SDK leaves this to the app, which
+     * chose the relays: the relays operated independently of the gateway are listed in
      * [INDEPENDENT_RELAY_URL_SHA256].
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun usesIndependentRelay(gatewayHost: String): Boolean =
         try {
-            OhttpCodecFactory.create().relayUrlFor(gatewayHost)?.let(::isIndependentRelay) == true
+            areIndependentRelays(OhttpCodecFactory.create().relaysFor(gatewayHost))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -138,6 +139,12 @@ class LightWalletEndpointProvider(
             independentRelayDigests: Set<String> = INDEPENDENT_RELAY_URL_SHA256,
         ): Boolean = sha256Hex(relayUrl) in independentRelayDigests
 
+        /** True when [relayUrls] is not empty and every entry is one of the independently operated relays. */
+        internal fun areIndependentRelays(
+            relayUrls: List<String>,
+            independentRelayDigests: Set<String> = INDEPENDENT_RELAY_URL_SHA256,
+        ): Boolean = relayUrls.isNotEmpty() && relayUrls.all { isIndependentRelay(it, independentRelayDigests) }
+
         internal fun sha256Hex(value: String): String =
             MessageDigest
                 .getInstance("SHA-256")
@@ -149,6 +156,8 @@ class LightWalletEndpointProvider(
             setOf(
                 "c9b2717f9d990d386cab9d8166d0bd6136c5e8015a22933e76e683130cbf00a5",
                 "a26f45dd94fb561cb15eedc7dc2933f262cb48562727c5ad014027f4bff9a2e7",
+                "8cb60f2ade8e7daa108997d01852201eeb1c9643ae431beba3d31abb110a46d6",
+                "4c34a41ee1c35aa1a17425f2c0411edcffb2bca957b6c9ffa789882becf08c37",
             )
 
         /** The gateway hosts of this build, mainnet then testnet; empty when it has OHTTP off. */

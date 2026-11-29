@@ -53,6 +53,14 @@ class OhttpBuildConfigurationTest {
     }
 
     @Test
+    fun spacesAndEmptyEntriesAreDroppedFromTheRelayList() {
+        val second = "https://relay-mainnet-b.example/relay"
+        val listed = mainnet.copy(relayUrls = " ${mainnet.relayUrl} , $second,")
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = listed, testnet = none)).mainnet
+        assertEquals("${mainnet.relayUrl},$second", configured?.relayUrl)
+    }
+
+    @Test
     fun withoutAListTheSingleRelayAndNoWeightsKeyStay() {
         val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = mainnet, testnet = none)).mainnet
         assertEquals(mainnet.relayUrl, configured?.relayUrl)
@@ -122,5 +130,23 @@ class OhttpBuildConfigurationTest {
         assertFalse(LightWalletEndpointProvider.isIndependentRelay("https://relay-simulator.example/relay", digests))
         // The example relays of the tests are not among the production ones.
         assertFalse(LightWalletEndpointProvider.isIndependentRelay(mainnet.relayUrl))
+    }
+
+    @Test
+    fun everyRelayOfTheListMustBeIndependent() {
+        val first = "https://relay-independent.example/relay"
+        val second = "https://relay-independent-b.example/relay"
+        val digests = setOf(first, second).map(LightWalletEndpointProvider::sha256Hex).toSet()
+
+        assertTrue(LightWalletEndpointProvider.areIndependentRelays(listOf(first, second), digests))
+        // One relay of the list that is not independent (a relay simulator) makes the whole gateway not private.
+        assertFalse(
+            LightWalletEndpointProvider.areIndependentRelays(
+                listOf(first, "https://relay-simulator.example/relay"),
+                digests
+            )
+        )
+        // No relay at all is not private either.
+        assertFalse(LightWalletEndpointProvider.areIndependentRelays(emptyList(), digests))
     }
 }

@@ -33,6 +33,17 @@ object OhttpBuildConfiguration {
     ) {
         override fun toString() = "NetworkValues(<redacted>)"
 
+        /**
+         * [relayUrls] without spaces around the entries and without empty entries (a trailing `,`), so a list
+         * edited by hand does not make the SDK refuse the whole configuration and leave OHTTP off.
+         */
+        private fun normalizedRelayUrls(): String =
+            relayUrls
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(",")
+
         internal fun toConfiguration(): OhttpNetworkConfiguration? =
             if (
                 listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey, relayUrls, relayWeightsPublicKey)
@@ -42,7 +53,7 @@ object OhttpBuildConfiguration {
             } else {
                 OhttpNetworkConfiguration(
                     gatewayHost = gatewayHost,
-                    relayUrl = relayUrls.ifBlank { relayUrl },
+                    relayUrl = normalizedRelayUrls().ifBlank { relayUrl },
                     keysDnsName = keysDnsName,
                     signingPublicKey = signingPublicKey,
                     relayWeightsPublicKey = relayWeightsPublicKey,

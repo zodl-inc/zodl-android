@@ -119,11 +119,23 @@ class AppConfigTest {
     @Test
     fun relays_are_the_independent_ones() {
         listOf(mainnet, testnet).forEach { n ->
-            assertTrue(
-                LightWalletEndpointProvider.isIndependentRelay(n.relayUrl),
-                "${n.name} relay digest is not in INDEPENDENT_RELAY_URL_SHA256: the release would not be marked private"
-            )
+            (listOf(n.relayUrl) + n.relayUrls.split(",")).forEachIndexed { index, relay ->
+                assertTrue(
+                    LightWalletEndpointProvider.isIndependentRelay(relay),
+                    "${n.name} relay #$index digest is not in INDEPENDENT_RELAY_URL_SHA256: " +
+                        "the release would not be marked private"
+                )
+            }
         }
+    }
+
+    @Test
+    fun fee_recipient_is_unchanged() {
+        assertEquals(
+            FEE_RECIPIENT_SHA256,
+            LightWalletEndpointProvider.sha256Hex(AppConfig.Near.FEE_RECIPIENT),
+            "NEAR fee recipient differs from the one the app used before app-config"
+        )
     }
 
     private companion object {
@@ -132,5 +144,8 @@ class AppConfigTest {
         val HEX_64 = Regex("^[0-9a-f]{64}$")
         val HEX_64_ANY_CASE = Regex("^[0-9a-fA-F]{64}$")
         const val MAX_RELAYS = 8
+
+        /** SHA-256 of the NEAR fee recipient the app had as a literal before it came from app-config. */
+        const val FEE_RECIPIENT_SHA256 = "d7d29b467795af8fb050810aeaf163ee88dd52c1deafdd02228a7930ae10921b"
     }
 }
