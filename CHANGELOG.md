@@ -14,6 +14,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
+- [MOB-2651] The Syncing banner now shows a spinner and the plain title "Syncing" while the sync figure reads 100%,
+  instead of "100% Complete". After a long catch-up starts, the figure climbs from 0% as the wallet catches up.
 - OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
   (app-config 1.1.0). The Private connection is shown as active only when every relay of the list is an
   independent one.

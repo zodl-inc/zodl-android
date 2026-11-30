@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.BlankSurface
+import co.electriccoin.zcash.ui.design.component.CircularSmallProgressIndicator
 import co.electriccoin.zcash.ui.design.component.ZashiCircularProgressIndicatorByPercent
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
@@ -30,14 +31,23 @@ fun WalletSyncingMessage(
         contentPadding = contentPadding,
         onClick = state.onClick,
         start = {
-            ZashiCircularProgressIndicatorByPercent(
-                modifier = Modifier.size(20.dp),
-                progressPercent = state.progress,
-            )
+            if (state.isProgressKnown) {
+                ZashiCircularProgressIndicatorByPercent(
+                    modifier = Modifier.size(20.dp),
+                    progressPercent = state.progress,
+                )
+            } else {
+                CircularSmallProgressIndicator(modifier = Modifier.size(20.dp))
+            }
         },
         title = {
             Text(
-                text = stringResource(R.string.home_message_syncing_title, state.progress),
+                text =
+                    if (state.isProgressKnown) {
+                        stringResource(R.string.home_message_syncing_title, state.progress)
+                    } else {
+                        stringResource(R.string.home_message_syncing_title_plain)
+                    },
             )
         },
         subtitle = {
@@ -49,10 +59,24 @@ fun WalletSyncingMessage(
     )
 }
 
+/**
+ * [progress] is the engine's number as a percentage. The engine reads 100% for a wallet that was synced when it was
+ * last closed until its first scheduling round has learnt how far behind the wallet is, and only then drops to the
+ * catch-up's own low figure (MOB-2651). "100% Complete" on a banner that says the wallet is syncing would be wrong,
+ * so a figure of 100% and above, like a negative one, shows a spinner and the plain title instead. The app never
+ * derives a figure of its own.
+ */
 class WalletSyncingMessageState(
     val progress: Float,
     val onClick: () -> Unit
-) : HomeMessageState
+) : HomeMessageState {
+    val isProgressKnown: Boolean
+        get() = progress >= 0f && progress < PROGRESS_UNKNOWN_FROM_PERCENT
+
+    private companion object {
+        const val PROGRESS_UNKNOWN_FROM_PERCENT = 100f
+    }
+}
 
 @PreviewScreens
 @Composable
