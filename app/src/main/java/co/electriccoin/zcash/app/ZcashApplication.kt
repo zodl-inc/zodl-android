@@ -136,6 +136,8 @@ class ZcashApplication : CoroutineApplication() {
                     relayUrl = AppConfig.Ohttp.RELAY_URL_MAINNET,
                     keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_MAINNET,
                     signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_MAINNET,
+                    relayUrls = AppConfig.Ohttp.RELAY_URLS_MAINNET,
+                    relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_MAINNET,
                 ),
             testnet =
                 OhttpBuildConfiguration.NetworkValues(
@@ -143,6 +145,8 @@ class ZcashApplication : CoroutineApplication() {
                     relayUrl = AppConfig.Ohttp.RELAY_URL_TESTNET,
                     keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_TESTNET,
                     signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_TESTNET,
+                    relayUrls = AppConfig.Ohttp.RELAY_URLS_TESTNET,
+                    relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_TESTNET,
                 ),
         )
     }

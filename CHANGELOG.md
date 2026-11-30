@@ -14,6 +14,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
+- OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
+  (app-config 1.1.0). The Private connection is shown as active only when every relay of the list is an
+  independent one.
+- OHTTP: the list of independent relays now comes from app-config 1.2.0 (`INDEPENDENT_RELAY_URL_SHA256`), shared
+  with iOS, instead of a list in the app. A missing or malformed list means no relay is independent and Private is
+  not shown.
 - [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
   "Add Wallet".
 

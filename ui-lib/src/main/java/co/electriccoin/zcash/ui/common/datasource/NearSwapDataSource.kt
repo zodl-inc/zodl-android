@@ -36,6 +36,7 @@ import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.GiftCardSecretDetector.mayContainGiftCardSecret
 import co.electriccoin.zcash.ui.util.loggableNot
+import com.zodl.appconfig.AppConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
@@ -299,7 +300,7 @@ class NearSwapDataSource(
 }
 
 const val AFFILIATE_FEE_BPS = 67
-const val AFFILIATE_ADDRESS = "d78abd5477432c9d9c5e32c4a1a0056cd7b8be6580d3c49e1f97185b786592db"
+const val AFFILIATE_ADDRESS = AppConfig.Near.FEE_RECIPIENT
 
 /** The only swap provider the app talks to; the id [NearSwapQuote] reports as its `provider`. */
 internal const val NEAR_SWAP_PROVIDER = "near"
