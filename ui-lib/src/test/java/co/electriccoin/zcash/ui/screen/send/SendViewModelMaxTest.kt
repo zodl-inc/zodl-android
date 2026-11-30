@@ -12,6 +12,8 @@ import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.common.zns.ZnsLookupResult
+import co.electriccoin.zcash.ui.common.zns.ZnsName
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -32,6 +34,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -221,6 +225,44 @@ class SendViewModelMaxTest {
             assertTrue(cleared.isEmpty())
             assertEquals(listOf(UNIFIED, OTHER), resolved.map { it.address })
             coVerify(exactly = 2) { harness.maxSendAmountDataSource.proposeMaxSendAmount(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun anAddressTypedAfterAMaxFillPricesMaxAgain() =
+        runTest {
+            val vm = harness.newViewModel()
+            val resolved = mutableListOf<ResolvedMaxAmount>()
+            backgroundScope.launch(harness.mainDispatcher) { vm.maxAmountResolved.toList(resolved) }
+            vm.recipient()
+            vm.onMaxClick()
+
+            // Typed text reaches the view model through onRecipientInput, which must reprice like any other change.
+            vm.onRecipientInput(OTHER)
+            runCurrent()
+
+            assertEquals(listOf(UNIFIED, OTHER), resolved.map { it.address })
+        }
+
+    @Test
+    fun aNameTypedAfterAMaxFillPricesMaxAgainForTheAddressItResolvesTo() =
+        runTest {
+            val alice = checkNotNull(ZnsName.fromRegistryName("alice"))
+            coEvery { harness.lookUpZnsRecipient("alice.zcash") } returns
+                ZnsLookupResult.Resolved(alice, OTHER, AddressType.Unified)
+            val vm = harness.newViewModel()
+            val resolved = mutableListOf<ResolvedMaxAmount>()
+            backgroundScope.launch(harness.mainDispatcher) { vm.maxAmountResolved.toList(resolved) }
+            vm.recipient()
+            vm.onMaxClick()
+
+            vm.onRecipientInput("alice.zcash")
+            runCurrent()
+            // While the name is being looked up the recipient is not valid, so nothing is priced for it.
+            assertEquals(listOf(UNIFIED), resolved.map { it.address })
+
+            advanceTimeBy(351)
+            runCurrent()
+            assertEquals(listOf(UNIFIED, OTHER), resolved.map { it.address })
         }
 
     @Test
@@ -605,7 +647,7 @@ class SendViewModelMaxTest {
             gate.complete(Unit)
 
             assertTrue(resolved.isEmpty())
-            coVerify { harness.createProposal(any(), any()) }
+            coVerify { harness.createProposal(any(), any(), any()) }
         }
 
     @Test

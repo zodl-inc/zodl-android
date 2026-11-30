@@ -213,7 +213,7 @@ class SendViewModelMaxFeedbackTest {
     @Test
     fun tooManyNotesStageAtReviewWhenTheProposalIsTooLarge() =
         runTest {
-            coEvery { harness.createProposal(any(), any()) } throws tooLarge()
+            coEvery { harness.createProposal(any(), any(), any()) } throws tooLarge()
             val vm = harness.newViewModel()
             var stage: SendStage? = null
 
@@ -246,7 +246,7 @@ class SendViewModelMaxFeedbackTest {
     @Test
     fun tooManyNotesStageAtReviewWhenTheTypedExceptionIsNotWrapped() =
         runTest {
-            coEvery { harness.createProposal(any(), any()) } throws
+            coEvery { harness.createProposal(any(), any(), any()) } throws
                 TransactionEncoderException.ProposalTooLargeException(RuntimeException())
             val vm = harness.newViewModel()
             var stage: SendStage? = null
@@ -264,7 +264,7 @@ class SendViewModelMaxFeedbackTest {
     @Test
     fun tooManyNotesStageAtReviewWhenTheSizeGateIsTheRootCauseOfANotCreatedFailure() =
         runTest {
-            coEvery { harness.createProposal(any(), any()) } throws
+            coEvery { harness.createProposal(any(), any(), any()) } throws
                 TransactionEncoderException.TransactionNotCreatedException(
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException())
                 )
@@ -284,7 +284,7 @@ class SendViewModelMaxFeedbackTest {
     @Test
     fun otherReviewFailuresKeepTheFailureStageAndNoSheet() =
         runTest {
-            coEvery { harness.createProposal(any(), any()) } throws IllegalStateException("boom")
+            coEvery { harness.createProposal(any(), any(), any()) } throws IllegalStateException("boom")
             val vm = harness.newViewModel()
             var stage: SendStage? = null
 

@@ -50,6 +50,11 @@ class SendViewModelFlowEndTest {
                     navigateToSelectRecipient = mockk(relaxed = true),
                     navigationRouter = mockk<NavigationRouter>(relaxed = true),
                     signerCapabilitiesProvider = signerCapabilities,
+                    validateAddress = mockk(relaxed = true),
+                    lookUpZnsRecipient = mockk(relaxed = true),
+                    znsSendRecipientRepository =
+                        co.electriccoin.zcash.ui.common.zns
+                            .ZnsSendRecipientRepository(),
                 )
             ViewModelProvider.create(store, viewModelFactory { initializer { vm } })[SendViewModel::class]
 

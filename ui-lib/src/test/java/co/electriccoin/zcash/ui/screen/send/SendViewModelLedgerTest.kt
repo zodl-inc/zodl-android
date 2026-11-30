@@ -47,7 +47,7 @@ class SendViewModelLedgerTest {
                 vm(
                     createProposal =
                         mockk<CreateProposalUseCase> {
-                            coEvery { this@mockk.invoke(any(), any()) } throws RuntimeException("boom")
+                            coEvery { this@mockk.invoke(any(), any(), any()) } throws RuntimeException("boom")
                         },
                 )
 
@@ -72,5 +72,10 @@ class SendViewModelLedgerTest {
             navigateToSelectRecipient = mockk(relaxed = true),
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
             signerCapabilitiesProvider = mockk(relaxed = true),
+            validateAddress = mockk(relaxed = true),
+            lookUpZnsRecipient = mockk(relaxed = true),
+            znsSendRecipientRepository =
+                co.electriccoin.zcash.ui.common.zns
+                    .ZnsSendRecipientRepository(),
         )
 }

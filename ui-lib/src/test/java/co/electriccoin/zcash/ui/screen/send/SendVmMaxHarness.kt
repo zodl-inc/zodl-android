@@ -52,6 +52,11 @@ internal class SendVmMaxHarness {
     val accounts = MutableStateFlow<WalletAccount?>(account(spendable = 1_000_000, pending = 0))
     val maxSendAmountDataSource = mockk<MaxSendAmountDataSource>()
     val createProposal = mockk<CreateProposalUseCase>(relaxed = true)
+    val validateAddress =
+        mockk<co.electriccoin.zcash.ui.common.usecase.ValidateAddressUseCase> {
+            coEvery { this@mockk(any()) } returns AddressType.Unified
+        }
+    val lookUpZnsRecipient = mockk<co.electriccoin.zcash.ui.common.zns.LookUpZnsRecipientUseCase>()
     private val recipients = mutableMapOf<String, RecipientAddress>()
 
     /** The [RecipientAddress] the use case gets for [address], so a test can tell which recipient was priced. */
@@ -100,6 +105,11 @@ internal class SendVmMaxHarness {
             navigateToSelectRecipient = mockk<NavigateToSelectRecipientUseCase>(relaxed = true),
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
             signerCapabilitiesProvider = mockk(relaxed = true),
+            validateAddress = validateAddress,
+            lookUpZnsRecipient = lookUpZnsRecipient,
+            znsSendRecipientRepository =
+                co.electriccoin.zcash.ui.common.zns
+                    .ZnsSendRecipientRepository(),
         )
     }
 

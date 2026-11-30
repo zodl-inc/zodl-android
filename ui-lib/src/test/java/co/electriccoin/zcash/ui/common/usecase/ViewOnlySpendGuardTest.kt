@@ -102,6 +102,9 @@ class ViewOnlySpendGuardTest {
                     zashiProposalRepository = zashiProposalRepository,
                     accountDataSource = accountDataSource,
                     navigationRouter = navigationRouter,
+                    znsSendRecipientRepository =
+                        co.electriccoin.zcash.ui.common.zns
+                            .ZnsSendRecipientRepository(),
                 )
 
             assertViewOnly(assertFailsWith { useCase(zecSend = mockk(relaxed = true), floor = false) })
@@ -256,6 +259,11 @@ class ViewOnlySpendGuardTest {
                     processSwapTransaction = mockk(relaxed = true),
                     prefillSend = mockk(relaxed = true),
                     navigateToError = navigateToError,
+                    lookUpZnsRecipient = mockk(relaxed = true),
+                    znsSendRecipientRepository =
+                        co.electriccoin.zcash.ui.common.zns
+                            .ZnsSendRecipientRepository(),
+                    cancelProposalFlow = mockk(relaxed = true),
                 )
 
             useCase()

@@ -72,7 +72,7 @@ class SendViewModelTooManyNotesTest {
                 observeContactPicked = mockk(relaxed = true),
                 createProposal =
                     mockk<CreateProposalUseCase> {
-                        coEvery { this@mockk.invoke(any(), any()) } throws error
+                        coEvery { this@mockk.invoke(any(), any(), any()) } throws error
                     },
                 observeWalletAccounts = mockk(relaxed = true),
                 getSelectedWalletAccount = mockk(relaxed = true),
@@ -80,6 +80,11 @@ class SendViewModelTooManyNotesTest {
                 navigateToSelectRecipient = mockk(relaxed = true),
                 navigationRouter = mockk<NavigationRouter>(relaxed = true),
                 signerCapabilitiesProvider = mockk(relaxed = true),
+                validateAddress = mockk(relaxed = true),
+                lookUpZnsRecipient = mockk(relaxed = true),
+                znsSendRecipientRepository =
+                    co.electriccoin.zcash.ui.common.zns
+                        .ZnsSendRecipientRepository(),
             )
 
         vm.onCreateZecSendClick(mockk<ZecSend>(relaxed = true), mockk<AmountState>(relaxed = true)) { stages += it }
