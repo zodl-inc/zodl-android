@@ -7,6 +7,42 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.22.0 (4021)] - 2026-11-30
+
+### Fixed:
+
+- [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
+  theme.
+
+### Changed:
+
+- [MOB-2664] The Syncing banner now shows a spinner and the plain title "Syncing" while the sync figure reads 100%,
+  instead of "100% Complete". After a long catch-up starts, the figure climbs from 0% as the wallet catches up.
+- OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
+  (app-config 1.1.0). The Private connection is shown as active only when every relay of the list is an
+  independent one.
+- OHTTP: the list of independent relays now comes from app-config 1.2.0 (`INDEPENDENT_RELAY_URL_SHA256`), shared
+  with iOS, instead of a list in the app. A missing or malformed list means no relay is independent and Private is
+  not shown.
+- [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
+  "Add Wallet".
+
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
+- [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
+  voting round it has verified. A round whose content does not match is not shown.
+- [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
+- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
+  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
+  default voting servers still go only through the private connection, never directly: the app hands each default
+  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
+  app then tries the next server. A refused server does not count as an unhealthy one.
+
 ## [3.21.2 (3921)] - 2026-11-26
 
 ### Fixed:

@@ -28,8 +28,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import org.zecdev.zip321.ZIP321
+import org.zecdev.zip321.model.PaymentRequest
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -161,8 +165,7 @@ class Zip321ParseUriValidationUseCaseTest {
             fun encoded(size: Int) = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(size) { 65 })
             assertIs<Zip321ParseUriValidation.Valid>(parse("zcash:$address?memo=${encoded(512)}"))
             assertEquals(Zip321ParseUriValidation.Invalid, parse("zcash:$address?memo=${encoded(513)}"))
-            val transparent = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"
-            assertEquals(Zip321ParseUriValidation.Invalid, parse("zcash:$transparent?memo=SGk"))
+            assertEquals(Zip321ParseUriValidation.Invalid, parse("zcash:$TRANSPARENT?memo=SGk"))
             assertEquals(Zip321ParseUriValidation.Invalid, parse("zcash:$address?memo=%%%"))
         }
 
@@ -179,25 +182,20 @@ class Zip321ParseUriValidationUseCaseTest {
             }
         }
 
+    /**
+     * ZIP 321: "There is no significance to the ordering of parameters, and paramindex values need not be
+     * sequential." Such a request parses, and is refused because it asks for more than one payment.
+     */
     @Test
-    fun sparseAndReorderedPaymentIndicesAreAccepted() =
+    fun sparseAndReorderedPaymentIndicesAreRefusedAsMultiplePayments() =
         runTest {
-            // ZIP 321: "There is no significance to the ordering of parameters, and
-            // paramindex values need not be sequential."
             val parse = parser()
-            val sparse =
-                assertIs<Zip321ParseUriValidation.Valid>(
-                    parse("zcash:$address?amount=1&address.5=$address&amount.5=2")
-                )
-            assertEquals(2, sparse.payment.payments.size)
-            val reordered =
-                assertIs<Zip321ParseUriValidation.Valid>(
-                    parse("zcash:$address?amount.2=2&amount=1&address.2=$address")
-                )
-            assertEquals(
-                listOf("100000000", "200000000"),
-                reordered.payment.payments.map { it.nonNegativeAmount?.toString() }
-            )
+            for (uri in listOf(
+                "zcash:$address?amount=1&address.5=$address&amount.5=2",
+                "zcash:$address?amount.2=2&amount=1&address.2=$address"
+            )) {
+                assertEquals(Zip321ParseUriValidation.MultiplePayments, parse(uri), uri)
+            }
         }
 
     @Test
@@ -227,30 +225,118 @@ class Zip321ParseUriValidationUseCaseTest {
         }
 
     @Test
-    fun multiPaymentTotalAboveMaxMoneyIsPinnedAsAccepted() =
+    fun multiPaymentTotalAboveMaxMoneyIsRefusedAsMultiplePayments() =
         runTest {
-            // Each amount alone respects the 21000000 ZEC bound. ZIP 321 does not bound
-            // the sum and neither does the parser; proposal creation enforces balance.
             val uri = "zcash:$address?amount=21000000&address.2=$address&amount.2=1"
-            val result = assertIs<Zip321ParseUriValidation.Valid>(parser()(uri))
-            assertEquals(2, result.payment.payments.size)
+            assertEquals(Zip321ParseUriValidation.MultiplePayments, parser()(uri))
         }
 
     @Test
-    fun multiplePaymentsKeepAllAmountsAndTheOriginalUri() =
+    fun aHiddenSecondRecipientIsRefusedAsMultiplePayments() =
         runTest {
-            val uri = "zcash:$address?amount=1&address.2=$address&amount.2=2&label.2=Second"
-            val result = assertIs<Zip321ParseUriValidation.Valid>(parser()(uri))
-            assertEquals(uri, result.zip321Uri)
-            assertEquals(2, result.payment.payments.size)
-            assertEquals(listOf("1", "2"), result.payment.payments.map { it.nonNegativeAmount?.toZecValueString() })
-            assertEquals("Second", result.payment.payments[1].label)
+            val uri = "zcash:$address?amount=0.001&address.1=$TRANSPARENT&amount.1=10"
+            assertEquals(Zip321ParseUriValidation.MultiplePayments, parser()(uri))
         }
 
     @Test
-    fun scanningForwardsTheCompleteMultiPaymentUriToTheSelectedAccountPipeline() =
+    fun indexedOnlyNonSequentialPaymentsAreRefusedAsMultiplePayments() =
         runTest {
-            val uri = "zcash:$address?amount=1&address.2=$address&amount.2=2"
+            val uri = "zcash:?address.3=$address&amount.3=1&address.7=$TRANSPARENT&amount.7=2"
+            assertEquals(Zip321ParseUriValidation.MultiplePayments, parser()(uri))
+        }
+
+    @Test
+    fun theSameRecipientTwiceIsRefusedAsMultiplePayments() =
+        runTest {
+            val uri = "zcash:$address?amount=1&address.1=$address&amount.1=2&label.1=Second"
+            assertEquals(Zip321ParseUriValidation.MultiplePayments, parser()(uri))
+        }
+
+    /**
+     * ZIP 321 parameter names are case-sensitive and a paramindex is introduced by a literal ".", so neither an
+     * uppercase nor a percent-encoded key can address a second payment. An indexed one leaves a payment without a
+     * recipient and is rejected; an unindexed uppercase one is an unknown parameter of the one payment.
+     */
+    @Test
+    fun encodedAndUppercaseKeysNeverAddAPayment() =
+        runTest {
+            val parse = parser()
+            for (uri in listOf(
+                "zcash:$address?amount=1&ADDRESS.1=$TRANSPARENT&AMOUNT.1=2",
+                "zcash:$address?amount=1&address%2E1=$TRANSPARENT&amount%2E1=2",
+                "zcash:$address?amount=1&address%2e1=$TRANSPARENT",
+                "zcash:?address=$address&address=$TRANSPARENT&amount=1",
+            )) {
+                assertEquals(Zip321ParseUriValidation.Invalid, parse(uri), uri)
+            }
+            for (uri in listOf(
+                "zcash:$address?amount=1&ADDRESS=$TRANSPARENT&AMOUNT=2",
+                "zcash:$address?amount=1&split=$TRANSPARENT",
+            )) {
+                val result = assertIs<Zip321ParseUriValidation.Valid>(parse(uri), uri)
+                assertEquals(
+                    address,
+                    result.payment.payments
+                        .single()
+                        .recipientAddress.value,
+                    uri
+                )
+            }
+        }
+
+    @Test
+    fun aMemoOrATexRecipientInAMultiPaymentRequestIsStillRefusedAsMultiplePayments() =
+        runTest {
+            val parse = parser()
+            for (uri in listOf(
+                "zcash:$address?amount=1&memo=SGk&address.1=$TEX&amount.1=2",
+                "zcash:$TEX?amount=1&address.1=$address&amount.1=2&memo.1=SGk",
+                "zcash:?address.1=$TEX&amount.1=1&address.2=$TEX&amount.2=2",
+            )) {
+                assertEquals(Zip321ParseUriValidation.MultiplePayments, parse(uri), uri)
+            }
+            assertEquals(
+                Zip321ParseUriValidation.Invalid,
+                parse("zcash:$address?amount=1&address.1=$TEX&amount.1=2&memo.1=SGk"),
+            )
+        }
+
+    /**
+     * The shipped parser cannot produce a request without payments: a URI without any parameter is refused as a
+     * missing recipient, and any parameter makes a payment or fails. A zero-payment request is still not "more than
+     * one payment", so it is pinned here through a stubbed parser.
+     */
+    @Test
+    fun aRequestWithoutPaymentsIsInvalidNotMultiplePayments() =
+        runTest {
+            val parse = parser()
+            mockkObject(ZIP321)
+            try {
+                every { ZIP321.request(any<String>(), any(), any()) } returns
+                    ZIP321.ParserResult.Request(PaymentRequest(emptyList()))
+                assertEquals(Zip321ParseUriValidation.Invalid, parse("zcash:$address?amount=1"))
+            } finally {
+                unmockkObject(ZIP321)
+            }
+        }
+
+    @Test
+    fun aSingleIndexedPaymentIsStillValid() =
+        runTest {
+            val uri = "zcash:?address.1=$address&amount.1=2"
+            val result = assertIs<Zip321ParseUriValidation.Valid>(parser()(uri))
+            assertEquals(
+                address,
+                result.payment.payments
+                    .single()
+                    .recipientAddress.value
+            )
+        }
+
+    @Test
+    fun scanningForwardsTheUriToTheSelectedAccountPipeline() =
+        runTest {
+            val uri = "zcash:$address?amount=3"
             val parsed = assertIs<Zip321ParseUriValidation.Valid>(parser()(uri))
             val wallets = listOf<WalletAccount>(mockk<ZodlAccount>(), mockk<KeystoneAccount>(), mockk<LedgerAccount>())
             for (account in wallets) {
@@ -329,4 +415,9 @@ class Zip321ParseUriValidationUseCaseTest {
             verify { prefill wasNot Called }
             verify { router wasNot Called }
         }
+
+    private companion object {
+        const val TRANSPARENT = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"
+        const val TEX = "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte"
+    }
 }

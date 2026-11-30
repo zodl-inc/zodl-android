@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.provider
 
 import co.electriccoin.lightwallet.client.OhttpHttpClient
+import co.electriccoin.lightwallet.client.OhttpUnsupportedHostException
 import co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -46,7 +47,7 @@ class HttpPirSnapshotResolverTest {
                 resolver.resolve(VotingRouteDecision(isTor = false, isCustomServer = false), listOf(PIR_URL), HEIGHT)
             }
             assertTrue(direct.isEmpty(), "an unsupported predefined PIR host must not fall back to direct")
-            coVerify(exactly = 0) { ohttpClient.execute(any()) }
+            coVerify(exactly = 1) { ohttpClient.execute(any()) }
         }
 
     @Test
@@ -170,6 +171,7 @@ class HttpPirSnapshotResolverTest {
         mockk {
             every { canHandle(any()) } returns canHandle
             coEvery { execute(any()) } answers {
+                if (!canHandle) throw OhttpUnsupportedHostException(firstArg<OhttpHttpClient.Request>().url)
                 requests += firstArg<OhttpHttpClient.Request>().url
                 OhttpHttpClient.Response(status = 200, body = ROOT_JSON.toByteArray())
             }

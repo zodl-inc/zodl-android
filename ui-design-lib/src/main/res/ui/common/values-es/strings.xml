@@ -416,6 +416,7 @@
     <string name="smartBannerContentResyncing">Resincronizando</string>
     <string name="home_message_resyncing_subtitle">Mantén Zodl abierto en la pantalla activa del teléfono</string>
     <string name="home_message_syncing_title">Sincronizando • %1$.1f%% Completado</string>
+    <string name="home_message_syncing_title_plain">Sincronizando</string>
     <string name="smartBanner_content_sync_info">Tu wallet se está actualizando</string>
     <string name="smartBanner_content_syncingError_title">Error al sincronizar</string>
     <string name="smartBanner_content_syncingError_info">Intentando resolver</string>
@@ -677,6 +678,7 @@
     <string name="scan_invalidQR">Este código QR no contiene una dirección Zcash válida.</string>
     <string name="scan_invalidImage">Esta imagen no contiene una dirección Zcash válida.</string>
     <string name="scan_severalCodesFound">Esta imagen contiene varias direcciones Zcash válidas.</string>
+    <string name="scan_multiRecipientRequest">Las solicitudes de pago con varios destinatarios no son compatibles.</string>
     <string name="scan_torch_content_description">Alternar linterna de la cámara</string>
     <string name="scan_pasteLink">Pegar enlace</string>
     <string name="gallery_content_description">Galería</string>
