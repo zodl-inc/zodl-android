@@ -222,7 +222,7 @@ dependencies {
 
     api(libs.keystone)
 
-    implementation(libs.zodl.app.config) // the NEAR fee recipient; the tests also read the OHTTP values
+    implementation(libs.zodl.app.config)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.reflect)

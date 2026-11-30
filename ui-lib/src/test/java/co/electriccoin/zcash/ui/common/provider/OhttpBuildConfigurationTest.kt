@@ -9,6 +9,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val FIRST_RELAY = "https://relay-independent.example/relay"
+private const val SECOND_RELAY = "https://relay-independent-b.example/relay"
+private val RELAY_DIGESTS = setOf(FIRST_RELAY, SECOND_RELAY).map(LightWalletEndpointProvider::sha256Hex).toSet()
+
 class OhttpBuildConfigurationTest {
     private val mainnet =
         NetworkValues(
@@ -133,12 +137,16 @@ class OhttpBuildConfigurationTest {
     }
 
     @Test
-    fun theIndependentRelayListIsReadFailSafe() {
-        val first = LightWalletEndpointProvider.sha256Hex("https://relay-independent.example/relay")
-        val second = LightWalletEndpointProvider.sha256Hex("https://relay-independent-b.example/relay")
+    fun theIndependentRelayListIsReadAsListed() {
+        val (first, second) = RELAY_DIGESTS.toList()
 
-        assertEquals(setOf(first, second), LightWalletEndpointProvider.parseRelayDigests("$first,$second"))
-        // A blank or malformed list makes no relay independent, so Private is not shown.
+        assertEquals(RELAY_DIGESTS, LightWalletEndpointProvider.parseRelayDigests("$first,$second"))
+    }
+
+    @Test
+    fun aBlankOrMalformedListMakesNoRelayIndependent() {
+        val (first, second) = RELAY_DIGESTS.toList()
+
         listOf(
             "",
             " ",
@@ -147,33 +155,35 @@ class OhttpBuildConfigurationTest {
             "$first, $second",
             first.uppercase(),
             first.dropLast(1),
-            "$first,https://relay-independent-b.example/relay",
+            "$first,$SECOND_RELAY",
         ).forEach { value ->
             assertEquals(emptySet(), LightWalletEndpointProvider.parseRelayDigests(value), "accepted: $value")
         }
         assertFalse(
             LightWalletEndpointProvider.isIndependentRelay(
-                "https://relay-independent.example/relay",
+                FIRST_RELAY,
                 LightWalletEndpointProvider.parseRelayDigests("")
             )
         )
     }
 
     @Test
-    fun everyRelayOfTheListMustBeIndependent() {
-        val first = "https://relay-independent.example/relay"
-        val second = "https://relay-independent-b.example/relay"
-        val digests = setOf(first, second).map(LightWalletEndpointProvider::sha256Hex).toSet()
+    fun aListOfOnlyIndependentRelaysIsPrivate() {
+        assertTrue(LightWalletEndpointProvider.areIndependentRelays(listOf(FIRST_RELAY, SECOND_RELAY), RELAY_DIGESTS))
+    }
 
-        assertTrue(LightWalletEndpointProvider.areIndependentRelays(listOf(first, second), digests))
-        // One relay of the list that is not independent (a relay simulator) makes the whole gateway not private.
+    @Test
+    fun aRelaySimulatorInTheListMakesTheGatewayNotPrivate() {
         assertFalse(
             LightWalletEndpointProvider.areIndependentRelays(
-                listOf(first, "https://relay-simulator.example/relay"),
-                digests
+                listOf(FIRST_RELAY, "https://relay-simulator.example/relay"),
+                RELAY_DIGESTS
             )
         )
-        // No relay at all is not private either.
-        assertFalse(LightWalletEndpointProvider.areIndependentRelays(emptyList(), digests))
+    }
+
+    @Test
+    fun anEmptyRelayListIsNotPrivate() {
+        assertFalse(LightWalletEndpointProvider.areIndependentRelays(emptyList(), RELAY_DIGESTS))
     }
 }

@@ -6,6 +6,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+private const val DNS_LABEL = "[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+private val DNS_NAME = Regex("^$DNS_LABEL(\\.$DNS_LABEL)+$")
+private val HTTPS_URL = Regex("^https://[^/\\s]+(/\\S*)?$")
+
+/**
+ * A relay URL in the form the SDK returns it from `relaysFor`: lower-case host, no port, no trailing slash. The app
+ * compares the digests of those returned URLs, so a relay published in another form would never be shown as private.
+ */
+private val CANONICAL_RELAY_URL = Regex("^https://$DNS_LABEL(\\.$DNS_LABEL)+(/\\S*[^/\\s])?$")
+private val HEX_64 = Regex("^[0-9a-f]{64}$")
+private val HEX_64_ANY_CASE = Regex("^[0-9a-fA-F]{64}$")
+private const val MAX_RELAYS = 8
+private const val MAX_INDEPENDENT_RELAYS = 32
+
+/** SHA-256 of the NEAR fee recipient the app had as a literal before it came from app-config. */
+private const val FEE_RECIPIENT_SHA256 = "d7d29b467795af8fb050810aeaf163ee88dd52c1deafdd02228a7930ae10921b"
+
 /**
  * Checks the values of the `app-config` dependency on every build. It replaces the former release-only
  * CI script that checked the OHTTP secrets: the values now ship in a published artifact, so the check runs where
@@ -139,6 +156,11 @@ class AppConfigTest {
         listOf(mainnet, testnet).forEach { n ->
             (listOf(n.relayUrl) + n.relayUrls.split(",")).forEachIndexed { index, relay ->
                 assertTrue(
+                    CANONICAL_RELAY_URL.matches(relay),
+                    "${n.name} relay #$index is not in the form the SDK returns (lower-case host, no port, " +
+                        "no trailing slash): its digest would never match on a device"
+                )
+                assertTrue(
                     LightWalletEndpointProvider.isIndependentRelay(relay),
                     "${n.name} relay #$index digest is not in INDEPENDENT_RELAY_URL_SHA256: " +
                         "the release would not be marked private"
@@ -154,17 +176,5 @@ class AppConfigTest {
             LightWalletEndpointProvider.sha256Hex(AppConfig.Near.FEE_RECIPIENT),
             "NEAR fee recipient differs from the one the app used before app-config"
         )
-    }
-
-    private companion object {
-        val DNS_NAME = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
-        val HTTPS_URL = Regex("^https://[^/\\s]+(/\\S*)?$")
-        val HEX_64 = Regex("^[0-9a-f]{64}$")
-        val HEX_64_ANY_CASE = Regex("^[0-9a-fA-F]{64}$")
-        const val MAX_RELAYS = 8
-        const val MAX_INDEPENDENT_RELAYS = 32
-
-        /** SHA-256 of the NEAR fee recipient the app had as a literal before it came from app-config. */
-        const val FEE_RECIPIENT_SHA256 = "d7d29b467795af8fb050810aeaf163ee88dd52c1deafdd02228a7930ae10921b"
     }
 }
