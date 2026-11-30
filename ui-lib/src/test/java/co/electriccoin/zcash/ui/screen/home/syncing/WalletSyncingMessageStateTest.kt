@@ -8,8 +8,15 @@ class WalletSyncingMessageStateTest {
 
     @Test
     fun aFigureBelowOneHundredPercentIsShown() {
-        for (progress in listOf(0f, 0.1f, 37.5f, 99.9f)) {
+        for (progress in listOf(0f, 0.1f, 37.5f, 99.9f, 99.94f)) {
             assertEquals(true, isKnown(progress), "progress $progress")
+        }
+    }
+
+    @Test
+    fun aFigureThatThePrintedTitleRoundsToOneHundredShowsTheSpinner() {
+        for (progress in listOf(99.96f, 99.99f)) {
+            assertEquals(false, isKnown(progress), "progress $progress")
         }
     }
 

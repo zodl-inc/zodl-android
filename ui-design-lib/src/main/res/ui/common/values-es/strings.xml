@@ -416,6 +416,7 @@
     <string name="smartBannerContentResyncing">Resincronizando</string>
     <string name="home_message_resyncing_subtitle">Mantén Zodl abierto en la pantalla activa del teléfono</string>
     <string name="home_message_syncing_title">Sincronizando • %1$.1f%% Completado</string>
+    <string name="home_message_syncing_title_plain">Sincronizando</string>
     <string name="smartBanner_content_sync_info">Tu wallet se está actualizando</string>
     <string name="smartBanner_content_syncingError_title">Error al sincronizar</string>
     <string name="smartBanner_content_syncingError_info">Intentando resolver</string>

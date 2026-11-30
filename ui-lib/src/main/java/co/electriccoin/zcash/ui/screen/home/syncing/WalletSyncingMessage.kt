@@ -12,12 +12,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.BlankSurface
-import co.electriccoin.zcash.ui.design.component.CircularSmallProgressIndicator
 import co.electriccoin.zcash.ui.design.component.ZashiCircularProgressIndicatorByPercent
+import co.electriccoin.zcash.ui.design.component.ZashiIndeterminateCircularProgressIndicator
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.screen.home.HomeMessageState
 import co.electriccoin.zcash.ui.screen.home.HomeMessageWrapper
+import kotlin.math.roundToInt
 
 @Suppress("ModifierNaming")
 @Composable
@@ -37,7 +38,7 @@ fun WalletSyncingMessage(
                     progressPercent = state.progress,
                 )
             } else {
-                CircularSmallProgressIndicator(modifier = Modifier.size(20.dp))
+                ZashiIndeterminateCircularProgressIndicator(modifier = Modifier.size(20.dp))
             }
         },
         title = {
@@ -70,11 +71,13 @@ class WalletSyncingMessageState(
     val progress: Float,
     val onClick: () -> Unit
 ) : HomeMessageState {
+    /** Judged on the figure the title prints (one decimal), so "100.0% Complete" is never shown. */
     val isProgressKnown: Boolean
-        get() = progress >= 0f && progress < PROGRESS_UNKNOWN_FROM_PERCENT
+        get() = progress >= 0f && (progress * TENTHS_PER_PERCENT).roundToInt() < FULL_IN_TENTHS
 
     private companion object {
-        const val PROGRESS_UNKNOWN_FROM_PERCENT = 100f
+        const val TENTHS_PER_PERCENT = 10
+        const val FULL_IN_TENTHS = 1000
     }
 }
 
