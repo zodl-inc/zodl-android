@@ -439,6 +439,7 @@
     <string name="smartBanner_content_restore_info">Keep Zodl open on active phone screen</string>
     <string name="smartBanner_content_restore_infoSpendable">Your funds are ready to be used now</string>
     <string name="home_message_syncing_title">Syncing • %1$.1f%% Complete</string>
+    <string name="home_message_syncing_title_plain">Syncing</string>
     <string name="smartBannerContentResyncing">Resyncing</string>
     <string name="home_message_resyncing_subtitle">Keep Zodl open on an active phone screen</string>
     <string name="smartBanner_content_sync_info">Your wallet is updating</string>
