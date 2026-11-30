@@ -7,6 +7,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.22.0 (4021)] - 2026-11-30
+
 ### Fixed:
 
 - [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
