@@ -561,6 +561,12 @@ jobs:
           # Process names and memory only: never print command arguments.
           ps -eo pid,comm,rss --sort=-rss | sed -n '1,16p'
           sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process|segfault' || true
+          # On the self-hosted KVM runners dmesg is not readable and `free` shows the whole node: the
+          # container's own memory limit, peak and OOM kills come from its cgroup (readable without root).
+          for f in memory.max memory.peak memory.events; do
+            [ -r "/sys/fs/cgroup/$f" ] && { echo "== $f"; cat "/sys/fs/cgroup/$f"; }
+          done
+          true
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
