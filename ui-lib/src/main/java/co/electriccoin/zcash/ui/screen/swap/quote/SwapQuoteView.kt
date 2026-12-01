@@ -173,8 +173,9 @@ private enum class SwapQuoteTab { BREAKDOWN, COMPARISON }
 private val PROVIDER_ROW_RADIUS = 16.dp
 
 /**
- * The width of the selected provider row's outer ring, drawn just outside the row. The rows sit inset by it so the
- * tab switch, which clips its content, never cuts the ring off.
+ * The width of the selected provider row's outer ring, drawn just outside the row. The tab switch clips its content
+ * at its side edges, so the rows sit inset by it horizontally; above and below, the ring draws into the gaps around
+ * the rows.
  */
 private val PROVIDER_ROW_RING_WIDTH = 2.dp
 
@@ -239,16 +240,10 @@ private fun Success(
                 ) { targetTab ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         when (targetTab) {
-                            SwapQuoteTab.COMPARISON -> {
-                                ComparisonContent(comparison)
-                                Spacer(24.dp - PROVIDER_ROW_RING_WIDTH)
-                            }
-
-                            SwapQuoteTab.BREAKDOWN -> {
-                                BreakdownContent(state)
-                                Spacer(24.dp)
-                            }
+                            SwapQuoteTab.COMPARISON -> ComparisonContent(comparison)
+                            SwapQuoteTab.BREAKDOWN -> BreakdownContent(state)
                         }
+                        Spacer(24.dp)
                     }
                 }
             } else {
@@ -355,14 +350,8 @@ private fun ComparisonContent(state: SwapQuoteComparisonState) {
                 color = ZashiColors.Text.textTertiary
             )
         }
-        Spacer(16.dp - PROVIDER_ROW_RING_WIDTH)
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = PROVIDER_ROW_RING_WIDTH)
-                    .selectableGroup()
-        ) {
+        Spacer(16.dp)
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
             state.rows.forEachIndexed { index, row ->
                 if (index != 0) {
                     Spacer(8.dp)
