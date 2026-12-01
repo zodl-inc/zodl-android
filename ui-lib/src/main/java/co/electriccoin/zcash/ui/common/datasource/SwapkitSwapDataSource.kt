@@ -210,7 +210,8 @@ class SwapkitSwapDataSource(
      * [destinationAddress] is a gift card link.
      *
      * A quote is an explicit user request: its OHTTP calls are attributed to it (see [runOhttpOperation]), and it
-     * counts as failed when it throws, as NEAR's quote does.
+     * counts as failed when it throws or when no provider's quote could be offered, such as when every `/v3/swap`
+     * failed.
      */
     @Throws(
         OhttpSwapkitErrorException::class,
@@ -224,7 +225,7 @@ class SwapkitSwapDataSource(
         pairs: Map<SwapProvider, SwapkitQuotePair>,
         slippage: BigDecimal,
     ): Map<SwapProvider, Result<SwapQuote>> =
-        OhttpHealthCenter.shared.runOhttpOperation {
+        OhttpHealthCenter.shared.runOhttpOperation(isFailure = { results -> results.values.none { it.isSuccess } }) {
             requestQuotesAttributed(
                 amount = amount,
                 refundAddress = refundAddress,

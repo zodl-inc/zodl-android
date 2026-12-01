@@ -3,10 +3,13 @@ package co.electriccoin.zcash.ui.common.datasource
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
 import co.electriccoin.lightwallet.client.health.currentOhttpOperation
+import co.electriccoin.lightwallet.client.health.runOhttpOperation
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapStatus
@@ -37,6 +40,8 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -61,6 +66,7 @@ import kotlin.time.toKotlinInstant
  * targets themselves are covered by [SwapkitSwapDataSourceDepositTest]). Several routed providers are quoted by one
  * `/v3/quote`, one result per provider that answered with a route.
  */
+@Suppress("LargeClass")
 class SwapkitSwapDataSourceTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
     private val walletSynchronizer =
@@ -227,6 +233,43 @@ class SwapkitSwapDataSourceTest {
             assertNotNull(quoteOperationId)
             assertEquals(quoteOperationId, swapOperationId)
         }
+
+    /**
+     * The quote's health operation fails when no provider's quote can be offered, also when `/v3/quote` answered and
+     * only `/v3/swap` failed, and succeeds when one provider's quote can be.
+     */
+    @Test
+    fun theQuoteHealthOperationFailsOnlyWhenNoProviderGotAQuote() =
+        runBlocking<Unit> {
+            givenQuote()
+            assertEquals(false, quoteOperationFailure { requestQuote() })
+
+            coEvery { swapkitApiProvider.buildSwap(any()) } throws gatewayError(504)
+            assertEquals(true, quoteOperationFailure { assertFailsWith<OhttpSwapkitErrorException> { requestQuote() } })
+        }
+
+    /**
+     * Whether the health operation [request] ran judged its result as failed, by the `isFailure` it passed; null when
+     * no operation returned a result. The operation's block runs without the health context here.
+     */
+    private suspend fun quoteOperationFailure(request: suspend () -> Unit): Boolean? {
+        var failed: Boolean? = null
+        mockkStatic(HEALTH_CONTEXT_FILE)
+        try {
+            coEvery {
+                any<OhttpHealthCenter>().runOhttpOperation<Map<SwapProvider, Result<SwapQuote>>>(any(), any())
+            } coAnswers {
+                val isFailure = arg<(Map<SwapProvider, Result<SwapQuote>>) -> Boolean>(1)
+                val result = arg<suspend () -> Map<SwapProvider, Result<SwapQuote>>>(2).invoke()
+                failed = isFailure(result)
+                result
+            }
+            request()
+        } finally {
+            unmockkStatic(HEALTH_CONTEXT_FILE)
+        }
+        return failed
+    }
 
     /** A route list carrying only an error code maps it the same way as an error response. */
     @Test
@@ -824,6 +867,7 @@ class SwapkitSwapDataSourceTest {
 
     private companion object {
         const val QUOTE_URL = "https://swapkit.zodl.com/v3/quote"
+        const val HEALTH_CONTEXT_FILE = "co.electriccoin.lightwallet.client.health.OhttpHealthContextKt"
         const val MAYA_VAULT = "t1mayavault"
         const val MAYA_UA = "u1mayamemo"
         const val REFUND = "u1refund"
