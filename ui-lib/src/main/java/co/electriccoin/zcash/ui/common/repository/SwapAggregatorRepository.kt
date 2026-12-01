@@ -214,21 +214,30 @@ class SwapAggregatorRepositoryImpl(
     }
 
     /**
-     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources settled, with a quote or with
-     * an error, settles each one still loading as a [SwapQuoteTimeoutException] and cancels its request, so neither
-     * a quote nor an error waits on a hung source. Before any source settled the round keeps waiting for whichever
-     * answers first. The timeout is applied only while the round it was started for is still current, and only to a
-     * source still loading when re-read after another settled: the combined snapshot can lag a source that settled
-     * in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after it.
+     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and either one of the [requested] sources offered a quote or
+     * NEAR's source settled with an error, settles each one still loading as a [SwapQuoteTimeoutException] and
+     * cancels its request: neither a quote nor NEAR's error waits on a hung source. Another source's error alone
+     * never cuts NEAR short, so a slow NEAR quote still arrives as it did without the other sources, and the watcher
+     * ends once no source is loading. The timeout is applied only while the round it was started for is still
+     * current, and only to a source still loading when re-read after the trigger: the combined snapshot can lag a
+     * source that settled in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken
+     * right after it.
      */
     private fun watchSlowSources(mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
         val watchedRound = synchronized(roundLock) { round }
+        val nearPosition = requested.indexOfFirst { index -> SwapProvider.NEAR in sources[index].providers }
         slowSourceJob =
             scope.launch {
                 delay(SLOW_PROVIDER_TIMEOUT_SECONDS.seconds)
-                combine(requested.map { index -> sources[index].quote }) { it.toList() }
-                    .first { results -> results.any { it is SwapQuoteData.Success || it is SwapQuoteData.Error } }
+                val settled =
+                    combine(requested.map { index -> sources[index].quote }) { it.toList() }
+                        .first { results ->
+                            results.any { it is SwapQuoteData.Success } ||
+                                results.getOrNull(nearPosition) is SwapQuoteData.Error ||
+                                results.none { it == SwapQuoteData.Loading }
+                        }
+                if (settled.none { it == SwapQuoteData.Loading }) return@launch
                 val results = requested.map { index -> sources[index].quote.first() }
                 synchronized(roundLock) {
                     if (round != watchedRound) return@launch

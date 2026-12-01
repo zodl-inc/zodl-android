@@ -362,6 +362,35 @@ class SwapAggregatorRepositoryImplTest {
             timed.cancelScope()
         }
 
+    /**
+     * Maya failing after the cutoff while NEAR is still loading never times NEAR out: NEAR's request keeps running
+     * and its later quote shows, as it did without SwapKit.
+     */
+    @Test
+    fun anotherSourcesErrorNeverCutsASlowNearShort() =
+        runTest {
+            val timed = timedAggregator()
+            timed.requestExactInputQuote(
+                amount = BigDecimal.ONE,
+                address = "address",
+                refundAddress = { "refund" },
+                destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                slippage = BigDecimal("2")
+            )
+            advanceTimeBy(20.seconds)
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+            advanceTimeBy(60.seconds)
+            runCurrent()
+
+            assertEquals(0, near.clearQuoteCallCount)
+            assertEquals(SwapQuoteData.Loading, near.quoteFlow.value)
+            assertEquals(SwapQuoteData.Loading, timed.quote.first())
+
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            assertEquals(SwapProvider.NEAR, assertIs<SwapQuoteData.Success>(timed.quote.first()).quote.provider)
+            timed.cancelScope()
+        }
+
     /** NEAR's actionable error is shown whatever order the sources are listed in, ahead of the timeout. */
     @Test
     fun theSettledErrorRanksAheadOfTheTimeoutOfTheSlowSource() =
