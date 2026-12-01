@@ -12,11 +12,10 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.swapProvider
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
-import co.electriccoin.zcash.ui.common.provider.HttpClientProvider
 import co.electriccoin.zcash.ui.common.provider.KtorSwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
-import io.ktor.client.HttpClient
+import co.electriccoin.zcash.ui.common.provider.isolatedOhttpProvider
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -56,10 +55,23 @@ class SwapAggregatorSwapkitUnavailableTest {
     /** The status of every routed SwapKit call except `/tokens` and `/price`, which answers without a body. */
     private var quoteStatus = HTTP_OK
 
+    /** Answers the SwapKit calls the way the gateway would, for the paths in [routablePaths]. */
+    private val gateway =
+        mockk<OhttpHttpClient> {
+            every { canHandle(any()) } answers { firstArg<String>().swapkitPath() in routablePaths }
+            coEvery { execute(any()) } answers {
+                when (firstArg<OhttpHttpClient.Request>().url.swapkitPath()) {
+                    "/tokens" -> OhttpHttpClient.Response(tokensStatus, TOKENS_BODY.toByteArray())
+                    "/price" -> OhttpHttpClient.Response(HTTP_OK, PRICE_BODY.toByteArray())
+                    else -> OhttpHttpClient.Response(quoteStatus, ByteArray(0))
+                }
+            }
+        }
+
     private val swapkitDataSource =
         SwapkitSwapDataSource(
             configs = SwapkitProviderConfig.ALL,
-            swapkitApiProvider = KtorSwapkitApiProvider(GatewayHttpClientProvider()),
+            swapkitApiProvider = KtorSwapkitApiProvider(isolatedOhttpProvider(gateway)),
             tokenIconProvider = mockk(relaxed = true),
             tokenNameProvider = mockk(relaxed = true),
             blockchainProvider =
@@ -191,31 +203,6 @@ class SwapAggregatorSwapkitUnavailableTest {
 
     private fun emptyCache(): SwapAssetCacheProvider =
         mockk(relaxed = true) { coEvery { get() } returns emptyList() }
-
-    /** Answers the SwapKit calls the way the gateway would, for the paths in [routablePaths]. */
-    private inner class GatewayHttpClientProvider : HttpClientProvider {
-        override suspend fun isTorEnabled(): Boolean = false
-
-        override suspend fun <T> withIsolatedOhttp(block: suspend (OhttpHttpClient) -> T): T =
-            block(
-                mockk<OhttpHttpClient> {
-                    every { canHandle(any()) } answers { firstArg<String>().swapkitPath() in routablePaths }
-                    coEvery { execute(any()) } answers {
-                        when (firstArg<OhttpHttpClient.Request>().url.swapkitPath()) {
-                            "/tokens" -> OhttpHttpClient.Response(tokensStatus, TOKENS_BODY.toByteArray())
-                            "/price" -> OhttpHttpClient.Response(HTTP_OK, PRICE_BODY.toByteArray())
-                            else -> OhttpHttpClient.Response(quoteStatus, ByteArray(0))
-                        }
-                    }
-                }
-            )
-
-        override suspend fun createOhttp(): OhttpHttpClient = error("SwapKit uses withIsolatedOhttp() only")
-
-        override suspend fun createTor(): HttpClient = error("SwapKit never uses createTor()")
-
-        override suspend fun create(): HttpClient = error("SwapKit never uses create()")
-    }
 
     private fun String.swapkitPath(): String = substringAfter("swapkit.zodl.com").substringBefore('?')
 }

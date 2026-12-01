@@ -53,10 +53,8 @@ class CommonTransactionDetailMapper {
         )
     }
 
-    fun createTransactionDetailErrorButtonState(error: Exception?, reloadHandle: ReloadHandle): ButtonState? {
-        val isServiceUnavailableError = error.isServiceUnavailableError()
-
-        return if (isServiceUnavailableError) {
+    fun createTransactionDetailErrorButtonState(error: Exception?, reloadHandle: ReloadHandle): ButtonState? =
+        if (error.isServiceUnavailableError()) {
             null
         } else {
             ButtonState(
@@ -65,7 +63,6 @@ class CommonTransactionDetailMapper {
                 style = ButtonStyle.DESTRUCTIVE1
             )
         }
-    }
 
     /** The origin side stays unset, as while loading, when the status knows no amount sent. */
     fun createTransactionDetailQuoteHeaderState(

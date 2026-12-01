@@ -1,29 +1,15 @@
 package co.electriccoin.zcash.ui.common.provider
 
-import co.electriccoin.lightwallet.client.OhttpHttpClient
-import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.near.ErrorDto
 import co.electriccoin.zcash.ui.common.model.near.NearTokenDto
 import co.electriccoin.zcash.ui.common.model.near.QuoteRequest
 import co.electriccoin.zcash.ui.common.model.near.QuoteResponseDto
 import co.electriccoin.zcash.ui.common.model.near.SubmitDepositTransactionRequest
 import co.electriccoin.zcash.ui.common.model.near.SwapStatusResponseDto
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.DefaultJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import java.net.URLEncoder
 
 typealias GetNearSupportedTokensResponse = List<NearTokenDto>
 
@@ -80,7 +66,6 @@ class KtorNearApiProvider(
         execute(
             ohttpUrl = "https://near.zodl.com/v0/quote",
             ohttpMethod = "POST",
-            ohttpHeaders = listOf("Content-Type" to "application/json"),
             ohttpBodyJson = Json.encodeToString(QuoteRequest.serializer(), request)
         )
 
@@ -88,7 +73,6 @@ class KtorNearApiProvider(
         execute<Unit>(
             ohttpUrl = "https://near.zodl.com/v0/deposit/submit",
             ohttpMethod = "POST",
-            ohttpHeaders = listOf("Content-Type" to "application/json"),
             ohttpBodyJson = Json.encodeToString(SubmitDepositTransactionRequest.serializer(), request)
         )
     }
@@ -108,33 +92,13 @@ class KtorNearApiProvider(
     private suspend inline fun <reified T> execute(
         ohttpUrl: String,
         ohttpMethod: String = "GET",
-        ohttpHeaders: List<Pair<String, String>> = emptyList(),
         ohttpBodyJson: String? = null
     ): T =
         withContext(Dispatchers.IO) {
             // Query parameters (the deposit address) are kept out of logs and error messages.
             val loggableUrl = ohttpUrl.substringBefore('?')
             // Each call on a Tor circuit of its own: the requests carry wallet addresses.
-            val response =
-                httpClientProvider.withIsolatedOhttp { ohttpClient ->
-                    if (!ohttpClient.canHandle(ohttpUrl)) {
-                        error("No OHTTP proxy mapping for $loggableUrl")
-                    }
-                    try {
-                        ohttpClient.execute(
-                            OhttpHttpClient.Request(
-                                url = ohttpUrl,
-                                method = ohttpMethod,
-                                headers = ohttpHeaders,
-                                body = ohttpBodyJson?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
-                            )
-                        )
-                    } catch (e: Exception) {
-                        Twig.warn(e) { "OHTTP $ohttpMethod $loggableUrl failed" }
-                        throw e
-                    }
-                }
-            Twig.debug { "OHTTP $ohttpMethod $loggableUrl -> HTTP ${response.status} (${response.body.size} bytes)" }
+            val response = httpClientProvider.executeIsolatedOhttp(ohttpUrl, ohttpMethod, ohttpBodyJson)
             if (response.status !in HTTP_SUCCESS) {
                 val bodyString = response.body.decodeToString()
                 val nearError =
@@ -157,27 +121,6 @@ class KtorNearApiProvider(
                 @Suppress("UNCHECKED_CAST")
                 return@withContext Unit as T
             }
-            try {
-                OHTTP_JSON.decodeFromString<T>(response.body.decodeToString())
-            } catch (e: Exception) {
-                Twig.warn(e) { "OHTTP $ohttpMethod $loggableUrl decode failed" }
-                throw e
-            }
+            response.decodeOhttpBody(ohttpMethod, loggableUrl)
         }
 }
-
-private const val HTTP_SUCCESS_MIN = 200
-private const val HTTP_SUCCESS_MAX = 299
-
-/** HTTP status range the OHTTP proxy path treats as success; shared with [KtorSwapkitApiProvider]. */
-internal val HTTP_SUCCESS = HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX
-
-/**
- * Same lenient defaults as Ktor's `ContentNegotiation { json() }`. The NEAR DTOs decode numbers
- * through [co.electriccoin.zcash.ui.common.serialization.BigDecimalSerializer] (`decodeString()`),
- * which only works with `isLenient = true`; a strict `Json {}` fails on `"price":2.37`. Shared with
- * [KtorSwapkitApiProvider], which also encodes its request bodies with it, as Ktor's `json()` did.
- */
-internal val OHTTP_JSON = Json(from = DefaultJson) { ignoreUnknownKeys = true }
-
-private fun String.urlEncoded(): String = URLEncoder.encode(this, Charsets.UTF_8.name())

@@ -2,13 +2,6 @@ package co.electriccoin.zcash.ui.common.provider
 
 import co.electriccoin.lightwallet.client.OhttpHttpClient
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logger
-import io.ktor.client.plugins.logging.Logging
-import io.ktor.serialization.kotlinx.json.json
 import org.junit.Assume.assumeTrue
 
 /** Hardcoded Zcash unified test address, broken across lines only to satisfy the line-length limit. */
@@ -49,37 +42,18 @@ internal val ETH_ADDRESS: String =
 internal fun assumeLiveApiTestsEnabled() = assumeTrue(System.getenv("ZCASH_RUN_LIVE_SWAP_API_TESTS") == "true")
 
 /**
- * A real network-backed [HttpClientProvider] (clearnet, no Tor) for the live integration tests. Logs full
- * requests and responses, bodies included, so live runs show exactly what hits the wire, except the values of the
- * credential headers production sanitizes too ([SANITIZED_HEADERS]), so a run's output can be shared. It has no
- * OHTTP client: the JVM cannot load the SDK's native OHTTP codec.
+ * The [HttpClientProvider] of the live integration tests. Both swap providers only speak OHTTP, and the JVM cannot
+ * load the SDK's native OHTTP codec, so every client it would hand out fails with [NO_OHTTP].
  */
-@Suppress("MagicNumber")
 internal fun realHttpClientProvider(): HttpClientProvider =
     object : HttpClientProvider {
-        override suspend fun create(): HttpClient =
-            HttpClient(OkHttp) {
-                install(ContentNegotiation) { json() }
-                install(HttpTimeout) {
-                    requestTimeoutMillis = 60_000
-                    connectTimeoutMillis = 30_000
-                    socketTimeoutMillis = 60_000
-                }
-                install(Logging) {
-                    logger =
-                        object : Logger {
-                            override fun log(message: String) = println(message)
-                        }
-                    level = LogLevel.ALL
-                    sanitizeHeader { header -> SANITIZED_HEADERS.any { it.equals(header, ignoreCase = true) } }
-                }
-                expectSuccess = true
-            }
+        override suspend fun create(): HttpClient = error(NO_OHTTP)
 
-        override suspend fun createTor(): HttpClient = create()
+        override suspend fun createTor(): HttpClient = error(NO_OHTTP)
 
-        override suspend fun createOhttp(): OhttpHttpClient =
-            error("The live API tests cannot build an OHTTP client: the SDK's OHTTP codec is native")
+        override suspend fun createOhttp(): OhttpHttpClient = error(NO_OHTTP)
 
         override suspend fun isTorEnabled(): Boolean = false
     }
+
+private const val NO_OHTTP = "The live API tests cannot build an OHTTP client: the SDK's OHTTP codec is native"

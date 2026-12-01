@@ -640,7 +640,6 @@ class SwapkitSwapDataSourceTrackTest {
     )
 
     private companion object {
-        const val TRACK_URL = "https://swapkit.zodl.com/track"
         const val MAYA_UA = "u1mayavault"
         const val DESTINATION = "bc1qdestination"
         const val EXPIRATION = 1_800_000_000L
@@ -672,3 +671,5 @@ class SwapkitSwapDataSourceTrackTest {
             """.trimIndent()
     }
 }
+
+private const val TRACK_URL = "https://swapkit.zodl.com/track"

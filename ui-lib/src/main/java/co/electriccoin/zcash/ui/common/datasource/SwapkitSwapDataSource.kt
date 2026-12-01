@@ -574,15 +574,18 @@ class SwapkitSwapDataSource(
      * the hash, as for a deposit saved although its submission failed, a deposit that expired unmined, or one just
      * broadcast. Such a deposit is read like a deposit-only answer, so it still expires once the deadline plus
      * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed. The answer is logged as a warning with the hash and the chain id, as
-     * it is also what a hash sent in the wrong form gets. Every other error is rethrown, a gateway rejection logged
-     * first (see [warnIfGatewayRejection]).
+     * it is also what a hash sent in the wrong form gets. Every other error is rethrown, a gateway rejection (see
+     * [isGatewayRejection]) logged first.
      */
     @Throws(OhttpSwapkitErrorException::class)
     private suspend fun trackDeposit(request: SwapkitTrackRequestDto): SwapkitTrackResponseDto? =
         try {
             swapkitApiProvider.track(request)
         } catch (e: OhttpSwapkitErrorException) {
-            if (e.error?.error != ERROR_TX_NOT_FOUND) throw e.warnIfGatewayRejection()
+            if (e.error?.error != ERROR_TX_NOT_FOUND) {
+                e.logIfGatewayRejection()
+                throw e
+            }
             Twig.warn { "SwapKit has not indexed deposit ${request.hash} on chain ${request.chainId} (txNotFound)" }
             null
         }
@@ -677,30 +680,25 @@ class SwapkitSwapDataSource(
      * error copy and only tell the failure apart in logs, tests and the error priority of the quote selection.
      *
      * The gateway's own `429` (its abuse fuse, without a SwapKit body) is a [SwapRateLimitedException] like
-     * SwapKit's `rateLimitExceeded`. A gateway rejection (see [isGatewayRejection]) is a gateway or key problem, not
-     * the user's: it is logged and rethrown as it is, so the quote screen shows its generic copy.
+     * SwapKit's `rateLimitExceeded`. A gateway rejection (see [isGatewayRejection]) is logged and rethrown as it is,
+     * so the quote screen shows its generic copy.
      */
     private suspend fun <T> callSwapkit(originAsset: SwapAsset, block: suspend () -> T): T =
         try {
             block()
         } catch (e: OhttpSwapkitErrorException) {
-            throw if (e.isGatewayRejection) {
-                e.warnIfGatewayRejection()
+            throw if (e.logIfGatewayRejection()) {
+                e
             } else {
-                e.error?.error?.let { errorCodeToException(it, originAsset, e) } ?: e.rateLimitedOrSelf()
+                e.error?.error?.let { errorCodeToException(it, originAsset, e) }
+                    ?: if (e.status == HTTP_TOO_MANY_REQUESTS) SwapRateLimitedException(e) else e
             }
         }
 
-    private fun OhttpSwapkitErrorException.rateLimitedOrSelf(): Exception =
-        if (status == HTTP_TOO_MANY_REQUESTS) SwapRateLimitedException(this) else this
-
-    /**
-     * [this], logged as a warning first when it is a gateway rejection: the gateway, which injects the API key,
-     * refused the call or SwapKit refused the key, so Maya stays unavailable until the gateway is fixed.
-     */
-    private fun OhttpSwapkitErrorException.warnIfGatewayRejection(): OhttpSwapkitErrorException =
-        also {
-            if (isGatewayRejection) {
+    /** Logs [this] as a warning when it is a gateway rejection (see [isGatewayRejection]); returns whether it is. */
+    private fun OhttpSwapkitErrorException.logIfGatewayRejection(): Boolean =
+        isGatewayRejection.also { isRejection ->
+            if (isRejection) {
                 Twig.warn(this) { "SwapKit gateway rejected $url with HTTP $status (gateway or API key problem)" }
             }
         }
@@ -813,20 +811,21 @@ private const val ERROR_RATE_LIMIT_EXCEEDED = "rateLimitExceeded"
 /** SwapKit's error for a missing or revoked API key, which only the gateway sends. */
 private const val ERROR_API_KEY_INVALID = "apiKeyInvalid"
 
-private const val HTTP_UNAUTHORIZED = 401
-
-private const val HTTP_FORBIDDEN = 403
+/** `401` and `403`, the gateway's answer outside its allowlist. */
+@Suppress("MagicNumber")
+private val GATEWAY_REJECTION_STATUSES = setOf(401, 403)
 
 /** The status of SwapKit's `rateLimitExceeded` and of the gateway's abuse fuse, which has no SwapKit body. */
 private const val HTTP_TOO_MANY_REQUESTS = 429
 
 /**
- * Whether the gateway or SwapKit refused the call itself rather than the request: a `401`, a `403` (the gateway's
- * answer outside its allowlist), or SwapKit's [ERROR_API_KEY_INVALID]. The app sends no key, so none of these is the
- * user's to fix.
+ * Whether the gateway or SwapKit refused the call itself rather than the request: one of
+ * [GATEWAY_REJECTION_STATUSES] or SwapKit's [ERROR_API_KEY_INVALID]. The gateway injects the API key and the app
+ * sends none, so this is a gateway or key problem, never the user's to fix: Maya stays unavailable until the gateway
+ * is fixed.
  */
 private val OhttpSwapkitErrorException.isGatewayRejection: Boolean
-    get() = status == HTTP_UNAUTHORIZED || status == HTTP_FORBIDDEN || error?.error == ERROR_API_KEY_INVALID
+    get() = status in GATEWAY_REJECTION_STATUSES || error?.error == ERROR_API_KEY_INVALID
 
 /** The `/track` error for a transaction hash SwapKit has not indexed. */
 private const val ERROR_TX_NOT_FOUND = "txNotFound"

@@ -6,7 +6,6 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
-import io.ktor.client.HttpClient
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -44,7 +43,16 @@ class SwapkitApiProviderTest {
 
     private var isolatedOhttpCalls = 0
 
-    private val provider = KtorSwapkitApiProvider(RecordingHttpClientProvider())
+    private val ohttpClient =
+        mockk<OhttpHttpClient> {
+            every { canHandle(any()) } answers { canHandle }
+            coEvery { execute(any()) } answers {
+                requests += firstArg<OhttpHttpClient.Request>()
+                OhttpHttpClient.Response(status = responseStatus, body = responseBody.toByteArray())
+            }
+        }
+
+    private val provider = KtorSwapkitApiProvider(isolatedOhttpProvider(ohttpClient) { isolatedOhttpCalls++ })
 
     @Test
     fun getSupportedTokensIsAGetOfTokensWithTheProviderOnly() =
@@ -358,30 +366,6 @@ class SwapkitApiProviderTest {
 
     private fun assertUsesIsolatedOhttpOnce() {
         assertEquals(1, isolatedOhttpCalls, "every call runs on an isolated OHTTP client")
-    }
-
-    private inner class RecordingHttpClientProvider : HttpClientProvider {
-        override suspend fun isTorEnabled(): Boolean = false
-
-        override suspend fun <T> withIsolatedOhttp(block: suspend (OhttpHttpClient) -> T): T {
-            isolatedOhttpCalls++
-            return block(
-                mockk<OhttpHttpClient> {
-                    every { canHandle(any()) } answers { canHandle }
-                    coEvery { execute(any()) } answers {
-                        requests += firstArg<OhttpHttpClient.Request>()
-                        OhttpHttpClient.Response(status = responseStatus, body = responseBody.toByteArray())
-                    }
-                }
-            )
-        }
-
-        override suspend fun createOhttp(): OhttpHttpClient =
-            error("KtorSwapkitApiProvider must use withIsolatedOhttp(), never the shared createOhttp()")
-
-        override suspend fun createTor(): HttpClient = error("KtorSwapkitApiProvider must never use createTor()")
-
-        override suspend fun create(): HttpClient = error("KtorSwapkitApiProvider must never use create()")
     }
 }
 

@@ -1,7 +1,5 @@
 package co.electriccoin.zcash.ui.common.provider
 
-import co.electriccoin.lightwallet.client.OhttpHttpClient
-import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitErrorDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitPriceDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitPriceRequestDto
@@ -13,10 +11,6 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.URLEncoder
 
 interface SwapkitApiProvider {
     @Throws(OhttpSwapkitErrorException::class)
@@ -93,55 +87,26 @@ class KtorSwapkitApiProvider(
         )
 
     /**
-     * Sends one SwapKit call through OHTTP, a POST with [bodyJson] as `application/json`. A URL the OHTTP client
-     * cannot route fails before anything is sent. A non-2xx answer throws [OhttpSwapkitErrorException], its body
-     * decoded leniently; a 2xx body that does not decode throws the decoding failure. The query is kept out of logs
-     * and errors.
+     * Sends one SwapKit call through OHTTP (see [executeIsolatedOhttp]). A non-2xx answer throws
+     * [OhttpSwapkitErrorException], its body decoded leniently; a 2xx body that does not decode throws the decoding
+     * failure.
      */
-    @Suppress("TooGenericExceptionCaught")
     private suspend inline fun <reified T> execute(
         url: String,
         method: String,
         bodyJson: String? = null
-    ): T =
-        withContext(Dispatchers.IO) {
-            val loggableUrl = url.substringBefore('?')
-            val response =
-                httpClientProvider.withIsolatedOhttp { ohttpClient ->
-                    if (!ohttpClient.canHandle(url)) {
-                        error("No OHTTP proxy mapping for $loggableUrl")
-                    }
-                    try {
-                        ohttpClient.execute(
-                            OhttpHttpClient.Request(
-                                url = url,
-                                method = method,
-                                headers = if (bodyJson != null) JSON_CONTENT_HEADERS else emptyList(),
-                                body = bodyJson?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
-                            )
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Twig.warn(e) { "OHTTP $method $loggableUrl failed" }
-                        throw e
-                    }
-                }
-            Twig.debug { "OHTTP $method $loggableUrl -> HTTP ${response.status} (${response.body.size} bytes)" }
-            if (response.status !in HTTP_SUCCESS) {
-                throw OhttpSwapkitErrorException(
-                    status = response.status,
-                    error = decodeSwapkitError(response.body),
-                    url = loggableUrl
-                )
-            }
-            try {
-                OHTTP_JSON.decodeFromString<T>(response.body.decodeToString())
-            } catch (e: IllegalArgumentException) {
-                Twig.warn(e) { "OHTTP $method $loggableUrl decode failed" }
-                throw e
-            }
+    ): T {
+        val response = httpClientProvider.executeIsolatedOhttp(url, method, bodyJson)
+        val loggableUrl = url.substringBefore('?')
+        if (response.status !in HTTP_SUCCESS) {
+            throw OhttpSwapkitErrorException(
+                status = response.status,
+                error = decodeSwapkitError(response.body),
+                url = loggableUrl
+            )
         }
+        return response.decodeOhttpBody(method, loggableUrl)
+    }
 }
 
 /** The SwapKit error of an error [body], or null when it is empty, does not parse, or names neither field. */
@@ -154,13 +119,9 @@ private fun decodeSwapkitError(body: ByteArray): SwapkitErrorDto? =
         null
     }
 
-private fun String.urlEncoded(): String = URLEncoder.encode(this, Charsets.UTF_8.name())
-
 /** The OHTTP gateway alias of the SwapKit API; the gateway forwards it to `api.swapkit.dev` with the key. */
 private const val BASE_URL = "https://swapkit.zodl.com"
 
 private const val METHOD_GET = "GET"
 
 private const val METHOD_POST = "POST"
-
-private val JSON_CONTENT_HEADERS = listOf("Content-Type" to "application/json")
