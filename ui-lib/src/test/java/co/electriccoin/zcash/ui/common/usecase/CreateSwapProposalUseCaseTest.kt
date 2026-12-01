@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.exception.TransactionEncoderException
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Pczt
 import cash.z.ecc.android.sdk.model.Proposal
@@ -14,6 +15,7 @@ import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.SwapDepositPayment
 import co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -46,6 +48,7 @@ import kotlinx.coroutines.runBlocking
 import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -390,6 +393,45 @@ class CreateSwapProposalUseCaseTest {
             coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
             coVerify(exactly = 0) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
             verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
+        }
+
+    /**
+     * A Maya deposit needing more notes than fit in one transaction within the account's size bound ends on the
+     * too-many-notes sheet, as NEAR's does, and its outcome reaches the caller; no error screen is shown.
+     */
+    @Test
+    fun aMemoNoteDepositOverTheSizeBoundShowsTheTooManyNotesSheet() =
+        runBlocking {
+            val useCase = useCase(spendable<ZodlAccount>())
+            coEvery { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+            val swapRepository = mockk<SwapRepository>(relaxed = true)
+
+            val outcome = useCase.build(memoNoteQuote, swapRepository)
+
+            assertEquals(SwapProposalOutcome.TooManyNotes(TooManyNotesOutcome.OK), outcome)
+            coVerify(exactly = 1) { navigateToTooManyNotes() }
+            coVerify(exactly = 1) { swapRepository.clearQuote() }
+            verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
+            assertFalse(useCase.isBuilt(memoNoteQuote))
+        }
+
+    /** NEAR's single-send deposit over the size bound ends on the same sheet. */
+    @Test
+    fun aSendDepositOverTheSizeBoundShowsTheTooManyNotesSheet() =
+        runBlocking {
+            val useCase = useCase(spendable<KeystoneAccount>())
+            coEvery { keystoneProposalRepository.createExactInputSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+
+            assertFalse(useCase(quote, mockk(relaxed = true)))
+
+            coVerify(exactly = 1) { navigateToTooManyNotes() }
+            verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
         }
 
     /** An account that cannot spend is refused before anything is derived from the quote. */

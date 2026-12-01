@@ -404,9 +404,9 @@ class ProposalDataSourceTest {
     private fun proposalPaying(amount: Zatoshi): Proposal = mockk { every { totalPaymentAmount() } returns amount }
 
     /**
-     * A memo note deposit is proposed from the very ZIP-321 request it was given, and the proposal records what
-     * that request pays: the value to the vault as its destination and amount without a memo, and the zero-valued
-     * memo note, so [pays] checks what the SDK proposed.
+     * A memo note deposit is proposed from the very ZIP-321 request it was given, within the signer's size bound
+     * like every other swap deposit, and the proposal records what that request pays: the value to the vault as its
+     * destination and amount without a memo, and the zero-valued memo note, so [pays] checks what the SDK proposed.
      */
     @Test
     fun aMemoNoteDepositIsProposedFromItsRequestAndRecordsBothPayments() =
@@ -415,7 +415,7 @@ class ProposalDataSourceTest {
             val sdkProposal = mockk<Proposal>()
             val uri = memoNoteRequest()
             coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
-            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri) } returns sdkProposal
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } returns sdkProposal
 
             val proposal = dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
 
@@ -425,7 +425,25 @@ class ProposalDataSourceTest {
             assertEquals("", proposal.memo.value)
             assertSame(sdkProposal, proposal.proposal)
             assertEquals(SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = MEMO), proposal.memoNote)
-            coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri) }
+            coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) }
+        }
+
+    /** A memo note deposit over the signer's size bound surfaces the SDK's too-large failure, as a send does. */
+    @Test
+    fun aMemoNoteDepositOverTheBoundSurfacesTheSdkTooLargeFailure() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val tooLarge = TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+            val uri = memoNoteRequest()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } throws tooLarge
+
+            val thrown =
+                assertFailsWith<TransactionProposalNotCreatedException> {
+                    dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
+                }
+
+            assertTrue(thrown.isProposalTooLarge())
         }
 
     /** A request that is not the two payments of a memo note deposit is never proposed. */

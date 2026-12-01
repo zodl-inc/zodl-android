@@ -247,7 +247,12 @@ class ProposalDataSourceImpl(
                     destination = synchronizer.validateAddress(value.address).toWalletAddress(value.address),
                     amount = value.amount,
                     memo = Memo(""),
-                    proposal = synchronizer.proposeFulfillingPaymentUri(account = account.sdkAccount, uri = zip321Uri),
+                    proposal =
+                        synchronizer.proposeFulfillingPaymentUri(
+                            account = account.sdkAccount,
+                            uri = zip321Uri,
+                            sizeBound = sizeBoundOf(account)
+                        ),
                     quote = quote,
                     memoNote = memoNote,
                 )
