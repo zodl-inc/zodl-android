@@ -96,7 +96,9 @@ class CreateSwapProposalUseCase(
      *
      * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
      * provider: on failure the quote screen, which has no quote left to show, is closed back to the swap or pay
-     * form before the failure is shown.
+     * form before the failure is shown. A swap deposit with too many notes is then handed to the swap form
+     * ([NavigateToTooManyNotesUseCase.requestOnSwapForm]), which outlives the closed quote screen and handles the
+     * outcome as after its own quote request; the result is [SwapProposalOutcome.Failed].
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun build(
@@ -123,7 +125,7 @@ class CreateSwapProposalUseCase(
         } catch (e: Exception) {
             dropQuote(quote, swapRepository, isQuoteScreenOpen)
             if (e.isProposalTooLarge()) {
-                SwapProposalOutcome.TooManyNotes(navigateToTooManyNotes())
+                navigateToTooManyNotes.outcomeFor(quote, isQuoteScreenOpen)
             } else {
                 navigateToErrorUseCase(ErrorArgs.General(e))
                 SwapProposalOutcome.Failed
@@ -277,6 +279,21 @@ class CreateSwapProposalUseCase(
             is AddressType.Invalid -> throw IllegalStateException(result.reason)
         }
 }
+
+/**
+ * Shows the too-many-notes destination for [quote]'s deposit and returns how it ended. Under the open quote screen
+ * of a swap, which is closing, the swap form shows it instead ([NavigateToTooManyNotesUseCase.requestOnSwapForm]).
+ */
+private suspend fun NavigateToTooManyNotesUseCase.outcomeFor(
+    quote: SwapQuote,
+    isQuoteScreenOpen: Boolean
+): SwapProposalOutcome =
+    if (isQuoteScreenOpen && quote.mode != EXACT_OUTPUT) {
+        requestOnSwapForm()
+        SwapProposalOutcome.Failed
+    } else {
+        SwapProposalOutcome.TooManyNotes(this())
+    }
 
 private fun BigDecimal.toExactQuoteZatoshi(): Zatoshi =
     try {

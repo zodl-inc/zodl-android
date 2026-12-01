@@ -131,6 +131,42 @@ class SwapVMTest {
             assertEquals(emptyList(), focusRequests)
         }
 
+    /**
+     * A provider switch whose deposit has too many notes closes the quote screen and hands the sheet to the form,
+     * which handles OK as after its own quote request: the amount is cleared and focused.
+     */
+    @Test
+    fun aTooManyNotesSheetHandedOverAfterAProviderSwitchClearsTheAmountOnOk() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            val focusRequests = mutableListOf<Unit>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                harness.vm.amountFocusRequests.collect { focusRequests += it }
+            }
+            coEvery { harness.navigateToTooManyNotes() } returns TooManyNotesOutcome.OK
+            harness.onTextFieldChange(NumberTextFieldInnerState(amount = BigDecimal("3")))
+
+            harness.swapFormTooManyNotesRequests.emit(Unit)
+
+            coVerify(exactly = 1) { harness.navigateToTooManyNotes() }
+            assertNull(harness.capturedState.amountTextState.amount)
+            assertEquals(listOf(Unit), focusRequests)
+        }
+
+    @Test
+    fun aTooManyNotesSheetHandedOverAndDismissedLeavesTheAmountAlone() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            harness.onTextFieldChange(NumberTextFieldInnerState(amount = BigDecimal("3")))
+
+            harness.swapFormTooManyNotesRequests.emit(Unit)
+
+            coVerify(exactly = 1) { harness.navigateToTooManyNotes() }
+            assertEquals(BigDecimal("3"), harness.capturedState.amountTextState.amount)
+        }
+
     @Test
     fun changeButtonTogglesMode() =
         runTest {

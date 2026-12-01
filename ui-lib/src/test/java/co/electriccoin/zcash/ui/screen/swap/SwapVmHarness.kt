@@ -30,8 +30,10 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
+import co.electriccoin.zcash.ui.common.usecase.NavigateToTooManyNotesUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
+import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
@@ -43,6 +45,7 @@ import io.mockk.unmockkObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -110,10 +113,18 @@ internal fun swapVmHarness(
         }
 
     val getMaxSendAmount = mockk<GetMaxSendAmountUseCase>()
+    val swapFormTooManyNotesRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val navigateToTooManyNotes =
+        mockk<NavigateToTooManyNotesUseCase> {
+            every { swapFormRequests } returns swapFormTooManyNotesRequests
+            coEvery { this@mockk() } returns TooManyNotesOutcome.DISMISSED
+        }
 
     val harness =
         SwapVmHarness(
             getMaxSendAmount = getMaxSendAmount,
+            swapFormTooManyNotesRequests = swapFormTooManyNotesRequests,
+            navigateToTooManyNotes = navigateToTooManyNotes,
             accountFlow = accountFlow,
             quoteFlow = quoteFlow,
             repositoryAssets = repositoryAssets,
@@ -167,6 +178,7 @@ internal fun swapVmHarness(
             navigateToSwapAssetPicker = navigateToSwapAssetPicker,
             navigateToSwapRefundWarning = navigateToSwapRefundWarning,
             getMaxSendAmount = getMaxSendAmount,
+            navigateToTooManyNotes = navigateToTooManyNotes,
         )
     return harness
 }
@@ -174,6 +186,8 @@ internal fun swapVmHarness(
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SwapVmHarness(
     val getMaxSendAmount: GetMaxSendAmountUseCase,
+    val swapFormTooManyNotesRequests: MutableSharedFlow<Unit>,
+    val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
     val accountFlow: MutableStateFlow<WalletAccount?>,
     val quoteFlow: MutableStateFlow<SwapQuoteData?>,
     val repositoryAssets: MutableStateFlow<SwapAssetsData>,

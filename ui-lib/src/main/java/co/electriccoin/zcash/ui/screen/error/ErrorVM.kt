@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
 import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.errorCopy
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.STACKTRACE_LIMIT
@@ -159,18 +160,23 @@ class ErrorVM(
     /**
      * [AccountOperationUnsupportedException] is a product limitation, not a failure — it gets the
      * copy of its kind instead of the generic title plus a stack trace, and so do [SwapQuoteExpiredException] and
-     * [SwapProposalStaleException], which only ask for a new quote.
+     * [SwapProposalStaleException], which only ask for a new quote: the swap's copy, or the payment's for a quote of
+     * an exact output.
      */
     private fun createGeneralErrorState(args: ErrorArgs.General): ErrorState {
         val unsupported =
             (args.exception as? AccountOperationUnsupportedException)?.kind?.errorCopy(viewOnlyContent)
-        val isQuoteUnavailable =
-            args.exception is SwapQuoteExpiredException || args.exception is SwapProposalStaleException
+        val unavailableQuoteMode =
+            when (val exception = args.exception) {
+                is SwapQuoteExpiredException -> exception.mode
+                is SwapProposalStaleException -> exception.mode
+                else -> null
+            }
         return ErrorState(
             title =
                 when {
                     unsupported != null -> unsupported.title
-                    isQuoteUnavailable -> stringRes(R.string.swapAndPay_quoteUnavailable)
+                    unavailableQuoteMode != null -> stringRes(R.string.swapAndPay_quoteUnavailable)
                     else -> stringRes(R.string.error_general_title)
                 },
             message =
@@ -179,7 +185,11 @@ class ErrorVM(
                         unsupported.message
                     }
 
-                    isQuoteUnavailable -> {
+                    unavailableQuoteMode == SwapMode.EXACT_OUTPUT -> {
+                        stringRes(R.string.swap_quoteUnavailable)
+                    }
+
+                    unavailableQuoteMode != null -> {
                         stringRes(R.string.swap_quoteUnavailableSwap)
                     }
 

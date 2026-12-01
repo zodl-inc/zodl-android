@@ -13,8 +13,9 @@ import java.math.BigDecimal
  *
  * Every delegated property comes from the first sub-asset with a positive price, NEAR's ahead of the others, so a
  * provider whose catalog only has cached, unpriced metadata never hides another provider's live price; without any
- * priced sub-asset NEAR's (else the first) is used. The values are computed with property initializers — not
- * getters — so they are stable for the lifetime of the instance. [assetId]
+ * priced sub-asset NEAR's (else the first) is used. [contractAddress] is the first sub-asset's that has one, priced
+ * or not, so a scanned payment request naming a token contract still resolves to the composite. The values are
+ * computed with property initializers — not getters — so they are stable for the lifetime of the instance. [assetId]
  * concatenates the sub-asset ids so two composites are equal iff they wrap the same underlying assets; it
  * changes whenever a provider joins or leaves, so a selection is matched across catalog refreshes by
  * [findSameAsset] instead.
@@ -36,7 +37,7 @@ data class CompositeSwapAsset(
     override val tokenIcon: ImageResource = primary.tokenIcon
     override val usdPrice: BigDecimal? = primary.usdPrice
     override val assetId: String = assets.joinToString(separator = "|") { it.assetId }
-    override val contractAddress: String? = primary.contractAddress
+    override val contractAddress: String? = assets.firstNotNullOfOrNull { it.contractAddress }
     override val decimals: Int = primary.decimals
     override val blockchain: SwapBlockchain = primary.blockchain
 }

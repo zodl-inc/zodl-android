@@ -243,16 +243,22 @@ class ProposalDataSourceImpl(
                 require(payments.size == 2) { "A memo note deposit has two payments, not ${payments.size}" }
                 val (value, memoNote) = payments
                 require(value.memo == null) { "The value payment of a memo note deposit carries no memo" }
+                val proposal =
+                    synchronizer.proposeFulfillingPaymentUri(
+                        account = account.sdkAccount,
+                        uri = zip321Uri,
+                        sizeBound = sizeBoundOf(account)
+                    )
+                if (proposal.totalPaymentAmount() != value.amount + memoNote.amount) {
+                    throw TransactionProposalNotCreatedException(
+                        IllegalStateException("The proposal does not pay the requested amount"),
+                    )
+                }
                 ExactInputSwapTransactionProposal(
                     destination = synchronizer.validateAddress(value.address).toWalletAddress(value.address),
                     amount = value.amount,
                     memo = Memo(""),
-                    proposal =
-                        synchronizer.proposeFulfillingPaymentUri(
-                            account = account.sdkAccount,
-                            uri = zip321Uri,
-                            sizeBound = sizeBoundOf(account)
-                        ),
+                    proposal = proposal,
                     quote = quote,
                     memoNote = memoNote,
                 )

@@ -412,7 +412,7 @@ class ProposalDataSourceTest {
     fun aMemoNoteDepositIsProposedFromItsRequestAndRecordsBothPayments() =
         runBlocking {
             val synchronizer = mockk<Synchronizer>()
-            val sdkProposal = mockk<Proposal>()
+            val sdkProposal = proposalPaying(Zatoshi(AMOUNT))
             val uri = memoNoteRequest()
             coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
             coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } returns sdkProposal
@@ -426,6 +426,28 @@ class ProposalDataSourceTest {
             assertSame(sdkProposal, proposal.proposal)
             assertEquals(SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = MEMO), proposal.memoNote)
             coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) }
+        }
+
+    /**
+     * The SDK's proposal must pay exactly what the request asks, the vault's value plus the zero-valued memo note,
+     * or it is refused like a ZIP-321 send that does not pay its shown amount.
+     */
+    @Test
+    fun aMemoNoteProposalThatDoesNotPayTheRequestedAmountIsRefused() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val uri = memoNoteRequest()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), uri, bound)
+            } returns proposalPaying(Zatoshi(AMOUNT + 1))
+
+            val thrown =
+                assertFailsWith<TransactionProposalNotCreatedException> {
+                    dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
+                }
+
+            assertTrue(thrown.cause is IllegalStateException)
         }
 
     /** A memo note deposit over the signer's size bound surfaces the SDK's too-large failure, as a send does. */

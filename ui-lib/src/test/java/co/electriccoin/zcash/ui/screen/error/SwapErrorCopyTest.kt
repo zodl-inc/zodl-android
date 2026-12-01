@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.SwapProposalStaleException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
+import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.design.util.StringResource
 import io.mockk.mockk
 import kotlin.test.Test
@@ -15,12 +16,23 @@ import kotlin.test.assertEquals
  */
 class SwapErrorCopyTest {
     @Test
-    fun anExpiredQuoteShowsTheQuoteUnavailableCopy() = assertQuoteUnavailableCopy(SwapQuoteExpiredException())
+    fun anExpiredQuoteShowsTheQuoteUnavailableCopy() =
+        assertQuoteUnavailableCopy(SwapQuoteExpiredException(SwapMode.EXACT_INPUT), R.string.swap_quoteUnavailableSwap)
 
     @Test
-    fun aStaleProposalShowsTheQuoteUnavailableCopy() = assertQuoteUnavailableCopy(SwapProposalStaleException())
+    fun aStaleProposalShowsTheQuoteUnavailableCopy() =
+        assertQuoteUnavailableCopy(SwapProposalStaleException(SwapMode.EXACT_INPUT), R.string.swap_quoteUnavailableSwap)
 
-    private fun assertQuoteUnavailableCopy(exception: Exception) {
+    /** A payment's quote is an exact output: its failure names a payment, not a swap. */
+    @Test
+    fun anExpiredPaymentQuoteShowsThePaymentCopy() =
+        assertQuoteUnavailableCopy(SwapQuoteExpiredException(SwapMode.EXACT_OUTPUT), R.string.swap_quoteUnavailable)
+
+    @Test
+    fun aStalePaymentProposalShowsThePaymentCopy() =
+        assertQuoteUnavailableCopy(SwapProposalStaleException(SwapMode.EXACT_OUTPUT), R.string.swap_quoteUnavailable)
+
+    private fun assertQuoteUnavailableCopy(exception: Exception, message: Int) {
         val vm =
             ErrorVM(
                 args = ErrorArgs.General(exception),
@@ -36,7 +48,7 @@ class SwapErrorCopyTest {
                 .resourceId()
         )
         assertEquals(
-            R.string.swap_quoteUnavailableSwap,
+            message,
             vm.state.value.message
                 .resourceId()
         )

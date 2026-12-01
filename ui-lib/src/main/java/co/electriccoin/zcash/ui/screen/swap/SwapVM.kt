@@ -38,6 +38,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
+import co.electriccoin.zcash.ui.common.usecase.NavigateToTooManyNotesUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.common.usecase.resolve
@@ -92,6 +93,7 @@ internal class SwapVM(
     private val navigateToSwapAssetPicker: NavigateToSwapAssetPickerUseCase,
     private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val getMaxSendAmount: GetMaxSendAmountUseCase,
+    private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
 ) : ViewModel() {
     // VM-owned state. The externally-observed `swapAssets`/`account` fields are injected by the
     // `state` combine below, so the VM only ever updates the fields it owns.
@@ -200,6 +202,11 @@ internal class SwapVM(
         )
 
     init {
+        viewModelScope.launch {
+            navigateToTooManyNotes.swapFormRequests.collect {
+                if (navigateToTooManyNotes() == TooManyNotesOutcome.OK) onTooManyNotesOk()
+            }
+        }
         viewModelScope.launch {
             getSelectedWalletAccount
                 .observe()

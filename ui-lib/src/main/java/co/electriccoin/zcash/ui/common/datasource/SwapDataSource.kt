@@ -78,8 +78,13 @@ class SwapQuoteUnusableException(
 /** No provider serves the selected pair in the requested direction. */
 class SwapPairUnsupportedException : Exception("No swap provider serves this pair")
 
-/** The quote's deadline passed before its deposit was signed or broadcast; the swap has to be quoted again. */
-class SwapQuoteExpiredException : Exception("The swap quote has expired")
+/**
+ * The quote's deadline passed before its deposit was signed or broadcast; the swap has to be quoted again. [mode] is
+ * the quote's, so the failure names a swap or a payment.
+ */
+class SwapQuoteExpiredException(
+    val mode: SwapMode
+) : Exception("The swap quote has expired")
 
 class AssetNotFoundException(
     tokenId: String
@@ -98,5 +103,10 @@ class SwapRateLimitedException(
 /** The provider did not answer a quote request in time while another provider already offered a quote. */
 class SwapQuoteTimeoutException : Exception("The swap provider did not answer in time")
 
-/** The deposit proposal does not pay the swap quote currently selected, so it is never signed or broadcast. */
-class SwapProposalStaleException : Exception("The deposit proposal does not pay the selected swap quote")
+/**
+ * The deposit proposal does not pay the swap quote currently selected, so it is never signed or broadcast. [mode] is
+ * the proposal's quote's, so the failure names a swap or a payment.
+ */
+class SwapProposalStaleException(
+    val mode: SwapMode
+) : Exception("The deposit proposal does not pay the selected swap quote")

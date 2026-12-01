@@ -121,7 +121,10 @@ class CreateSwapProposalUseCaseTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val navigateToErrorUseCase = mockk<NavigateToErrorUseCase>(relaxed = true)
     private val navigateToTooManyNotes =
-        mockk<NavigateToTooManyNotesUseCase> { coEvery { this@mockk() } returns TooManyNotesOutcome.OK }
+        mockk<NavigateToTooManyNotesUseCase> {
+            coEvery { this@mockk() } returns TooManyNotesOutcome.OK
+            every { requestOnSwapForm() } returns Unit
+        }
 
     @Test
     fun aZodlProposalPayingTheQuoteIsBuilt() =
@@ -416,6 +419,30 @@ class CreateSwapProposalUseCaseTest {
             coVerify(exactly = 1) { swapRepository.clearQuote() }
             verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
             assertFalse(useCase.isBuilt(memoNoteQuote))
+        }
+
+    /**
+     * Under the open quote screen, after a provider switch, the quote screen closes back to the swap form and the
+     * sheet is handed to that form instead of being awaited by the closing screen.
+     */
+    @Test
+    fun aDepositOverTheSizeBoundAfterAProviderSwitchIsHandedToTheSwapForm() =
+        runBlocking {
+            val useCase = useCase(spendable<ZodlAccount>())
+            coEvery { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+
+            val outcome = useCase.build(memoNoteQuote, mockk(relaxed = true), isQuoteScreenOpen = true)
+
+            assertEquals(SwapProposalOutcome.Failed, outcome)
+            coVerifyOrder {
+                navigationRouter.backTo(SwapArgs::class)
+                navigateToTooManyNotes.requestOnSwapForm()
+            }
+            coVerify(exactly = 0) { navigateToTooManyNotes() }
+            verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
         }
 
     /** NEAR's single-send deposit over the size bound ends on the same sheet. */

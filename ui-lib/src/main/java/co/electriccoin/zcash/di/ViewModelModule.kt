@@ -238,6 +238,7 @@ val viewModelModule =
                 navigateToSwapAssetPicker = get(),
                 navigateToSwapRefundWarning = get(),
                 getMaxSendAmount = get(),
+                navigateToTooManyNotes = get(),
             )
         }
         viewModel {

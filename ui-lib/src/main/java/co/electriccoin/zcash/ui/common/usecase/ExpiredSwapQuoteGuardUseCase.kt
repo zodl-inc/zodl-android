@@ -48,8 +48,8 @@ class ExpiredSwapQuoteGuardUseCase(
 
     private suspend fun rejection(proposal: SwapTransactionProposal): Exception? =
         when {
-            Clock.System.now() >= proposal.quote.deadline -> SwapQuoteExpiredException()
-            !paysSelectedQuote(proposal) -> SwapProposalStaleException()
+            Clock.System.now() >= proposal.quote.deadline -> SwapQuoteExpiredException(proposal.quote.mode)
+            !paysSelectedQuote(proposal) -> SwapProposalStaleException(proposal.quote.mode)
             else -> null
         }
 

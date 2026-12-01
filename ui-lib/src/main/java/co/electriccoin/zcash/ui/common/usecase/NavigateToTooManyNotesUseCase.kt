@@ -2,7 +2,9 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onSubscription
 
@@ -24,6 +26,22 @@ class NavigateToTooManyNotesUseCase(
     private val navigationRouter: NavigationRouter
 ) {
     private val pipeline = MutableSharedFlow<TooManyNotesPipelineResult>(extraBufferCapacity = 1)
+
+    private val swapFormRequestFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * The requests of [requestOnSwapForm], collected by the swap form, which then shows the destination itself and
+     * handles its outcome. A request made while no swap form collects is dropped.
+     */
+    val swapFormRequests: Flow<Unit> = swapFormRequestFlow.asSharedFlow()
+
+    /**
+     * Asks the swap form to show the destination, for a caller that is closing and so cannot wait for the outcome
+     * (the quote screen after a provider switch whose deposit has too many notes).
+     */
+    fun requestOnSwapForm() {
+        swapFormRequestFlow.tryEmit(Unit)
+    }
 
     suspend operator fun invoke(): TooManyNotesOutcome {
         val args = TooManyNotesArgs()

@@ -112,6 +112,19 @@ class CompositeSwapAssetTest {
         assertEquals(6, CompositeSwapAsset(listOf(unpricedNear, mayaBtc.copy(usdPrice = null))).decimals)
     }
 
+    /**
+     * The contract address resolves a scanned payment request to the composite, so it is NEAR's even when Maya's
+     * sub-asset, which has none, is the priced one the composite shows.
+     */
+    @Test
+    fun aCompositeKeepsTheContractAddressOfASubAssetThatIsNotPriced() {
+        val unpricedNear = nearBtc.copy(usdPrice = null, contractAddress = "0xcontract")
+
+        assertEquals("0xcontract", CompositeSwapAsset(listOf(unpricedNear, mayaBtc)).contractAddress)
+        assertEquals("0xcontract", CompositeSwapAsset(listOf(mayaBtc, unpricedNear)).contractAddress)
+        assertNull(CompositeSwapAsset(listOf(mayaBtc)).contractAddress)
+    }
+
     private fun nearAsset(tokenTicker: String, chainTicker: String, assetId: String) =
         NearSwapAsset(
             tokenTicker = tokenTicker,
