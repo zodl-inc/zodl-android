@@ -4,7 +4,6 @@ import cash.z.ecc.android.sdk.SdkSynchronizer
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
-import cash.z.ecc.android.sdk.ext.convertZecToZatoshi
 import cash.z.ecc.android.sdk.model.CreatedTransaction
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Pczt
@@ -37,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.zecdev.zip321.ZIP321
+import org.zecdev.zip321.model.NonNegativeAmount
+import org.zecdev.zip321.model.Payment
 import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
 
@@ -129,55 +130,72 @@ class ProposalDataSourceImpl(
             }
         }
 
+    /**
+     * Refuses any request that is not for exactly one payment, so the proposal never pays a recipient the review
+     * screen does not show. The SDK never sees [zip321Uri] itself: it proposes from [canonicalZip321Uri], rebuilt
+     * from the one parsed payment, so a request the SDK's own ZIP-321 parser would read differently (an unusual key
+     * spelling, a parameter only one of the parsers knows) cannot add a payment. The memo travels as its original
+     * bytes, which [Synchronizer.proposeTransfer] (a text memo) could not carry unchanged. A proposal whose payments
+     * do not add up to the shown amount is refused as well.
+     */
     override suspend fun createZip321Proposal(account: WalletAccount, zip321Uri: String): Zip321TransactionProposal =
         withContext(Dispatchers.IO) {
             account.requireSpendable()
             getOrThrow { synchronizer ->
-                val payment =
-                    when (
-                        val request =
-                            ZIP321
-                                .request(
-                                    uriString = zip321Uri,
-                                    context =
-                                        when (VersionInfo.NETWORK_DIMENSION) {
-                                            NetworkDimension.MAINNET -> ParserContext.MAINNET
-                                            NetworkDimension.TESTNET -> ParserContext.TESTNET
-                                        },
-                                    validatingRecipients = null
-                                )
-                    ) {
-                        is ZIP321.ParserResult.Request -> request.paymentRequest.payments[0]
-
-                        else -> throw TransactionProposalNotCreatedException(
-                            IllegalArgumentException("Invalid ZIP321 URI"),
-                        )
-                    }
-
-                if (payment.nonNegativeAmount == null) {
-                    throw TransactionProposalNotCreatedException(IllegalArgumentException("Null amount"))
-                }
+                val payment = singlePaymentOf(zip321Uri)
+                val amount =
+                    payment.nonNegativeAmount?.toZatoshi()
+                        ?: throw TransactionProposalNotCreatedException(IllegalArgumentException("Null amount"))
 
                 val destination =
                     synchronizer
                         .validateAddress(payment.recipientAddress.value)
                         .toWalletAddress(payment.recipientAddress.value)
 
+                val proposal =
+                    synchronizer.proposeFulfillingPaymentUri(
+                        account = account.sdkAccount,
+                        uri = canonicalZip321Uri(payment, amount),
+                        sizeBound = sizeBoundOf(account)
+                    )
+
+                if (proposal.totalPaymentAmount() != amount) {
+                    throw TransactionProposalNotCreatedException(
+                        IllegalStateException("The proposal does not pay the requested amount"),
+                    )
+                }
+
                 Zip321TransactionProposal(
                     destination = destination,
-                    amount =
-                        payment.nonNegativeAmount
-                            ?.toZecValueString()
-                            ?.toBigDecimal()
-                            .convertZecToZatoshi(),
+                    amount = amount,
                     memo = Memo(payment.memo?.data?.decodeToString() ?: ""),
-                    proposal =
-                        synchronizer.proposeFulfillingPaymentUri(
-                            account = account.sdkAccount,
-                            uri = zip321Uri,
-                            sizeBound = sizeBoundOf(account)
-                        ),
+                    proposal = proposal,
                 )
+            }
+        }
+
+    private fun singlePaymentOf(zip321Uri: String): Payment =
+        when (
+            val request =
+                ZIP321.request(
+                    uriString = zip321Uri,
+                    context =
+                        when (VersionInfo.NETWORK_DIMENSION) {
+                            NetworkDimension.MAINNET -> ParserContext.MAINNET
+                            NetworkDimension.TESTNET -> ParserContext.TESTNET
+                        },
+                    validatingRecipients = null
+                )
+        ) {
+            is ZIP321.ParserResult.Request -> {
+                request.paymentRequest.payments.singleOrNull()
+                    ?: throw TransactionProposalNotCreatedException(
+                        IllegalArgumentException("ZIP321 URI must request exactly one payment"),
+                    )
+            }
+
+            else -> {
+                throw TransactionProposalNotCreatedException(IllegalArgumentException("Invalid ZIP321 URI"))
             }
         }
 
@@ -413,6 +431,34 @@ class ProposalDataSourceImpl(
 }
 
 /**
+ * The exact amount, in zatoshi. [NonNegativeAmount.toString] is its only exact accessor:
+ * [NonNegativeAmount.toZecValueString] rounds to eight significant digits.
+ */
+private fun NonNegativeAmount.toZatoshi(): Zatoshi = Zatoshi(toString().toLong())
+
+/**
+ * [payment] as a ZIP-321 URI holding nothing but its recipient, the exact [amount] and its memo bytes, as one
+ * unindexed payment. The URI is assembled here rather than by `ZIP321.uriString`, which renders the amount through
+ * [NonNegativeAmount.toZecValueString] and would change any amount of more than eight significant digits.
+ */
+private fun canonicalZip321Uri(payment: Payment, amount: Zatoshi): String =
+    buildString {
+        append("zcash:")
+        append(payment.recipientAddress.value)
+        append("?amount=")
+        append(
+            BigDecimal
+                .valueOf(amount.value, ZEC_DECIMALS)
+                .stripTrailingZeros()
+                .toPlainString()
+        )
+        payment.memo?.let {
+            append("&memo=")
+            append(it.toBase64URL())
+        }
+    }
+
+/**
  * The [SubmitResult] of a proposal's transactions, from what the multi-endpoint submission returned for each and the
  * SDK's verdict ([Synchronizer.rejectedTransactions], given as [rejections], or a [TransactionSubmitResult.Failure]
  * carrying that verdict in its `rejection`). A `Success` from any endpoint is an acceptance; transport failures are
@@ -608,6 +654,7 @@ data class MigrationSweepTransactionProposal(
 ) : TransactionProposal
 
 private const val DEFAULT_SHIELDING_THRESHOLD = 100000L
+private const val ZEC_DECIMALS = 8
 private const val MULTI_SUBMIT_TAG = "[MultiSubmit]"
 private const val MULTI_SUBMIT_PCZT_TAG = "[MultiSubmit/PCZT]"
 private const val MULTI_SUBMIT_EMPTY_TRANSACTION_CODE = -1

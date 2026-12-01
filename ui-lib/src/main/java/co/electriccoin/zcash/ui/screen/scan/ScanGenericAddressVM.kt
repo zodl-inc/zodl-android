@@ -43,6 +43,7 @@ internal class ScanGenericAddressVM(
                         when (val zip321Result = parseZip321(result)) {
                             is Zip321ParseUriValidation.Valid -> onZip321Scanned(zip321Result)
                             is Zip321ParseUriValidation.SingleAddress -> onZip321SingleAddressScanned(zip321Result)
+                            Zip321ParseUriValidation.MultiplePayments -> onMultiplePaymentsScanned()
                             else -> onAddressScanned(result)
                         }
                     }.onFailure {
@@ -89,6 +90,10 @@ internal class ScanGenericAddressVM(
                 state.update { ScanValidationState.INVALID }
             }
         }
+    }
+
+    private fun onMultiplePaymentsScanned() {
+        state.update { ScanValidationState.MULTIPLE_PAYMENTS }
     }
 
     private suspend fun onZip321SingleAddressScanned(result: Zip321ParseUriValidation.SingleAddress) {

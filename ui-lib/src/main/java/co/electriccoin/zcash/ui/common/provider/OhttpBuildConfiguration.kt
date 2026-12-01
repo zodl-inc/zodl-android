@@ -9,25 +9,55 @@ import co.electriccoin.zcash.spackle.Twig
  * The OHTTP configuration of this build, which the app passes to the SDK once at startup.
  *
  * The SDK carries no OHTTP endpoint or key. The app takes them from the `app-config` dependency
- * (`AppConfig.Ohttp`), which that repository's CI generates from secrets. An empty network (all four values empty)
+ * (`AppConfig.Ohttp`), which that repository's CI generates from secrets. An empty network (all values empty)
  * has OHTTP off: it offers only the Public connection, and CMC, NEAR, Flexa and the OHTTP voting route, which need
  * the gateway, are unavailable or go the Public way. The values are never logged.
  */
 object OhttpBuildConfiguration {
-    /** The four values of one network as the build has them; all empty = OHTTP off for it. */
+    /**
+     * The values of one network as the build has them; all empty = OHTTP off for it.
+     *
+     * @param relayUrl the stable relay (`RELAY_URL_*`)
+     * @param relayUrls the relays of the network, `,`-separated, in the order of the signed relay weights list and
+     * starting with [relayUrl] (`RELAY_URLS_*`). Empty: the network has the single [relayUrl].
+     * @param relayWeightsPublicKey the key that signs the relay weights block (`RELAY_WEIGHTS_PUBKEY_*`). Empty: the
+     * shares of the relays stay equal.
+     */
     data class NetworkValues(
         val gatewayHost: String,
         val relayUrl: String,
         val keysDnsName: String,
         val signingPublicKey: String,
+        val relayUrls: String = "",
+        val relayWeightsPublicKey: String = "",
     ) {
         override fun toString() = "NetworkValues(<redacted>)"
 
+        /**
+         * [relayUrls] without spaces around the entries and without empty entries (a trailing `,`), so a list
+         * edited by hand does not make the SDK refuse the whole configuration and leave OHTTP off.
+         */
+        private fun normalizedRelayUrls(): String =
+            relayUrls
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(",")
+
         internal fun toConfiguration(): OhttpNetworkConfiguration? =
-            if (listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey).all { it.isBlank() }) {
+            if (
+                listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey, relayUrls, relayWeightsPublicKey)
+                    .all { it.isBlank() }
+            ) {
                 null
             } else {
-                OhttpNetworkConfiguration(gatewayHost, relayUrl, keysDnsName, signingPublicKey)
+                OhttpNetworkConfiguration(
+                    gatewayHost = gatewayHost,
+                    relayUrl = normalizedRelayUrls().ifBlank { relayUrl },
+                    keysDnsName = keysDnsName,
+                    signingPublicKey = signingPublicKey,
+                    relayWeightsPublicKey = relayWeightsPublicKey,
+                )
             }
     }
 

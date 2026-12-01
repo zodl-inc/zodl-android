@@ -9,7 +9,7 @@ import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsState
 import co.electriccoin.zcash.viewingkey.R
 
 /**
- * The "Add Account" options sheet, drawn by the Wallet Options sheet's view: connecting a hardware
+ * The "Add Wallet" options sheet, drawn by the Wallet Options sheet's view: connecting a hardware
  * wallet while a vendor is still unconnected, and importing a full viewing key.
  */
 internal fun WalletOptionsState.Companion.addAccount(

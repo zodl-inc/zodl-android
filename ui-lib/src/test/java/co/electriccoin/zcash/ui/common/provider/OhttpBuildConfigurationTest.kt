@@ -9,6 +9,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val FIRST_RELAY = "https://relay-independent.example/relay"
+private const val SECOND_RELAY = "https://relay-independent-b.example/relay"
+private val RELAY_DIGESTS = setOf(FIRST_RELAY, SECOND_RELAY).map(LightWalletEndpointProvider::sha256Hex).toSet()
+
 class OhttpBuildConfigurationTest {
     private val mainnet =
         NetworkValues(
@@ -38,6 +42,45 @@ class OhttpBuildConfigurationTest {
         assertNull(onlyMainnet.testnet)
         val both = assertNotNull(OhttpBuildConfiguration.of(mainnet = mainnet, testnet = testnet))
         assertEquals(testnet.relayUrl, both.testnet?.relayUrl)
+    }
+
+    @Test
+    fun theRelayListAndTheWeightsKeyReachTheSdkConfiguration() {
+        val listed =
+            mainnet.copy(
+                relayUrls = "${mainnet.relayUrl},https://relay-mainnet-b.example/relay",
+                relayWeightsPublicKey = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+            )
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = listed, testnet = none)).mainnet
+        assertEquals(listed.relayUrls, configured?.relayUrl)
+        assertEquals(listed.relayWeightsPublicKey, configured?.relayWeightsPublicKey)
+    }
+
+    @Test
+    fun spacesAndEmptyEntriesAreDroppedFromTheRelayList() {
+        val second = "https://relay-mainnet-b.example/relay"
+        val listed = mainnet.copy(relayUrls = " ${mainnet.relayUrl} , $second,")
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = listed, testnet = none)).mainnet
+        assertEquals("${mainnet.relayUrl},$second", configured?.relayUrl)
+    }
+
+    @Test
+    fun withoutAListTheSingleRelayAndNoWeightsKeyStay() {
+        val configured = assertNotNull(OhttpBuildConfiguration.of(mainnet = mainnet, testnet = none)).mainnet
+        assertEquals(mainnet.relayUrl, configured?.relayUrl)
+        assertEquals("", configured?.relayWeightsPublicKey)
+    }
+
+    @Test
+    fun theListAndTheWeightsKeyAreNeverShown() {
+        val values =
+            mainnet.copy(
+                relayUrls = "${mainnet.relayUrl},https://relay-mainnet-b.example/relay",
+                relayWeightsPublicKey = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+            )
+        val shown = values.toString() + OhttpBuildConfiguration.of(values, none).toString()
+        assertFalse(shown.contains(values.relayUrls), shown)
+        assertFalse(shown.contains(values.relayWeightsPublicKey), shown)
     }
 
     @Test
@@ -91,5 +134,56 @@ class OhttpBuildConfigurationTest {
         assertFalse(LightWalletEndpointProvider.isIndependentRelay("https://relay-simulator.example/relay", digests))
         // The example relays of the tests are not among the production ones.
         assertFalse(LightWalletEndpointProvider.isIndependentRelay(mainnet.relayUrl))
+    }
+
+    @Test
+    fun theIndependentRelayListIsReadAsListed() {
+        val (first, second) = RELAY_DIGESTS.toList()
+
+        assertEquals(RELAY_DIGESTS, LightWalletEndpointProvider.parseRelayDigests("$first,$second"))
+    }
+
+    @Test
+    fun aBlankOrMalformedListMakesNoRelayIndependent() {
+        val (first, second) = RELAY_DIGESTS.toList()
+
+        listOf(
+            "",
+            " ",
+            "$first,",
+            "$first,,$second",
+            "$first, $second",
+            first.uppercase(),
+            first.dropLast(1),
+            "$first,$SECOND_RELAY",
+        ).forEach { value ->
+            assertEquals(emptySet(), LightWalletEndpointProvider.parseRelayDigests(value), "accepted: $value")
+        }
+        assertFalse(
+            LightWalletEndpointProvider.isIndependentRelay(
+                FIRST_RELAY,
+                LightWalletEndpointProvider.parseRelayDigests("")
+            )
+        )
+    }
+
+    @Test
+    fun aListOfOnlyIndependentRelaysIsPrivate() {
+        assertTrue(LightWalletEndpointProvider.areIndependentRelays(listOf(FIRST_RELAY, SECOND_RELAY), RELAY_DIGESTS))
+    }
+
+    @Test
+    fun aRelaySimulatorInTheListMakesTheGatewayNotPrivate() {
+        assertFalse(
+            LightWalletEndpointProvider.areIndependentRelays(
+                listOf(FIRST_RELAY, "https://relay-simulator.example/relay"),
+                RELAY_DIGESTS
+            )
+        )
+    }
+
+    @Test
+    fun anEmptyRelayListIsNotPrivate() {
+        assertFalse(LightWalletEndpointProvider.areIndependentRelays(emptyList(), RELAY_DIGESTS))
     }
 }

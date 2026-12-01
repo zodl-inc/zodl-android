@@ -14,6 +14,19 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.22.0 (4021)] - 2026-11-30
+
+### Changed:
+
+- We updated Private connection to use several relays. It shows as active only when every relay is independently operated.
+
+### Fixed:
+
+- We now reject Zcash payment requests with more than one payment and show exact amounts for supported requests.
+- We fixed sync progress during catch-up.
+- We now verify voting round content, open only HTTPS links in polls, and keep voting working with Tor off when servers change.
+- We fixed privacy issues when migrating funds.
+
 ## [3.21.2 (3921)] - 2026-11-26
 
 ### Changed:

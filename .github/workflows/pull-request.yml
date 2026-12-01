@@ -191,6 +191,10 @@ jobs:
           ORG_GRADLE_PROJECT_IS_MINIFY_ENABLED: false
         run: |
           ./gradlew :app:lintZcashmainnetStoreRelease
+      - name: Rust compilation cache statistics
+        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
+        timeout-minutes: 1
+        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -301,6 +305,10 @@ jobs:
           ./gradlew :configuration-api-lib:check :crash-lib:check :preference-api-lib:check :spackle-lib:check :ui-design-lib:check :preference-impl-android-lib:testDebugUnitTest
           ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
           python3 scripts/verify-unit-test-results.py
+      - name: Rust compilation cache statistics
+        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
+        timeout-minutes: 1
+        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -319,6 +327,73 @@ jobs:
           name: Test Kotlin modules results
           path: ~/artifacts
 
+  # Builds the companion SDK's native library (Rust: vendored zodl-slipstream, arti, orchard...)
+  # ONCE for both emulator shards, on a self-hosted runner with the shared compilation cache, and
+  # hands it over as an artifact: the shards run on GitHub-hosted runners (KVM) and used to compile
+  # the same library each, ~45 min of every run. Nothing to do when SDK_COMMIT_PIN is blank (the
+  # SDK comes from Maven with its native library).
+  build_emulator_native_libs:
+    needs: [validate_gradle_wrapper]
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.companion.outputs.active }}
+    env:
+      # Same ABI as the emulator shards.
+      RUST_ANDROID_ABIS: x86_64
+    steps:
+      - name: Checkout
+        timeout-minutes: 1
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0 # to fetch all commits
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        id: companion
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
+          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+      - name: Set up Java
+        if: steps.companion.outputs.active == 'true'
+        uses: ./.github/actions/setup-java
+        timeout-minutes: 1
+      - name: Set up Gradle
+        if: steps.companion.outputs.active == 'true'
+        uses: ./.github/actions/setup-gradle
+        timeout-minutes: 5
+      - name: Build the native library for the emulator tests
+        if: steps.companion.outputs.active == 'true'
+        timeout-minutes: 100
+        env:
+          ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
+        run: |
+          # The SDK's cargoBuild, through the included build (.sdk-companion). An Android test task in
+          # the same invocation makes the SDK enable its android-test-fixtures Cargo feature, as it does
+          # in the shards' own builds (their assemble tasks are Android test tasks).
+          ./gradlew :.sdk-companion:backend-lib:cargoBuild :app:preZcashmainnetStoreDebugAndroidTestBuild \
+            --max-workers=2 --no-parallel --stacktrace
+          LIBS=.sdk-companion/backend-lib/build/rustJniLibs
+          find "${LIBS}" -name '*.so' -type f -exec ls -l {} +
+          find "${LIBS}/android" -name '*.so' -type f | grep -q . || { echo "::error::no native library in ${LIBS}/android"; exit 1; }
+      - name: Rust compilation cache statistics
+        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
+        timeout-minutes: 1
+        run: sccache --show-stats
+      - name: Upload the native library
+        if: steps.companion.outputs.active == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        timeout-minutes: 5
+        with:
+          name: emulator-native-libs
+          path: .sdk-companion/backend-lib/build/rustJniLibs
+          retention-days: 1
+          if-no-files-found: error
+
   # Runs Android instrumentation tests on a local KVM-accelerated
   # emulator via reactivecircus/android-emulator-runner. Mirrors the proven
   # pattern from e2e-smoke.yml. The matrix splits the workload into two shards
@@ -327,12 +402,12 @@ jobs:
   # (coverage off, because Jacoco bytecode rewrite breaks screenshot tests).
   test_android_modules_emulator:
     name: test_android_modules_emulator (${{ matrix.shard }})
-    needs: [validate_gradle_wrapper]
-    runs-on: ubuntu-24.04
-    # 120 minutes for cold-cache first run: the `app` shard needs the SDK compiled, and when
-    # SDK_COMMIT_PIN is set (see setup-sdk-companion) a cold cargo/target cache (vendored
-    # zodl-slipstream + arti/hpke, x86_64 only) takes ~45+ min before emulator/test steps start.
-    # Warm-cache runs complete in <60 min. Previous 90 min caused emulator death mid-run.
+    needs: [validate_gradle_wrapper, build_emulator_native_libs]
+    # Self-hosted runners with /dev/kvm (EC2 nested virtualization) when LINUX_RUNNER_KVM is set; GitHub-hosted otherwise.
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04' }}
+    # With SDK_COMMIT_PIN set, the SDK's native library comes from build_emulator_native_libs
+    # (no Rust build here); the Kotlin/APK build and the tests remain. Previous 90 min caused
+    # emulator death mid-run.
     timeout-minutes: 120
     permissions:
       contents: read
@@ -372,6 +447,12 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
+      - name: Download the companion SDK native library
+        if: needs.build_emulator_native_libs.outputs.built == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: emulator-native-libs
+          path: ${{ runner.temp }}/emulator-native-libs
       - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
         timeout-minutes: 30
         uses: ./.github/actions/setup-sdk-companion
@@ -380,6 +461,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          prebuilt-native-libs: ${{ needs.build_emulator_native_libs.outputs.built == 'true' && format('{0}/emulator-native-libs', runner.temp) || '' }}
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -421,11 +503,37 @@ jobs:
               print(f"Verified {module}: {len(apks)} prepared {variant} APK(s)")
           PY
           ./gradlew --stop
+          # The native library came from build_emulator_native_libs: cargo must not have run here.
+          if [ "${{ needs.build_emulator_native_libs.outputs.built }}" = "true" ] && [ -d .sdk-companion/backend-lib/target ]; then
+            echo "::error::cargo ran in the emulator job although the native library was prebuilt"
+            exit 1
+          fi
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Make room on the disk for the emulator
+        # With SDK_COMMIT_PIN set, the SDK's Rust build, the APKs and the extra swap
+        # files leave 4 to 5.5 GB on the runner's only disk. The emulator needs 7.4 GB
+        # for its userdata partition, so it refused to start ("Not enough space to create
+        # userdata partition", then "Timeout waiting for emulator to boot"). The build is
+        # over, so the second swap file goes, and so do preinstalled tools this job never calls.
+        run: |
+          df -h /
+          if [ -f /mnt/companion.swap ]; then
+            sudo swapoff /mnt/companion.swap || true
+            sudo rm -f /mnt/companion.swap
+          fi
+          sudo rm -rf /usr/lib/google-cloud-sdk /opt/az /usr/share/miniconda /usr/local/julia* \
+            /opt/microsoft /opt/google/chrome /usr/lib/firefox
+          swapon --show
+          df -h /
       # Boot once from a fresh AVD. The separate cache-warming boot timed out
       # before the library tests started; tests do not need a saved snapshot.
       - name: Run instrumentation tests
@@ -453,6 +561,12 @@ jobs:
           # Process names and memory only: never print command arguments.
           ps -eo pid,comm,rss --sort=-rss | sed -n '1,16p'
           sudo dmesg | grep -Ei 'out of memory|oom-kill|killed process|segfault' || true
+          # On the self-hosted KVM runners dmesg is not readable and `free` shows the whole node: the
+          # container's own memory limit, peak and OOM kills come from its cgroup (readable without root).
+          for f in memory.max memory.peak memory.events; do
+            [ -r "/sys/fs/cgroup/$f" ] && { echo "== $f"; cat "/sys/fs/cgroup/$f"; }
+          done
+          true
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -611,6 +725,10 @@ jobs:
               exit 1
             fi
           fi
+      - name: Rust compilation cache statistics
+        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
+        timeout-minutes: 1
+        run: sccache --show-stats
 
       - name: Collect Artifacts
         timeout-minutes: 1

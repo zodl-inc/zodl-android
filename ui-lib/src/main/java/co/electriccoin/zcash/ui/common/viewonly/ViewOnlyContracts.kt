@@ -17,7 +17,7 @@ import co.electriccoin.zcash.ui.screen.connecthw.HWWalletBranding
  * and reaches ui-lib through [ViewOnlyContent].
  */
 interface ViewOnlyNavigator {
-    /** Opens the "Add Account" options sheet from the Wallets & Hardware screen. */
+    /** Opens the "Add Wallet" options sheet from the Wallets & Hardware screen. */
     fun forwardToAddAccount()
 
     /**
@@ -82,7 +82,7 @@ interface ViewOnlyContent {
     /** The Wallets & Hardware section header above several view-only accounts. */
     val accountListSectionPlural: StringResource
 
-    /** The account list's call to action that opens the "Add Account" options. */
+    /** The account list's call to action that opens the "Add Wallet" options. */
     val addAccountButton: StringResource
 
     /** The leading icon of [addAccountButton]. */

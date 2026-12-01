@@ -56,7 +56,7 @@ import com.valentinilk.shimmer.shimmer
 
 /**
  * Lays the sections out in one scrolling column whose minimum height is the viewport, with a
- * weighted spacer before the promo card and the "Add Account" button: while the wallets fit, the
+ * weighted spacer before the promo card and the "Add Wallet" button: while the wallets fit, the
  * card and the button sit at the bottom of the screen; once they do not, the whole column scrolls
  * and the button follows the last section.
  */

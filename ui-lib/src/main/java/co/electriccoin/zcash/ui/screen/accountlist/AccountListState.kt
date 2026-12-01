@@ -227,7 +227,7 @@ data class AccountListState(
                 viewOnlySection = stringRes("View Only Account"),
                 viewOnlySectionPlural = stringRes("View Only Accounts"),
                 viewOnlyLabel = stringRes("View Only"),
-                addAccountText = stringRes("Add Account"),
+                addAccountText = stringRes("Add Wallet"),
                 addAccountIcon = co.electriccoin.zcash.ui.R.drawable.ic_address_book_plus,
                 onKeystonePromoClick = {},
                 onAddAccountClick = {},
