@@ -26,9 +26,9 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.SwapZecAddressSource
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -79,7 +79,7 @@ class RequestSwapQuoteUseCaseTest {
     private val zashiProposalRepository = mockk<ZashiProposalRepository>(relaxed = true)
     private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
     private val ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true)
-    private val swapRepository = mockk<SwapRepository>(relaxed = true)
+    private val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
     private val accountDataSource = mockk<AccountDataSource>()
     private val navigateToTooManyNotes =
         mockk<NavigateToTooManyNotesUseCase> { coEvery { this@mockk.invoke() } returns TooManyNotesOutcome.DISMISSED }

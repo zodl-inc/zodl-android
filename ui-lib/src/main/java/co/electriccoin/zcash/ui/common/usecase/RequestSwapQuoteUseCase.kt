@@ -4,8 +4,8 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.swap.mismatch.toMismatchArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import kotlinx.coroutines.Dispatchers
@@ -19,10 +19,14 @@ import java.math.BigDecimal
  * as the ZEC side of the swap: the refund address of a swap from ZEC, the destination of a swap into ZEC. A
  * provider puts that address on-chain in its swap memo, so sharing one would link the quotes of different sources;
  * the providers one SwapKit request routes share that request's address.
+ *
+ * When the selected quote's deposit cannot be built, the next-best quote of the round is built instead, and a build
+ * whose round ended before it finished is dropped (see [CreateSwapProposalUseCase.build]); the quote screen opens
+ * only on the quote whose deposit was built.
  */
 class RequestSwapQuoteUseCase(
     private val navigationRouter: NavigationRouter,
-    private val swapRepository: SwapRepository,
+    private val swapRepository: SwapAggregatorRepository,
     private val accountDataSource: AccountDataSource,
     private val createSwapProposal: CreateSwapProposalUseCase,
 ) {
@@ -117,9 +121,14 @@ class RequestSwapQuoteUseCase(
         maxRevisions: Int = 1
     ): TooManyNotesOutcome? =
         withContext(Dispatchers.Default) {
-            requestQuote()
+            var round = 0L
+            val requestRound: suspend () -> Unit = {
+                requestQuote()
+                round = swapRepository.round
+            }
+            requestRound()
 
-            val (result, revisions) = reviseWhileOver(requestQuote, reviseQuote, maxRevisions)
+            val (result, revisions) = reviseWhileOver(requestRound, reviseQuote, maxRevisions)
             if (revisions > 0 && result is SwapQuoteData.Success && !isRevisedQuoteAcceptable(result.quote)) {
                 swapRepository.clearQuote()
                 return@withContext null
@@ -135,9 +144,9 @@ class RequestSwapQuoteUseCase(
             }
 
             if (result is SwapQuoteData.Success && createProposal) {
-                when (val outcome = createSwapProposal.build(result.quote, swapRepository)) {
+                when (val outcome = createSwapProposal.build(result.quote, swapRepository, round = round)) {
                     SwapProposalOutcome.Built -> Unit
-                    SwapProposalOutcome.Failed -> return@withContext null
+                    SwapProposalOutcome.Failed, SwapProposalOutcome.Dropped -> return@withContext null
                     is SwapProposalOutcome.TooManyNotes -> return@withContext outcome.outcome
                 }
             }

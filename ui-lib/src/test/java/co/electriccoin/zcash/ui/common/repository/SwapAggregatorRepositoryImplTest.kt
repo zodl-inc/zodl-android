@@ -105,6 +105,46 @@ class SwapAggregatorRepositoryImplTest {
             assertEquals(SwapProvider.MAYA, settled.quote.provider)
         }
 
+    /**
+     * A quote whose deposit could not be built is dropped from its round: the comparison no longer lists it, the
+     * selection that named it is reset and the best remaining quote is selected.
+     */
+    @Test
+    fun aDroppedQuoteLeavesTheRoundAndItsSelection() =
+        runTest {
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "10", provider = SwapProvider.MAYA))
+            aggregator.selectProvider(SwapProvider.MAYA)
+
+            assertEquals(true, aggregator.dropQuote(SwapProvider.MAYA, aggregator.round))
+
+            val settled = assertIs<SwapQuoteData.Success>(aggregator.quote.first())
+            assertEquals(SwapProvider.NEAR, settled.quote.provider)
+            assertEquals(
+                listOf(SwapProvider.NEAR),
+                aggregator.quotes
+                    .first()
+                    .orEmpty()
+                    .map { (it as SwapQuoteData.Success).quote.provider }
+            )
+            assertEquals(false, aggregator.dropQuote(SwapProvider.MAYA, aggregator.round))
+        }
+
+    /** A drop for a round that has ended changes nothing, and a new round lists every provider's quote again. */
+    @Test
+    fun aDropForAnEndedRoundIsIgnoredAndANewRoundForgetsTheDrops() =
+        runTest {
+            val endedRound = aggregator.round
+            aggregator.dropQuote(SwapProvider.MAYA, endedRound)
+            aggregator.clearQuote()
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "10", provider = SwapProvider.MAYA))
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+
+            assertEquals(false, aggregator.dropQuote(SwapProvider.MAYA, endedRound))
+            val settled = assertIs<SwapQuoteData.Success>(aggregator.quote.first())
+            assertEquals(SwapProvider.MAYA, settled.quote.provider)
+        }
+
     @Test
     fun allErrorsSettleToAnErrorNotNullOrLoading() =
         runTest {

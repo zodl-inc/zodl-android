@@ -27,7 +27,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -186,7 +186,7 @@ class CreateSwapProposalUseCaseTest {
                 pcztStarted.complete(Unit)
                 awaitCancellation()
             }
-            val swapRepository = mockk<SwapRepository>(relaxed = true)
+            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
             val build = launch { useCase(quote, swapRepository) }
             pcztStarted.await()
@@ -208,7 +208,7 @@ class CreateSwapProposalUseCaseTest {
             val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            val swapRepository = mockk<SwapRepository>(relaxed = true)
+            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
             assertFalse(useCase(quote, swapRepository, isQuoteScreenOpen = true))
 
@@ -264,7 +264,7 @@ class CreateSwapProposalUseCaseTest {
             val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            val swapRepository = mockk<SwapRepository>(relaxed = true)
+            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
             assertFalse(useCase(quote, swapRepository))
 
@@ -281,7 +281,7 @@ class CreateSwapProposalUseCaseTest {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } coAnswers {
                 proposal(quote).also { zashiProposal.value = it }
             }
-            val swapRepository = mockk<SwapRepository>(relaxed = true)
+            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
             assertTrue(useCase(quote, swapRepository, isQuoteScreenOpen = true))
 
@@ -420,7 +420,7 @@ class CreateSwapProposalUseCaseTest {
                 TransactionProposalNotCreatedException(
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
-            val swapRepository = mockk<SwapRepository>(relaxed = true)
+            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
             val outcome = useCase.build(memoNoteQuote, swapRepository)
 

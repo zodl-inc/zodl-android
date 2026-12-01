@@ -30,7 +30,8 @@ import co.electriccoin.zcash.ui.common.model.isProposalTooLarge
 import co.electriccoin.zcash.ui.common.model.requireSpendable
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
+import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -38,6 +39,9 @@ import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
 
 /** How building the deposit proposal of a swap quote ended. */
@@ -47,6 +51,12 @@ sealed interface SwapProposalOutcome {
 
     /** The proposal was not built and the failure was shown. */
     data object Failed : SwapProposalOutcome
+
+    /**
+     * The quote round the proposal was built for ended before the build did: nothing of it is kept, no other quote
+     * is tried and nothing is shown, so it cannot land in the round that replaced it.
+     */
+    data object Dropped : SwapProposalOutcome
 
     /**
      * The deposit needs more notes than fit in one transaction within the account's size bound; [outcome] is how the
@@ -65,6 +75,10 @@ sealed interface SwapProposalOutcome {
  * input to the deposit address without a memo, and a zero-valued note carrying the memo to the memo note address.
  * Either deposit is proposed within the size bound of the account's signer, so a deposit needing too many notes
  * ends on the too-many-notes sheet whichever provider quoted it.
+ *
+ * Builds run one at a time, across every caller, so a build of an earlier quote round still running when a new
+ * round starts finishes, sees that its round has ended and drops its result before the new round's build starts.
+ * Registered as a single for that reason.
  */
 class CreateSwapProposalUseCase(
     private val navigationRouter: NavigationRouter,
@@ -76,6 +90,8 @@ class CreateSwapProposalUseCase(
     private val synchronizerProvider: SynchronizerProvider,
     private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
 ) {
+    private val buildLock = Mutex()
+
     /**
      * [build], reduced to whether the proposal was built.
      *
@@ -83,15 +99,23 @@ class CreateSwapProposalUseCase(
      */
     suspend operator fun invoke(
         quote: SwapQuote,
-        swapRepository: SwapRepository,
+        swapRepository: SwapAggregatorRepository,
         isQuoteScreenOpen: Boolean = false,
-    ): Boolean = build(quote, swapRepository, isQuoteScreenOpen) == SwapProposalOutcome.Built
+        round: Long = swapRepository.round,
+    ): Boolean = build(quote, swapRepository, isQuoteScreenOpen, round) == SwapProposalOutcome.Built
 
     /**
-     * Clears every proposal holder, then builds the proposal of [quote]. On failure it clears [swapRepository]'s
-     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds, too-many-notes or error
-     * screen. A build cancelled midway clears every proposal too, so a proposal whose PCZT was never created cannot
-     * be confirmed.
+     * Builds the proposal of [quote], each attempt clearing every proposal holder first. When the deposit cannot be
+     * built, the quote is dropped from [round] ([SwapAggregatorRepository.dropQuote]) and the proposal of the best
+     * quote left is built instead, until one is built or none is left. Only then does the failure show: every
+     * proposal and [swapRepository]'s quote are cleared, and it routes to the too-many-notes sheet when any attempt
+     * needed more notes than fit in one transaction, else to insufficient funds when any attempt ran out of funds,
+     * else to the TEX-unsupported or error screen of the last failure. A build cancelled midway clears every proposal
+     * too, so a proposal whose PCZT was never created cannot be confirmed.
+     *
+     * Once [round] is no longer [swapRepository]'s current round, as when the user left the quote or requested a new
+     * one meanwhile, the build stops with [SwapProposalOutcome.Dropped]: a proposal it built is cleared, no other
+     * quote is tried, and neither the quote nor the navigation is touched.
      *
      * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
      * provider: on failure the quote screen, which has no quote left to show, is replaced by the failure in one
@@ -99,44 +123,100 @@ class CreateSwapProposalUseCase(
      * then handed to the swap form ([NavigateToTooManyNotesUseCase.requestOnSwapForm]), which outlives the closed
      * quote screen, shows the sheet in its place and handles the outcome as after its own quote request; the result
      * is [SwapProposalOutcome.Failed].
+     * @param round the quote round [quote] belongs to, read before the build waits for an earlier one to finish.
      */
-    @Suppress("TooGenericExceptionCaught")
     suspend fun build(
         quote: SwapQuote,
-        swapRepository: SwapRepository,
+        swapRepository: SwapAggregatorRepository,
         isQuoteScreenOpen: Boolean = false,
+        round: Long = swapRepository.round,
     ): SwapProposalOutcome {
+        var failure: Exception? = null
+        val outcome =
+            buildLock.withLock {
+                val failures = mutableListOf<Exception>()
+                var candidate: SwapQuote? = quote
+                var isBuilt = false
+                while (!isBuilt && candidate != null && swapRepository.round == round) {
+                    val attemptFailure = buildOrFailure(candidate)
+                    if (attemptFailure == null) {
+                        isBuilt = true
+                    } else {
+                        failures += attemptFailure
+                        candidate = swapRepository.nextQuoteAfter(candidate, round)
+                    }
+                }
+                when {
+                    swapRepository.round != round -> {
+                        if (isBuilt) clearProposals()
+                        Twig.info { "Swap deposit dropped: its quote round has ended" }
+                        SwapProposalOutcome.Dropped
+                    }
+
+                    isBuilt -> {
+                        SwapProposalOutcome.Built
+                    }
+
+                    else -> {
+                        swapRepository.clearQuote()
+                        failure = failures.shownFailure()
+                        SwapProposalOutcome.Failed
+                    }
+                }
+            }
+        return failure?.let { routeFailure(quote, it, isQuoteScreenOpen) } ?: outcome
+    }
+
+    /**
+     * Builds the proposal of [quote] and returns null, or clears every proposal and returns why it could not be
+     * built.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun buildOrFailure(quote: SwapQuote): Exception? {
         clearProposals()
         return try {
             createProposal(quote)
-            SwapProposalOutcome.Built
+            null
         } catch (e: CancellationException) {
             clearProposals()
             throw e
-        } catch (_: TexUnsupportedOnKSException) {
-            dropQuote(swapRepository)
-            val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
-            navigationRouter.showFailure(TEXUnsupportedArgs(isLedger = isLedger), isQuoteScreenOpen)
-            SwapProposalOutcome.Failed
-        } catch (_: InsufficientFundsException) {
-            dropQuote(swapRepository)
-            navigationRouter.showFailure(InsufficientFundsArgs, isQuoteScreenOpen)
-            SwapProposalOutcome.Failed
         } catch (e: Exception) {
-            dropQuote(swapRepository)
-            if (e.isProposalTooLarge()) {
-                navigateToTooManyNotes.outcomeFor(quote, isQuoteScreenOpen)
-            } else {
-                navigateToErrorUseCase(ErrorArgs.General(e)) { showFailure(it, isQuoteScreenOpen) }
-                SwapProposalOutcome.Failed
-            }
+            clearProposals()
+            Twig.warn { "Swap deposit for ${quote.provider} could not be built: ${e.javaClass.simpleName}" }
+            e
         }
     }
 
-    private fun dropQuote(swapRepository: SwapRepository) {
-        swapRepository.clearQuote()
-        clearProposals()
-    }
+    /**
+     * Shows [failure], the one of a build in which no quote could be built (see [shownFailure]). It runs once the
+     * build has released its lock, since the too-many-notes sheet waits for the user's answer.
+     */
+    private suspend fun routeFailure(
+        quote: SwapQuote,
+        failure: Exception,
+        isQuoteScreenOpen: Boolean
+    ): SwapProposalOutcome =
+        when {
+            failure.isProposalTooLarge() -> {
+                navigateToTooManyNotes.outcomeFor(quote, isQuoteScreenOpen)
+            }
+
+            failure is InsufficientFundsException -> {
+                navigationRouter.showFailure(InsufficientFundsArgs, isQuoteScreenOpen)
+                SwapProposalOutcome.Failed
+            }
+
+            failure is TexUnsupportedOnKSException -> {
+                val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
+                navigationRouter.showFailure(TEXUnsupportedArgs(isLedger = isLedger), isQuoteScreenOpen)
+                SwapProposalOutcome.Failed
+            }
+
+            else -> {
+                navigateToErrorUseCase(ErrorArgs.General(failure)) { showFailure(it, isQuoteScreenOpen) }
+                SwapProposalOutcome.Failed
+            }
+        }
 
     /** Drops the proposal of every account type, so no proposal of an earlier quote can be submitted. */
     fun clearProposals() {
@@ -169,9 +249,6 @@ class CreateSwapProposalUseCase(
                 zashiProposalRepository.transactionProposal.value.isDepositOf(quote)
             }
         }
-
-    private fun TransactionProposal?.isDepositOf(quote: SwapQuote): Boolean =
-        (this as? SwapTransactionProposal)?.pays(quote) == true
 
     /**
      * Spends from the selected account, so an account that cannot spend is refused before anything is derived from
@@ -276,6 +353,20 @@ class CreateSwapProposalUseCase(
             is AddressType.Invalid -> throw IllegalStateException(result.reason)
         }
 }
+
+private fun TransactionProposal?.isDepositOf(quote: SwapQuote): Boolean =
+    (this as? SwapTransactionProposal)?.pays(quote) == true
+
+/**
+ * The failure to show when no quote of a round could be built, as on iOS: a deposit needing too many notes ahead of
+ * insufficient funds, insufficient funds ahead of any other failure, else the last one.
+ */
+private fun List<Exception>.shownFailure(): Exception =
+    firstOrNull { it.isProposalTooLarge() } ?: firstOrNull { it is InsufficientFundsException } ?: last()
+
+/** The best quote of [round] left once [failed]'s is dropped; null when it cannot be dropped or none is left. */
+private suspend fun SwapAggregatorRepository.nextQuoteAfter(failed: SwapQuote, round: Long): SwapQuote? =
+    if (dropQuote(failed.provider, round)) (quote.first() as? SwapQuoteData.Success)?.quote else null
 
 /** Shows the failure [route], in place of the quote screen when it is open, in one navigation command. */
 private fun NavigationRouter.showFailure(route: Any, isQuoteScreenOpen: Boolean) =

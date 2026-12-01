@@ -48,7 +48,21 @@ import kotlin.time.Duration.Companion.seconds
  * Only NEAR swaps into ZEC and quotes exact-output payments; every other provider sells ZEC with an exact
  * input.
  */
-interface SwapAggregatorRepository : SwapRepository
+interface SwapAggregatorRepository : SwapRepository {
+    /**
+     * Identifies the current quote round. Every quote request, [clear] and [clearQuote] starts a new one, so work
+     * started for a round, such as building the deposit of its quote, can tell whether its result still belongs to
+     * the round on screen.
+     */
+    val round: Long
+
+    /**
+     * Drops [provider]'s quote from [round] while that round is current, because its deposit could not be built:
+     * [quotes] no longer lists it, [quote] selects the best remaining one, and a selection of [provider] is reset.
+     * Returns whether the quote was dropped: false once another round started, or when it already was.
+     */
+    fun dropQuote(provider: SwapProvider, round: Long): Boolean
+}
 
 @Suppress("TooManyFunctions")
 class SwapAggregatorRepositoryImpl(
@@ -78,11 +92,17 @@ class SwapAggregatorRepositoryImpl(
 
     private var slowSourceJob: Job? = null
 
+    /** The providers whose quotes [dropQuote] dropped from the current round. */
+    private val droppedProviders = MutableStateFlow<Set<SwapProvider>>(emptySet())
+
     /**
      * Identifies the current round; [startRound] bumps it under [roundLock], so a slow-source watcher of an
      * earlier round that is already past its last suspension point cannot apply its timeout to this one.
      */
-    private var round = 0L
+    private var currentRound = 0L
+
+    override val round: Long
+        get() = synchronized(roundLock) { currentRound }
 
     private val roundLock = Any()
 
@@ -96,16 +116,22 @@ class SwapAggregatorRepositoryImpl(
 
     /**
      * The results of every source participating in the current round, concatenated: one per provider that
-     * answered; `null` if no source participates. A cold combine over the sources' state, so a new collector
-     * always reads the current round and never a value replayed from an earlier one.
+     * answered, without the quotes [dropQuote] dropped; `null` if no source participates. A cold combine over the
+     * sources' state, so a new collector always reads the current round and never a value replayed from an earlier
+     * one.
      */
     override val quotes: Flow<List<SwapQuoteData>?> =
         combine(
             combine(sources.mapIndexed { index, source -> source.quotes.sourceResults(index) }) { it.toList() },
-            roundError
-        ) { results, error ->
-            (results.filterNotNull().flatten() + listOfNotNull(error)).ifEmpty { null }
+            roundError,
+            droppedProviders
+        ) { results, error, dropped ->
+            val kept = results.filterNotNull().flatten().filterNot { it.isQuoteOfAny(dropped) }
+            (kept + listOfNotNull(error)).ifEmpty { null }
         }.distinctUntilChanged()
+
+    private fun SwapQuoteData.isQuoteOfAny(providers: Set<SwapProvider>): Boolean =
+        this is SwapQuoteData.Success && quote.provider in providers
 
     private fun Flow<List<SwapQuoteData>?>.sourceResults(index: Int): Flow<List<SwapQuoteData>?> =
         combine(this, timedOut) { results, timeouts -> timeouts[index]?.let(::listOf) ?: results }
@@ -118,6 +144,16 @@ class SwapAggregatorRepositoryImpl(
         combine(quotes, selectedProvider) { all, selected -> selectSwapQuote(all, selected) }.distinctUntilChanged()
 
     override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
+
+    override fun dropQuote(provider: SwapProvider, round: Long): Boolean =
+        synchronized(roundLock) {
+            val isDropped = round == currentRound && provider !in droppedProviders.value
+            if (isDropped) {
+                droppedProviders.update { it + provider }
+                selectedProvider.update { selected -> selected.takeUnless { it == provider } }
+            }
+            isDropped
+        }
 
     override fun requestRefreshAssets() = sources.forEach { it.requestRefreshAssets() }
 
@@ -204,12 +240,13 @@ class SwapAggregatorRepositoryImpl(
 
     private fun startRound() {
         synchronized(roundLock) {
-            round++
+            currentRound++
             slowSourceJob?.cancel()
             slowSourceJob = null
             selectedProvider.update { null }
             roundError.update { null }
             timedOut.update { emptyMap() }
+            droppedProviders.update { emptySet() }
         }
     }
 
@@ -225,7 +262,7 @@ class SwapAggregatorRepositoryImpl(
      */
     private fun watchSlowSources(mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
-        val watchedRound = synchronized(roundLock) { round }
+        val watchedRound = round
         val nearPosition = requested.indexOfFirst { index -> SwapProvider.NEAR in sources[index].providers }
         slowSourceJob =
             scope.launch {
@@ -240,7 +277,7 @@ class SwapAggregatorRepositoryImpl(
                 if (settled.none { it == SwapQuoteData.Loading }) return@launch
                 val results = requested.map { index -> sources[index].quote.first() }
                 synchronized(roundLock) {
-                    if (round != watchedRound) return@launch
+                    if (currentRound != watchedRound) return@launch
                     results.forEachIndexed { position, result ->
                         if (result == SwapQuoteData.Loading) {
                             val index = requested[position]

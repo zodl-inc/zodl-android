@@ -339,15 +339,8 @@ val useCaseModule =
                 simpleSwapAssetProvider = get()
             )
         }
-        factory { (swapRepository: SwapRepository) ->
-            RequestSwapQuoteUseCase(
-                navigationRouter = get(),
-                swapRepository = swapRepository,
-                accountDataSource = get(),
-                createSwapProposal = get(),
-            )
-        }
-        factoryOf(::CreateSwapProposalUseCase)
+        factoryOf(::RequestSwapQuoteUseCase)
+        singleOf(::CreateSwapProposalUseCase)
         factoryOf(::SelectSwapProviderUseCase)
         factoryOf(::ExpiredSwapQuoteGuardUseCase)
         factoryOf(::SaveORSwapUseCase)
