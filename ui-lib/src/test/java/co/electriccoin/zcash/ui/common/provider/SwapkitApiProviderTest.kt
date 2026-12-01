@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.provider
 
+import co.electriccoin.lightwallet.client.OhttpHttpClient
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
@@ -270,6 +271,11 @@ class SwapkitApiProviderTest {
     }
 
     private inner class RecordingHttpClientProvider : HttpClientProvider {
+        override suspend fun createOhttp(): OhttpHttpClient =
+            error("KtorSwapkitApiProvider must use create() (honors the Tor preference), never createOhttp()")
+
+        override suspend fun isTorEnabled(): Boolean = false
+
         override suspend fun createTor(): HttpClient {
             createTorCalls++
             error("KtorSwapkitApiProvider must use create() (honors the Tor preference), never createTor()")

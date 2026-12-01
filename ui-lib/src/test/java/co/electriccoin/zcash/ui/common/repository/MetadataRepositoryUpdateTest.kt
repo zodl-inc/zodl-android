@@ -64,7 +64,19 @@ class MetadataRepositoryUpdateTest {
             coEvery { metadataDataSource.createOrUpdateTxNote("tx1", "note", key) } returns false
             coEvery { metadataDataSource.deleteTxNote("tx1", key) } returns false
             coEvery {
-                metadataDataSource.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), key, any())
+                metadataDataSource.markTxAsSwap(
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    key,
+                    any()
+                )
             } returns false
 
             assertFalse(repository.flipTxBookmark("tx1"))

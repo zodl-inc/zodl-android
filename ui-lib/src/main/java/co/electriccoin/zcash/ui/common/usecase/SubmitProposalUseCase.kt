@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedExceptio
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.BiometricRequest
@@ -63,34 +64,7 @@ class SubmitProposalUseCase(
      */
     suspend operator fun invoke() {
         try {
-            val account = accountDataSource.getSelectedAccount()
-            if (!account.isSpendable) {
-                navigateToError(
-                    ErrorArgs.General(
-                        AccountOperationUnsupportedException.viewOnly()
-                    )
-                )
-                return
-            }
-            val proposal =
-                when (account) {
-                    is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
-                    is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
-                    is ViewOnlyAccount -> throw AccountOperationUnsupportedException.viewOnly()
-                    is ZodlAccount -> zashiProposalRepository.getTransactionProposal()
-                }
-            if (isStopped(proposal)) return
-            biometricRepository.requestBiometrics(
-                request =
-                    BiometricRequest(
-                        message =
-                            stringRes(
-                                R.string.authentication_system_ui_subtitle,
-                                stringRes(R.string.authentication_use_case_send_funds)
-                            )
-                    )
-            )
-            if (expiredSwapQuoteGuard(proposal)) return
+            val (account, proposal) = guardedProposal() ?: return
             if (proposal is SwapTransactionProposal) {
                 val selectedSwapAsset = proposal.quote.destinationAsset
                 metadataRepository.addSwapAssetToHistory(
@@ -122,6 +96,47 @@ class SubmitProposalUseCase(
         } catch (_: BiometricsCancelledException) {
             // do nothing
         }
+    }
+
+    /**
+     * The selected account and its proposal once every guard let it through, in this order: an account that cannot
+     * spend gets the unsupported-operation error before any proposal is read; a proposal [isStopped] is refused
+     * before the biometric prompt; the prompt is passed ([isAuthorized]). Null when any of them stopped it.
+     */
+    private suspend fun guardedProposal(): Pair<WalletAccount, TransactionProposal>? {
+        val account = accountDataSource.getSelectedAccount()
+        if (!account.isSpendable) {
+            navigateToError(ErrorArgs.General(AccountOperationUnsupportedException.viewOnly()))
+            return null
+        }
+        val proposal = proposalOf(account)
+        return if (isStopped(proposal) || !isAuthorized(proposal)) null else account to proposal
+    }
+
+    private suspend fun proposalOf(account: WalletAccount): TransactionProposal =
+        when (account) {
+            is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
+            is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
+            is ViewOnlyAccount -> throw AccountOperationUnsupportedException.viewOnly()
+            is ZodlAccount -> zashiProposalRepository.getTransactionProposal()
+        }
+
+    /**
+     * Asks for the biometric prompt, then checks [proposal] against [ExpiredSwapQuoteGuardUseCase] again, because the
+     * user can sit on the prompt past the quote deadline. A cancelled or failed prompt throws.
+     */
+    private suspend fun isAuthorized(proposal: TransactionProposal): Boolean {
+        biometricRepository.requestBiometrics(
+            request =
+                BiometricRequest(
+                    message =
+                        stringRes(
+                            R.string.authentication_system_ui_subtitle,
+                            stringRes(R.string.authentication_use_case_send_funds)
+                        )
+                )
+        )
+        return !expiredSwapQuoteGuard(proposal)
     }
 
     /**

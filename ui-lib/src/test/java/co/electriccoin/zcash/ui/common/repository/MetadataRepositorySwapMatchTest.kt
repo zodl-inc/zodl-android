@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.serialization.metadata.MetadataKey
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -169,6 +170,7 @@ class MetadataRepositorySwapMatchTest {
             accountDataSource =
                 mockk<AccountDataSource> {
                     every { selectedAccount } returns flowOf(account)
+                    every { allAccounts } returns MutableStateFlow(listOf(account))
                     coEvery { getSelectedAccount() } returns account
                 },
             metadataDataSource = mockk<MetadataDataSource> { every { observe(metadataKey) } returns flowOf(metadata) },

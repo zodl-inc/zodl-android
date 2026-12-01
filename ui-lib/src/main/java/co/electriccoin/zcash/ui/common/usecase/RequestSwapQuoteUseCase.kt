@@ -32,8 +32,8 @@ class RequestSwapQuoteUseCase(
         selectedAsset: SwapAsset,
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
-    ): TooManyNotesOutcome? {
-        return requestQuote(
+    ): TooManyNotesOutcome? =
+        requestQuote(
             requestQuote = {
                 swapRepository.requestExactInputQuote(
                     amount = amount,
@@ -46,7 +46,6 @@ class RequestSwapQuoteUseCase(
             createProposal = true,
             canNavigateToSwapQuote = canNavigateToSwapQuote
         )
-    }
 
     /**
      * @param reviseAmount called with each successful quote, before its proposal is created. A non-null result is a
@@ -93,8 +92,8 @@ class RequestSwapQuoteUseCase(
         selectedAsset: SwapAsset,
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
-    ): TooManyNotesOutcome? {
-        return requestQuote(
+    ): TooManyNotesOutcome? =
+        requestQuote(
             requestQuote = {
                 swapRepository
                     .requestFlexInputIntoZec(
@@ -108,7 +107,6 @@ class RequestSwapQuoteUseCase(
             createProposal = false,
             canNavigateToSwapQuote = canNavigateToSwapQuote
         )
-    }
 
     private suspend fun requestQuote(
         requestQuote: suspend () -> Unit,
