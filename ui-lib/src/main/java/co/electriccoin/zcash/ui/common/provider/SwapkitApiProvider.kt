@@ -11,6 +11,8 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 interface SwapkitApiProvider {
     @Throws(OhttpSwapkitErrorException::class)
@@ -87,26 +89,27 @@ class KtorSwapkitApiProvider(
         )
 
     /**
-     * Sends one SwapKit call through OHTTP (see [executeIsolatedOhttp]). A non-2xx answer throws
-     * [OhttpSwapkitErrorException], its body decoded leniently; a 2xx body that does not decode throws the decoding
-     * failure.
+     * Sends one SwapKit call through OHTTP (see [executeIsolatedOhttp]) and decodes its answer on IO. A non-2xx
+     * answer throws [OhttpSwapkitErrorException], its body decoded leniently; a 2xx body that does not decode throws
+     * the decoding failure.
      */
     private suspend inline fun <reified T> execute(
         url: String,
         method: String,
         bodyJson: String? = null
-    ): T {
-        val response = httpClientProvider.executeIsolatedOhttp(url, method, bodyJson)
-        val loggableUrl = url.substringBefore('?')
-        if (response.status !in HTTP_SUCCESS) {
-            throw OhttpSwapkitErrorException(
-                status = response.status,
-                error = decodeSwapkitError(response.body),
-                url = loggableUrl
-            )
+    ): T =
+        withContext(Dispatchers.IO) {
+            val response = httpClientProvider.executeIsolatedOhttp(url, method, bodyJson)
+            val loggableUrl = url.substringBefore('?')
+            if (response.status !in HTTP_SUCCESS) {
+                throw OhttpSwapkitErrorException(
+                    status = response.status,
+                    error = decodeSwapkitError(response.body),
+                    url = loggableUrl
+                )
+            }
+            response.decodeOhttpBody(method, loggableUrl)
         }
-        return response.decodeOhttpBody(method, loggableUrl)
-    }
 }
 
 /** The SwapKit error of an error [body], or null when it is empty, does not parse, or names neither field. */
