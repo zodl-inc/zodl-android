@@ -35,8 +35,7 @@ import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
-import co.electriccoin.zcash.ui.screen.pay.PayArgs
-import co.electriccoin.zcash.ui.screen.swap.SwapArgs
+import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
 import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
@@ -95,10 +94,11 @@ class CreateSwapProposalUseCase(
      * be confirmed.
      *
      * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
-     * provider: on failure the quote screen, which has no quote left to show, is closed back to the swap or pay
-     * form before the failure is shown. A swap deposit with too many notes is then handed to the swap form
-     * ([NavigateToTooManyNotesUseCase.requestOnSwapForm]), which outlives the closed quote screen and handles the
-     * outcome as after its own quote request; the result is [SwapProposalOutcome.Failed].
+     * provider: on failure the quote screen, which has no quote left to show, is replaced by the failure in one
+     * navigation command, so it closes back to the swap or pay form underneath. A swap deposit with too many notes is
+     * then handed to the swap form ([NavigateToTooManyNotesUseCase.requestOnSwapForm]), which outlives the closed
+     * quote screen, shows the sheet in its place and handles the outcome as after its own quote request; the result
+     * is [SwapProposalOutcome.Failed].
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun build(
@@ -114,31 +114,28 @@ class CreateSwapProposalUseCase(
             clearProposals()
             throw e
         } catch (_: TexUnsupportedOnKSException) {
-            dropQuote(quote, swapRepository, isQuoteScreenOpen)
+            dropQuote(swapRepository)
             val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
-            navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
+            navigationRouter.showFailure(TEXUnsupportedArgs(isLedger = isLedger), isQuoteScreenOpen)
             SwapProposalOutcome.Failed
         } catch (_: InsufficientFundsException) {
-            dropQuote(quote, swapRepository, isQuoteScreenOpen)
-            navigationRouter.forward(InsufficientFundsArgs)
+            dropQuote(swapRepository)
+            navigationRouter.showFailure(InsufficientFundsArgs, isQuoteScreenOpen)
             SwapProposalOutcome.Failed
         } catch (e: Exception) {
-            dropQuote(quote, swapRepository, isQuoteScreenOpen)
+            dropQuote(swapRepository)
             if (e.isProposalTooLarge()) {
                 navigateToTooManyNotes.outcomeFor(quote, isQuoteScreenOpen)
             } else {
-                navigateToErrorUseCase(ErrorArgs.General(e))
+                navigateToErrorUseCase(ErrorArgs.General(e)) { showFailure(it, isQuoteScreenOpen) }
                 SwapProposalOutcome.Failed
             }
         }
     }
 
-    private fun dropQuote(quote: SwapQuote, swapRepository: SwapRepository, isQuoteScreenOpen: Boolean) {
+    private fun dropQuote(swapRepository: SwapRepository) {
         swapRepository.clearQuote()
         clearProposals()
-        if (isQuoteScreenOpen) {
-            navigationRouter.backTo(if (quote.mode == EXACT_OUTPUT) PayArgs::class else SwapArgs::class)
-        }
     }
 
     /** Drops the proposal of every account type, so no proposal of an earlier quote can be submitted. */
@@ -280,19 +277,32 @@ class CreateSwapProposalUseCase(
         }
 }
 
+/** Shows the failure [route], in place of the quote screen when it is open, in one navigation command. */
+private fun NavigationRouter.showFailure(route: Any, isQuoteScreenOpen: Boolean) =
+    if (isQuoteScreenOpen) replaceFrom(SwapQuoteArgs::class, route) else forward(route)
+
 /**
  * Shows the too-many-notes destination for [quote]'s deposit and returns how it ended. Under the open quote screen
- * of a swap, which is closing, the swap form shows it instead ([NavigateToTooManyNotesUseCase.requestOnSwapForm]).
+ * of a swap, which is closing, the swap form shows it instead ([NavigateToTooManyNotesUseCase.requestOnSwapForm]);
+ * under that of a payment, it replaces the quote screen.
  */
 private suspend fun NavigateToTooManyNotesUseCase.outcomeFor(
     quote: SwapQuote,
     isQuoteScreenOpen: Boolean
 ): SwapProposalOutcome =
-    if (isQuoteScreenOpen && quote.mode != EXACT_OUTPUT) {
-        requestOnSwapForm()
-        SwapProposalOutcome.Failed
-    } else {
-        SwapProposalOutcome.TooManyNotes(this())
+    when {
+        !isQuoteScreenOpen -> {
+            SwapProposalOutcome.TooManyNotes(this())
+        }
+
+        quote.mode == EXACT_OUTPUT -> {
+            SwapProposalOutcome.TooManyNotes(replacingQuote())
+        }
+
+        else -> {
+            requestOnSwapForm()
+            SwapProposalOutcome.Failed
+        }
     }
 
 private fun BigDecimal.toExactQuoteZatoshi(): Zatoshi =

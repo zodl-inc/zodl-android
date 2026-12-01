@@ -58,13 +58,12 @@ import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import co.electriccoin.zcash.ui.screen.balances.spendable.SpendableBalanceArgs
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -203,8 +202,8 @@ internal class SwapVM(
 
     init {
         viewModelScope.launch {
-            navigateToTooManyNotes.swapFormRequests.collect {
-                if (navigateToTooManyNotes() == TooManyNotesOutcome.OK) onTooManyNotesOk()
+            navigateToTooManyNotes.swapFormRequests.collectLatest { args ->
+                if (navigateToTooManyNotes.replacingQuote(args) == TooManyNotesOutcome.OK) onTooManyNotesOk()
             }
         }
         viewModelScope.launch {

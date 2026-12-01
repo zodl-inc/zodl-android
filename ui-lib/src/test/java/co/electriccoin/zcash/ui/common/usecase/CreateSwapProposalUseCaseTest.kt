@@ -29,15 +29,16 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
-import co.electriccoin.zcash.ui.screen.pay.PayArgs
-import co.electriccoin.zcash.ui.screen.swap.SwapArgs
+import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -123,6 +124,7 @@ class CreateSwapProposalUseCaseTest {
     private val navigateToTooManyNotes =
         mockk<NavigateToTooManyNotesUseCase> {
             coEvery { this@mockk() } returns TooManyNotesOutcome.OK
+            coEvery { replacingQuote(any()) } returns TooManyNotesOutcome.DISMISSED
             every { requestOnSwapForm() } returns Unit
         }
 
@@ -196,12 +198,12 @@ class CreateSwapProposalUseCaseTest {
         }
 
     /**
-     * A build failing under the open quote screen, as after picking another provider, drops the quote and closes
-     * the quote screen back to the swap form before the failure is shown, so no quote screen without a quote is
-     * left waiting behind the failure dialog.
+     * A build failing under the open quote screen, as after picking another provider, drops the quote and replaces
+     * the quote screen by the failure in one command, so no quote screen without a quote is left waiting behind the
+     * failure and no second command can be dropped between closing it and showing the failure.
      */
     @Test
-    fun aFailureUnderTheOpenQuoteScreenClosesItBeforeTheFailureIsShown() =
+    fun aFailureUnderTheOpenQuoteScreenReplacesItByTheFailure() =
         runBlocking {
             val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
@@ -212,14 +214,18 @@ class CreateSwapProposalUseCaseTest {
 
             coVerifyOrder {
                 swapRepository.clearQuote()
-                navigationRouter.backTo(SwapArgs::class)
-                navigationRouter.forward(InsufficientFundsArgs)
+                navigationRouter.replaceFrom(SwapQuoteArgs::class, InsufficientFundsArgs)
             }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
         }
 
-    /** The quote screen of a swap paying an exact output was opened from the pay form, so it closes back to it. */
+    /**
+     * The quote screen of a swap paying an exact output was opened from the pay form, and the error replaces it in one
+     * command, so it closes back to that form.
+     */
     @Test
-    fun aFailedExactOutputBuildUnderTheOpenQuoteScreenClosesBackToThePayForm() =
+    fun aFailedExactOutputBuildUnderTheOpenQuoteScreenReplacesItByTheError() =
         runBlocking {
             val useCase = useCase(spendable<ZodlAccount>())
             val exactOutput =
@@ -240,9 +246,12 @@ class CreateSwapProposalUseCaseTest {
 
             assertFalse(useCase(exactOutput, mockk(relaxed = true), isQuoteScreenOpen = true))
 
-            verify(exactly = 1) { navigationRouter.backTo(PayArgs::class) }
-            verify(exactly = 0) { navigationRouter.backTo(SwapArgs::class) }
-            verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
+            verify(exactly = 1) { navigateToErrorUseCase(any(), capture(navigate)) }
+            navigate.captured(navigationRouter, ErrorDialog)
+            verify(exactly = 1) { navigationRouter.replaceFrom(SwapQuoteArgs::class, ErrorDialog) }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
         }
 
     /**
@@ -261,6 +270,7 @@ class CreateSwapProposalUseCaseTest {
 
             coVerify(exactly = 1) { swapRepository.clearQuote() }
             verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
             verify(exactly = 1) { navigationRouter.forward(InsufficientFundsArgs) }
         }
 
@@ -277,7 +287,7 @@ class CreateSwapProposalUseCaseTest {
 
             assertTrue(useCase.isBuilt(quote))
             coVerify(exactly = 0) { swapRepository.clearQuote() }
-            verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
         }
 
     /**
@@ -422,8 +432,9 @@ class CreateSwapProposalUseCaseTest {
         }
 
     /**
-     * Under the open quote screen, after a provider switch, the quote screen closes back to the swap form and the
-     * sheet is handed to that form instead of being awaited by the closing screen.
+     * Under the open quote screen, after a provider switch, the sheet is handed to the swap form, which replaces the
+     * quote screen by it, instead of being awaited by the closing screen; the build itself navigates nowhere, so no
+     * command of its own can race the form's.
      */
     @Test
     fun aDepositOverTheSizeBoundAfterAProviderSwitchIsHandedToTheSwapForm() =
@@ -437,12 +448,43 @@ class CreateSwapProposalUseCaseTest {
             val outcome = useCase.build(memoNoteQuote, mockk(relaxed = true), isQuoteScreenOpen = true)
 
             assertEquals(SwapProposalOutcome.Failed, outcome)
-            coVerifyOrder {
-                navigationRouter.backTo(SwapArgs::class)
-                navigateToTooManyNotes.requestOnSwapForm()
-            }
+            verify(exactly = 1) { navigateToTooManyNotes.requestOnSwapForm() }
             coVerify(exactly = 0) { navigateToTooManyNotes() }
+            coVerify(exactly = 0) { navigateToTooManyNotes.replacingQuote(any()) }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
             verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
+        }
+
+    /** Under the open quote screen of a payment, which has no swap form underneath, the sheet replaces it directly. */
+    @Test
+    fun anExactOutputDepositOverTheSizeBoundAfterAProviderSwitchReplacesTheQuoteScreen() =
+        runBlocking {
+            val useCase = useCase(spendable<ZodlAccount>())
+            val exactOutput =
+                FakeSwapQuote(
+                    originAsset = SwapAssetTestFixture.zecAsset(),
+                    destinationAsset = SwapAssetTestFixture.asset(),
+                    mode = SwapMode.EXACT_OUTPUT,
+                    amountIn = BigDecimal("100"),
+                    amountInFormatted = BigDecimal.ONE,
+                    amountOutFormatted = BigDecimal.ONE,
+                    depositAddress = "deposit",
+                    destinationAddress = "destination",
+                    refundAddress = "refund",
+                    provider = SwapProvider.NEAR
+                )
+            coEvery { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+
+            val outcome = useCase.build(exactOutput, mockk(relaxed = true), isQuoteScreenOpen = true)
+
+            assertEquals(SwapProposalOutcome.TooManyNotes(TooManyNotesOutcome.DISMISSED), outcome)
+            coVerify(exactly = 1) { navigateToTooManyNotes.replacingQuote(any()) }
+            verify(exactly = 0) { navigateToTooManyNotes.requestOnSwapForm() }
+            verify(exactly = 0) { navigationRouter.backTo(any()) }
         }
 
     /** NEAR's single-send deposit over the size bound ends on the same sheet. */

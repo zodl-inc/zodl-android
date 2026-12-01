@@ -37,6 +37,7 @@ import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -113,11 +114,12 @@ internal fun swapVmHarness(
         }
 
     val getMaxSendAmount = mockk<GetMaxSendAmountUseCase>()
-    val swapFormTooManyNotesRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val swapFormTooManyNotesRequests = MutableSharedFlow<TooManyNotesArgs>(extraBufferCapacity = 1)
     val navigateToTooManyNotes =
         mockk<NavigateToTooManyNotesUseCase> {
             every { swapFormRequests } returns swapFormTooManyNotesRequests
             coEvery { this@mockk() } returns TooManyNotesOutcome.DISMISSED
+            coEvery { replacingQuote(any()) } returns TooManyNotesOutcome.DISMISSED
         }
 
     val harness =
@@ -186,7 +188,7 @@ internal fun swapVmHarness(
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SwapVmHarness(
     val getMaxSendAmount: GetMaxSendAmountUseCase,
-    val swapFormTooManyNotesRequests: MutableSharedFlow<Unit>,
+    val swapFormTooManyNotesRequests: MutableSharedFlow<TooManyNotesArgs>,
     val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
     val accountFlow: MutableStateFlow<WalletAccount?>,
     val quoteFlow: MutableStateFlow<SwapQuoteData?>,
