@@ -947,7 +947,7 @@
     <string name="swapAndPay_cancelPayment">Cancel payment</string>
     <string name="swapAndPay_editPayment">Edit payment</string>
     <string name="swapAndPay_editSwap">Edit swap</string>
-    <string name="swapAndPay_swapNow">Swap Now</string>
+    <string name="swapAndPay_swapNow">Swap</string>
     <string name="swapAndPay_breakdown">Breakdown</string>
     <string name="swapAndPay_comparison">Comparison</string>
     <string name="swapAndPay_provider">Provider</string>

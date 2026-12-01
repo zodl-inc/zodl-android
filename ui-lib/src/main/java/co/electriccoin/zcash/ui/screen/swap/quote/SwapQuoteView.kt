@@ -3,6 +3,12 @@
 package co.electriccoin.zcash.ui.screen.swap.quote
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -169,6 +176,16 @@ private fun Error(
 
 private enum class SwapQuoteTab { BREAKDOWN, COMPARISON }
 
+/**
+ * The tab switch keeps AnimatedContent's default fade and scale, but does not clip its content, so the selected
+ * provider row's ring, drawn just outside the row, is never cut off.
+ */
+private const val TAB_FADE_IN_MILLIS = 220
+
+private const val TAB_FADE_OUT_MILLIS = 90
+
+private const val TAB_INITIAL_SCALE = 0.92f
+
 @Suppress("MagicNumber", "LongMethod")
 @Composable
 private fun Success(
@@ -199,7 +216,7 @@ private fun Success(
                             from = state.from,
                             to = state.to
                         ),
-                    color = ZashiColors.Surfaces.bgPrimary
+                    color = ZashiColors.Utility.Gray.utilityGray50
                 )
             }
 
@@ -226,7 +243,16 @@ private fun Success(
                 Spacer(24.dp)
                 AnimatedContent(
                     targetState = tab,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
+                        (
+                            fadeIn(tween(TAB_FADE_IN_MILLIS, delayMillis = TAB_FADE_OUT_MILLIS)) +
+                                scaleIn(
+                                    animationSpec = tween(TAB_FADE_IN_MILLIS, delayMillis = TAB_FADE_OUT_MILLIS),
+                                    initialScale = TAB_INITIAL_SCALE
+                                )
+                        ).togetherWith(fadeOut(tween(TAB_FADE_OUT_MILLIS))) using SizeTransform(clip = false)
+                    }
                 ) { targetTab ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         when (targetTab) {
@@ -321,7 +347,7 @@ private fun ColumnScope.BreakdownContent(state: SwapQuoteState.Success) {
 @Suppress("MagicNumber")
 @Composable
 private fun ComparisonContent(state: SwapQuoteComparisonState) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = state.providerHeader.getValue(),

@@ -157,7 +157,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
                 rotateIcon = false,
                 providerIcon = imageRes(R.drawable.ic_provider_near),
                 infoText = stringRes("Total amount includes max slippage of 0.5%."),
-                title = stringRes("Swap now"),
+                title = stringRes("Swap"),
                 comparison = comparison
             )
 
