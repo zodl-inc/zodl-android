@@ -284,12 +284,13 @@ val viewModelModule =
         viewModelOf(::RedeemGiftVM)
         viewModelOf(::SelectSwapABRecipientVM)
         viewModel { (args: SwapBlockchainPickerArgs) ->
+            val nearRepository = get<SwapRepository>(named(SwapProvider.NEAR))
             SwapBlockchainPickerVM(
-                getCuratedSwapAssets = get { parametersOf(get<SwapRepository>()) },
+                getCuratedSwapAssets = get { parametersOf(nearRepository) },
                 args = args,
                 navigateToSelectSwapBlockchain = get(),
                 filterSwapBlockchains = get(),
-                swapRepository = get(),
+                swapRepository = nearRepository,
                 ensureSwapAssetsLoaded = get(),
             )
         }

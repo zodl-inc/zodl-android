@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedExcep
 import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
 import co.electriccoin.zcash.ui.common.datasource.SwapAddressRejectedException
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
+import co.electriccoin.zcash.ui.common.datasource.SwapQuoteTimeoutException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
@@ -190,7 +191,8 @@ class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
  * A [GiftCardAddressNotAllowedException] wins over every success: the address is rejected as such, so another
  * provider's quote for it must never be selected. Without a success, a quote rejected as a
  * [SwapQuoteMismatchException] is reported ahead of any other error so the mismatch sheet shows, then an error the
- * user can act on ([isActionableQuoteError]) ahead of a generic one, whatever the order the sources answered in.
+ * user can act on ([isActionableQuoteError]) ahead of a generic one, and a source's own error ahead of a
+ * [SwapQuoteTimeoutException] the aggregator settled a slow source with, whatever the order the sources answered in.
  */
 internal fun selectSwapQuote(quotes: List<SwapQuoteData>?, selected: SwapProvider?): SwapQuoteData? =
     when {
@@ -217,6 +219,7 @@ private fun selectSettledSwapQuote(quotes: List<SwapQuoteData>, selected: SwapPr
         else -> {
             errors.firstOrNull { it.exception is SwapQuoteMismatchException }
                 ?: errors.firstOrNull { it.exception.isActionableQuoteError() }
+                ?: errors.firstOrNull { it.exception !is SwapQuoteTimeoutException }
                 ?: errors.firstOrNull()
         }
     }

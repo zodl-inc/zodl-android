@@ -20,7 +20,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * How [SwapAggregatorRepositoryImpl.assets] merges the sources' catalogs: which provider assets become one
@@ -112,33 +111,45 @@ class SwapAggregatorAssetsTest {
         }
 
     /**
-     * Cold start: NEAR hydrated its cache (no prices) and its live load failed, Maya loaded live. Maya's catalog is
-     * offered without NEAR's error, every asset is priced and quotable, and NEAR's unpriced assets are left out.
+     * Cold start: NEAR hydrated its cache (no prices) and its live load failed, Maya loaded live. As on NEAR alone,
+     * NEAR's error is carried so the form shows its retry, and NEAR's cached assets stay listed, so a NEAR-only asset
+     * is not dropped; Maya's live assets are merged in next to them.
      */
     @Test
-    fun aFailedCachedNearNeverHidesMayasLiveCatalog() =
+    fun aFailedCachedNearKeepsItsErrorAndAssetsNextToMayasLiveCatalog() =
         runTest {
+            val failure = IllegalStateException("near")
+            val nearEth = nearAsset(tokenTicker = "eth", chainTicker = "eth", price = null)
             near.assets.value =
                 SwapAssetsData(
-                    data = listOf(unpriced(nearBtc), nearAsset(tokenTicker = "eth", chainTicker = "eth", price = null)),
+                    data = listOf(unpriced(nearBtc), nearEth),
                     zecAsset = nearZec(price = null),
-                    error = IllegalStateException("near")
+                    error = failure
                 )
             maya.assets.value = SwapAssetsData(data = listOf(mayaBtc), zecAsset = mayaZec)
 
             val merged = aggregator.assets.first { it.data != null && !it.isLoading }
 
-            assertNull(merged.error)
-            assertEquals(listOf(listOf<SwapAsset>(mayaBtc)), merged.data?.map { (it as CompositeSwapAsset).assets })
-            assertTrue(merged.data.orEmpty().all { it.usdPrice == mayaBtc.usdPrice })
+            assertEquals(failure, merged.error)
+            assertEquals(
+                listOf(listOf(unpriced(nearBtc), mayaBtc), listOf(nearEth)),
+                merged.data?.map { (it as CompositeSwapAsset).assets }
+            )
             assertEquals(mayaZec.usdPrice, merged.zecAsset?.usdPrice)
-            assertTrue(merged.hasUsableLivePrices)
+        }
 
-            val btc = merged.data.orEmpty().single()
-            aggregator.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, btc, TWO)
+    /** NEAR's error is carried even while another source is still loading, as it shows on NEAR alone. */
+    @Test
+    fun nearsErrorIsCarriedWhileAnotherSourceStillLoads() =
+        runTest {
+            val failure = IllegalStateException("near")
+            near.assets.value = SwapAssetsData(data = listOf(unpriced(nearBtc)), error = failure)
+            maya.assets.value = SwapAssetsData(isLoading = true)
 
-            assertEquals(listOf<SwapAsset>(mayaBtc), maya.requestedAssets)
-            assertEquals(emptyList<SwapAsset>(), near.requestedAssets)
+            val merged = aggregator.assets.first { it.data != null }
+
+            assertEquals(failure, merged.error)
+            assertEquals(listOf(listOf(unpriced(nearBtc))), merged.data?.map { (it as CompositeSwapAsset).assets })
         }
 
     /** While NEAR still loads from its cache, a composite and the ZEC take their prices from Maya's live assets. */
@@ -366,7 +377,6 @@ class SwapAggregatorAssetsTest {
         }
 
     private companion object {
-        val TWO = BigDecimal("2")
         val THIRTY = BigDecimal("30")
         const val ARB_USDC = "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831"
         const val ARB_BRIDGED_USDC = "ARB.USDC-0XFF970A61A04B1CA14834A43F5DE4533EBDDB5CC8"

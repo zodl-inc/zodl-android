@@ -294,7 +294,7 @@ val useCaseModule =
         factoryOf(::OptInExchangeRateAndTorUseCase)
         factoryOf(::SetAppearanceModeUseCase)
         factoryOf(::NavigateToSwapUseCase)
-        factoryOf(::EnsureSwapAssetsLoadedUseCase)
+        factory { EnsureSwapAssetsLoadedUseCase(swapRepository = get(named(SwapProvider.NEAR))) }
         factoryOf(::FilterSwapAssetsUseCase)
         factoryOf(::FilterSwapBlockchainsUseCase)
         factoryOf(::NavigateToSwapInfoUseCase)

@@ -214,12 +214,12 @@ class SwapAggregatorRepositoryImpl(
     }
 
     /**
-     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources offered a quote, settles each
-     * one still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
-     * keeps waiting for whichever source answers first, and the watcher ends once no source is loading. The
-     * timeout is applied only while the round it was started for is still current, and only to a source still
-     * loading when re-read after the quote was offered: the combined snapshot can lag a source that settled in the
-     * meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after it.
+     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources settled, with a quote or with
+     * an error, settles each one still loading as a [SwapQuoteTimeoutException] and cancels its request, so neither
+     * a quote nor an error waits on a hung source. Before any source settled the round keeps waiting for whichever
+     * answers first. The timeout is applied only while the round it was started for is still current, and only to a
+     * source still loading when re-read after another settled: the combined snapshot can lag a source that settled
+     * in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after it.
      */
     private fun watchSlowSources(mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
@@ -227,12 +227,8 @@ class SwapAggregatorRepositoryImpl(
         slowSourceJob =
             scope.launch {
                 delay(SLOW_PROVIDER_TIMEOUT_SECONDS.seconds)
-                val offered =
-                    combine(requested.map { index -> sources[index].quote }) { it.toList() }
-                        .first { results ->
-                            results.any { it is SwapQuoteData.Success } || results.none { it == SwapQuoteData.Loading }
-                        }
-                if (offered.none { it is SwapQuoteData.Success }) return@launch
+                combine(requested.map { index -> sources[index].quote }) { it.toList() }
+                    .first { results -> results.any { it is SwapQuoteData.Success || it is SwapQuoteData.Error } }
                 val results = requested.map { index -> sources[index].quote.first() }
                 synchronized(roundLock) {
                     if (round != watchedRound) return@launch
@@ -295,14 +291,20 @@ class SwapAggregatorRepositoryImpl(
     /**
      * Merges whatever every source has loaded so far: a source still loading or without data never holds the
      * others back, and the merged snapshot is loading while any source is. A source's ZEC that is a composite of
-     * its providers' ZEC assets is unpacked, so the merged ZEC holds one sub-asset per provider. Once nothing is
-     * loading, an error is kept only when the merged data has no usable live prices (the MOB-1923 rule each provider
-     * catalog applies on its own), so a failed provider never hides another provider's live catalog but the user
-     * can still retry when nothing usable loaded; a source that failed that way lists only its priced assets next to
-     * a live one (see [withoutStaleUnpricedAssets]), so nothing it can't quote is offered.
+     * its providers' ZEC assets is unpacked, so the merged ZEC holds one sub-asset per provider.
+     *
+     * NEAR's catalog keeps the behaviour it has on its own: its assets are listed as they are, and its error is
+     * always carried, so the form shows it with its retry. Any other source's error is kept, once nothing is loading,
+     * only when the merged data has no usable live prices (the MOB-1923 rule each provider catalog applies on its
+     * own), and a source that failed that way lists only its priced assets next to a live one (see
+     * [withoutStaleUnpricedAssets]), so nothing it can't quote is offered.
      */
     private fun mergeAssets(snapshots: List<SwapAssetsData>): SwapAssetsData {
-        val active = snapshots.withoutStaleUnpricedAssets()
+        val nearIndex = sources.indexOfFirst { SwapProvider.NEAR in it.providers }
+        val active =
+            snapshots.withoutStaleUnpricedAssets().mapIndexed { index, snapshot ->
+                if (index == nearIndex) snapshots[index] else snapshot
+            }
         val withData = active.filter { it.data != null }
         val merged =
             if (withData.isEmpty()) {
@@ -321,7 +323,10 @@ class SwapAggregatorRepositoryImpl(
             data = merged,
             zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
             isLoading = active.any { it.isLoading },
-        ).withErrorOf(active)
+        ).withErrorOf(active).let { merged ->
+            val nearError = snapshots.getOrNull(nearIndex)?.error
+            if (nearError == null) merged else merged.copy(error = nearError)
+        }
     }
 
     /**
