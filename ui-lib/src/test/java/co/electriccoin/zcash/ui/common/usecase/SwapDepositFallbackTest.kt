@@ -321,6 +321,26 @@ class SwapDepositFallbackTest {
             verify(exactly = 0) { navigateToError(any(), any()) }
         }
 
+    /**
+     * NEAR offered the only quote and SwapKit answered with an error. NEAR's deposit cannot be built: NEAR's quote
+     * is not dropped, so up to the moment the failure clears the quote the screen still shows NEAR's quote, never
+     * SwapKit's error, and the failure then shows.
+     */
+    @Test
+    fun theOnlyQuoteFailingNeverExposesAnotherProvidersError() =
+        runBlocking {
+            near.quoteFlow.value = SwapQuoteData.Success(nearQuote)
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+            givenBuildFails(SwapProvider.NEAR, InsufficientFundsException())
+            val shownBeforeClear = QuoteShownBeforeClear(aggregator)
+
+            assertEquals(SwapProposalOutcome.Failed, useCase(shownBeforeClear).build(nearQuote))
+
+            assertEquals(SwapQuoteData.Success(nearQuote), shownBeforeClear.shown)
+            assertNull(aggregator.quote.first())
+            verify(exactly = 1) { navigationRouter.forward(InsufficientFundsArgs) }
+        }
+
     /** With no priority failure, the failure of the last quote tried shows, once. */
     @Test
     fun anyOtherFailureShowsTheLastOneOnceNoQuoteCanBeBuilt() =
@@ -475,5 +495,18 @@ private class NewRoundOnSecondReadAfterClear(
     override fun clearQuote() {
         delegate.clearQuote()
         readsUntilNewRound = 1
+    }
+}
+
+/** [delegate], recording the quote selected right before [clearQuote] clears it. */
+private class QuoteShownBeforeClear(
+    private val delegate: SwapAggregatorRepositoryImpl
+) : SwapAggregatorRepository by delegate {
+    var shown: SwapQuoteData? = null
+        private set
+
+    override fun clearQuote() {
+        shown = runBlocking { delegate.quote.first() }
+        delegate.clearQuote()
     }
 }

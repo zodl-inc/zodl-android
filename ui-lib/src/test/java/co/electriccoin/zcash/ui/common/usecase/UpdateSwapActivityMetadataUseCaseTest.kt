@@ -162,7 +162,9 @@ class UpdateSwapActivityMetadataUseCaseTest {
     private companion object {
         const val TIMEOUT_MS = 5_000L
         const val SETTLE_MS = 300L
-        const val NANOS_PER_MS = 1_000_000L
-        const val MIN_RECHECK_GAP_MS = 500L
     }
 }
+
+private const val NANOS_PER_MS = 1_000_000L
+
+private const val MIN_RECHECK_GAP_MS = 500L

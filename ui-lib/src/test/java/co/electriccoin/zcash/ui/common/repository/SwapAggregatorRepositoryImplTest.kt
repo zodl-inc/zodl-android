@@ -146,6 +146,18 @@ class SwapAggregatorRepositoryImplTest {
             assertEquals(SwapProvider.NEAR, settled.quote.provider)
         }
 
+    /** The last quote of a round is never dropped, so no fallback leaves another provider's error selected. */
+    @Test
+    fun theLastQuoteOfARoundIsNotDropped() =
+        runTest {
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+
+            assertEquals(false, aggregator.dropQuote(SwapProvider.NEAR, aggregator.round))
+            val settled = assertIs<SwapQuoteData.Success>(aggregator.quote.first())
+            assertEquals(SwapProvider.NEAR, settled.quote.provider)
+        }
+
     /** A drop for a round that has ended changes nothing, and a new round lists every provider's quote again. */
     @Test
     fun aDropForAnEndedRoundIsIgnoredAndANewRoundForgetsTheDrops() =

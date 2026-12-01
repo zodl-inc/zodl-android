@@ -59,9 +59,10 @@ interface SwapAggregatorRepository : SwapRepository {
     /**
      * Drops [provider]'s quote from [round] while that round is current, because its deposit could not be built:
      * [quotes] no longer lists it, [quote] selects the best remaining one, and a selection of [provider] is reset.
-     * Returns whether the quote was dropped: false once another round started, or when [provider] has no quote in
-     * the round (it never answered with one, or it was dropped already), so a fallback chain ends instead of trying
-     * the failing provider again.
+     * Returns whether the quote was dropped: false once another round started, when [provider] has no quote in the
+     * round (it never answered with one, or it was dropped already), so a fallback chain ends instead of trying the
+     * failing provider again, and when no other provider has a quote in the round, so the last quote is never dropped
+     * and [quote] never falls back to another provider's error while the failure is shown.
      */
     suspend fun dropQuote(provider: SwapProvider, round: Long): Boolean
 }
@@ -152,9 +153,15 @@ class SwapAggregatorRepositoryImpl(
      * from an earlier round is never dropped from a later one.
      */
     override suspend fun dropQuote(provider: SwapProvider, round: Long): Boolean {
-        val hasQuote = quotes.first().orEmpty().any { it is SwapQuoteData.Success && it.quote.provider == provider }
+        val quoted =
+            quotes
+                .first()
+                .orEmpty()
+                .filterIsInstance<SwapQuoteData.Success>()
+                .map { it.quote.provider }
+        val hasNextQuote = provider in quoted && quoted.any { it != provider }
         return synchronized(roundLock) {
-            val isDropped = hasQuote && round == currentRound && provider !in droppedProviders.value
+            val isDropped = hasNextQuote && round == currentRound && provider !in droppedProviders.value
             if (isDropped) {
                 droppedProviders.update { it + provider }
                 selectedProvider.update { selected -> selected.takeUnless { it == provider } }
