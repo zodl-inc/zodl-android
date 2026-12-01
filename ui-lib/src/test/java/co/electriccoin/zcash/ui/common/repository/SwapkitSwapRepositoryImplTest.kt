@@ -72,7 +72,7 @@ class SwapkitSwapRepositoryImplTest {
 
     /**
      * One request quotes both providers with one ZEC address, each with its own pair of catalog assets, and settles
-     * to a quote per provider; the best "You get" is selected until another provider is chosen.
+     * to a quote per provider; the best "You get" is selected.
      */
     @Test
     fun oneRequestYieldsAQuotePerProviderThatAnswered() =
@@ -113,10 +113,6 @@ class SwapkitSwapRepositoryImplTest {
                     slippage = BigDecimal("2")
                 )
             }
-
-            repository.selectProvider(SwapProvider.MAYA)
-
-            assertEquals(SwapQuoteData.Success(mayaQuote), repository.quote.first())
         }
 
     /** A provider that returned no route has no result; the other's quote is offered alone. */

@@ -152,6 +152,13 @@ data class SwapAssetsData(
         get() =
             data?.any { asset -> asset.usdPrice?.let { it > BigDecimal.ZERO } == true } == true &&
                 zecAsset?.usdPrice?.let { it > BigDecimal.ZERO } == true
+
+    /**
+     * This merge of [snapshots] with the first of their errors once nothing is loading and no usable live prices
+     * loaded (the MOB-1923 rule each catalog applies on its own), else without one.
+     */
+    internal fun withErrorOf(snapshots: List<SwapAssetsData>): SwapAssetsData =
+        copy(error = snapshots.firstNotNullOfOrNull { it.error }.takeIf { !isLoading && !hasUsableLivePrices })
 }
 
 /**

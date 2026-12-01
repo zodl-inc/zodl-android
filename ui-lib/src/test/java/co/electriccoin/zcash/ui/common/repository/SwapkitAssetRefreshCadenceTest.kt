@@ -18,8 +18,8 @@ import java.math.BigDecimal
 import kotlin.test.Test
 
 /**
- * The SwapKit catalogs refresh every [SWAPKIT_ASSET_REFRESH_INTERVAL] instead of NEAR's 30 s, so the shared SwapKit
- * key is not asked for prices twice a minute per install.
+ * The SwapKit catalogs refresh every 60 s instead of NEAR's 30 s, so the shared SwapKit key is not asked for prices
+ * twice a minute per install.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SwapkitAssetRefreshCadenceTest {

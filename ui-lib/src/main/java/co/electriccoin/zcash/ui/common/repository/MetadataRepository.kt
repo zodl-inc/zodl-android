@@ -285,12 +285,7 @@ class MetadataRepositoryImpl(
                 val swaps = accountMetadata.swaps.swapIds
                 val swapMetadata =
                     swaps.find { it.depositTxId == txId }
-                        ?: depositAddress?.let { address ->
-                            swaps.find {
-                                it.depositAddress == address &&
-                                    !SwapProvider.from(it.provider).isDepositAddressShared
-                            }
-                        }
+                        ?: depositAddress?.let { address -> swaps.find { it.isUnsharedDepositTo(address) } }
                 TransactionMetadata(
                     isBookmarked = accountMetadata.bookmarked.find { it.txId == txId }?.isBookmarked == true,
                     isRead = accountMetadata.read.any { it == txId },
@@ -362,10 +357,7 @@ class MetadataRepositoryImpl(
                 .swaps
                 .swapIds
         return (
-            swaps.firstOrNull { it.swapKey == swapKey }
-                ?: swaps.firstOrNull {
-                    it.depositAddress == swapKey && !SwapProvider.from(it.provider).isDepositAddressShared
-                }
+            swaps.firstOrNull { it.swapKey == swapKey } ?: swaps.firstOrNull { it.isUnsharedDepositTo(swapKey) }
         )?.toBusinessObject()
     }
 
@@ -531,3 +523,10 @@ data class TransactionSwapMetadata(
     val swapKey: String
         get() = swapMetadataKey(provider = provider, depositAddress = depositAddress, depositTxId = depositTxId)
 }
+
+/**
+ * Whether this swap paid [address] and its provider gives every swap its own deposit address, so the address
+ * identifies this swap alone.
+ */
+private fun SwapMetadataV3.isUnsharedDepositTo(address: String): Boolean =
+    depositAddress == address && !SwapProvider.from(provider).isDepositAddressShared

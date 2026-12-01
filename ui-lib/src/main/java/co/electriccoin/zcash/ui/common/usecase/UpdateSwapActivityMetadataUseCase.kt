@@ -20,12 +20,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
-import java.time.Duration
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
 
 /**
  * Keeps the status of the swaps the activity list shows up to date: a displayed swap that is not terminal is
@@ -33,12 +34,12 @@ import kotlin.time.toJavaInstant
  *
  * Expired is terminal, but a provider with a memo deposit reports a swap as expired only because its deposit was
  * not seen before the quote expired, and may still execute it later. Such an expired swap is therefore checked
- * once more per app session when it is displayed, while it expired less than [EXPIRED_RECHECK_WINDOW] ago: one
+ * once more per app session when it is displayed, while it expired less than [EXPIRED_RECHECK_WINDOW_HOURS] ago: one
  * status request per recent record and session, so a late swap is corrected in the list without opening its
  * detail, and older records cost nothing.
  *
- * A NEAR swap is checked at most every [NEAR_POLL_INTERVAL], the pipeline waiting out the rest of it. A swap polled
- * with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
+ * A NEAR swap is checked at most every [NEAR_POLL_INTERVAL_SECONDS], the pipeline waiting out the rest of it. A swap
+ * polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
  * [backedOffStatusPollInterval], and one that is not due yet is set aside until it is rather than holding up the
  * pipeline, so its longer pause never delays another swap. A failed lookup leaves the swap non-terminal, so it is
  * retried at the same cadence. A swap of a provider no active source serves ([GetSwapStatusUseCase.isTracked]
@@ -108,15 +109,15 @@ class UpdateSwapActivityMetadataUseCase(
     private fun TransactionSwapMetadata.isExpiredRecheckDue(): Boolean =
         status == SwapStatus.EXPIRED &&
             SwapProvider.from(provider).isDepositAddressShared &&
-            Duration.between(deadline ?: lastUpdated, clock.now().toJavaInstant()) < EXPIRED_RECHECK_WINDOW
+            clock.now() - (deadline ?: lastUpdated).toKotlinInstant() < EXPIRED_RECHECK_WINDOW_HOURS.hours
 
-    private fun TransactionSwapMetadata.pollInterval(): kotlin.time.Duration =
-        if (isStatusPolledWithBackoff) backedOffStatusPollInterval(clock) else NEAR_POLL_INTERVAL
+    private fun TransactionSwapMetadata.pollInterval(): Duration =
+        if (isStatusPolledWithBackoff) backedOffStatusPollInterval(clock) else NEAR_POLL_INTERVAL_SECONDS.seconds
 
-    private fun killPipeline() {
+    private suspend fun killPipeline() {
         pipelineJob?.cancel()
         pipelineJob = null
-        pipelineCache.clear()
+        pipelineCacheSemaphore.withLock { pipelineCache.clear() }
     }
 
     @Suppress("MagicNumber")
@@ -204,7 +205,7 @@ class UpdateSwapActivityMetadataUseCase(
      * Sends [item] to the pipeline again once [after] has passed, unless a newer request of its swap replaced it in
      * the meantime (or the pipeline was restarted), which then carries the swap on.
      */
-    private fun setAside(item: Request, after: kotlin.time.Duration) {
+    private fun setAside(item: Request, after: Duration) {
         item.isSetAside = true
         scope.launch {
             delay(after)
@@ -226,7 +227,7 @@ class UpdateSwapActivityMetadataUseCase(
     private inner class Request(
         val swapKey: String,
         val timestamp: Instant?,
-        val pollInterval: kotlin.time.Duration,
+        val pollInterval: Duration,
         val isBackedOff: Boolean,
         val isExpiredRecheck: Boolean = false,
     ) : AutoCloseable {
@@ -243,11 +244,9 @@ class UpdateSwapActivityMetadataUseCase(
             pipelineCache.remove(this)
         }
     }
-
-    private companion object {
-        val EXPIRED_RECHECK_WINDOW: Duration = Duration.ofHours(24)
-
-        /** The shortest time between two checks of a NEAR swap. */
-        val NEAR_POLL_INTERVAL = 15.seconds
-    }
 }
+
+private const val EXPIRED_RECHECK_WINDOW_HOURS = 24
+
+/** The shortest time between two checks of a NEAR swap. */
+private const val NEAR_POLL_INTERVAL_SECONDS = 15

@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  * [CompositeSwapAsset]; a quote request goes to every source with a provider whose sub-asset the composite has, each
  * source resolving its own ZEC address; [quotes] concatenates the sources' results, one per provider that answered,
  * the better "You get" across all of them is auto-selected and [selectProvider] lets the UI override it. A source
- * still loading [SLOW_PROVIDER_TIMEOUT] into a round, once another source offered a quote, is settled as a
+ * still loading [SLOW_PROVIDER_TIMEOUT_SECONDS] into a round, once another source offered a quote, is settled as a
  * [SwapQuoteTimeoutException] so it cannot hold the offered quote back. Submission, status and support requests of
  * a swap go to the source that owns its provider. See `docs/SwapKit Spec (Maya DEX).md`.
  *
@@ -214,8 +214,8 @@ class SwapAggregatorRepositoryImpl(
     }
 
     /**
-     * Once [SLOW_PROVIDER_TIMEOUT] has passed and one of the [requested] sources offered a quote, settles each one
-     * still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
+     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources offered a quote, settles each
+     * one still loading as a [SwapQuoteTimeoutException] and cancels its request. Without an offered quote the round
      * keeps waiting for whichever source answers first, and the watcher ends once no source is loading. The
      * timeout is applied only while the round it was started for is still current, and only to a source still
      * loading when re-read after the quote was offered: the combined snapshot can lag a source that settled in the
@@ -226,7 +226,7 @@ class SwapAggregatorRepositoryImpl(
         val watchedRound = synchronized(roundLock) { round }
         slowSourceJob =
             scope.launch {
-                delay(SLOW_PROVIDER_TIMEOUT)
+                delay(SLOW_PROVIDER_TIMEOUT_SECONDS.seconds)
                 val offered =
                     combine(requested.map { index -> sources[index].quote }) { it.toList() }
                         .first { results ->
@@ -317,14 +317,11 @@ class SwapAggregatorRepositoryImpl(
             active
                 .mapNotNull { it.zecAsset }
                 .flatMap { zecAsset -> (zecAsset as? CompositeSwapAsset)?.assets ?: listOf(zecAsset) }
-        val result =
-            SwapAssetsData(
-                data = merged,
-                zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
-                isLoading = active.any { it.isLoading },
-            )
-        val isErrorShown = !result.isLoading && !result.hasUsableLivePrices
-        return result.copy(error = active.firstNotNullOfOrNull { it.error }.takeIf { isErrorShown })
+        return SwapAssetsData(
+            data = merged,
+            zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
+            isLoading = active.any { it.isLoading },
+        ).withErrorOf(active)
     }
 
     /**
@@ -377,4 +374,4 @@ class SwapAggregatorRepositoryImpl(
 }
 
 /** How long a round waits for a slow source once another source offered a quote. */
-private val SLOW_PROVIDER_TIMEOUT = 15.seconds
+private const val SLOW_PROVIDER_TIMEOUT_SECONDS = 15

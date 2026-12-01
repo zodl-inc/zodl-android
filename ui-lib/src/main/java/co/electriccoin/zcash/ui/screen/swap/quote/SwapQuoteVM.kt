@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -56,7 +57,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import kotlin.time.Clock
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -88,7 +88,7 @@ internal class SwapQuoteVM(
 
     private var confirmLoadingDelayJob: Job? = null
 
-    /** Whether the running provider selection has outlasted [CONFIRM_LOADING_DELAY], so Confirm shows loading. */
+    /** Whether the running provider selection has outlasted [CONFIRM_LOADING_DELAY_MS], so Confirm shows loading. */
     private val isSelectionSlow = MutableStateFlow(false)
 
     /** Whether a Confirm tap made during a provider selection waits for that selection to finish. */
@@ -108,7 +108,7 @@ internal class SwapQuoteVM(
             swapRepository.quote.filterNotNull(),
             swapRepository.quotes,
             observeProposal.observeNullable(),
-            observeSelectedWalletAccount.require(),
+            observeSelectedWalletAccount.require().distinctUntilChangedBy { it.sdkAccount.accountUuid to it.name },
             providerSwitch,
         ) { quote, quotes, proposal, account, switch ->
             when (quote) {
@@ -137,7 +137,7 @@ internal class SwapQuoteVM(
     /**
      * Only a proposal that pays the quote on screen is shown, and Confirm turns on only once that proposal is
      * fully built (see [CreateSwapProposalUseCase.isBuilt]): for a Keystone or Ledger account, with its PCZT.
-     * While a provider selection still builds it, Confirm keeps its normal look for [CONFIRM_LOADING_DELAY] and
+     * While a provider selection still builds it, Confirm keeps its normal look for [CONFIRM_LOADING_DELAY_MS] and
      * shows loading after that, or as soon as the user taps it (see [confirm]).
      */
     private suspend fun createState(
@@ -170,7 +170,7 @@ internal class SwapQuoteVM(
      * whose native build keeps running after its cancellation and clears the proposals when it stops, so two never
      * build proposals at once and an older selection never clears the proposal of a newer one.
      *
-     * Confirm shows loading only once selections have run without a break for [CONFIRM_LOADING_DELAY], so a quick
+     * Confirm shows loading only once selections have run without a break for [CONFIRM_LOADING_DELAY_MS], so a quick
      * rebuild never makes it flicker.
      */
     private fun onSelectProvider(provider: SwapProvider) {
@@ -181,7 +181,7 @@ internal class SwapQuoteVM(
         if (!isSelectingProvider.value) {
             confirmLoadingDelayJob =
                 viewModelScope.launch {
-                    delay(CONFIRM_LOADING_DELAY)
+                    delay(CONFIRM_LOADING_DELAY_MS.milliseconds)
                     isSelectionSlow.update { true }
                 }
         }
@@ -319,15 +319,13 @@ internal class SwapQuoteVM(
         /** A selection is running briefly and no Confirm tap waits for it: Confirm keeps its normal look. */
         QUIET,
 
-        /** A selection has run past [CONFIRM_LOADING_DELAY], or a Confirm tap waits for it. */
+        /** A selection has run past [CONFIRM_LOADING_DELAY_MS], or a Confirm tap waits for it. */
         LOADING
     }
-
-    internal companion object {
-        /** How long a provider selection may rebuild the proposal before Confirm shows loading. */
-        val CONFIRM_LOADING_DELAY: Duration = 300.milliseconds
-    }
 }
+
+/** How long a provider selection may rebuild the proposal before Confirm shows loading. */
+internal const val CONFIRM_LOADING_DELAY_MS = 300L
 
 /**
  * @param proposal the deposit proposal of [quote], or null while none that pays it exists yet.

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,8 +47,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Every provider keeps its own asset catalog and cache; [assets] lists their assets side by side, each naming its
  * provider, so the aggregator merges them with the other source's into composites. The catalogs refresh every
- * [SWAPKIT_ASSET_REFRESH_INTERVAL] rather than NEAR's 30 s, because every install shares one SwapKit API key and
- * its rate limit: each refresh reuses a provider's `/tokens` list for ten minutes and the providers refreshing
+ * [SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS] rather than NEAR's 30 s, because every install shares one SwapKit API key
+ * and its rate limit: each refresh reuses a provider's `/tokens` list for ten minutes and the providers refreshing
  * together share one `/price` call (see [SwapkitSwapDataSource.getSupportedTokens]), so the steady load is about one
  * `/price` call a minute and one `/tokens` call per provider every ten minutes. Every SwapKit-routed provider
  * sells ZEC with an exact input only, so exact-output payments and swaps into ZEC are unsupported here.
@@ -70,7 +71,7 @@ class SwapkitSwapRepositoryImpl(
                 loadTokens = { swapDataSource.getSupportedTokens(provider) },
                 swapAssetCacheProvider = swapAssetCacheProviders.getValue(provider),
                 scope = { scope },
-                refreshInterval = SWAPKIT_ASSET_REFRESH_INTERVAL
+                refreshInterval = SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS.seconds
             )
         }
 
@@ -84,12 +85,9 @@ class SwapkitSwapRepositoryImpl(
 
     private val results = MutableStateFlow<List<SwapQuoteData>?>(null)
 
-    private val selectedProvider = MutableStateFlow<SwapProvider?>(null)
-
     override val quotes: Flow<List<SwapQuoteData>?> = results
 
-    override val quote: Flow<SwapQuoteData?> =
-        combine(results, selectedProvider) { all, selected -> selectSwapQuote(all, selected) }.distinctUntilChanged()
+    override val quote: Flow<SwapQuoteData?> = results.map { selectSwapQuote(it, null) }.distinctUntilChanged()
 
     private var requestQuoteJob: Job? = null
 
@@ -101,8 +99,8 @@ class SwapkitSwapRepositoryImpl(
 
     private val requestLock = Any()
 
-    /** Not called by the aggregator, which selects across its sources itself; kept for the contract. */
-    override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
+    /** Nothing to choose: the aggregator, which selects across its sources itself, never asks a source to. */
+    override fun selectProvider(provider: SwapProvider) = Unit
 
     override fun requestRefreshAssets() = catalogs.values.forEach { it.requestRefresh() }
 
@@ -156,7 +154,6 @@ class SwapkitSwapRepositoryImpl(
             val id = ++requestId
             requestQuoteJob?.cancel()
             requestQuoteJob = null
-            selectedProvider.update { null }
             id
         }
 
@@ -299,15 +296,12 @@ private fun mergeProviderAssets(providerSnapshots: List<SwapAssetsData>): SwapAs
     val snapshots = providerSnapshots.withoutStaleUnpricedAssets()
     val withData = snapshots.mapNotNull { it.data }
     val zecAssets = snapshots.mapNotNull { it.zecAsset }
-    val merged =
-        SwapAssetsData(
-            data = if (withData.isEmpty()) null else withData.flatten(),
-            zecAsset = zecAssets.singleOrNull() ?: zecAssets.takeIf { it.isNotEmpty() }?.let(::CompositeSwapAsset),
-            isLoading = snapshots.any { it.isLoading },
-        )
-    val isErrorShown = !merged.isLoading && !merged.hasUsableLivePrices
-    return merged.copy(error = snapshots.firstNotNullOfOrNull { it.error }.takeIf { isErrorShown })
+    return SwapAssetsData(
+        data = if (withData.isEmpty()) null else withData.flatten(),
+        zecAsset = zecAssets.singleOrNull() ?: zecAssets.takeIf { it.isNotEmpty() }?.let(::CompositeSwapAsset),
+        isLoading = snapshots.any { it.isLoading },
+    ).withErrorOf(snapshots)
 }
 
 /** The pause between two periodic refreshes of a SwapKit provider's catalog, which keeps its prices current. */
-internal val SWAPKIT_ASSET_REFRESH_INTERVAL = 60.seconds
+private const val SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS = 60

@@ -19,14 +19,15 @@ internal val TransactionSwapMetadata.isStatusPolledWithBackoff: Boolean
 
 /**
  * The pause before a backed-off swap's status is asked again, by the time since its deposit was saved
- * ([TransactionSwapMetadata.lastUpdated], which status updates leave unchanged): [EARLY_POLL_INTERVAL] for the first
- * [EARLY_POLL_WINDOW], then [MIDDLE_POLL_INTERVAL] until [MIDDLE_POLL_WINDOW], then [LATE_POLL_INTERVAL].
+ * ([TransactionSwapMetadata.lastUpdated], which status updates leave unchanged): [EARLY_POLL_INTERVAL_SECONDS] for the
+ * first [EARLY_POLL_WINDOW_MINUTES], then [MIDDLE_POLL_INTERVAL_SECONDS] until [MIDDLE_POLL_WINDOW_MINUTES], then
+ * [LATE_POLL_INTERVAL_MINUTES].
  */
 internal fun backedOffStatusPollInterval(sinceDeposit: Duration): Duration =
     when {
-        sinceDeposit < EARLY_POLL_WINDOW -> EARLY_POLL_INTERVAL
-        sinceDeposit < MIDDLE_POLL_WINDOW -> MIDDLE_POLL_INTERVAL
-        else -> LATE_POLL_INTERVAL
+        sinceDeposit < EARLY_POLL_WINDOW_MINUTES.minutes -> EARLY_POLL_INTERVAL_SECONDS.seconds
+        sinceDeposit < MIDDLE_POLL_WINDOW_MINUTES.minutes -> MIDDLE_POLL_INTERVAL_SECONDS.seconds
+        else -> LATE_POLL_INTERVAL_MINUTES.minutes
     }
 
 /** [backedOffStatusPollInterval] of this swap at [clock]'s time. */
@@ -35,21 +36,21 @@ internal fun TransactionSwapMetadata.backedOffStatusPollInterval(clock: Clock): 
 
 /**
  * The pause before a status lookup that failed [consecutiveErrors] times in a row is retried: [base] doubled per
- * further failure, never more than [LATE_POLL_INTERVAL].
+ * further failure, never more than [LATE_POLL_INTERVAL_MINUTES].
  */
 internal fun statusErrorRetryDelay(base: Duration, consecutiveErrors: Int): Duration {
     val doublings = (consecutiveErrors - 1).coerceIn(0, MAX_DOUBLINGS)
-    return (base * (1 shl doublings)).coerceAtMost(LATE_POLL_INTERVAL)
+    return (base * (1 shl doublings)).coerceAtMost(LATE_POLL_INTERVAL_MINUTES.minutes)
 }
 
-private val EARLY_POLL_WINDOW = 5.minutes
+private const val EARLY_POLL_WINDOW_MINUTES = 5
 
-private val EARLY_POLL_INTERVAL = 15.seconds
+private const val EARLY_POLL_INTERVAL_SECONDS = 15
 
-private val MIDDLE_POLL_WINDOW = 30.minutes
+private const val MIDDLE_POLL_WINDOW_MINUTES = 30
 
-private val MIDDLE_POLL_INTERVAL = 60.seconds
+private const val MIDDLE_POLL_INTERVAL_SECONDS = 60
 
-private val LATE_POLL_INTERVAL = 5.minutes
+private const val LATE_POLL_INTERVAL_MINUTES = 5
 
 private const val MAX_DOUBLINGS = 10

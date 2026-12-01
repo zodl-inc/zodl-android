@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -24,16 +26,18 @@ import kotlin.time.Duration.Companion.seconds
  *
  * @param scope the scope the refresh jobs run on, read whenever one starts so a repository's test seam replacing its
  * scope after construction also applies here.
- * @param refreshInterval the pause between two periodic refreshes, [ASSET_REFRESH_INTERVAL] unless the provider's
- * API asks for less frequent calls.
+ * @param refreshInterval the pause between two periodic refreshes, [ASSET_REFRESH_INTERVAL_SECONDS] unless the
+ * provider's API asks for less frequent calls.
  */
 internal class SwapAssetCatalog(
     private val loadTokens: suspend () -> List<SwapAsset>,
     private val swapAssetCacheProvider: SwapAssetCacheProvider,
     private val scope: () -> CoroutineScope,
-    private val refreshInterval: Duration = ASSET_REFRESH_INTERVAL,
+    private val refreshInterval: Duration = ASSET_REFRESH_INTERVAL_SECONDS.seconds,
 ) {
-    val assets = MutableStateFlow(SwapAssetsData())
+    private val mutableAssets = MutableStateFlow(SwapAssetsData())
+
+    val assets: StateFlow<SwapAssetsData> = mutableAssets.asStateFlow()
 
     private var refreshSession: AssetsRefreshSession? = null
 
@@ -118,7 +122,7 @@ internal class SwapAssetCatalog(
                 it.isZCashAsset || usdPrice == null || usdPrice == BigDecimal.ZERO
             }
 
-        assets.update { it.copy(isLoading = true, error = null) }
+        mutableAssets.update { it.copy(isLoading = true, error = null) }
         try {
             val tokens = loadTokens()
             val filtered = filterSwapAssets(tokens)
@@ -130,7 +134,7 @@ internal class SwapAssetCatalog(
             } catch (e: Exception) {
                 GlobalCrashReporter.reportCaughtException(e)
             }
-            assets.update {
+            mutableAssets.update {
                 it.copy(
                     data = filtered,
                     zecAsset = zecAsset,
@@ -141,7 +145,7 @@ internal class SwapAssetCatalog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            assets.update { assets ->
+            mutableAssets.update { assets ->
                 assets.copy(
                     isLoading = false,
                     error = e.takeUnless { assets.hasUsableLivePrices }
@@ -154,7 +158,7 @@ internal class SwapAssetCatalog(
         if (assets.value.data != null) return
         val cachedAssets = swapAssetCacheProvider.get()
         if (cachedAssets.isEmpty()) return
-        assets.update {
+        mutableAssets.update {
             it.copy(
                 data = cachedAssets.filterNot(SwapAsset::isZCashAsset),
                 zecAsset = cachedAssets.find(SwapAsset::isZCashAsset),
@@ -189,11 +193,11 @@ internal class SwapAssetCatalog(
             refreshSession?.job?.cancel()
             refreshSession = null
         }
-        assets.update {
+        mutableAssets.update {
             if (it.data == null) SwapAssetsData() else it.copy(isLoading = false, error = null)
         }
     }
 }
 
 /** The default pause between two periodic catalog refreshes, NEAR's. */
-internal val ASSET_REFRESH_INTERVAL = 30.seconds
+private const val ASSET_REFRESH_INTERVAL_SECONDS = 30

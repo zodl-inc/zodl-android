@@ -24,10 +24,11 @@ import kotlin.time.Duration.Companion.seconds
  * [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey], which is the deposit address of a
  * NEAR swap and the deposit transaction id of a swap to a shared deposit address.
  *
- * A NEAR swap is polled every [POLL_INTERVAL] until its status is terminal, and polling stops at the first failed
- * lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled every
- * [POLL_INTERVAL] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows its error and
- * is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the error.
+ * A NEAR swap is polled every [POLL_INTERVAL_SECONDS] until its status is terminal, and polling stops at the first
+ * failed lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled
+ * every [POLL_INTERVAL_SECONDS] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows
+ * its error and is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the
+ * error.
  *
  * A swap of a provider no active source serves ([isTracked] false), such as a record left by a provider that is
  * switched off, is never polled: its saved metadata is emitted with its saved status as
@@ -110,7 +111,7 @@ class GetSwapStatusUseCase(
                         if (isBackedOff) {
                             backedOffDelay(expectedMetadata, consecutiveErrors)
                         } else {
-                            POLL_INTERVAL
+                            POLL_INTERVAL_SECONDS.seconds
                         }
                     )
                 }
@@ -119,18 +120,16 @@ class GetSwapStatusUseCase(
             awaitClose()
         }
 
-    private fun backedOffDelay(swapMetadata: TransactionSwapMetadata, consecutiveErrors: Int): Duration {
-        val interval = maxOf(POLL_INTERVAL, swapMetadata.backedOffStatusPollInterval(clock))
-        return if (consecutiveErrors > 0) {
-            maxOf(interval, statusErrorRetryDelay(POLL_INTERVAL, consecutiveErrors))
-        } else {
-            interval
-        }
-    }
+    private fun backedOffDelay(swapMetadata: TransactionSwapMetadata, consecutiveErrors: Int): Duration =
+        maxOf(
+            POLL_INTERVAL_SECONDS.seconds,
+            swapMetadata.backedOffStatusPollInterval(clock),
+            statusErrorRetryDelay(POLL_INTERVAL_SECONDS.seconds, consecutiveErrors)
+        )
 }
 
 /** How often the transaction detail asks a swap's status again; see [GetSwapStatusUseCase]. */
-private val POLL_INTERVAL = 30.seconds
+private const val POLL_INTERVAL_SECONDS = 30
 
 /**
  * @param metadata the persisted swap the status belongs to, once it was found: it names the provider and the

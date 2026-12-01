@@ -53,9 +53,9 @@ import kotlin.time.toKotlinInstant
  * [configs]. One instance serves them all.
  *
  * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price` for one provider. The provider's token
- *   list is reused for [TOKEN_LIST_TTL], and one `/price` batch names the offered identifiers of every provider
- *   whose list has loaded and serves them all for [PRICE_BATCH_TTL], so the providers' catalogs refreshing in the
- *   same cycle share one `/price` call (see [loadPrices]). A failed call is never reused.
+ *   list is reused for [TOKEN_LIST_TTL_MINUTES], and one `/price` batch names the offered identifiers of every
+ *   provider whose list has loaded and serves them all for [PRICE_BATCH_TTL_SECONDS], so the providers' catalogs
+ *   refreshing in the same cycle share one `/price` call (see [loadPrices]). A failed call is never reused.
  * - [requestQuotes] = one `/v3/quote` per pair of assets asked about (normally one), naming the `quoteProviders` of
  *   every provider asked about it, then, for each provider
  *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit targets and memo of its route.
@@ -84,7 +84,10 @@ class SwapkitSwapDataSource(
 
     private val catalogs: Map<SwapProvider, ProviderCatalog> = configs.associate { it.provider to ProviderCatalog() }
 
-    private val priceBatch = PriceBatch()
+    /** The last `/price` batch, read and written under [priceBatchMutex]. */
+    private var priceBatch: PriceBatch? = null
+
+    private val priceBatchMutex = Mutex()
 
     @Throws(ResponseException::class)
     suspend fun getSupportedTokens(provider: SwapProvider): List<SwapAsset> =
@@ -95,13 +98,16 @@ class SwapkitSwapDataSource(
             tokens.map { buildSwapAsset(config, it, prices[it.identifier]) }
         }
 
-    /** The provider's offered tokens: its last `/tokens` list while younger than [TOKEN_LIST_TTL], else a new one. */
+    /**
+     * The provider's offered tokens: its last `/tokens` list while younger than [TOKEN_LIST_TTL_MINUTES], else a new
+     * one.
+     */
     private suspend fun loadOfferedTokens(config: SwapkitProviderConfig): List<SwapkitTokenDto> {
         val catalog = catalogOf(config)
         return catalog.mutex.withLock {
-            val loadedAt = catalog.offeredTokensLoadedAt
-            if (loadedAt != null && clock.now() - loadedAt < TOKEN_LIST_TTL) {
-                catalog.offeredTokens
+            val listing = catalog.listing
+            if (listing != null && clock.now() - listing.loadedAt < TOKEN_LIST_TTL_MINUTES.minutes) {
+                listing.offeredTokens
             } else {
                 fetchCatalog(config)
             }
@@ -114,11 +120,12 @@ class SwapkitSwapDataSource(
             listed
                 .filter { token -> config.offers(token.identifier) }
                 .distinctBy { it.identifier }
-        catalogOf(config).apply {
-            assetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() }
-            offeredTokens = offered
-            offeredTokensLoadedAt = clock.now()
-        }
+        catalogOf(config).listing =
+            TokenListing(
+                assetIds = listed.mapTo(mutableSetOf()) { it.identifier.uppercase() },
+                offeredTokens = offered,
+                loadedAt = clock.now()
+            )
         return offered
     }
 
@@ -142,21 +149,21 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * The USD prices of [identifiers]. The last `/price` batch answers while it is younger than [PRICE_BATCH_TTL]
+     * The USD prices of [identifiers]. The last `/price` batch answers while it is younger than [PRICE_BATCH_TTL_SECONDS]
      * and named every one of them; otherwise one `/price` call asks for [identifiers] together with the offered
      * identifiers of every other provider whose token list has loaded, so the next provider refreshing in the same
-     * cycle is served from that batch. [PriceBatch.mutex] serialises the calls, so providers refreshing at once
+     * cycle is served from that batch. [priceBatchMutex] serialises the calls, so providers refreshing at once
      * wait for one batch rather than each sending their own.
      */
     private suspend fun loadPrices(identifiers: List<String>): Map<String, BigDecimal> {
         if (identifiers.isEmpty()) return emptyMap()
-        return priceBatch.mutex.withLock {
-            val loadedAt = priceBatch.loadedAt
-            if (loadedAt != null &&
-                clock.now() - loadedAt < PRICE_BATCH_TTL &&
-                priceBatch.identifiers.containsAll(identifiers)
+        return priceBatchMutex.withLock {
+            val last = priceBatch
+            if (last != null &&
+                clock.now() - last.loadedAt < PRICE_BATCH_TTL_SECONDS.seconds &&
+                last.identifiers.containsAll(identifiers)
             ) {
-                return@withLock priceBatch.prices
+                return@withLock last.prices
             }
             val batch =
                 (identifiers + catalogs.values.flatMap { catalog -> catalog.offeredTokens.map { it.identifier } })
@@ -166,9 +173,7 @@ class SwapkitSwapDataSource(
                     .getPrices(batch)
                     .mapNotNull { dto -> dto.priceUsd?.let { dto.identifier to it } }
                     .toMap()
-            priceBatch.identifiers = batch.toSet()
-            priceBatch.prices = prices
-            priceBatch.loadedAt = clock.now()
+            priceBatch = PriceBatch(identifiers = batch.toSet(), prices = prices, loadedAt = clock.now())
             prices
         }
     }
@@ -435,7 +440,7 @@ class SwapkitSwapDataSource(
             amountOutFormatted = swapResponse.expectedBuyAmount ?: route.expectedBuyAmount,
             slippage = request.slippage,
             timestamp = now,
-            deadline = deadlineFrom(swapResponse.expiration) ?: (now + DEFAULT_QUOTE_TTL),
+            deadline = deadlineFrom(swapResponse.expiration) ?: (now + DEFAULT_QUOTE_TTL_MINUTES.minutes),
             depositMemo = depositTarget.memo,
             depositMemoAddress = addressResolver.requireUnifiedAddress(depositTarget.memoAddress),
             swapId = swapResponse.swapId,
@@ -469,9 +474,9 @@ class SwapkitSwapDataSource(
      * not saved stays unset. `/track` answers with the deposit transaction alone until the provider observes it
      * (see [describedSwap]), and reports a hash it has not indexed as `txNotFound` (see [trackDeposit]); either
      * answer, whatever its status, leaves the swap pending, or expired once the persisted deadline plus
-     * [UNSEEN_DEPOSIT_GRACE] has passed: the memo carries no expiry, so the provider may still execute it. Expired
-     * is terminal, so background polling stops, but the transaction detail screen checks the status again whenever
-     * it is opened and saves what `/track` reports then, so a late swap still ends up shown as completed or
+     * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed: the memo carries no expiry, so the provider may still execute it.
+     * Expired is terminal, so background polling stops, but the transaction detail screen checks the status again
+     * whenever it is opened and saves what `/track` reports then, so a late swap still ends up shown as completed or
      * refunded.
      *
      * A swap saved with an outcome (completed, refunded or failed, see [hasOutcome]) never moves back: an answer
@@ -542,8 +547,8 @@ class SwapkitSwapDataSource(
      * The `/track` answer for the deposit, or null when SwapKit answers [ERROR_TX_NOT_FOUND]: it has not indexed
      * the hash, as for a deposit saved although its submission failed, a deposit that expired unmined, or one just
      * broadcast. Such a deposit is read like a deposit-only answer, so it still expires once the deadline plus
-     * [UNSEEN_DEPOSIT_GRACE] has passed. The answer is logged as a warning with the hash and the chain id, as it is
-     * also what a hash sent in the wrong form gets. Every other error is rethrown.
+     * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed. The answer is logged as a warning with the hash and the chain id, as
+     * it is also what a hash sent in the wrong form gets. Every other error is rethrown.
      */
     @Throws(ResponseException::class)
     private suspend fun trackDeposit(request: SwapkitTrackRequestDto): SwapkitTrackResponseDto? =
@@ -594,7 +599,7 @@ class SwapkitSwapDataSource(
         multiply(asset.usdPrice ?: BigDecimal.ZERO, MathContext.DECIMAL128)
 
     private fun TransactionSwapMetadata.statusDeadline(): Instant =
-        (deadline ?: lastUpdated.plusSeconds(DEFAULT_QUOTE_TTL_SECONDS)).toKotlinInstant()
+        (deadline ?: lastUpdated.plusSeconds(DEFAULT_QUOTE_TTL_MINUTES.minutes.inWholeSeconds)).toKotlinInstant()
 
     /** The total fees saved with the swap in ZEC, else the saved affiliate fee, else zero. */
     private fun TransactionSwapMetadata.feesInOriginAsset(): BigDecimal =
@@ -619,7 +624,8 @@ class SwapkitSwapDataSource(
     private val SwapStatus.hasOutcome: Boolean
         get() = this == SwapStatus.SUCCESS || this == SwapStatus.REFUNDED || this == SwapStatus.FAILED
 
-    private fun isUnseenPastDeadline(deadline: Instant): Boolean = clock.now() > deadline + UNSEEN_DEPOSIT_GRACE
+    private fun isUnseenPastDeadline(deadline: Instant): Boolean =
+        clock.now() > deadline + UNSEEN_DEPOSIT_GRACE_MINUTES.minutes
 
     private fun mapStatus(status: SwapkitTrackStatus?, deadline: Instant): SwapStatus =
         when (status) {
@@ -694,36 +700,41 @@ class SwapkitSwapDataSource(
     private fun catalogOf(config: SwapkitProviderConfig): ProviderCatalog = catalogs.getValue(config.provider)
 
     /**
-     * The last `/tokens` list of one provider. [assetIds] are the identifiers of every asset it listed, which tell
-     * the memo guard whether a memo naming a token by its bare `CHAIN.TICKER` names exactly one asset. Empty until
-     * the list loaded; a quote with such a memo requested before then loads it itself (see [catalogAssetIdsFor]).
-     * [offeredTokens] are the tokens the wallet offers of it, loaded at [offeredTokensLoadedAt] and reused for
-     * [TOKEN_LIST_TTL]. [mutex] serialises the provider's `/tokens` loads, so concurrent callers load a missing
-     * catalog once.
+     * One provider's `/tokens` state: its last [listing], replaced as a whole so a reader never sees parts of two
+     * lists. Its [assetIds] are empty until the list loaded; a quote with a bare `CHAIN.TICKER` memo requested before
+     * then loads it itself (see [catalogAssetIdsFor]). [mutex] serialises the provider's `/tokens` loads, so concurrent
+     * callers load a missing catalog once.
      */
     private class ProviderCatalog {
         @Volatile
-        var assetIds: Set<String> = emptySet()
-
-        @Volatile
-        var offeredTokens: List<SwapkitTokenDto> = emptyList()
-
-        @Volatile
-        var offeredTokensLoadedAt: Instant? = null
+        var listing: TokenListing? = null
 
         val mutex = Mutex()
+
+        val assetIds: Set<String>
+            get() = listing?.assetIds.orEmpty()
+
+        val offeredTokens: List<SwapkitTokenDto>
+            get() = listing?.offeredTokens.orEmpty()
     }
 
-    /** The last `/price` batch, of [identifiers] at [loadedAt], read and written under [mutex]. */
-    private class PriceBatch {
-        var identifiers: Set<String> = emptySet()
+    /**
+     * A provider's `/tokens` list loaded at [loadedAt] and reused for [TOKEN_LIST_TTL_MINUTES]. [assetIds] are the
+     * identifiers of every asset it listed, which tell the memo guard whether a memo naming a token by its bare
+     * `CHAIN.TICKER` names exactly one asset; [offeredTokens] are the tokens the wallet offers of it.
+     */
+    private class TokenListing(
+        val assetIds: Set<String>,
+        val offeredTokens: List<SwapkitTokenDto>,
+        val loadedAt: Instant,
+    )
 
-        var prices: Map<String, BigDecimal> = emptyMap()
-
-        var loadedAt: Instant? = null
-
-        val mutex = Mutex()
-    }
+    /** A `/price` batch: the [prices] of [identifiers] loaded at [loadedAt]. */
+    private class PriceBatch(
+        val identifiers: Set<String>,
+        val prices: Map<String, BigDecimal>,
+        val loadedAt: Instant,
+    )
 
     private data class QuotesRequest(
         val amount: BigDecimal,
@@ -763,24 +774,22 @@ private val ADDRESS_ERRORS = setOf("invalidSourceAddress", "invalidDestinationAd
  * How long a provider's `/tokens` list is reused. The list changes rarely; the prices are what the periodic asset
  * refresh keeps current.
  */
-private val TOKEN_LIST_TTL = 10.minutes
+private const val TOKEN_LIST_TTL_MINUTES = 10
 
 /**
  * How long a `/price` batch serves the providers it named. Shorter than the SwapKit asset refresh interval, so each
  * refresh cycle asks once and the providers refreshing in the same cycle share that call.
  */
-private val PRICE_BATCH_TTL = 30.seconds
+private const val PRICE_BATCH_TTL_SECONDS = 30
 
 /** The deadline when `/v3/swap` echoes no expiration: the live-measured route lifetime. */
-private val DEFAULT_QUOTE_TTL = 75.minutes
-
-private val DEFAULT_QUOTE_TTL_SECONDS = DEFAULT_QUOTE_TTL.inWholeSeconds
+private const val DEFAULT_QUOTE_TTL_MINUTES = 75
 
 /**
  * How long past its deadline a deposit `/track` has not seen is still awaited: a shielded deposit can sit in the
  * mempool until it is mined or expires, and the provider observes it a few blocks later.
  */
-private val UNSEEN_DEPOSIT_GRACE = 60.minutes
+private const val UNSEEN_DEPOSIT_GRACE_MINUTES = 60
 
 /** The assets one SwapKit-routed provider is asked to quote a swap between. */
 data class SwapkitQuotePair(

@@ -397,9 +397,9 @@ class SwapQuoteVMTest {
             assertSteady(vm)
 
             switch.select(vm, SwapProvider.MAYA)
-            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY - 1.milliseconds)
+            advanceTimeBy(CONFIRM_LOADING_DELAY_MS.milliseconds - 1.milliseconds)
             switch.build.complete(Unit)
-            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY)
+            advanceTimeBy(CONFIRM_LOADING_DELAY_MS.milliseconds)
             runCurrent()
 
             assertSteady(vm)
@@ -419,7 +419,7 @@ class SwapQuoteVMTest {
             collect(vm)
 
             switch.select(vm, SwapProvider.MAYA)
-            advanceTimeBy(SwapQuoteVM.CONFIRM_LOADING_DELAY - 1.milliseconds)
+            advanceTimeBy(CONFIRM_LOADING_DELAY_MS.milliseconds - 1.milliseconds)
             runCurrent()
 
             assertSteady(vm)

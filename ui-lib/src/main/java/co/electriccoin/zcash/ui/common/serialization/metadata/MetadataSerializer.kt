@@ -90,12 +90,10 @@ class MetadataSerializer {
                 )
         )
     }
-
-    private companion object {
-        /**
-         * Reads a metadata file whatever keys it carries beyond the ones this version knows, such as those a newer
-         * app version or another wallet writes into the same file. Encoding keeps the default [Json].
-         */
-        val decodingJson = Json { ignoreUnknownKeys = true }
-    }
 }
+
+/**
+ * Reads a metadata file whatever keys it carries beyond the ones this version knows, such as those a newer app version
+ * or another wallet writes into the same file. Encoding keeps the default [Json].
+ */
+private val decodingJson = Json { ignoreUnknownKeys = true }
