@@ -169,14 +169,15 @@ class KtorNearApiProvider(
 private const val HTTP_SUCCESS_MIN = 200
 private const val HTTP_SUCCESS_MAX = 299
 
-/** HTTP status range the OHTTP proxy path treats as success. */
-private val HTTP_SUCCESS = HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX
+/** HTTP status range the OHTTP proxy path treats as success; shared with [KtorSwapkitApiProvider]. */
+internal val HTTP_SUCCESS = HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX
 
 /**
  * Same lenient defaults as Ktor's `ContentNegotiation { json() }`. The NEAR DTOs decode numbers
  * through [co.electriccoin.zcash.ui.common.serialization.BigDecimalSerializer] (`decodeString()`),
- * which only works with `isLenient = true`; a strict `Json {}` fails on `"price":2.37`.
+ * which only works with `isLenient = true`; a strict `Json {}` fails on `"price":2.37`. Shared with
+ * [KtorSwapkitApiProvider], which also encodes its request bodies with it, as Ktor's `json()` did.
  */
-private val OHTTP_JSON = Json(from = DefaultJson) { ignoreUnknownKeys = true }
+internal val OHTTP_JSON = Json(from = DefaultJson) { ignoreUnknownKeys = true }
 
 private fun String.urlEncoded(): String = URLEncoder.encode(this, Charsets.UTF_8.name())

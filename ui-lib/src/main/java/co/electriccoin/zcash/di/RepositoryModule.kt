@@ -1,5 +1,8 @@
 package co.electriccoin.zcash.di
 
+import android.app.Application
+import cash.z.ecc.android.sdk.model.ZcashNetwork
+import cash.z.ecc.sdk.type.fromResources
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapkitProviderConfig
 import co.electriccoin.zcash.ui.common.model.SwapProvider
@@ -62,8 +65,11 @@ import org.koin.dsl.module
  */
 private val NEAR_SWAP_SOURCE = named(SwapProvider.NEAR)
 
-/** The SwapKit quote source of every provider in [SwapkitProviderConfig.ALL]. */
-private val SWAPKIT_SWAP_SOURCE = named("swap_source_swapkit")
+/**
+ * The SwapKit quote source of every provider in [SwapkitProviderConfig.ALL]. Mainnet only: SwapKit is reached through
+ * the OHTTP gateway alias `swapkit.zodl.com`, which has no testnet route, so a testnet build never resolves it.
+ */
+internal val SWAPKIT_SWAP_SOURCE = named("swap_source_swapkit")
 
 val repositoryModule =
     module {
@@ -113,8 +119,13 @@ val repositoryModule =
             )
         }
         single<SwapAggregatorRepository> {
+            val isMainnet = ZcashNetwork.fromResources(get<Application>()) == ZcashNetwork.Mainnet
             SwapAggregatorRepositoryImpl(
-                sources = listOf(get(NEAR_SWAP_SOURCE), get(SWAPKIT_SWAP_SOURCE))
+                sources =
+                    listOfNotNull(
+                        get<SwapRepository>(NEAR_SWAP_SOURCE),
+                        if (isMainnet) get<SwapRepository>(SWAPKIT_SWAP_SOURCE) else null
+                    )
             )
         }
         singleOf(::EphemeralAddressRepositoryImpl) bind EphemeralAddressRepository::class

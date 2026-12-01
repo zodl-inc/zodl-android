@@ -16,7 +16,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
-import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
+import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
@@ -26,7 +26,6 @@ import co.electriccoin.zcash.ui.common.repository.requireStatusMatchesMetadata
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -285,14 +284,33 @@ class SwapkitSwapDataSourceTrackTest {
     @Test
     fun anotherTrackErrorPropagates() =
         runBlocking<Unit> {
-            val error = swapkitError("rateLimitExceeded")
+            val error = swapkitError("rateLimitExceeded", status = 429)
             givenTrackFails(error)
 
             val thrown =
-                assertFailsWith<ResponseWithSwapkitErrorException> {
+                assertFailsWith<OhttpSwapkitErrorException> {
                     dataSource.checkSwapStatus(metadata(), tokens)
                 }
             assertSame(error, thrown)
+        }
+
+    /**
+     * A `/track` failure without a SwapKit body (the gateway's `429`, a `403` or an unparsable answer) is never read
+     * as `txNotFound`: it propagates, so the status poll retries it instead of reading the deposit as unseen.
+     */
+    @Test
+    fun aTrackErrorWithoutASwapkitBodyPropagates() =
+        runBlocking<Unit> {
+            listOf(429, 403, 502).forEach { status ->
+                val error = OhttpSwapkitErrorException(status = status, error = null, url = TRACK_URL)
+                givenTrackFails(error)
+
+                val thrown =
+                    assertFailsWith<OhttpSwapkitErrorException> {
+                        dataSource.checkSwapStatus(metadata(), tokens)
+                    }
+                assertSame(error, thrown)
+            }
         }
 
     /** A completed swap to the destination asset is a success with the amount actually received. */
@@ -562,13 +580,13 @@ class SwapkitSwapDataSourceTrackTest {
             response
     }
 
-    private fun givenTrackFails(error: ResponseWithSwapkitErrorException) {
+    private fun givenTrackFails(error: OhttpSwapkitErrorException) {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } throws
             error
     }
 
-    private fun swapkitError(code: String): ResponseWithSwapkitErrorException =
-        mockk { every { error } returns SwapkitErrorDto(error = code) }
+    private fun swapkitError(code: String, status: Int = 404): OhttpSwapkitErrorException =
+        OhttpSwapkitErrorException(status = status, error = SwapkitErrorDto(error = code), url = TRACK_URL)
 
     private fun depositLeg() =
         SwapkitTrackLegDto(
@@ -622,6 +640,7 @@ class SwapkitSwapDataSourceTrackTest {
     )
 
     private companion object {
+        const val TRACK_URL = "https://swapkit.zodl.com/track"
         const val MAYA_UA = "u1mayavault"
         const val DESTINATION = "bc1qdestination"
         const val EXPIRATION = 1_800_000_000L

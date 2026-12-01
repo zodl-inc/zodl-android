@@ -7,62 +7,59 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.ResponseException
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.HttpRequestData
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.TextContent
-import io.ktor.http.headersOf
-import io.ktor.serialization.kotlinx.json.json
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * [KtorSwapkitApiProvider] drives the SwapKit (Maya) HTTP API. The contract these tests pin down:
- * - every endpoint carries the `x-api-key` credential (SwapKit requires it everywhere, unlike NEAR's public
- *   token list);
+ * [KtorSwapkitApiProvider] drives the SwapKit (Maya) HTTP API through the OHTTP gateway alias `swapkit.zodl.com`.
+ * The contract these tests pin down:
+ * - every call runs on an isolated OHTTP client ([HttpClientProvider.withIsolatedOhttp]), never on `create()` or
+ *   `createTor()`, and is one of the five calls the gateway allows: `GET /tokens?provider=…`, and `POST /price`,
+ *   `/v3/quote`, `/v3/swap` and `/track` as `application/json` without a query;
+ * - the app sends no `x-api-key` and no `Authorization` header: the gateway injects the key;
+ * - a URL the OHTTP client cannot route fails before anything is sent;
  * - the DTOs deserialize SwapKit's mixed shapes — amounts as JSON **strings** (`expectedBuyAmount`) and
  *   prices/slippage as bare JSON **numbers** (`price_usd`, `meta.assets[].price`, `meta.affiliateFee`) — and
  *   tolerate unknown keys;
- * - a SwapKit error body is lifted into a typed [ResponseWithSwapkitErrorException], falling back to the raw
- *   [ResponseException] for an unparsable body;
- * - traffic uses `create()` (honors the Tor preference), never `createTor()`.
+ * - every non-2xx answer is an [OhttpSwapkitErrorException] with its status, carrying the SwapKit error body when it
+ *   parsed, else none: an empty or unparsable body never fails differently.
  */
 class SwapkitApiProviderTest {
-    private val requests = mutableListOf<HttpRequestData>()
+    private val requests = mutableListOf<OhttpHttpClient.Request>()
 
-    private var responseStatus = HttpStatusCode.OK
+    private var responseStatus = 200
     private var responseBody = "{}"
-    private var responseContentType = "application/json"
+    private var canHandle = true
 
-    private var createCalls = 0
-    private var createTorCalls = 0
+    private var isolatedOhttpCalls = 0
 
     private val provider = KtorSwapkitApiProvider(RecordingHttpClientProvider())
 
     @Test
-    fun getSupportedTokensHitsTokensEndpointWithProviderParamAndApiKey() =
+    fun getSupportedTokensIsAGetOfTokensWithTheProviderOnly() =
         runBlocking {
             responseBody = TOKENS_BODY
 
             val response = provider.getSupportedTokens("MAYACHAIN")
 
             val request = requests.single()
-            assertEquals(HttpMethod.Get, request.method)
-            assertEquals("/tokens", request.url.encodedPath)
-            assertEquals("MAYACHAIN", request.url.parameters["provider"])
-            assertApiKey(request)
-            assertRespectsTorPreference()
+            assertEquals("GET", request.method)
+            assertEquals("https://swapkit.zodl.com/tokens?provider=MAYACHAIN", request.url)
+            assertTrue(request.body.isEmpty(), "a GET carries no body")
+            assertTrue(request.headers.isEmpty(), "a GET carries no headers: ${request.headers}")
+            assertNoCredentialHeader(request)
+            assertUsesIsolatedOhttpOnce()
 
             assertEquals(2, response.tokens.size)
             val zec = response.tokens.single { it.identifier == "ZEC.ZEC" }
@@ -79,16 +76,13 @@ class SwapkitApiProviderTest {
             val response = provider.getPrices(listOf("ZEC.ZEC", "BTC.BTC"))
 
             val request = requests.single()
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("/price", request.url.encodedPath)
-            assertApiKey(request)
+            assertJsonPost(request, "https://swapkit.zodl.com/price")
             val body = request.bodyText()
-            assertTrue(body.contains("\"metadata\":false"), "request must send metadata:false: $body")
-            assertTrue(body.contains("\"identifier\":\"ZEC.ZEC\""), "request must include identifiers: $body")
+            assertEquals("""{"tokens":[{"identifier":"ZEC.ZEC"},{"identifier":"BTC.BTC"}],"metadata":false}""", body)
 
             assertEquals(BigDecimal("381.48"), response.single { it.identifier == "ZEC.ZEC" }.priceUsd)
             assertEquals(BigDecimal("59817"), response.single { it.identifier == "BTC.BTC" }.priceUsd)
-            assertRespectsTorPreference()
+            assertUsesIsolatedOhttpOnce()
         }
 
     @Test
@@ -108,9 +102,7 @@ class SwapkitApiProviderTest {
                 )
 
             val request = requests.single()
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("/v3/quote", request.url.encodedPath)
-            assertApiKey(request)
+            assertJsonPost(request, "https://swapkit.zodl.com/v3/quote")
             val body = request.bodyText()
             assertTrue(body.contains("\"sellAsset\":\"ZEC.ZEC\""), "request must echo sellAsset: $body")
             assertTrue(body.contains("MAYACHAIN_STREAMING"), "request must restrict to the Maya provider: $body")
@@ -129,7 +121,7 @@ class SwapkitApiProviderTest {
                     ?.price
             )
             assertEquals(15.0, route.meta?.affiliateFee)
-            assertRespectsTorPreference()
+            assertUsesIsolatedOhttpOnce()
         }
 
     @Test
@@ -147,9 +139,7 @@ class SwapkitApiProviderTest {
                 )
 
             val request = requests.single()
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("/v3/swap", request.url.encodedPath)
-            assertApiKey(request)
+            assertJsonPost(request, "https://swapkit.zodl.com/v3/swap")
             val body = request.bodyText()
             assertTrue(body.contains("\"sourceAddress\":\"t1source\""), "must send sourceAddress: $body")
             assertTrue(body.contains("\"destinationAddress\":\"bc1qdest\""), "must send destinationAddress: $body")
@@ -158,7 +148,7 @@ class SwapkitApiProviderTest {
 
             assertEquals("t1RBkNvault", response.targetAddress)
             assertEquals("=:b:bc1qdest:123/3/0:_/nc:15/0", response.memo)
-            assertRespectsTorPreference()
+            assertUsesIsolatedOhttpOnce()
         }
 
     @Test
@@ -169,15 +159,14 @@ class SwapkitApiProviderTest {
             val response = provider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash"))
 
             val request = requests.single()
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("/track", request.url.encodedPath)
-            assertApiKey(request)
+            assertJsonPost(request, "https://swapkit.zodl.com/track")
+            assertEquals("""{"hash":"deposittxid","chainId":"zcash"}""", request.bodyText())
 
             assertEquals(SwapkitTrackStatus.COMPLETED, response.status)
             assertEquals("ZEC.ZEC", response.fromAsset)
             assertEquals(BigDecimal("0.1297"), response.fromAmount)
             assertEquals(BigDecimal("0.03064351"), response.toAmount)
-            assertRespectsTorPreference()
+            assertUsesIsolatedOhttpOnce()
         }
 
     /** The deposit-only answer SwapKit gives before Maya observed the deposit parses, legs and `-1` amounts too. */
@@ -199,52 +188,143 @@ class SwapkitApiProviderTest {
             assertEquals(BigDecimal("-1"), leg.fromAmount)
         }
 
+    /** Each call runs on an isolated OHTTP client of its own, as NEAR's do. */
     @Test
-    fun errorResponseWithSwapkitErrorBodyMapsToTypedException() {
+    fun everyCallRunsOnAnIsolatedOhttpClient() =
         runBlocking {
-            responseStatus = HttpStatusCode.BadRequest
-            responseBody = """{"error":"noRoutesFound"}"""
+            responseBody = TOKENS_BODY
+            provider.getSupportedTokens("MAYACHAIN")
+            responseBody = PRICE_BODY
+            provider.getPrices(listOf("ZEC.ZEC"))
 
-            val exception =
-                assertFailsWith<ResponseWithSwapkitErrorException> {
-                    provider.requestQuote(quoteRequest())
-                }
+            assertEquals(2, isolatedOhttpCalls)
+        }
 
-            assertEquals("noRoutesFound", exception.error.error)
-            assertRespectsTorPreference()
+    /** Without an OHTTP route for the alias (a testnet client, an SDK without it) nothing is sent. */
+    @Test
+    fun aUrlTheOhttpClientCannotRouteFailsBeforeAnythingIsSent() {
+        runBlocking {
+            canHandle = false
+
+            val exception = assertFailsWith<IllegalStateException> { provider.requestQuote(quoteRequest()) }
+
+            assertTrue(exception.message.orEmpty().contains("swapkit.zodl.com/v3/quote"))
+            assertTrue(requests.isEmpty(), "nothing may be sent without a route")
         }
     }
 
     @Test
-    fun errorResponseWithMessageBodyMapsToTypedException() {
+    fun aSwapkitErrorBodyIsCarriedWithItsStatus() {
         runBlocking {
-            responseStatus = HttpStatusCode.BadRequest
+            responseStatus = 400
+            responseBody = """{"error":"noRoutesFound","message":"No routes"}"""
+
+            val exception = assertFailsWith<OhttpSwapkitErrorException> { provider.requestQuote(quoteRequest()) }
+
+            assertEquals(400, exception.status)
+            assertEquals("noRoutesFound", exception.error?.error)
+            assertEquals("https://swapkit.zodl.com/v3/quote", exception.url)
+        }
+    }
+
+    @Test
+    fun aMessageOnlyErrorBodyIsCarried() {
+        runBlocking {
+            responseStatus = 400
             responseBody = """{"message":"sellAssetAmountTooSmall"}"""
 
-            val exception =
-                assertFailsWith<ResponseWithSwapkitErrorException> {
-                    provider.requestQuote(quoteRequest())
-                }
+            val exception = assertFailsWith<OhttpSwapkitErrorException> { provider.requestQuote(quoteRequest()) }
 
-            assertEquals("sellAssetAmountTooSmall", exception.error.message)
-            assertRespectsTorPreference()
+            assertEquals("sellAssetAmountTooSmall", exception.error?.message)
         }
     }
 
+    /** An empty, unparsable or field-less body is an error without a SwapKit body, never a decoding failure. */
     @Test
-    fun errorResponseWithoutParsableBodyRethrowsRawResponseException() {
+    fun anErrorBodyThatIsNotASwapkitErrorCarriesNone() {
         runBlocking {
-            responseStatus = HttpStatusCode.BadRequest
-            responseBody = "plain text, not a SwapKit error"
-            responseContentType = "text/plain"
+            responseStatus = 502
+            listOf("", "plain text, not a SwapKit error", "<html>bad gateway</html>", "[]", "{}", "null").forEach {
+                responseBody = it
+
+                val exception = assertFailsWith<OhttpSwapkitErrorException> { provider.requestQuote(quoteRequest()) }
+
+                assertEquals(502, exception.status)
+                assertNull(exception.error, "body: $it")
+            }
+        }
+    }
+
+    /** The gateway's abuse fuse answers `429` with `retry-after` and no SwapKit body. */
+    @Test
+    fun theGateways429CarriesItsStatusWithoutABody() {
+        runBlocking {
+            responseStatus = 429
+            responseBody = "Too Many Requests"
+
+            val exception = assertFailsWith<OhttpSwapkitErrorException> { provider.getPrices(listOf("ZEC.ZEC")) }
+
+            assertEquals(429, exception.status)
+            assertNull(exception.error)
+        }
+    }
+
+    /** A key or allowlist refusal keeps its status, and the SwapKit code when one came back. */
+    @Test
+    fun aGatewayRejectionCarriesItsStatus() {
+        runBlocking {
+            responseStatus = 401
+            responseBody = """{"error":"apiKeyInvalid"}"""
+            val unauthorized = assertFailsWith<OhttpSwapkitErrorException> { provider.requestQuote(quoteRequest()) }
+            assertEquals(401, unauthorized.status)
+            assertEquals("apiKeyInvalid", unauthorized.error?.error)
+
+            responseStatus = 403
+            responseBody = "forbidden"
+            val forbidden = assertFailsWith<OhttpSwapkitErrorException> { provider.requestQuote(quoteRequest()) }
+            assertEquals(403, forbidden.status)
+            assertNull(forbidden.error)
+        }
+    }
+
+    /** `/track`'s `404 txNotFound` keeps its code, which the data source reads as "not indexed yet". */
+    @Test
+    fun trackTxNotFoundIsCarried() {
+        runBlocking {
+            responseStatus = 404
+            responseBody = """{"error":"txNotFound","message":"Transaction not found"}"""
 
             val exception =
-                assertFailsWith<ResponseException> {
-                    provider.requestQuote(quoteRequest())
+                assertFailsWith<OhttpSwapkitErrorException> {
+                    provider.track(SwapkitTrackRequestDto(hash = "0".repeat(64), chainId = "zcash"))
                 }
 
-            assertFalse(exception is ResponseWithSwapkitErrorException)
-            assertRespectsTorPreference()
+            assertEquals(404, exception.status)
+            assertEquals("txNotFound", exception.error?.error)
+            assertEquals("https://swapkit.zodl.com/track", exception.url)
+        }
+    }
+
+    /** The query of `/tokens` is kept out of the error. */
+    @Test
+    fun theQueryIsKeptOutOfTheError() {
+        runBlocking {
+            responseStatus = 500
+
+            val exception = assertFailsWith<OhttpSwapkitErrorException> { provider.getSupportedTokens("MAYACHAIN") }
+
+            assertEquals("https://swapkit.zodl.com/tokens", exception.url)
+            assertFalse(exception.message.orEmpty().contains("MAYACHAIN"))
+        }
+    }
+
+    /** A 2xx body that does not decode fails with the decoding error. */
+    @Test
+    fun aSuccessBodyThatDoesNotDecodeFails() {
+        runBlocking {
+            responseBody = "not json"
+
+            assertFailsWith<SerializationException> { provider.requestQuote(quoteRequest()) }
         }
     }
 
@@ -256,47 +336,52 @@ class SwapkitApiProviderTest {
             providers = listOf("MAYACHAIN_STREAMING")
         )
 
-    private fun assertApiKey(request: HttpRequestData) {
-        val apiKey = request.headers["x-api-key"]
-        assertNotNull(apiKey, "x-api-key header must be present on every SwapKit request")
-        assertTrue(apiKey.isNotBlank(), "x-api-key header must not be blank")
+    private fun assertJsonPost(request: OhttpHttpClient.Request, url: String) {
+        assertEquals("POST", request.method)
+        assertEquals(url, request.url)
+        assertFalse(request.url.contains('?'), "a POST carries no query: ${request.url}")
+        assertEquals(listOf("Content-Type" to "application/json"), request.headers)
+        assertNoCredentialHeader(request)
     }
 
-    private fun HttpRequestData.bodyText(): String = (body as TextContent).text
+    /** The gateway injects the SwapKit key; the app sends neither it nor an `Authorization` header. */
+    private fun assertNoCredentialHeader(request: OhttpHttpClient.Request) {
+        assertFalse(
+            request.headers.any { (name, _) ->
+                name.equals("x-api-key", ignoreCase = true) || name.equals("Authorization", ignoreCase = true)
+            },
+            "no credential header may be sent: ${request.headers}"
+        )
+    }
 
-    /** `create()` honors the user's Tor setting while `createTor()` forces Tor, so only the former may be used. */
-    private fun assertRespectsTorPreference() {
-        assertEquals(1, createCalls, "create() (honors the user's Tor preference) must be called exactly once")
-        assertEquals(0, createTorCalls, "createTor() (forces Tor) must never be called by KtorSwapkitApiProvider")
+    private fun OhttpHttpClient.Request.bodyText(): String = body.decodeToString()
+
+    private fun assertUsesIsolatedOhttpOnce() {
+        assertEquals(1, isolatedOhttpCalls, "every call runs on an isolated OHTTP client")
     }
 
     private inner class RecordingHttpClientProvider : HttpClientProvider {
-        override suspend fun createOhttp(): OhttpHttpClient =
-            error("KtorSwapkitApiProvider must use create() (honors the Tor preference), never createOhttp()")
-
         override suspend fun isTorEnabled(): Boolean = false
 
-        override suspend fun createTor(): HttpClient {
-            createTorCalls++
-            error("KtorSwapkitApiProvider must use create() (honors the Tor preference), never createTor()")
+        override suspend fun <T> withIsolatedOhttp(block: suspend (OhttpHttpClient) -> T): T {
+            isolatedOhttpCalls++
+            return block(
+                mockk<OhttpHttpClient> {
+                    every { canHandle(any()) } answers { canHandle }
+                    coEvery { execute(any()) } answers {
+                        requests += firstArg<OhttpHttpClient.Request>()
+                        OhttpHttpClient.Response(status = responseStatus, body = responseBody.toByteArray())
+                    }
+                }
+            )
         }
 
-        override suspend fun create(): HttpClient {
-            createCalls++
-            return HttpClient(
-                MockEngine { request ->
-                    requests += request
-                    respond(
-                        content = responseBody,
-                        status = responseStatus,
-                        headers = headersOf(HttpHeaders.ContentType, responseContentType)
-                    )
-                }
-            ) {
-                install(ContentNegotiation) { json() }
-                expectSuccess = true
-            }
-        }
+        override suspend fun createOhttp(): OhttpHttpClient =
+            error("KtorSwapkitApiProvider must use withIsolatedOhttp(), never the shared createOhttp()")
+
+        override suspend fun createTor(): HttpClient = error("KtorSwapkitApiProvider must never use createTor()")
+
+        override suspend fun create(): HttpClient = error("KtorSwapkitApiProvider must never use create()")
     }
 }
 

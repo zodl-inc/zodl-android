@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.datasource
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.lightwallet.client.health.currentOhttpOperation
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
@@ -25,7 +26,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
-import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
+import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
@@ -35,7 +36,6 @@ import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +51,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
@@ -158,8 +159,73 @@ class SwapkitSwapDataSourceTest {
             coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("swapSizeExceeded")
             assertFailsWith<SwapSizeExceededException> { requestQuote() }
 
-            coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("rateLimitExceeded")
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws swapkitError("rateLimitExceeded", status = 429)
             assertFailsWith<SwapRateLimitedException> { requestQuote() }
+        }
+
+    /** The gateway's abuse fuse answers `429` without a SwapKit body: rate-limited, like `rateLimitExceeded`. */
+    @Test
+    fun theGatewaysOwn429IsRateLimited() =
+        runBlocking<Unit> {
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws gatewayError(429)
+
+            assertFailsWith<SwapRateLimitedException> { requestQuote() }
+        }
+
+    /** A `/v3/swap` answered by the gateway's `429` is rate-limited too, for the provider it was asked for. */
+    @Test
+    fun theGateways429OnSwapIsRateLimited() =
+        runBlocking<Unit> {
+            givenQuote()
+            coEvery { swapkitApiProvider.buildSwap(any()) } throws gatewayError(429)
+
+            assertFailsWith<SwapRateLimitedException> { requestQuote() }
+        }
+
+    /**
+     * A `401`, a `403` or `apiKeyInvalid` is a gateway or key problem: it is rethrown as it is, so the quote screen
+     * shows its generic copy, never mapped to an error the user could act on.
+     */
+    @Test
+    fun aGatewayRejectionIsRethrownAsItIs() =
+        runBlocking<Unit> {
+            listOf(gatewayError(401), gatewayError(403), swapkitError("apiKeyInvalid", status = 401)).forEach { error ->
+                coEvery { swapkitApiProvider.requestQuote(any()) } throws error
+                val thrown = assertFailsWith<OhttpSwapkitErrorException> { requestQuote() }
+                assertEquals(error, thrown)
+            }
+        }
+
+    /** An error answer whose body did not parse is rethrown as it is: SwapKit is unavailable for this request. */
+    @Test
+    fun anErrorWithoutASwapkitBodyIsRethrownAsItIs() =
+        runBlocking<Unit> {
+            val error = gatewayError(502)
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws error
+
+            assertEquals(error, assertFailsWith<OhttpSwapkitErrorException> { requestQuote() })
+        }
+
+    /** A quote is an explicit user request, so its SwapKit calls run inside an OHTTP health operation. */
+    @Test
+    fun theQuoteRequestIsAttributedToAnOhttpHealthOperation() =
+        runBlocking<Unit> {
+            var quoteOperationId: String? = null
+            var swapOperationId: String? = null
+            givenQuote()
+            coEvery { swapkitApiProvider.requestQuote(any()) } coAnswers {
+                quoteOperationId = currentOhttpOperation()?.id
+                SwapkitQuoteResponseDto(routes = listOf(route()))
+            }
+            coEvery { swapkitApiProvider.buildSwap(any()) } coAnswers {
+                swapOperationId = currentOhttpOperation()?.id
+                swapResponse()
+            }
+
+            requestQuote()
+
+            assertNotNull(quoteOperationId)
+            assertEquals(quoteOperationId, swapOperationId)
         }
 
     /** A route list carrying only an error code maps it the same way as an error response. */
@@ -738,8 +804,11 @@ class SwapkitSwapDataSourceTest {
         expiration = BigDecimal(EXPIRATION),
     )
 
-    private fun swapkitError(code: String): ResponseWithSwapkitErrorException =
-        mockk { every { error } returns SwapkitErrorDto(error = code) }
+    private fun swapkitError(code: String, status: Int = 400): OhttpSwapkitErrorException =
+        OhttpSwapkitErrorException(status = status, error = SwapkitErrorDto(error = code), url = QUOTE_URL)
+
+    private fun gatewayError(status: Int): OhttpSwapkitErrorException =
+        OhttpSwapkitErrorException(status = status, error = null, url = QUOTE_URL)
 
     private fun mayaAsset(tokenTicker: String, assetId: String) =
         SwapkitSwapAsset(
@@ -754,6 +823,7 @@ class SwapkitSwapDataSourceTest {
         )
 
     private companion object {
+        const val QUOTE_URL = "https://swapkit.zodl.com/v3/quote"
         const val MAYA_VAULT = "t1mayavault"
         const val MAYA_UA = "u1mayamemo"
         const val REFUND = "u1refund"

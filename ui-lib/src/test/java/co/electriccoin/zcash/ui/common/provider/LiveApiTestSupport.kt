@@ -36,8 +36,10 @@ internal val ETH_ADDRESS: String =
 
 /**
  * Gate for the live swap-API integration tests ([KtorNearApiProviderLiveTest], [KtorSwapkitApiProviderLiveTest]).
- * They hit the real NEAR 1Click and SwapKit/Maya APIs over the network, so they are skipped unless
- * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` is set and must never run in CI. Run them manually with, e.g.:
+ * They hit the real NEAR 1Click and SwapKit/Maya APIs through their OHTTP gateway aliases, so they are skipped unless
+ * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` is set and must never run in CI. Both providers only speak OHTTP, which needs
+ * the SDK's native codec, so on the JVM they fail at [realHttpClientProvider]'s OHTTP client until the harness can
+ * build one. No credential lives in the source: the gateway injects the keys. Run them manually with, e.g.:
  *
  * ```
  * ZCASH_RUN_LIVE_SWAP_API_TESTS=true ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest \
@@ -49,8 +51,8 @@ internal fun assumeLiveApiTestsEnabled() = assumeTrue(System.getenv("ZCASH_RUN_L
 /**
  * A real network-backed [HttpClientProvider] (clearnet, no Tor) for the live integration tests. Logs full
  * requests and responses, bodies included, so live runs show exactly what hits the wire, except the values of the
- * credential headers production sanitizes too ([SANITIZED_HEADERS]: the SwapKit key, the NEAR token), so a run's
- * output can be shared.
+ * credential headers production sanitizes too ([SANITIZED_HEADERS]), so a run's output can be shared. It has no
+ * OHTTP client: the JVM cannot load the SDK's native OHTTP codec.
  */
 @Suppress("MagicNumber")
 internal fun realHttpClientProvider(): HttpClientProvider =
@@ -77,7 +79,7 @@ internal fun realHttpClientProvider(): HttpClientProvider =
         override suspend fun createTor(): HttpClient = create()
 
         override suspend fun createOhttp(): OhttpHttpClient =
-            error("The live API tests call the APIs directly, without an OHTTP gateway")
+            error("The live API tests cannot build an OHTTP client: the SDK's OHTTP codec is native")
 
         override suspend fun isTorEnabled(): Boolean = false
     }

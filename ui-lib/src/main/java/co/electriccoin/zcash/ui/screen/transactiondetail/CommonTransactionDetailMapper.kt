@@ -17,8 +17,7 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDateTime
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.design.util.stringResByNumber
-import co.electriccoin.zcash.ui.util.isServiceUnavailable
-import io.ktor.client.plugins.ResponseException
+import co.electriccoin.zcash.ui.util.isServiceUnavailableError
 import java.time.Instant
 import java.time.ZoneId
 
@@ -36,7 +35,7 @@ class CommonTransactionDetailMapper {
     fun createTransactionDetailErrorFooter(error: Exception?): ErrorFooter? {
         if (error == null) return null
 
-        val isServiceUnavailableError = error is ResponseException && error.response.status.isServiceUnavailable()
+        val isServiceUnavailableError = error.isServiceUnavailableError()
 
         return ErrorFooter(
             title =
@@ -55,7 +54,7 @@ class CommonTransactionDetailMapper {
     }
 
     fun createTransactionDetailErrorButtonState(error: Exception?, reloadHandle: ReloadHandle): ButtonState? {
-        val isServiceUnavailableError = error is ResponseException && error.response.status.isServiceUnavailable()
+        val isServiceUnavailableError = error.isServiceUnavailableError()
 
         return if (isServiceUnavailableError) {
             null

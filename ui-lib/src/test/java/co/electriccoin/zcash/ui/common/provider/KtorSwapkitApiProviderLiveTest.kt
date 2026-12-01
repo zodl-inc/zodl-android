@@ -16,9 +16,11 @@ import kotlin.test.assertTrue
 
 /**
  * LIVE integration test against the real SwapKit API for Maya (`MAYACHAIN_STREAMING`) and Flashnet
- * (`FLASHNET`). Skipped unless `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs
- * in CI. Quotes vary with pool depth, so assertions only check the response shape. `/v3/swap` is always called with
- * `disableBuildTx`, so nothing is ever signed or broadcast (see `docs/SwapKit API (Maya DEX).md`).
+ * (`FLASHNET`), through the OHTTP gateway alias `swapkit.zodl.com`, which injects the API key. Skipped unless
+ * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs in CI, and needs an OHTTP
+ * client the JVM harness cannot build (see [realHttpClientProvider]). Quotes vary with pool depth, so assertions
+ * only check the response shape. `/v3/swap` is always called with `disableBuildTx`, so nothing is ever signed or
+ * broadcast (see `docs/SwapKit API (Maya DEX).md`).
  */
 class KtorSwapkitApiProviderLiveTest {
     private val provider = KtorSwapkitApiProvider(realHttpClientProvider())
@@ -194,10 +196,10 @@ class KtorSwapkitApiProviderLiveTest {
             assumeLiveApiTestsEnabled()
 
             val error =
-                assertFailsWith<ResponseWithSwapkitErrorException> {
+                assertFailsWith<OhttpSwapkitErrorException> {
                     provider.track(SwapkitTrackRequestDto(hash = "0".repeat(64), chainId = "zcash"))
                 }
-            assertEquals("txNotFound", error.error.error)
+            assertEquals("txNotFound", error.error?.error)
         }
 
     /**
@@ -215,8 +217,8 @@ class KtorSwapkitApiProviderLiveTest {
 
             try {
                 provider.track(SwapkitTrackRequestDto(hash = depositTxId, chainId = "zcash"))
-            } catch (e: ResponseWithSwapkitErrorException) {
-                throw AssertionError("the mined deposit must be indexed, got ${e.error.error}", e)
+            } catch (e: OhttpSwapkitErrorException) {
+                throw AssertionError("the mined deposit must be indexed, got ${e.error?.error}", e)
             }
         }
 

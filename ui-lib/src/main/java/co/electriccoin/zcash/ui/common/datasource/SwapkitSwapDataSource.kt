@@ -2,6 +2,8 @@ package co.electriccoin.zcash.ui.common.datasource
 
 import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
 import cash.z.ecc.android.sdk.model.Memo
+import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
+import co.electriccoin.lightwallet.client.health.runOhttpOperation
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -26,12 +28,11 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
-import co.electriccoin.zcash.ui.common.provider.ResponseWithSwapkitErrorException
+import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
-import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -89,7 +90,7 @@ class SwapkitSwapDataSource(
 
     private val priceBatchMutex = Mutex()
 
-    @Throws(ResponseException::class)
+    @Throws(OhttpSwapkitErrorException::class)
     suspend fun getSupportedTokens(provider: SwapProvider): List<SwapAsset> =
         withContext(Dispatchers.Default) {
             val config = configFor(provider)
@@ -207,9 +208,33 @@ class SwapkitSwapDataSource(
      *
      * Throws [GiftCardAddressNotAllowedException], before anything is sent to SwapKit, when [refundAddress] or
      * [destinationAddress] is a gift card link.
+     *
+     * A quote is an explicit user request: its OHTTP calls are attributed to it (see [runOhttpOperation]), and it
+     * counts as failed when it throws, as NEAR's quote does.
      */
-    @Throws(ResponseException::class, QuoteLowAmountException::class, GiftCardAddressNotAllowedException::class)
+    @Throws(
+        OhttpSwapkitErrorException::class,
+        QuoteLowAmountException::class,
+        GiftCardAddressNotAllowedException::class
+    )
     suspend fun requestQuotes(
+        amount: BigDecimal,
+        refundAddress: String,
+        destinationAddress: String,
+        pairs: Map<SwapProvider, SwapkitQuotePair>,
+        slippage: BigDecimal,
+    ): Map<SwapProvider, Result<SwapQuote>> =
+        OhttpHealthCenter.shared.runOhttpOperation {
+            requestQuotesAttributed(
+                amount = amount,
+                refundAddress = refundAddress,
+                destinationAddress = destinationAddress,
+                pairs = pairs,
+                slippage = slippage
+            )
+        }
+
+    private suspend fun requestQuotesAttributed(
         amount: BigDecimal,
         refundAddress: String,
         destinationAddress: String,
@@ -494,7 +519,7 @@ class SwapkitSwapDataSource(
      * submit, the network fee and every itemised provider fee the review screen showed, else the affiliate fee of
      * a record saved without them.
      */
-    @Throws(ResponseException::class, AssetNotFoundException::class)
+    @Throws(OhttpSwapkitErrorException::class, AssetNotFoundException::class)
     suspend fun checkSwapStatus(
         swapMetadata: TransactionSwapMetadata,
         supportedTokens: List<SwapAsset>
@@ -548,14 +573,15 @@ class SwapkitSwapDataSource(
      * the hash, as for a deposit saved although its submission failed, a deposit that expired unmined, or one just
      * broadcast. Such a deposit is read like a deposit-only answer, so it still expires once the deadline plus
      * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed. The answer is logged as a warning with the hash and the chain id, as
-     * it is also what a hash sent in the wrong form gets. Every other error is rethrown.
+     * it is also what a hash sent in the wrong form gets. Every other error is rethrown, a gateway rejection logged
+     * first (see [warnIfGatewayRejection]).
      */
-    @Throws(ResponseException::class)
+    @Throws(OhttpSwapkitErrorException::class)
     private suspend fun trackDeposit(request: SwapkitTrackRequestDto): SwapkitTrackResponseDto? =
         try {
             swapkitApiProvider.track(request)
-        } catch (e: ResponseWithSwapkitErrorException) {
-            if (e.error.error != ERROR_TX_NOT_FOUND) throw e
+        } catch (e: OhttpSwapkitErrorException) {
+            if (e.error?.error != ERROR_TX_NOT_FOUND) throw e.warnIfGatewayRejection()
             Twig.warn { "SwapKit has not indexed deposit ${request.hash} on chain ${request.chainId} (txNotFound)" }
             null
         }
@@ -648,12 +674,34 @@ class SwapkitSwapDataSource(
      * Runs a SwapKit call of a quote request, mapping the error codes SwapKit answers with to typed exceptions. The
      * quote error screen shows its own copy only for [QuoteLowAmountException]; the others share the generic quote
      * error copy and only tell the failure apart in logs, tests and the error priority of the quote selection.
+     *
+     * The gateway's own `429` (its abuse fuse, without a SwapKit body) is a [SwapRateLimitedException] like
+     * SwapKit's `rateLimitExceeded`. A gateway rejection (see [isGatewayRejection]) is a gateway or key problem, not
+     * the user's: it is logged and rethrown as it is, so the quote screen shows its generic copy.
      */
     private suspend fun <T> callSwapkit(originAsset: SwapAsset, block: suspend () -> T): T =
         try {
             block()
-        } catch (e: ResponseWithSwapkitErrorException) {
-            throw e.error.error?.let { errorCodeToException(it, originAsset, e) } ?: e
+        } catch (e: OhttpSwapkitErrorException) {
+            throw if (e.isGatewayRejection) {
+                e.warnIfGatewayRejection()
+            } else {
+                e.error?.error?.let { errorCodeToException(it, originAsset, e) } ?: e.rateLimitedOrSelf()
+            }
+        }
+
+    private fun OhttpSwapkitErrorException.rateLimitedOrSelf(): Exception =
+        if (status == HTTP_TOO_MANY_REQUESTS) SwapRateLimitedException(this) else this
+
+    /**
+     * [this], logged as a warning first when it is a gateway rejection: the gateway, which injects the API key,
+     * refused the call or SwapKit refused the key, so Maya stays unavailable until the gateway is fixed.
+     */
+    private fun OhttpSwapkitErrorException.warnIfGatewayRejection(): OhttpSwapkitErrorException =
+        also {
+            if (isGatewayRejection) {
+                Twig.warn(this) { "SwapKit gateway rejected $url with HTTP $status (gateway or API key problem)" }
+            }
         }
 
     private fun errorCodeToException(code: String, originAsset: SwapAsset, cause: Throwable?): Exception? =
@@ -760,6 +808,24 @@ private const val FEE_TYPE_INBOUND = "inbound"
 private const val ERROR_SWAP_SIZE_EXCEEDED = "swapSizeExceeded"
 
 private const val ERROR_RATE_LIMIT_EXCEEDED = "rateLimitExceeded"
+
+/** SwapKit's error for a missing or revoked API key, which only the gateway sends. */
+private const val ERROR_API_KEY_INVALID = "apiKeyInvalid"
+
+private const val HTTP_UNAUTHORIZED = 401
+
+private const val HTTP_FORBIDDEN = 403
+
+/** The status of SwapKit's `rateLimitExceeded` and of the gateway's abuse fuse, which has no SwapKit body. */
+private const val HTTP_TOO_MANY_REQUESTS = 429
+
+/**
+ * Whether the gateway or SwapKit refused the call itself rather than the request: a `401`, a `403` (the gateway's
+ * answer outside its allowlist), or SwapKit's [ERROR_API_KEY_INVALID]. The app sends no key, so none of these is the
+ * user's to fix.
+ */
+private val OhttpSwapkitErrorException.isGatewayRejection: Boolean
+    get() = status == HTTP_UNAUTHORIZED || status == HTTP_FORBIDDEN || error?.error == ERROR_API_KEY_INVALID
 
 /** The `/track` error for a transaction hash SwapKit has not indexed. */
 private const val ERROR_TX_NOT_FOUND = "txNotFound"
