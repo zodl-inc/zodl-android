@@ -3,35 +3,27 @@
 package co.electriccoin.zcash.ui.screen.swap.quote
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -42,13 +34,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.component.SwapQuoteHeaderState
 import co.electriccoin.zcash.ui.design.component.ZashiAutoSizeText
@@ -60,6 +61,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiInfoText
 import co.electriccoin.zcash.ui.design.component.ZashiModalBottomSheetDragHandle
 import co.electriccoin.zcash.ui.design.component.ZashiScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.component.ZashiSwapQuoteHeader
+import co.electriccoin.zcash.ui.design.component.ZodlTabLayout
 import co.electriccoin.zcash.ui.design.component.rememberZashiFrostState
 import co.electriccoin.zcash.ui.design.component.zashiFrostSource
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
@@ -68,7 +70,9 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.ImageResource
+import co.electriccoin.zcash.ui.design.util.PressMorphDefaults
 import co.electriccoin.zcash.ui.design.util.getValue
+import co.electriccoin.zcash.ui.design.util.pressMorph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -201,10 +205,25 @@ private fun Success(
 
             val comparison = state.comparison
             if (comparison != null) {
-                Spacer(24.dp)
+                Spacer(16.dp)
                 var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.BREAKDOWN) }
-                SwapQuoteTabRow(state = comparison, selected = tab, onSelect = { tab = it })
-                Spacer(20.dp)
+                ZodlTabLayout(
+                    items =
+                        listOf(
+                            SegmentedControlItem(
+                                text = comparison.breakdownTab,
+                                isSelected = tab == SwapQuoteTab.BREAKDOWN,
+                                onClick = { tab = SwapQuoteTab.BREAKDOWN }
+                            ),
+                            SegmentedControlItem(
+                                text = comparison.comparisonTab,
+                                isSelected = tab == SwapQuoteTab.COMPARISON,
+                                onClick = { tab = SwapQuoteTab.COMPARISON }
+                            ),
+                        ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(24.dp)
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier.fillMaxWidth()
@@ -303,12 +322,7 @@ private fun ColumnScope.BreakdownContent(state: SwapQuoteState.Success) {
 @Composable
 private fun ComparisonContent(state: SwapQuoteComparisonState) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = state.providerHeader.getValue(),
                 style = ZashiTypography.textSm,
@@ -321,7 +335,7 @@ private fun ComparisonContent(state: SwapQuoteComparisonState) {
                 color = ZashiColors.Text.textTertiary
             )
         }
-        Spacer(12.dp)
+        Spacer(16.dp)
         state.rows.forEachIndexed { index, row ->
             if (index != 0) {
                 Spacer(8.dp)
@@ -331,30 +345,51 @@ private fun ComparisonContent(state: SwapQuoteComparisonState) {
     }
 }
 
+/**
+ * A provider's quote as a selectable card, per Figma: the selected card is filled with the primary surface, outlined
+ * and ringed; every other card is filled with the secondary gray and has no outline.
+ */
 @Suppress("MagicNumber")
 @Composable
 private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(16.dp)
+    val ringColor = ZashiColors.Utility.Gray.utilityGray200
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(
-                    width = if (state.isSelected) 2.dp else 1.dp,
-                    color =
-                        if (state.isSelected) {
-                            ZashiColors.Text.textPrimary
-                        } else {
-                            ZashiColors.Utility.Gray.utilityGray100
-                        },
-                    shape = RoundedCornerShape(12.dp)
-                ).clickable(onClick = state.onClick)
-                .padding(16.dp),
+                .pressMorph(interactionSource, PressMorphDefaults.PRESSED_SCALE_SUBTLE)
+                .then(
+                    if (state.isSelected) {
+                        Modifier
+                            .selectionRing(color = ringColor, width = 2.dp, cornerRadius = 16.dp)
+                            .clip(shape)
+                            .background(ZashiColors.Surfaces.bgPrimary)
+                            .border(width = 1.dp, color = ZashiColors.Utility.Gray.utilityGray900, shape = shape)
+                    } else {
+                        Modifier
+                            .clip(shape)
+                            .background(ZashiColors.Utility.Gray.utilityGray50)
+                    }
+                ).selectable(
+                    selected = state.isSelected,
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    role = Role.RadioButton,
+                    onClick = {
+                        if (!state.isSelected) {
+                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                        }
+                        state.onClick()
+                    }
+                ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         (state.icon as? ImageResource.ByDrawable)?.let {
             Image(
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(20.dp),
                 painter = painterResource(it.resource),
                 contentDescription = null
             )
@@ -363,15 +398,15 @@ private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
         Text(
             text = state.name.getValue(),
             style = ZashiTypography.textMd,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = ZashiColors.Text.textPrimary
         )
         Spacer(1f)
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = state.amount.getValue(),
-                style = ZashiTypography.textSm,
-                fontWeight = FontWeight.SemiBold,
+                style = ZashiTypography.textMd,
+                fontWeight = FontWeight.Medium,
                 color = ZashiColors.Text.textPrimary
             )
             Text(
@@ -383,106 +418,22 @@ private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
     }
 }
 
-@Suppress("MagicNumber")
-@Composable
-private fun SwapQuoteTabRow(
-    state: SwapQuoteComparisonState,
-    selected: SwapQuoteTab,
-    onSelect: (SwapQuoteTab) -> Unit
-) {
-    val spacing = 4.dp
-    BoxWithConstraints(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(ZashiColors.Utility.Gray.utilityGray50)
-                .padding(4.dp)
-    ) {
-        val itemWidth = (maxWidth - spacing) / 2
-
-        SwapQuoteTabIndicator(
-            selectedIndex = if (selected == SwapQuoteTab.BREAKDOWN) 0 else 1,
-            itemWidth = itemWidth,
-            spacing = spacing
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing)
-        ) {
-            SwapQuoteTabSegment(
-                text = state.breakdownTab.getValue(),
-                selected = selected == SwapQuoteTab.BREAKDOWN,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelect(SwapQuoteTab.BREAKDOWN) }
-            )
-            SwapQuoteTabSegment(
-                text = state.comparisonTab.getValue(),
-                selected = selected == SwapQuoteTab.COMPARISON,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelect(SwapQuoteTab.COMPARISON) }
-            )
-        }
-    }
-}
-
-@Suppress("MagicNumber")
-@Composable
-private fun BoxScope.SwapQuoteTabIndicator(
-    selectedIndex: Int,
-    itemWidth: Dp,
-    spacing: Dp
-) {
-    val offset by animateDpAsState(
-        targetValue = (itemWidth + spacing) * selectedIndex,
-        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
-    )
-
-    Box(modifier = Modifier.matchParentSize()) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxHeight()
-                    .width(itemWidth)
-                    .offset(x = offset)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ZashiColors.Surfaces.bgPrimary)
+/** Figma's inner focus ring: a [width] wide band drawn just outside the bounds, which leaves the layout unchanged. */
+private fun Modifier.selectionRing(
+    color: Color,
+    width: Dp,
+    cornerRadius: Dp
+): Modifier =
+    drawBehind {
+        val stroke = width.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(-stroke / 2, -stroke / 2),
+            size = Size(size.width + stroke, size.height + stroke),
+            cornerRadius = CornerRadius(cornerRadius.toPx() + stroke / 2),
+            style = Stroke(width = stroke)
         )
     }
-}
-
-@Suppress("MagicNumber")
-@Composable
-private fun SwapQuoteTabSegment(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val textColor by animateColorAsState(
-        if (selected) ZashiColors.Text.textPrimary else ZashiColors.Text.textTertiary
-    )
-
-    Box(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(
-                    onClick = onClick,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ).padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            style = ZashiTypography.textSm,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = textColor
-        )
-    }
-}
 
 @Composable
 fun SwapQuoteInfo(
