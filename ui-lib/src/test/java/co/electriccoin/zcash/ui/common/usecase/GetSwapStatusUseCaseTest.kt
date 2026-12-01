@@ -226,6 +226,62 @@ class GetSwapStatusUseCaseTest {
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
 
+    /**
+     * An expired Maya swap asked again, which Maya completed, refunded or failed after its deadline: the late
+     * outcome is saved, so Activity and the detail show it.
+     */
+    @Test
+    fun aLateOutcomeOfAnExpiredSwapIsSaved() =
+        runTest {
+            for (outcome in listOf(SwapStatus.SUCCESS, SwapStatus.REFUNDED, SwapStatus.FAILED)) {
+                val metadataRepository = mockk<MetadataRepository>(relaxed = true)
+                val swapRepository =
+                    mockk<SwapRepository> {
+                        coEvery { checkSwapStatus(any()) } returns swapStatusResult(swapStatus = outcome)
+                    }
+
+                val saved = GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap())
+
+                assertEquals(outcome, saved)
+                verify(exactly = 1) {
+                    metadataRepository.updateSwap(
+                        swapKey = "mayatx",
+                        amountOutFormatted = BigDecimal("1.23"),
+                        status = outcome,
+                        mode = SwapMode.EXACT_INPUT,
+                        origin = btc,
+                        destination = zec,
+                        refundedAmountFormatted = null
+                    )
+                }
+            }
+        }
+
+    /** An answer that is not an outcome, or a failed lookup, saves nothing: the swap stays expired. */
+    @Test
+    fun anExpiredSwapStillWithoutAnOutcomeIsLeftExpired() =
+        runTest {
+            val metadataRepository = mockk<MetadataRepository>(relaxed = true)
+            val swapRepository =
+                mockk<SwapRepository> {
+                    coEvery { checkSwapStatus(any()) } returns swapStatusResult(swapStatus = SwapStatus.PROCESSING)
+                }
+            val useCase = GetSwapStatusUseCase(metadataRepository, swapRepository)
+
+            assertNull(useCase.recheckExpired(expiredMayaSwap()))
+            coEvery { swapRepository.checkSwapStatus(any()) } throws IllegalStateException("offline")
+            assertNull(useCase.recheckExpired(expiredMayaSwap()))
+
+            verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
+        }
+
+    private fun expiredMayaSwap(): TransactionSwapMetadata =
+        mockk {
+            every { swapKey } returns "mayatx"
+            every { provider } returns "maya"
+            every { status } returns SwapStatus.EXPIRED
+        }
+
     private fun swapStatusResult(
         origin: SwapAsset = btc,
         destination: SwapAsset = zec,

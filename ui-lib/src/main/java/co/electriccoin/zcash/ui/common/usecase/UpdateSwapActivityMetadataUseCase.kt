@@ -22,21 +22,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlin.time.toKotlinInstant
 
 /**
  * Keeps the status of the swaps the activity list shows up to date: a displayed swap that is not terminal is
  * polled until it is.
  *
  * Expired is terminal, but a provider with a memo deposit reports a swap as expired only because its deposit was
- * not seen before the quote expired, and may still execute it later. Such an expired swap is therefore checked
- * once more per app session when it is displayed, while it expired less than [EXPIRED_RECHECK_WINDOW_HOURS] ago: one
- * status request per recent record and session, so a late swap is corrected in the list without opening its
- * detail, and older records cost nothing.
+ * not seen before the quote expired, and may still complete or refund it later. Such an expired swap is therefore
+ * asked once more per app session when it is displayed, whatever its backoff, as iOS does: the session's check is
+ * used up when it is queued, so a failed lookup is not retried before the next app start, and only an answer
+ * reporting an outcome is saved ([GetSwapStatusUseCase.recheckExpired]), so a late swap is corrected in the list
+ * without opening its detail. An expired NEAR swap is never asked again.
  *
  * A NEAR swap is checked at most every [NEAR_POLL_INTERVAL_SECONDS], the pipeline waiting out the rest of it. A swap
  * polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
@@ -65,7 +64,10 @@ class UpdateSwapActivityMetadataUseCase(
 
     private var pipelineJob: Job? = null
 
-    /** The swap keys of the expired swaps checked again in this app session; guarded by [pipelineCacheSemaphore]. */
+    /**
+     * The swap keys of the expired swaps checked again in this app session, in memory only, so the next process
+     * start asks again; guarded by [pipelineCacheSemaphore].
+     */
     private val recheckedExpiredSwapKeys = mutableSetOf<String>()
 
     init {
@@ -95,7 +97,7 @@ class UpdateSwapActivityMetadataUseCase(
                     val found = pipelineCache.find { it.swapKey == swapKey }?.also { it.close() }
                     Request(
                         swapKey = swapKey,
-                        timestamp = found?.timestamp,
+                        timestamp = found?.timestamp.takeUnless { isExpiredRecheck },
                         pollInterval = swap.pollInterval(),
                         isBackedOff = swap.isStatusPolledWithBackoff,
                         isExpiredRecheck = isExpiredRecheck,
@@ -107,9 +109,7 @@ class UpdateSwapActivityMetadataUseCase(
     }
 
     private fun TransactionSwapMetadata.isExpiredRecheckDue(): Boolean =
-        status == SwapStatus.EXPIRED &&
-            SwapProvider.from(provider).isDepositAddressShared &&
-            clock.now() - (deadline ?: lastUpdated).toKotlinInstant() < EXPIRED_RECHECK_WINDOW_HOURS.hours
+        status == SwapStatus.EXPIRED && SwapProvider.from(provider).isDepositAddressShared
 
     private fun TransactionSwapMetadata.pollInterval(): Duration =
         if (isStatusPolledWithBackoff) backedOffStatusPollInterval(clock) else NEAR_POLL_INTERVAL_SECONDS.seconds
@@ -143,13 +143,11 @@ class UpdateSwapActivityMetadataUseCase(
                         }
 
                         val swapMetadata = metadataRepository.getSwapMetadata(swapKey)
-                        val isDue =
-                            when {
-                                swapMetadata == null -> false
-                                !swapMetadata.status.isTerminal -> true
-                                else -> item.isExpiredRecheck && swapMetadata.status == SwapStatus.EXPIRED
-                            }
-                        if (isDue && swapMetadata != null) {
+                        if (item.isExpiredRecheck && swapMetadata?.status == SwapStatus.EXPIRED) {
+                            Twig.debug { "Activities: checking expired $swapKey again" }
+                            getSwapStatus.recheckExpired(swapMetadata)
+                            pipelineCacheSemaphore.withLock { item.close() }
+                        } else if (swapMetadata != null && !swapMetadata.status.isTerminal) {
                             Twig.debug { "Activities: consuming $swapKey" }
                             val apiRequestTimestamp = clock.now()
                             val quoteStatus = getSwapStatus(swapKey)
@@ -245,8 +243,6 @@ class UpdateSwapActivityMetadataUseCase(
         }
     }
 }
-
-private const val EXPIRED_RECHECK_WINDOW_HOURS = 24
 
 /** The shortest time between two checks of a NEAR swap. */
 private const val NEAR_POLL_INTERVAL_SECONDS = 15

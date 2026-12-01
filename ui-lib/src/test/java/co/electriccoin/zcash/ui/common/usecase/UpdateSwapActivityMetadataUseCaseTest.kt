@@ -25,8 +25,9 @@ import kotlin.test.Test
 
 /**
  * An expired swap is terminal, but a Maya swap only expires because its deposit was not seen in time and may still
- * execute. Displaying a recently expired Maya swap checks its status once per app session; an expired NEAR swap and
- * an old expired Maya swap are never checked again. A swap of a provider no active source serves is never checked.
+ * be completed or refunded. Displaying an expired Maya swap asks about it once per app session however long ago it
+ * expired, as iOS does; an expired NEAR swap is never asked again. A swap of a provider no active source serves is
+ * never checked.
  */
 class UpdateSwapActivityMetadataUseCaseTest {
     private val account =
@@ -35,35 +36,54 @@ class UpdateSwapActivityMetadataUseCaseTest {
         mockk<GetSwapStatusUseCase> {
             coEvery { this@mockk.invoke(any()) } returns
                 SwapQuoteStatusData(status = FakeSwapQuoteStatus(status = SwapStatus.SUCCESS), isLoading = false)
+            coEvery { recheckExpired(any()) } returns null
             every { isTracked(any()) } answers { firstArg<TransactionSwapMetadata>().provider != "flashnet" }
         }
 
+    /** Each expired Maya swap, recent or days old, is asked once however often it is displayed in a session. */
     @Test
-    fun aRecentlyExpiredMayaSwapIsCheckedOncePerSession() =
+    fun anExpiredMayaSwapIsCheckedOncePerSession() =
+        runBlocking<Unit> {
+            val recent = expired(provider = "maya", depositTxId = "mayatx", expiredAgo = Duration.ofHours(1))
+            val old = expired(provider = "maya", depositTxId = "oldtx", expiredAgo = Duration.ofDays(2))
+            val useCase = useCase(recent, old)
+
+            repeat(2) {
+                useCase(ActivityData.BySwap(recent))
+                useCase(ActivityData.BySwap(old))
+            }
+
+            coVerify(timeout = TIMEOUT_MS, exactly = 1) { getSwapStatus.recheckExpired(recent) }
+            coVerify(timeout = TIMEOUT_MS, exactly = 1) { getSwapStatus.recheckExpired(old) }
+            delay(SETTLE_MS)
+            coVerify(exactly = 2) { getSwapStatus.recheckExpired(any()) }
+            coVerify(exactly = 0) { getSwapStatus(any()) }
+        }
+
+    /** The once-per-session set lives in memory: a new app session asks about the expired swap again. */
+    @Test
+    fun aNewAppSessionAsksAgain() =
         runBlocking<Unit> {
             val maya = expired(provider = "maya", depositTxId = "mayatx", expiredAgo = Duration.ofHours(1))
-            val useCase = useCase(maya)
 
-            useCase(ActivityData.BySwap(maya))
-            useCase(ActivityData.BySwap(maya))
+            useCase(maya)(ActivityData.BySwap(maya))
+            coVerify(timeout = TIMEOUT_MS, exactly = 1) { getSwapStatus.recheckExpired(maya) }
+            useCase(maya)(ActivityData.BySwap(maya))
 
-            coVerify(timeout = TIMEOUT_MS, exactly = 1) { getSwapStatus("mayatx") }
-            delay(SETTLE_MS)
-            coVerify(exactly = 1) { getSwapStatus(any()) }
+            coVerify(timeout = TIMEOUT_MS, exactly = 2) { getSwapStatus.recheckExpired(maya) }
         }
 
     @Test
-    fun anExpiredNearSwapOrAnOldExpiredMayaSwapIsNotCheckedAgain() =
+    fun anExpiredNearSwapIsNotCheckedAgain() =
         runBlocking<Unit> {
             val near = expired(provider = "near", depositTxId = null, expiredAgo = Duration.ofHours(1))
-            val oldMaya = expired(provider = "maya", depositTxId = "oldtx", expiredAgo = Duration.ofDays(2))
-            val useCase = useCase(near, oldMaya)
+            val useCase = useCase(near)
 
             useCase(ActivityData.BySwap(near))
-            useCase(ActivityData.BySwap(oldMaya))
 
             delay(SETTLE_MS)
             coVerify(exactly = 0) { getSwapStatus(any()) }
+            coVerify(exactly = 0) { getSwapStatus.recheckExpired(any()) }
         }
 
     /**
@@ -82,6 +102,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
 
             delay(SETTLE_MS)
             coVerify(exactly = 0) { getSwapStatus(any()) }
+            coVerify(exactly = 0) { getSwapStatus.recheckExpired(any()) }
         }
 
     private fun useCase(vararg swaps: TransactionSwapMetadata): UpdateSwapActivityMetadataUseCase {

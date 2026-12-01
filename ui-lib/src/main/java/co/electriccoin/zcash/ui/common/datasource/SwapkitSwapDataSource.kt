@@ -502,14 +502,14 @@ class SwapkitSwapDataSource(
      * answer, whatever its status, leaves the swap pending, or expired once the persisted deadline plus
      * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed: the memo carries no expiry, so the provider may still execute it.
      * Expired is terminal, so background polling stops, but the transaction detail screen checks the status again
-     * whenever it is opened and saves what `/track` reports then, so a late swap still ends up shown as completed or
-     * refunded.
+     * whenever it is opened and saves what `/track` reports then, and the activity list asks once more per app
+     * session and saves a late outcome, so a late swap still ends up shown as completed or refunded.
      *
-     * A swap saved with an outcome (completed, refunded or failed, see [hasOutcome]) never moves back: an answer
-     * that does not report an outcome, whether it describes no swap (an indexer outage or a pruned hash answers
-     * `txNotFound`) or describes one still in progress, is ignored, and the status is the saved one with the saved
-     * assets and amounts, the refunded amount included. An answer reporting an outcome is still used, so a swap may
-     * move between outcomes.
+     * A swap saved with an outcome (completed, refunded or failed, see [SwapStatus.hasOutcome]) never moves back: an
+     * answer that does not report an outcome, whether it describes no swap (an indexer outage or a pruned hash
+     * answers `txNotFound`) or describes one still in progress, is ignored, and the status is the saved one with the
+     * saved assets and amounts, the refunded amount included. An answer reporting an outcome is still used, so a swap
+     * may move between outcomes.
      *
      * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
      * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
@@ -644,15 +644,11 @@ class SwapkitSwapDataSource(
         savedStatus.hasOutcome && !mapStatus(status, deadline).hasOutcome
 
     /**
-     * The status of a swap no answer describes: the saved one when it is an outcome (see [hasOutcome]), else the
-     * status of a deposit the provider has not reported on (see [depositOnlyStatus]).
+     * The status of a swap no answer describes: the saved one when it is an outcome (see [SwapStatus.hasOutcome]),
+     * else the status of a deposit the provider has not reported on (see [depositOnlyStatus]).
      */
     private fun unreportedStatus(savedStatus: SwapStatus, deadline: Instant): SwapStatus =
         if (savedStatus.hasOutcome) savedStatus else depositOnlyStatus(deadline)
-
-    /** Whether the swap ended with an outcome the provider reported, which a later answer never takes back. */
-    private val SwapStatus.hasOutcome: Boolean
-        get() = this == SwapStatus.SUCCESS || this == SwapStatus.REFUNDED || this == SwapStatus.FAILED
 
     private fun isUnseenPastDeadline(deadline: Instant): Boolean =
         clock.now() > deadline + UNSEEN_DEPOSIT_GRACE_MINUTES.minutes

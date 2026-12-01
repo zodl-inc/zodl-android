@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SwapStatus
@@ -42,6 +43,26 @@ class GetSwapStatusUseCase(
 ) {
     suspend operator fun invoke(swapKey: String) = observe(swapKey).first { !it.isLoading }
 
+    /**
+     * Asks once more for the status of [swapMetadata], a swap saved as expired that its provider may still complete
+     * or refund, and saves the answer only when it reports such an outcome (completed, refunded or failed). An answer
+     * without an outcome, such as a swap still in progress, saves nothing, so the swap stays expired until it is asked
+     * again; a failed lookup is logged and saves nothing either.
+     *
+     * @return the outcome saved, or null when nothing was saved.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun recheckExpired(swapMetadata: TransactionSwapMetadata): SwapStatus? =
+        try {
+            val result = swapRepository.checkSwapStatus(swapMetadata)
+            result.status.takeIf { it.hasOutcome }?.also { save(swapMetadata, result) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Twig.warn { "Expired swap ${swapMetadata.provider} could not be checked again: ${e.javaClass.simpleName}" }
+            null
+        }
+
     /** Whether the provider of [swapMetadata] is served by an active source, so its status can be checked. */
     fun isTracked(swapMetadata: TransactionSwapMetadata): Boolean =
         SwapProvider.from(swapMetadata.provider) in swapRepository.providers
@@ -80,15 +101,7 @@ class GetSwapStatusUseCase(
                 while (true) {
                     try {
                         val result = swapRepository.checkSwapStatus(expectedMetadata)
-                        metadataRepository.updateSwap(
-                            swapKey = expectedMetadata.swapKey,
-                            amountOutFormatted = result.amountOutFormatted,
-                            status = result.status,
-                            mode = result.mode,
-                            origin = result.originAsset,
-                            destination = result.destinationAsset,
-                            refundedAmountFormatted = result.refundedFormatted,
-                        )
+                        save(expectedMetadata, result)
                         data.update {
                             it.copy(
                                 status = result,
@@ -119,6 +132,17 @@ class GetSwapStatusUseCase(
 
             awaitClose()
         }
+
+    private fun save(swapMetadata: TransactionSwapMetadata, result: SwapQuoteStatus) =
+        metadataRepository.updateSwap(
+            swapKey = swapMetadata.swapKey,
+            amountOutFormatted = result.amountOutFormatted,
+            status = result.status,
+            mode = result.mode,
+            origin = result.originAsset,
+            destination = result.destinationAsset,
+            refundedAmountFormatted = result.refundedFormatted,
+        )
 
     private fun backedOffDelay(swapMetadata: TransactionSwapMetadata, consecutiveErrors: Int): Duration =
         maxOf(

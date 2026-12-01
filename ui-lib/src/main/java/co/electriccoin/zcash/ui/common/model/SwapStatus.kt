@@ -13,4 +13,8 @@ enum class SwapStatus(
 
     val isTerminal: Boolean
         get() = this == SUCCESS || this == REFUNDED || this == FAILED || this == EXPIRED
+
+    /** Whether the swap ended with an outcome the provider reported: completed, refunded or failed, not expired. */
+    val hasOutcome: Boolean
+        get() = this == SUCCESS || this == REFUNDED || this == FAILED
 }
