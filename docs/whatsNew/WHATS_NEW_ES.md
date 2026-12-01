@@ -14,6 +14,83 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.21.2 (3921)] - 2026-11-26
+
+### Cambiado:
+
+- Mostramos con más precisión los saldos menores a 0.001 ZEC en Inicio.
+- Ocultamos los montos de las transacciones fallidas en Actividad y facilitamos la identificación de sus íconos.
+
+### Corregido:
+
+- Corregimos el escaneo en CrossPay de códigos QR de pago de Bitcoin con direcciones en mayúsculas, incluidos los de las facturas de BTCPay Server.
+- Corregimos un error de sincronización de Slipstream que podía mostrar transacciones confirmadas como fallidas al volver a la app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+
+## [3.21.0 (3881)] - 2026-11-16
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+## [3.20.0 (3807)] - 2026-11-09
+
+### Añadido:
+
+- Añadimos una conexión privada que usa OHTTP para ocultar tu dirección IP a los servidores de Zcash.
+
+### Cambiado:
+
+- Las billeteras nuevas y las que usaban el cambio automático de servidor ahora usan Privado de forma predeterminada. Tu servidor personalizado no cambia.
+- Elegir servidor ahora ofrece Privado, Público y Manual.
+
+## [3.19.0 (3234)] - 2026-10-29
+
+### Añadido:
+
+- Añadimos compatibilidad con la actualización de red de Zcash (NU7).
+
+### Cambiado:
+
+- La migración privada se pausa hasta la actualización. Si la actualización detiene una migración, te ofrecemos migrar los fondos restantes.
+
+## [3.18.0 (3206)] - 2026-10-23
+
+### Añadido:
+
+- Añadimos las cuentas de solo lectura. Importa una clave de visualización completa pegándola o escaneando un código QR para seguir el saldo y la actividad de una cuenta sin poder gastar desde ella.
+- Añadimos la opción de cambiar el nombre y el color de una cuenta de solo lectura, o de eliminarla de la app.
+
+## [3.17.2 (3157)] - 2026-10-20
+
+### Corregido:
+
+- Actualizamos la forma en que Zodl verifica las conexiones seguras con los servidores, en respuesta a un problema de seguridad que afecta a toda la industria y que se dio a conocer recientemente. Te recomendamos actualizar a la última versión lo antes posible.
+
+## [3.17.1 (3155)] - 2026-10-14
+
+### Cambiado:
+
+- Aceleramos la criptografía detrás de las transacciones protegidas y la sincronización en dispositivos de 64 bits.
+
+## [3.17.0 (3149)] - 2026-10-10
+
+### Añadido:
+
+- Añadimos compatibilidad con billeteras de hardware Ledger. Conecta tu Ledger para recibir ZEC y enviarlo con aprobación en tu dispositivo. Puedes elegir qué cuenta de tu Ledger conectar; se puede conectar una cuenta a la vez.
+
+### Cambiado:
+
+- Actualizamos nuestra biblioteca criptográfica para un mejor rendimiento.
+
 ## [3.16.0 (2958)] - 2026-10-07
 
 ### Añadido:

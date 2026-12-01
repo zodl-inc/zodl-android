@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.provider
 
+import co.electriccoin.lightwallet.client.OhttpHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -74,4 +75,9 @@ internal fun realHttpClientProvider(): HttpClientProvider =
             }
 
         override suspend fun createTor(): HttpClient = create()
+
+        override suspend fun createOhttp(): OhttpHttpClient =
+            error("The live API tests call the APIs directly, without an OHTTP gateway")
+
+        override suspend fun isTorEnabled(): Boolean = false
     }

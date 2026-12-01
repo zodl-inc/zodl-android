@@ -2,7 +2,6 @@
 
 package co.electriccoin.zcash.ui.screen.transactionprogress
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,12 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +39,7 @@ import co.electriccoin.zcash.ui.design.component.OldZashiBottomBar
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiButtonDefaults
+import co.electriccoin.zcash.ui.design.component.ZashiMaxTooManyNotesSheet
 import co.electriccoin.zcash.ui.design.component.ZashiSmallTopAppBar
 import co.electriccoin.zcash.ui.design.component.ZashiTopAppBarCloseNavigation
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
@@ -46,6 +47,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.Compose
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -64,6 +66,7 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun TransactionProgressView(state: TransactionProgressState) {
@@ -84,6 +87,11 @@ fun TransactionProgressView(state: TransactionProgressState) {
                 modifier = Modifier.scaffoldPadding(it)
             )
         }
+    )
+    ZashiMaxTooManyNotesSheet(
+        state = state.sheet,
+        focusRequests = emptyFlow(),
+        focusRequester = remember { FocusRequester() }
     )
 }
 
@@ -254,11 +262,8 @@ internal fun TransactionProgressSubtitle(subtitle: StyledStringResource) {
 @Composable
 internal fun TransactionProgressImage(imageResource: ImageResource) {
     when (imageResource) {
-        is ImageResource.ByDrawable -> {
-            Image(
-                painter = painterResource(imageResource.resource),
-                contentDescription = null
-            )
+        is ImageResource.ByDrawable, is ImageResource.Layered -> {
+            imageResource.Compose()
         }
 
         ImageResource.Loading -> {

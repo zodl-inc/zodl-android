@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.NEAR_GENERIC_QUOTE_ERROR
+import co.electriccoin.zcash.ui.common.provider.OhttpNearErrorException
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
@@ -261,6 +262,11 @@ internal class SwapQuoteVM(
                     stringRes(quote.exception.error.message)
                 }
 
+                is OhttpNearErrorException if !quote.exception.error.message
+                    .contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true) -> {
+                    stringRes(quote.exception.error.message)
+                }
+
                 else -> {
                     when (quote.mode) {
                         EXACT_INPUT, FLEX_INPUT -> stringRes(R.string.swap_quoteUnavailableSwap)
@@ -270,7 +276,7 @@ internal class SwapQuoteVM(
             }
 
         return SwapQuoteState.Error(
-            icon = imageRes(R.drawable.ic_swap_quote_error),
+            icon = imageRes(R.drawable.ic_error_circle),
             title = stringRes(R.string.swapAndPay_quoteUnavailable),
             subtitle = message,
             negativeButton =

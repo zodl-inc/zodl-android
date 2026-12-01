@@ -36,6 +36,7 @@ data class CompositeSwapAsset(
     override val tokenIcon: ImageResource = primary.tokenIcon
     override val usdPrice: BigDecimal? = primary.usdPrice
     override val assetId: String = assets.joinToString(separator = "|") { it.assetId }
+    override val contractAddress: String? = primary.contractAddress
     override val decimals: Int = primary.decimals
     override val blockchain: SwapBlockchain = primary.blockchain
 }

@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.exception.TransactionEncoderException
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
@@ -9,6 +10,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -21,7 +23,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.WalletAccount
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
@@ -54,6 +56,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 /**
  * Coverage of [RequestSwapQuoteUseCase]'s orchestration: for each public request method, both account
@@ -78,6 +81,8 @@ class RequestSwapQuoteUseCaseTest {
     private val ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true)
     private val swapRepository = mockk<SwapRepository>(relaxed = true)
     private val accountDataSource = mockk<AccountDataSource>()
+    private val navigateToTooManyNotes =
+        mockk<NavigateToTooManyNotesUseCase> { coEvery { this@mockk.invoke() } returns TooManyNotesOutcome.DISMISSED }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = StandardTestDispatcher()
@@ -95,7 +100,7 @@ class RequestSwapQuoteUseCaseTest {
     @Test
     fun exactInputZashiCreatesProposalAndForwards() =
         runBlocking {
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
             coVerify { zashiProposalRepository.createExactInputSwapProposal(any(), any()) }
             assertForwardedToQuote()
         }
@@ -119,11 +124,47 @@ class RequestSwapQuoteUseCaseTest {
         }
 
     @Test
+    fun exactInputProposalOverTheBoundShowsTheTooManyNotesSheet() =
+        runBlocking {
+            coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+            val outcome = useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
+            assertEquals(TooManyNotesOutcome.DISMISSED, outcome)
+            coVerify(exactly = 1) { navigateToTooManyNotes() }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+            verify(exactly = 0) { navigationRouter.forward(SwapQuoteArgs) }
+        }
+
+    @Test
+    fun exactOutputProposalOverTheBoundShowsTheTooManyNotesSheet() =
+        runBlocking {
+            coEvery { keystoneProposalRepository.createExactOutputSwapProposal(any(), any()) } throws
+                TransactionProposalNotCreatedException(
+                    TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+                )
+            coEvery { navigateToTooManyNotes() } returns TooManyNotesOutcome.OK
+            val outcome = useCase(exactOutputQuote(), keystone()).exactOutput()
+            assertEquals(TooManyNotesOutcome.OK, outcome)
+            coVerify(exactly = 1) { navigateToTooManyNotes() }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    @Test
+    fun aQuoteThatReachesTheQuoteScreenReportsNoTooManyNotesOutcome() =
+        runBlocking {
+            val outcome = useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
+            assertNull(outcome)
+            coVerify(exactly = 0) { navigateToTooManyNotes() }
+        }
+
+    @Test
     fun exactInputZashiInsufficientFunds() =
         runBlocking {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
             assertNavigatedToInsufficientFunds()
         }
 
@@ -171,7 +212,7 @@ class RequestSwapQuoteUseCaseTest {
     fun exactInputZashiGenericError() =
         runBlocking {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws TestException()
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
             assertNavigatedToError()
         }
 
@@ -196,7 +237,7 @@ class RequestSwapQuoteUseCaseTest {
     fun exactInputRejectsNonIntegralProposalAmount() =
         runBlocking {
             // The zatoshi conversion happens before the account branch, so it is account-independent.
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc, amountIn = BigDecimal("100.5")), zashi())
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc, amountIn = BigDecimal("100.5")), zodl())
                 .exactInput()
             assertNavigatedToError()
         }
@@ -210,7 +251,7 @@ class RequestSwapQuoteUseCaseTest {
     fun exactInputMayaQuoteBuildsTheMemoDepositOnZashi() =
         runBlocking {
             val send = slot<ZecSend>()
-            useCase(mayaQuote(), zashi()).exactInput()
+            useCase(mayaQuote(), zodl()).exactInput()
             coVerify { zashiProposalRepository.createExactInputSwapProposal(capture(send), any()) }
             assertMayaDeposit(send.captured)
             assertForwardedToQuote()
@@ -242,7 +283,7 @@ class RequestSwapQuoteUseCaseTest {
     @Test
     fun everyProposalIsClearedBeforeTheNewOneIsBuilt() =
         runBlocking {
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
             coVerifyOrder {
                 ledgerProposalPipeline.clear()
                 zashiProposalRepository.createExactInputSwapProposal(any(), any())
@@ -258,7 +299,7 @@ class RequestSwapQuoteUseCaseTest {
     fun everySourceGetsItsOwnFreshShieldedAddress() =
         runBlocking {
             val source = slot<SwapZecAddressSource>()
-            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zashi()).exactInput()
+            useCase(swapQuote(originAsset = zec, destinationAsset = btc), zodl()).exactInput()
             verify {
                 swapRepository.requestExactInputQuote(
                     amount = any(),
@@ -301,9 +342,175 @@ class RequestSwapQuoteUseCaseTest {
     @Test
     fun exactOutputZashiCreatesProposalAndForwards() =
         runBlocking {
-            useCase(exactOutputQuote(), zashi()).exactOutput()
+            useCase(exactOutputQuote(), zodl()).exactOutput()
             coVerify { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
             assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactOutputRevisedAmountIsQuotedOnceMoreAndThatQuoteProceeds() =
+        runBlocking {
+            val revisions = mutableListOf<SwapQuote>()
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    reviseAmount = {
+                        revisions += it
+                        BigDecimal("0.9")
+                    }
+                )
+
+            assertEquals(1, revisions.size)
+            verify(exactly = 1) { swapRepository.clearQuote() }
+            verify(exactly = 1) {
+                swapRepository.requestExactOutputQuote(BigDecimal("1"), any(), any(), any(), any())
+            }
+            verify(exactly = 1) {
+                swapRepository.requestExactOutputQuote(BigDecimal("0.9"), any(), any(), any(), any())
+            }
+            coVerify(exactly = 1) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactOutputRevisedQuoteThatIsNotAcceptableStopsWithoutAProposalOrNavigation() =
+        runBlocking {
+            val checked = mutableListOf<SwapQuote>()
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    reviseAmount = { BigDecimal("0.9") },
+                    isRevisedQuoteAcceptable = {
+                        checked += it
+                        false
+                    }
+                )
+
+            assertEquals(1, checked.size)
+            // Once for the revision, once more to drop the rejected re-quote
+            verify(exactly = 2) { swapRepository.clearQuote() }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            verify(exactly = 0) { navigationRouter.forward(SwapQuoteArgs) }
+            verify(exactly = 0) { navigationRouter.forward(InsufficientFundsArgs) }
+        }
+
+    @Test
+    fun exactOutputRevisedQuoteThatIsAcceptableProceeds() =
+        runBlocking {
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    reviseAmount = { BigDecimal("0.9") },
+                    isRevisedQuoteAcceptable = { true }
+                )
+
+            coVerify(exactly = 1) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactOutputIsRevisedAgainUntilTheQuoteIsKeptOrTheLimitIsReached() =
+        runBlocking {
+            val amounts = ArrayDeque(listOf(BigDecimal("0.9"), BigDecimal("0.8"), null))
+            val checked = mutableListOf<SwapQuote>()
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    reviseAmount = { amounts.removeFirst() },
+                    isRevisedQuoteAcceptable = {
+                        checked += it
+                        true
+                    },
+                    maxRevisions = 3
+                )
+
+            // 1.0 -> revised to 0.9 -> revised to 0.8 -> kept: three requests, the kept quote proceeds
+            verify(exactly = 1) { swapRepository.requestExactOutputQuote(BigDecimal("1"), any(), any(), any(), any()) }
+            verify(exactly = 1) {
+                swapRepository.requestExactOutputQuote(BigDecimal("0.9"), any(), any(), any(), any())
+            }
+            verify(exactly = 1) {
+                swapRepository.requestExactOutputQuote(BigDecimal("0.8"), any(), any(), any(), any())
+            }
+            assertEquals(1, checked.size)
+            // the quote is dropped before each of the two re-requests
+            verify(exactly = 2) { swapRepository.clearQuote() }
+            coVerify(exactly = 1) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactOutputNeverRevisesMoreOftenThanAllowedAndChecksTheLastQuote() =
+        runBlocking {
+            var revisions = 0
+            val checked = mutableListOf<SwapQuote>()
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    reviseAmount = { BigDecimal("0.9").subtract(BigDecimal(revisions++).movePointLeft(1)) },
+                    isRevisedQuoteAcceptable = {
+                        checked += it
+                        false
+                    },
+                    maxRevisions = 2
+                )
+
+            assertEquals(2, revisions)
+            assertEquals(1, checked.size)
+            // two re-requests, plus once more to drop the quote that was not acceptable
+            verify(exactly = 3) { swapRepository.clearQuote() }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
+            verify(exactly = 0) { navigationRouter.forward(SwapQuoteArgs) }
+        }
+
+    @Test
+    fun exactOutputKeptAmountNeverChecksTheRevisionAcceptance() =
+        runBlocking {
+            var checks = 0
+            useCase(exactOutputQuote(), zodl())
+                .requestExactOutput(
+                    amount = BigDecimal("1"),
+                    address = "destination",
+                    selectedAsset = btc,
+                    slippage = BigDecimal("2"),
+                    canNavigateToSwapQuote = { true },
+                    isRevisedQuoteAcceptable = {
+                        checks++
+                        false
+                    }
+                )
+
+            assertEquals(0, checks)
+            assertForwardedToQuote()
+        }
+
+    @Test
+    fun exactOutputKeptAmountIsQuotedOnce() =
+        runBlocking {
+            useCase(exactOutputQuote(), zodl()).exactOutput()
+
+            verify(exactly = 1) { swapRepository.requestExactOutputQuote(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { swapRepository.clearQuote() }
         }
 
     @Test
@@ -329,7 +536,7 @@ class RequestSwapQuoteUseCaseTest {
         runBlocking {
             coEvery { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            useCase(exactOutputQuote(), zashi()).exactOutput()
+            useCase(exactOutputQuote(), zodl()).exactOutput()
             assertNavigatedToInsufficientFunds()
         }
 
@@ -355,7 +562,7 @@ class RequestSwapQuoteUseCaseTest {
     fun exactOutputZashiGenericError() =
         runBlocking {
             coEvery { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) } throws TestException()
-            useCase(exactOutputQuote(), zashi()).exactOutput()
+            useCase(exactOutputQuote(), zodl()).exactOutput()
             assertNavigatedToError()
         }
 
@@ -370,7 +577,7 @@ class RequestSwapQuoteUseCaseTest {
     @Test
     fun exactOutputRejectsNonIntegralProposalAmount() =
         runBlocking {
-            useCase(exactOutputQuote(amountIn = BigDecimal("100.5")), zashi()).exactOutput()
+            useCase(exactOutputQuote(amountIn = BigDecimal("100.5")), zodl()).exactOutput()
             assertNavigatedToError()
         }
 
@@ -545,11 +752,11 @@ class RequestSwapQuoteUseCaseTest {
         verify(exactly = 0) { navigationRouter.forward(SwapQuoteArgs) }
     }
 
-    private fun zashi(): WalletAccount = mockk<ZashiAccount>()
+    private fun zodl(): WalletAccount = mockk<ZodlAccount> { every { isSpendable } returns true }
 
-    private fun keystone(): WalletAccount = mockk<KeystoneAccount>()
+    private fun keystone(): WalletAccount = mockk<KeystoneAccount> { every { isSpendable } returns true }
 
-    private fun ledger(): WalletAccount = mockk<LedgerAccount>()
+    private fun ledger(): WalletAccount = mockk<LedgerAccount> { every { isSpendable } returns true }
 
     private suspend fun RequestSwapQuoteUseCase.exactInput(selectedAsset: SwapAsset = btc) =
         requestExactInput(
@@ -580,12 +787,12 @@ class RequestSwapQuoteUseCaseTest {
 
     private suspend fun useCase(
         swapQuote: SwapQuote,
-        selectedAccount: WalletAccount = zashi()
+        selectedAccount: WalletAccount = zodl()
     ): RequestSwapQuoteUseCase = useCase(SwapQuoteData.Success(swapQuote), selectedAccount)
 
     private suspend fun useCase(
         quoteData: SwapQuoteData,
-        selectedAccount: WalletAccount = zashi()
+        selectedAccount: WalletAccount = zodl()
     ): RequestSwapQuoteUseCase {
         every { swapRepository.quote } returns MutableStateFlow(quoteData)
         every { swapRepository.assets } returns
@@ -608,7 +815,8 @@ class RequestSwapQuoteUseCaseTest {
                     keystoneProposalRepository = keystoneProposalRepository,
                     ledgerProposalPipeline = ledgerProposalPipeline,
                     accountDataSource = accountDataSource,
-                    synchronizerProvider = synchronizerProvider
+                    synchronizerProvider = synchronizerProvider,
+                    navigateToTooManyNotes = navigateToTooManyNotes
                 )
         )
     }

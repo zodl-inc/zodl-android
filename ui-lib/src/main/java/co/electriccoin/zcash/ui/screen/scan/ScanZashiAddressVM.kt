@@ -54,6 +54,10 @@ internal class ScanZashiAddressVM(
                                 onZip321SingleAddressScanned(zip321ValidationResult)
                             }
 
+                            zip321ValidationResult is Zip321ParseUriValidation.MultiplePayments -> {
+                                onMultiplePaymentsScanned()
+                            }
+
                             addressValidationResult is AddressType.Valid -> {
                                 onAddressScanned(result, addressValidationResult)
                             }
@@ -78,7 +82,12 @@ internal class ScanZashiAddressVM(
         state.update { ScanValidationState.INVALID }
     }
 
-    private fun onAddressScanned(
+    private fun onMultiplePaymentsScanned() {
+        hasBeenScannedSuccessfully = false
+        state.update { ScanValidationState.MULTIPLE_PAYMENTS }
+    }
+
+    private suspend fun onAddressScanned(
         result: String,
         addressValidationResult: AddressType
     ) {

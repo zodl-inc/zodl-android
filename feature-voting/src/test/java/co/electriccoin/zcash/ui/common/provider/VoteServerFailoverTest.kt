@@ -29,7 +29,10 @@ class VoteServerFailoverTest {
             val result =
                 withVoteServerFailover(
                     path = "/shielded-vote/v1/rounds",
-                    serverUrls = listOf("https://first.example.com", "https://second.example.com")
+                    serverUrls = listOf("https://first.example.com", "https://second.example.com"),
+                    // The default predicate never fails over on timeout (a POST may have been delivered);
+                    // idempotent reads opt back in, which is where the per-attempt Tor timeout matters.
+                    shouldTryNext = ::shouldTryNextVoteServerForRead
                 ) { serverUrl ->
                     triedServers += serverUrl
                     if (serverUrl == "https://first.example.com") {
@@ -171,6 +174,93 @@ class VoteServerFailoverTest {
         val sources = resolvePinnedConfigSource("")
 
         assertEquals(StaticVotingConfig.BUNDLED_PINNED_CONFIG_SOURCES, sources)
+    }
+
+    @Test
+    fun anUnsupportedVoteServerMovesOnToTheNextServer() =
+        runBlocking {
+            val tried = mutableListOf<String>()
+
+            val result =
+                withVoteServerFailover(
+                    path = "/shielded-vote/v1/rounds",
+                    serverUrls = listOf("https://first.example.com", "https://second.example.com"),
+                    shouldTryNext = ::shouldTryNextVoteServerForRead
+                ) { serverUrl ->
+                    tried += serverUrl
+                    if (serverUrl == "https://first.example.com") throw UnsupportedVoteServerException()
+                    "rounds"
+                }
+
+            assertEquals("rounds", result)
+            assertEquals(listOf("https://first.example.com", "https://second.example.com"), tried)
+        }
+
+    @Test
+    fun aRefusalIsNotATerminalErrorEvenForPosts() {
+        assertTrue(shouldTryNextVoteServer(UnsupportedVoteServerException()))
+        assertTrue(shouldTryNextVoteServerForRead(UnsupportedVoteServerException()))
+    }
+
+    @Test
+    fun theWalkEndsWithTheRefusalWhenEveryServerWasRefused() {
+        val failure =
+            assertFailsWith<VotingServerFailoverException> {
+                runBlocking {
+                    withVoteServerFailover<String>(
+                        path = "/shielded-vote/v1/rounds",
+                        serverUrls = listOf("https://first.example.com", "https://second.example.com"),
+                        shouldTryNext = ::shouldTryNextVoteServerForRead
+                    ) { throw UnsupportedVoteServerException() }
+                }
+            }
+
+        assertTrue(failure.lastError is UnsupportedVoteServerException)
+    }
+
+    @Test
+    fun aRefusalNeverHidesARealError() {
+        val timeout = java.io.IOException("connection reset")
+        val failure =
+            assertFailsWith<VotingServerFailoverException> {
+                runBlocking {
+                    withVoteServerFailover<String>(
+                        path = "/shielded-vote/v1/rounds",
+                        serverUrls =
+                            listOf(
+                                "https://first.example.com",
+                                "https://second.example.com",
+                                "https://third.example.com"
+                            ),
+                        shouldTryNext = ::shouldTryNextVoteServerForRead
+                    ) { serverUrl ->
+                        if (serverUrl == "https://first.example.com") throw timeout
+                        throw UnsupportedVoteServerException()
+                    }
+                }
+            }
+
+        assertSame(timeout, failure.lastError)
+    }
+
+    @Test
+    fun aRealErrorAfterARefusalBecomesTheLastError() {
+        val reset = java.io.IOException("connection reset")
+        val failure =
+            assertFailsWith<VotingServerFailoverException> {
+                runBlocking {
+                    withVoteServerFailover<String>(
+                        path = "/shielded-vote/v1/rounds",
+                        serverUrls = listOf("https://first.example.com", "https://second.example.com"),
+                        shouldTryNext = ::shouldTryNextVoteServerForRead
+                    ) { serverUrl ->
+                        if (serverUrl == "https://first.example.com") throw UnsupportedVoteServerException()
+                        throw reset
+                    }
+                }
+            }
+
+        assertSame(reset, failure.lastError)
     }
 
     @Test

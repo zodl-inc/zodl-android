@@ -2,25 +2,27 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.VotingRoundSession
-import cash.z.ecc.android.sdk.exception.TorUnavailableException
 import cash.z.ecc.android.sdk.ext.toHex
 import cash.z.ecc.android.sdk.fixture.AccountFixture
 import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.fixture.WalletBalanceFixture
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZcashNetwork
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.voting.Proposal
 import co.electriccoin.zcash.ui.common.model.voting.SessionStatus
 import co.electriccoin.zcash.ui.common.model.voting.VoteOption
 import co.electriccoin.zcash.ui.common.model.voting.VotingErrors
 import co.electriccoin.zcash.ui.common.model.voting.VotingRoundPreparationResult
+import co.electriccoin.zcash.ui.common.model.voting.VotingRoute
+import co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision
 import co.electriccoin.zcash.ui.common.model.voting.VotingServiceConfig
 import co.electriccoin.zcash.ui.common.model.voting.VotingSession
 import co.electriccoin.zcash.ui.common.model.voting.VotingSubmissionRecoverableException
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.VotingCryptoClient
 import co.electriccoin.zcash.ui.common.provider.VotingHotkeySeedProvider
+import co.electriccoin.zcash.ui.common.provider.VotingRouteProvider
 import co.electriccoin.zcash.ui.common.repository.VotingKeystoneSessionHolder
 import co.electriccoin.zcash.ui.common.repository.VotingProofPrecomputeRepository
 import co.electriccoin.zcash.ui.common.repository.VotingRecoveryRepository
@@ -54,7 +56,7 @@ import kotlin.test.assertIs
  * no longer exists; its fixture wiring does not carry over to the current 9-dependency
  * constructor. `PrepareVotingRoundUseCaseVoteEndTest`, by contrast, already mocks the current
  * sibling dependencies (`ResolveVotingRoundSessionUseCase`, `VotingRoundSessionContext`,
- * `ZashiAccount`) against this same rewritten architecture.
+ * `ZodlAccount`) against this same rewritten architecture.
  */
 class SubmitVotesUseCaseProposalSelectionLockTest {
     @Test
@@ -77,6 +79,9 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             val synchronizerProvider = mockk<SynchronizerProvider>()
             val getSelectedWalletAccount = mockk<GetSelectedWalletAccountUseCase>()
             val getWalletSeedBytes = mockk<GetWalletSeedBytesUseCase>()
+            val votingRouteProvider = mockk<VotingRouteProvider>()
+            coEvery { votingRouteProvider.acquire() } returns
+                VotingRoute(VotingRouteDecision(isTor = false, isCustomServer = false), null)
 
             val serviceConfig =
                 VotingServiceConfig(
@@ -86,16 +91,15 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             val synchronizer = mockk<Synchronizer>()
             every { synchronizer.network } returns ZcashNetwork.Testnet
             coEvery { synchronizer.getTreeState(any()) } returns ByteArray(32)
-            coEvery { synchronizer.acquireVotingTorLease() } throws TorUnavailableException()
 
             val roundSession = mockk<VotingRoundSession>(relaxed = true)
 
-            coEvery { resolveVotingRoundSession(roundId) } returns
+            coEvery { resolveVotingRoundSession(roundId, any()) } returns
                 VotingRoundSessionContext(session = session, serviceConfig = serviceConfig)
             coEvery { getSelectedWalletAccount() } returns selectedAccount
             coEvery { synchronizerProvider.getSynchronizer() } returns synchronizer
             coEvery { synchronizerProvider.getVotingWalletDbPath() } returns "/tmp/voting-wallet.db"
-            coEvery { prepareVotingRound(roundId) } returns
+            coEvery { prepareVotingRound(roundId, any()) } returns
                 VotingRoundPreparationResult.Ready(
                     roundId = roundId,
                     bundleCount = 1,
@@ -107,7 +111,7 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             coEvery {
                 votingCryptoClient.openRoundSession(
                     dbHandle = any(),
-                    torLease = any(),
+                    route = any(),
                     roundId = any(),
                     proposals = any(),
                     hotkeySecret = any(),
@@ -138,7 +142,8 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
                     votingShareTrackingScheduler = votingShareTrackingScheduler,
                     votingRecoveryRepository = votingRecoveryRepository,
                     votingKeystoneSessionHolder = votingKeystoneSessionHolder,
-                    votingProofPrecomputeRepository = votingProofPrecomputeRepository
+                    votingProofPrecomputeRepository = votingProofPrecomputeRepository,
+                    votingRouteProvider = votingRouteProvider
                 )
 
             val exception =
@@ -186,6 +191,9 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             val synchronizerProvider = mockk<SynchronizerProvider>()
             val getSelectedWalletAccount = mockk<GetSelectedWalletAccountUseCase>()
             val getWalletSeedBytes = mockk<GetWalletSeedBytesUseCase>()
+            val votingRouteProvider = mockk<VotingRouteProvider>()
+            coEvery { votingRouteProvider.acquire() } returns
+                VotingRoute(VotingRouteDecision(isTor = false, isCustomServer = false), null)
 
             val serviceConfig =
                 VotingServiceConfig(
@@ -195,17 +203,16 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             val synchronizer = mockk<Synchronizer>()
             every { synchronizer.network } returns ZcashNetwork.Testnet
             coEvery { synchronizer.getTreeState(any()) } returns ByteArray(32)
-            coEvery { synchronizer.acquireVotingTorLease() } throws TorUnavailableException()
 
             val roundSession = mockk<VotingRoundSession>(relaxed = true)
             val callOrder = mutableListOf<String>()
 
-            coEvery { resolveVotingRoundSession(roundId) } returns
+            coEvery { resolveVotingRoundSession(roundId, any()) } returns
                 VotingRoundSessionContext(session = session, serviceConfig = serviceConfig)
             coEvery { getSelectedWalletAccount() } returns selectedAccount
             coEvery { synchronizerProvider.getSynchronizer() } returns synchronizer
             coEvery { synchronizerProvider.getVotingWalletDbPath() } returns "/tmp/voting-wallet.db"
-            coEvery { prepareVotingRound(roundId) } returns
+            coEvery { prepareVotingRound(roundId, any()) } returns
                 VotingRoundPreparationResult.Ready(
                     roundId = roundId,
                     bundleCount = 1,
@@ -223,7 +230,7 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             coEvery {
                 votingCryptoClient.openRoundSession(
                     dbHandle = any(),
-                    torLease = any(),
+                    route = any(),
                     roundId = any(),
                     proposals = any(),
                     hotkeySecret = any(),
@@ -254,7 +261,8 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
                     votingShareTrackingScheduler = votingShareTrackingScheduler,
                     votingRecoveryRepository = votingRecoveryRepository,
                     votingKeystoneSessionHolder = votingKeystoneSessionHolder,
-                    votingProofPrecomputeRepository = votingProofPrecomputeRepository
+                    votingProofPrecomputeRepository = votingProofPrecomputeRepository,
+                    votingRouteProvider = votingRouteProvider
                 )
 
             assertFailsWith<VotingSubmissionRecoverableException> {
@@ -265,8 +273,8 @@ class SubmitVotesUseCaseProposalSelectionLockTest {
             assertEquals(listOf("cancelAndAwaitPrecompute", "openVotingDb"), callOrder)
         }
 
-    private fun zashiAccount(): ZashiAccount =
-        ZashiAccount(
+    private fun zashiAccount(): ZodlAccount =
+        ZodlAccount(
             sdkAccount = AccountFixture.new(),
             unifiedAddress = WalletAddressFixture.UNIFIED_ADDRESS_STRING,
             transparentAddress = WalletAddressFixture.TRANSPARENT_ADDRESS_STRING,

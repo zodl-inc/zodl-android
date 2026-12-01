@@ -2,6 +2,13 @@
     <string name="amount_with_fiat_currency_symbol" formatted="true"><xliff:g example="$" id="fiat_currency_symbol">%1$s</xliff:g><xliff:g example="123" id="amount">%2$s</xliff:g></string>
     <string name="general_hideBalancesMost">-----</string>
     <string name="general_back">Back</string>
+    <string name="general_max">Max</string>
+    <string name="general_maxFeeHint">Max leaves room for a transaction fee.</string>
+    <string name="general_maxFeeSlippageHint">Max leaves room for fees and slippage, and updates with each new quote.</string>
+    <string name="general_maxUnavailableSend">Max isn\'t available right now. Enter the amount you want to send.</string>
+    <string name="general_maxUnavailableSwap">Max isn\'t available right now. Enter the amount you want to swap.</string>
+    <string name="general_maxTooManyNotesTitle">Too many notes to send at once</string>
+    <string name="general_maxTooManyNotesBody">Your balance is split into many small pieces, so it can\'t all go in one transaction. Try sending a smaller amount.</string>
     <string name="triple_dots">…</string>
     <string name="seed_recovery_reveal">Reveal recovery phrase</string>
     <string name="general_masked_seed_word">•••••</string>
@@ -95,6 +102,18 @@
     <!-- ===== account_list ===== -->
     <string name="hwWallet_drawer_title">Wallets &amp; Hardware</string>
     <string name="hwWallet_connect">Connect Hardware Wallet</string>
+    <string name="hwWallet_section_zodl">Zodl Wallet</string>
+    <string name="hwWallet_section_keystone">Keystone Wallet</string>
+    <string name="hwWallet_section_keystone_plural">Keystone Wallets</string>
+    <string name="hwWallet_section_ledger">Ledger Wallet</string>
+    <string name="hwWallet_section_ledger_plural">Ledger Wallets</string>
+    <string name="hwWallet_walletOptions_contentDescription">Options for %1$s</string>
+    <string name="hwWallet_promo_title">Keystone Hardware Wallet</string>
+    <string name="hwWallet_promo_message">Get 5%% off an airgapped hardware wallet. Promo code “Zodl”.</string>
+    <string name="hwWallet_options_title">Wallet Options</string>
+    <string name="hwWallet_options_disconnect_title">Disconnect hardware wallet</string>
+    <string name="hwWallet_options_disconnect_keystone">Unpair your Keystone device.</string>
+    <string name="hwWallet_options_disconnect_ledger">Unpair your Ledger device.</string>
 
     <!-- ===== add_contact ===== -->
     <string name="addressBook_addNewContact">Add New Contact</string>
@@ -122,9 +141,9 @@
     <string name="settings_deleteZashi">Reset Zodl</string>
     <string name="taxExport_taxFile">Export Tax File</string>
     <string name="resyncWallet_title">Resync Wallet</string>
-    <string name="disconnectHWWallet_cta">Disconnect Hardware</string>
     <string name="disconnect_hardware_wallet_biometric_message">Confirm to disconnect your hardware wallet</string>
     <string name="disconnectHWWallet_title">DISCONNECT</string>
+    <string name="disconnectHWWallet_button">Disconnect</string>
     <string name="deleteKeystoneTitle">Disconnect Keystone</string>
     <string name="deleteKeystoneDesc">Disconnecting your hardware wallet will permanently delete some local data that can\'t be recovered from the blockchain.</string>
     <string name="disconnectHWWallet_mayInclude">This may include:</string>
@@ -205,11 +224,36 @@
     <string name="choose_server_save_success_dialog_title">Server saved</string>
     <string name="choose_server_save_success_dialog_text">The selected server endpoint has been
         successfully saved.</string>
-    <string name="serverSetup_default">Default</string>
+    <string name="serverSetup_clearnetNotPrivate">Clearnet · not private</string>
+    <string name="serverSetup_customNotPrivate">Custom · not private</string>
+    <string name="serverSetup_ohttpTestRelayNotPrivate">OHTTP · test relay, not private</string>
+    <string name="choose_server_ohttp_gateway_mainnet">Zodl Private Server</string>
+    <string name="choose_server_ohttp_gateway_testnet">Zodl Private Server (OHTTP, Testnet)</string>
     <string name="serverSetup_performingTest">Performing server test…</string>
     <string name="serverSetup_couldTakeTime">This may take a moment…</string>
     <string name="serverSetup_connectionMode">Connection mode</string>
-    <string name="serverSetup_automatic">Automatic</string>
+    <string name="serverSetup_private">Private</string>
+    <string name="serverSetup_privateSubtitle">ZODL servers</string>
+    <string name="serverSetup_public">Public</string>
+    <string name="serverSetup_unavailable">Unavailable</string>
+    <string name="serverSetup_notPrivate">Not private</string>
+    <string name="serverSetup_privateInfo">Learn more about the private connection</string>
+    <string name="ohttpInfo_title">Private Connection</string>
+    <string name="ohttpInfo_body">Zodl sends its requests to the wallet servers through a private relay using Oblivious HTTP (OHTTP), instead of connecting to them directly.</string>
+    <string name="ohttpInfo_item1Title">Your IP stays yours</string>
+    <string name="ohttpInfo_item1Body">The wallet servers that answer Zodl\'s requests can\'t see where they came from. This doesn\'t cover Flexa\'s pages and images, custom servers, or links you open.</string>
+    <string name="ohttpInfo_item2Title">Your requests stay sealed</string>
+    <string name="ohttpInfo_item2Body">The relay in between passes them along without reading them.</string>
+    <string name="ohttpInfo_item3Title">You\'re always asked first</string>
+    <string name="ohttpInfo_item3Body">If the private relay goes down, Zodl won\'t switch to public servers without your OK.</string>
+    <string name="ohttpInfo_gotIt">Got it</string>
+    <string name="ohttpOptIn_widgetTitle">Private connection available</string>
+    <string name="ohttpOptIn_widgetSubtitle">Hide your IP address</string>
+    <string name="ohttpOptIn_widgetView">View</string>
+    <string name="ohttpOptIn_title">Hide Your IP Address</string>
+    <string name="ohttpOptIn_body">Zodl can send its requests through a private relay using Oblivious HTTP (OHTTP) instead of connecting to servers directly.</string>
+    <string name="ohttpOptIn_notNow">Not now</string>
+    <string name="ohttpOptIn_turnOn">Turn on private connection</string>
     <string name="serverSetup_manual">Manual</string>
     <string name="serverSetup_fastestServers">Fastest servers</string>
     <string name="serverSetup_otherServers">Other servers</string>
@@ -218,6 +262,12 @@
     <string name="serverSetup_active">Active</string>
     <string name="serverSetup_testing">Testing</string>
     <string name="choose_server_multi_server_info">We may use multiple servers to optimize performance. To reduce metadata exposure, choose Manual connection mode to select your single server of choice, and ensure Tor is enabled in Advanced Settings.</string>
+    <string name="ohttpUnavailableSheet_title">Private connection unavailable</string>
+    <string name="ohttpUnavailableSheet_body">Zodl can\'t reach its private relay right now. You can keep waiting or switch to public servers, which can see your IP address unless you turn on Tor below or use a VPN. Zodl will switch you back automatically once the relay is available. Swaps and currency prices stay paused until the private connection is back.</string>
+    <string name="ohttpUnavailableSheet_torTitle">Enable Tor Protection</string>
+    <string name="ohttpUnavailableSheet_torBody">Hide your IP address by routing traffic through the Tor network.</string>
+    <string name="ohttpUnavailableSheet_keepWaiting">Keep waiting</string>
+    <string name="ohttpUnavailableSheet_switchToPublic">Switch to public servers</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Scan your device’s QR code to connect.</string>
@@ -308,7 +358,7 @@
     <!-- ===== exchange_rate ===== -->
     <string name="currencyConversion_ipTitle">IP Address Protection</string>
     <string name="currencyConversion_ipDesc">Zodl\'s currency conversion feature doesn\'t compromise your IP address.</string>
-    <string name="exchange_rate_info_subtitle_1_no_cmc">Exchange rates are fetched over Tor to protect your IP address. Ensure Tor use is allowed in your region.</string>
+    <string name="exchange_rate_info_subtitle_1_no_cmc">Exchange rates are fetched privately via OHTTP to protect your IP address.</string>
     <string name="currencyConversion_refresh">Rate Refresh</string>
     <string name="currencyConversion_refreshDesc">The rate is refreshed automatically and can also be refreshed manually.</string>
     <string name="tooltip_exchangeRate_title">Exchange rate unavailable</string>
@@ -389,6 +439,7 @@
     <string name="smartBanner_content_restore_info">Keep Zodl open on active phone screen</string>
     <string name="smartBanner_content_restore_infoSpendable">Your funds are ready to be used now</string>
     <string name="home_message_syncing_title">Syncing • %1$.1f%% Complete</string>
+    <string name="home_message_syncing_title_plain">Syncing</string>
     <string name="smartBannerContentResyncing">Resyncing</string>
     <string name="home_message_resyncing_subtitle">Keep Zodl open on an active phone screen</string>
     <string name="smartBanner_content_sync_info">Your wallet is updating</string>
@@ -465,6 +516,7 @@
     <string name="integrations_disabled_info">During the Restore process, it is not possible to use payment integrations.</string>
     <string name="settings_flexa">Pay with Flexa</string>
     <string name="settings_flexaDesc">Spend ZEC at thousands of retail locations.</string>
+    <string name="settings_flexaIpDesc">Flexa can see your IP address when it shows merchants and its pages. Zodl can\'t.</string>
     <string name="integrations_flexa_biometric_message">Authenticate yourself to pay with Flexa</string>
     <string name="integrations_disabled_info_flexa">Switch from Keystone to Zodl to use Flexa.</string>
     <string name="integrations_dialog_more_options">More Options</string>
@@ -666,6 +718,7 @@
     <string name="scan_invalidQR">This QR code doesn`t contain a valid Zcash address.</string>
     <string name="scan_invalidImage">This image doesn`t contain a valid Zcash address.</string>
     <string name="scan_severalCodesFound">This image contains several valid Zcash addresses.</string>
+    <string name="scan_multiRecipientRequest">Multi-recipient payment requests are not supported.</string>
     <string name="scan_torch_content_description">Camera torch toggle</string>
     <string name="scan_pasteLink">Paste link</string>
     <string name="gallery_content_description">Gallery</string>
@@ -1186,6 +1239,7 @@
     <string name="coinVote_pollsList_statusClosed" tools:ignore="MissingTranslation">Closed</string>
     <string name="coinVote_pollsList_approvedByZodl" tools:ignore="MissingTranslation">Approved by Zodl</string>
     <string name="coinVote_pollsList_unverifiedSheetTitle" tools:ignore="MissingTranslation">Unverified Poll</string>
+    <string name="coinVote_pollsList_customServerNotPrivate">Custom server · not private</string>
     <string name="coinVote_pollsList_dateCloses" tools:ignore="MissingTranslation">Closes %1$s</string>
     <string name="coinVote_pollsList_dateClosed" tools:ignore="MissingTranslation">Closed %1$s</string>
     <string name="coinVote_pollsList_enterPoll" tools:ignore="MissingTranslation">Enter Poll</string>
@@ -1500,6 +1554,12 @@ Your vote can no longer be submitted.</string>
     <string name="migrationSetup_automaticSubtitle">Split transfers over time · Scheduled in background · Maximum privacy</string>
     <string name="migrationSetup_immediateTitle">Migrate Immediately</string>
     <string name="migrationSetup_immediateSubtitle">Single transfer · Sends now · Less privacy</string>
+    <string name="migrationSetup_automaticPausedSubtitle">Available after the network upgrade, about %1$s</string>
+    <string name="migrationSetup_automaticPausedSubtitleNoDate">Available after the network upgrade</string>
+    <string name="migrationUpgradePaused_title">Migration is paused</string>
+    <string name="migrationUpgradePaused_message">A scheduled migration cannot start before the network upgrade. Please try again after it.</string>
+    <string name="migrationTipUnavailable_title">Zodl is still syncing</string>
+    <string name="migrationTipUnavailable_message">Zodl needs to finish syncing before it can plan a migration. Please try again in a moment.</string>
 
     <string name="migrationLockExplainer_title">What does locking do?</string>
     <string name="migrationLockExplainer_bullet1Prefix">Locking marks this balance as </string>
@@ -1596,5 +1656,29 @@ Your vote can no longer be submitted.</string>
     <string name="migrationHome_defaultSubtitle">Move your funds to Ironwood.</string>
     <string name="migrationHome_residueTitle">%1$s left in Orchard</string>
     <string name="migrationHome_residueSubtitle">Tap to decide what happens to it</string>
+    <string name="migrationHome_upgradeStoppedTitle">Migration Stopped</string>
+    <string name="migrationHome_upgradeStoppedSubtitle">The Zcash network upgrade stopped your migration before it finished. Confirmed transfers are unaffected. Funds in unconfirmed transfers may remain unavailable until those transactions expire and your wallet synchronizes. Tap to migrate what is left.</string>
+
+    <string name="colorPicker_title">Colors</string>
+    <string name="colorPicker_grid">Grid</string>
+    <string name="colorPicker_spectrum">Spectrum</string>
+    <string name="colorPicker_sliders">Sliders</string>
+    <string name="colorPicker_red">Red</string>
+    <string name="colorPicker_green">Green</string>
+    <string name="colorPicker_blue">Blue</string>
+    <string name="colorPicker_hex">Hex Color #</string>
+    <string name="colorPicker_done">Done</string>
+    <string name="colorPicker_edit">Change color</string>
+    <string name="colorPicker_gridDescription">Color grid</string>
+    <string name="colorPicker_spectrumDescription">Color spectrum</string>
+    <string name="colorPicker_selectedHex">Selected color #%1$s</string>
+    <string name="editAccount_title">Edit Account</string>
+    <string name="accountName_heading">Customize Account</string>
+    <string name="accountName_message">Choose a name to tell it apart from your other accounts.</string>
+    <string name="accountName_label">Account Name</string>
+    <string name="accountName_placeholder">Enter...</string>
+    <string name="accountName_counter">%1$d/%2$d</string>
+    <string name="accountName_duplicate">An account with this name already exists</string>
+    <string name="editAccount_save">Save changes</string>
 
 </resources>

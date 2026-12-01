@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.usecase
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.swap.mismatch.toMismatchArgs
@@ -31,8 +32,8 @@ class RequestSwapQuoteUseCase(
         selectedAsset: SwapAsset,
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
-    ) {
-        requestQuote(
+    ): TooManyNotesOutcome? {
+        return requestQuote(
             requestQuote = {
                 swapRepository.requestExactInputQuote(
                     amount = amount,
@@ -47,17 +48,31 @@ class RequestSwapQuoteUseCase(
         )
     }
 
+    /**
+     * @param reviseAmount called with each successful quote, before its proposal is created. A non-null result is a
+     * new [amount] to quote instead (Pay's Max, whose fill the provider fee pushes past what is spendable): the quote
+     * is requested again for it, up to [maxRevisions] times. A null result keeps the quote, which proceeds as usual.
+     * @param isRevisedQuoteAcceptable called with the last re-quoted successful quote, only after a revision. If it
+     * returns false the request stops there: the quote is cleared, no proposal is created and nothing is navigated to
+     * (the caller has already told the user why).
+     * @param maxRevisions how many times the amount may be revised; the quote after the last one is only checked by
+     * [isRevisedQuoteAcceptable]
+     */
     suspend fun requestExactOutput(
         amount: BigDecimal,
         address: String,
         selectedAsset: SwapAsset,
         slippage: BigDecimal,
-        canNavigateToSwapQuote: () -> Boolean
-    ) {
-        requestQuote(
+        canNavigateToSwapQuote: () -> Boolean,
+        reviseAmount: suspend (SwapQuote) -> BigDecimal? = { null },
+        isRevisedQuoteAcceptable: suspend (SwapQuote) -> Boolean = { true },
+        maxRevisions: Int = 1
+    ): TooManyNotesOutcome? {
+        var requestedAmount = amount
+        return requestQuote(
             requestQuote = {
                 swapRepository.requestExactOutputQuote(
-                    amount = amount,
+                    amount = requestedAmount,
                     address = address,
                     refundAddress = { accountDataSource.requestNextShieldedAddress() },
                     destinationAsset = selectedAsset,
@@ -65,7 +80,10 @@ class RequestSwapQuoteUseCase(
                 )
             },
             createProposal = true,
-            canNavigateToSwapQuote = canNavigateToSwapQuote
+            canNavigateToSwapQuote = canNavigateToSwapQuote,
+            reviseQuote = { quote -> reviseAmount(quote)?.also { requestedAmount = it } != null },
+            isRevisedQuoteAcceptable = isRevisedQuoteAcceptable,
+            maxRevisions = maxRevisions
         )
     }
 
@@ -75,8 +93,8 @@ class RequestSwapQuoteUseCase(
         selectedAsset: SwapAsset,
         slippage: BigDecimal,
         canNavigateToSwapQuote: () -> Boolean
-    ) {
-        requestQuote(
+    ): TooManyNotesOutcome? {
+        return requestQuote(
             requestQuote = {
                 swapRepository
                     .requestFlexInputIntoZec(
@@ -95,27 +113,62 @@ class RequestSwapQuoteUseCase(
     private suspend fun requestQuote(
         requestQuote: suspend () -> Unit,
         createProposal: Boolean,
-        canNavigateToSwapQuote: () -> Boolean
-    ) = withContext(Dispatchers.Default) {
-        requestQuote()
+        canNavigateToSwapQuote: () -> Boolean,
+        reviseQuote: suspend (SwapQuote) -> Boolean = { false },
+        isRevisedQuoteAcceptable: suspend (SwapQuote) -> Boolean = { true },
+        maxRevisions: Int = 1
+    ): TooManyNotesOutcome? =
+        withContext(Dispatchers.Default) {
+            requestQuote()
 
-        val result = swapRepository.quote.first { it !in listOf(null, SwapQuoteData.Loading) }
-
-        val mismatchArgs = (result as? SwapQuoteData.Error)?.toMismatchArgs()
-        if (mismatchArgs != null) {
-            if (canNavigateToSwapQuote()) {
+            val (result, revisions) = reviseWhileOver(requestQuote, reviseQuote, maxRevisions)
+            if (revisions > 0 && result is SwapQuoteData.Success && !isRevisedQuoteAcceptable(result.quote)) {
                 swapRepository.clearQuote()
-                navigationRouter.forward(mismatchArgs)
+                return@withContext null
             }
-            return@withContext
+
+            val mismatchArgs = (result as? SwapQuoteData.Error)?.toMismatchArgs()
+            if (mismatchArgs != null) {
+                if (canNavigateToSwapQuote()) {
+                    swapRepository.clearQuote()
+                    navigationRouter.forward(mismatchArgs)
+                }
+                return@withContext null
+            }
+
+            if (result is SwapQuoteData.Success && createProposal) {
+                when (val outcome = createSwapProposal.build(result.quote, swapRepository)) {
+                    SwapProposalOutcome.Built -> Unit
+                    SwapProposalOutcome.Failed -> return@withContext null
+                    is SwapProposalOutcome.TooManyNotes -> return@withContext outcome.outcome
+                }
+            }
+
+            if (canNavigateToSwapQuote()) {
+                navigationRouter.forward(SwapQuoteArgs)
+            }
+            null
         }
 
-        if (result is SwapQuoteData.Success && createProposal && !createSwapProposal(result.quote, swapRepository)) {
-            return@withContext
+    /**
+     * The first quote, then, while [reviseQuote] asks for a new amount and fewer than [maxRevisions] revisions were
+     * made, the quote for the revised amount. The quote after the last allowed revision is not offered for another one.
+     *
+     * @return the last quote result and the number of revisions made
+     */
+    private suspend fun reviseWhileOver(
+        requestQuote: suspend () -> Unit,
+        reviseQuote: suspend (SwapQuote) -> Boolean,
+        maxRevisions: Int
+    ): Pair<SwapQuoteData?, Int> {
+        var result = swapRepository.quote.first { it !in listOf(null, SwapQuoteData.Loading) }
+        var revisions = 0
+        while (result is SwapQuoteData.Success && revisions < maxRevisions && reviseQuote(result.quote)) {
+            revisions++
+            swapRepository.clearQuote()
+            requestQuote()
+            result = swapRepository.quote.first { it !in listOf(null, SwapQuoteData.Loading) }
         }
-
-        if (canNavigateToSwapQuote()) {
-            navigationRouter.forward(SwapQuoteArgs)
-        }
+        return result to revisions
     }
 }

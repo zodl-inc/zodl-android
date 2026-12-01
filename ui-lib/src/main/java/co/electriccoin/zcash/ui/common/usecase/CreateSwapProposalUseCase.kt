@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
@@ -14,6 +15,7 @@ import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
+import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SwapAddress
@@ -21,7 +23,11 @@ import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapQuote
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.model.isProposalTooLarge
+import co.electriccoin.zcash.ui.common.model.requireSpendable
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -35,12 +41,31 @@ import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
 import kotlinx.coroutines.CancellationException
 import java.math.BigDecimal
 
+/** How building the deposit proposal of a swap quote ended. */
+sealed interface SwapProposalOutcome {
+    /** The proposal was built. */
+    data object Built : SwapProposalOutcome
+
+    /** The proposal was not built and the failure was shown. */
+    data object Failed : SwapProposalOutcome
+
+    /**
+     * The deposit needs more notes than fit in one transaction within the account's size bound; [outcome] is how the
+     * user left the too-many-notes sheet.
+     */
+    data class TooManyNotes(
+        val outcome: TooManyNotesOutcome
+    ) : SwapProposalOutcome
+}
+
 /**
- * Builds the ZEC deposit proposal of a swap quote for the selected account, through the Zashi, Keystone (PCZT) or
+ * Builds the ZEC deposit proposal of a swap quote for the selected account, through the Zodl, Keystone (PCZT) or
  * Ledger pipeline. A quote without a [SwapQuote.depositMemoAddress] is paid by a send of its exact input to its
  * deposit address carrying its [SwapQuote.depositMemo]. A quote with one (the SwapKit-routed providers) is paid by
  * one transaction with two outputs, proposed from the ZIP-321 request of [SwapMemoNoteDepositRequest]: the exact
  * input to the deposit address without a memo, and a zero-valued note carrying the memo to the memo note address.
+ * Either deposit is proposed within the size bound of the account's signer, so a deposit needing too many notes
+ * ends on the too-many-notes sheet whichever provider quoted it.
  */
 class CreateSwapProposalUseCase(
     private val navigationRouter: NavigationRouter,
@@ -50,27 +75,39 @@ class CreateSwapProposalUseCase(
     private val ledgerProposalPipeline: LedgerProposalPipeline,
     private val accountDataSource: AccountDataSource,
     private val synchronizerProvider: SynchronizerProvider,
+    private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
 ) {
     /**
-     * Clears every proposal holder, then builds the proposal of [quote]. On failure it clears [swapRepository]'s
-     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds or error screen. A build
-     * cancelled midway clears every proposal too, so a proposal whose PCZT was never created cannot be confirmed.
+     * [build], reduced to whether the proposal was built.
      *
-     * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
-     * provider: on failure the quote screen, which has no quote left to show, is closed back to the swap or pay
-     * form before the failure is shown.
      * @return whether the proposal was built.
      */
-    @Suppress("TooGenericExceptionCaught")
     suspend operator fun invoke(
         quote: SwapQuote,
         swapRepository: SwapRepository,
         isQuoteScreenOpen: Boolean = false,
-    ): Boolean {
+    ): Boolean = build(quote, swapRepository, isQuoteScreenOpen) == SwapProposalOutcome.Built
+
+    /**
+     * Clears every proposal holder, then builds the proposal of [quote]. On failure it clears [swapRepository]'s
+     * quote and every proposal, and routes to the TEX-unsupported, insufficient-funds, too-many-notes or error
+     * screen. A build cancelled midway clears every proposal too, so a proposal whose PCZT was never created cannot
+     * be confirmed.
+     *
+     * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
+     * provider: on failure the quote screen, which has no quote left to show, is closed back to the swap or pay
+     * form before the failure is shown.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun build(
+        quote: SwapQuote,
+        swapRepository: SwapRepository,
+        isQuoteScreenOpen: Boolean = false,
+    ): SwapProposalOutcome {
         clearProposals()
         return try {
             createProposal(quote)
-            true
+            SwapProposalOutcome.Built
         } catch (e: CancellationException) {
             clearProposals()
             throw e
@@ -78,15 +115,19 @@ class CreateSwapProposalUseCase(
             dropQuote(quote, swapRepository, isQuoteScreenOpen)
             val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
             navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
-            false
+            SwapProposalOutcome.Failed
         } catch (_: InsufficientFundsException) {
             dropQuote(quote, swapRepository, isQuoteScreenOpen)
             navigationRouter.forward(InsufficientFundsArgs)
-            false
+            SwapProposalOutcome.Failed
         } catch (e: Exception) {
             dropQuote(quote, swapRepository, isQuoteScreenOpen)
-            navigateToErrorUseCase(ErrorArgs.General(e))
-            false
+            if (e.isProposalTooLarge()) {
+                SwapProposalOutcome.TooManyNotes(navigateToTooManyNotes())
+            } else {
+                navigateToErrorUseCase(ErrorArgs.General(e))
+                SwapProposalOutcome.Failed
+            }
         }
     }
 
@@ -121,7 +162,11 @@ class CreateSwapProposalUseCase(
                     ledgerProposalPipeline.getProposalPCZT() != null
             }
 
-            is ZashiAccount -> {
+            is ViewOnlyAccount -> {
+                false
+            }
+
+            is ZodlAccount -> {
                 zashiProposalRepository.transactionProposal.value.isDepositOf(quote)
             }
         }
@@ -129,16 +174,26 @@ class CreateSwapProposalUseCase(
     private fun TransactionProposal?.isDepositOf(quote: SwapQuote): Boolean =
         (this as? SwapTransactionProposal)?.pays(quote) == true
 
+    /**
+     * Spends from the selected account, so an account that cannot spend is refused before anything is derived from
+     * the quote.
+     */
     private suspend fun createProposal(quote: SwapQuote) {
+        val account = accountDataSource.getSelectedAccount().requireSpendable()
+        Twig.info { "Swap quote deposit address: ${quote.depositAddress::class.simpleName}" }
         val memoAddress = quote.depositMemoAddress
-        if (memoAddress == null) createSendProposal(quote) else createMemoNoteProposal(quote, memoAddress)
+        if (memoAddress == null) {
+            createSendProposal(account, quote)
+        } else {
+            createMemoNoteProposal(account, quote, memoAddress)
+        }
     }
 
     /**
      * The two-output deposit of [quote], which sells with an exact input only: its value to the deposit address and
      * a zero-valued note carrying the deposit memo to [memoAddress].
      */
-    private suspend fun createMemoNoteProposal(quote: SwapQuote, memoAddress: SwapAddress) {
+    private suspend fun createMemoNoteProposal(account: WalletAccount, quote: SwapQuote, memoAddress: SwapAddress) {
         if (quote.mode != EXACT_INPUT) {
             throw UnsupportedOperationException("A memo note deposit pays an exact input only, not ${quote.mode}")
         }
@@ -149,7 +204,7 @@ class CreateSwapProposalUseCase(
                 memoAddress = memoAddress.address,
                 memo = checkNotNull(quote.depositMemo) { "A memo note deposit needs a deposit memo" },
             )
-        when (accountDataSource.getSelectedAccount()) {
+        when (account) {
             is KeystoneAccount -> {
                 keystoneProposalRepository.createExactInputMemoNoteSwapProposal(zip321Uri, quote)
                 keystoneProposalRepository.createPCZTFromProposal()
@@ -160,14 +215,18 @@ class CreateSwapProposalUseCase(
                 ledgerProposalPipeline.createPCZTFromProposal()
             }
 
-            is ZashiAccount -> {
+            is ViewOnlyAccount -> {
+                throw AccountOperationUnsupportedException.viewOnly()
+            }
+
+            is ZodlAccount -> {
                 zashiProposalRepository.createExactInputMemoNoteSwapProposal(zip321Uri, quote)
             }
         }
     }
 
     @Suppress("ThrowsCount")
-    private suspend fun createSendProposal(quote: SwapQuote) {
+    private suspend fun createSendProposal(account: WalletAccount, quote: SwapQuote) {
         val send =
             ZecSend(
                 destination = getWalletAddress(quote.depositAddress.address),
@@ -176,7 +235,7 @@ class CreateSwapProposalUseCase(
                 proposal = null
             )
 
-        when (accountDataSource.getSelectedAccount()) {
+        when (account) {
             is KeystoneAccount -> {
                 when (quote.mode) {
                     EXACT_INPUT -> keystoneProposalRepository.createExactInputSwapProposal(send, quote)
@@ -195,7 +254,11 @@ class CreateSwapProposalUseCase(
                 ledgerProposalPipeline.createPCZTFromProposal()
             }
 
-            is ZashiAccount -> {
+            is ViewOnlyAccount -> {
+                throw AccountOperationUnsupportedException.viewOnly()
+            }
+
+            is ZodlAccount -> {
                 when (quote.mode) {
                     EXACT_INPUT -> zashiProposalRepository.createExactInputSwapProposal(send, quote)
                     EXACT_OUTPUT -> zashiProposalRepository.createExactOutputSwapProposal(send, quote)

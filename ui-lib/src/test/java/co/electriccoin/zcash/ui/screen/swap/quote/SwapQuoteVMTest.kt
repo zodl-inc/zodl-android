@@ -23,7 +23,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
@@ -594,6 +594,7 @@ class SwapQuoteVMTest {
             },
         accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } returns account },
         synchronizerProvider = mockk(relaxed = true),
+        navigateToTooManyNotes = mockk(relaxed = true),
     )
 
     private fun quote(provider: SwapProvider, depositAddress: String) =
@@ -658,7 +659,7 @@ class SwapQuoteVMTest {
     )
 
     private fun zashi(isSelected: Boolean = true) =
-        ZashiAccount(
+        ZodlAccount(
             sdkAccount = sdkAccount,
             unifiedAddress = "u",
             transparentAddress = "t",

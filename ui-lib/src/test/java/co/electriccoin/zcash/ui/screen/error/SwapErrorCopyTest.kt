@@ -27,6 +27,7 @@ class SwapErrorCopyTest {
                 navigateToErrorBottom = mockk(relaxed = true),
                 navigationRouter = mockk<NavigationRouter>(relaxed = true),
                 sendEmailUseCase = mockk(relaxed = true),
+                viewOnlyContent = mockk(relaxed = true),
             )
 
         assertEquals(

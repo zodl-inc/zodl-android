@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.model.near.requireMatchingAsset
 import co.electriccoin.zcash.ui.common.model.near.requireQuoteMatchesUserAmount
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
 import co.electriccoin.zcash.ui.common.provider.NEAR_GENERIC_QUOTE_ERROR
+import co.electriccoin.zcash.ui.common.provider.OhttpNearErrorException
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import io.ktor.client.plugins.ResponseException
@@ -226,6 +227,8 @@ private fun Exception.isActionableQuoteError(): Boolean =
         is SwapAddressRejectedException -> true
 
         is ResponseWithNearErrorException -> !error.message.contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true)
+
+        is OhttpNearErrorException -> !error.message.contains(NEAR_GENERIC_QUOTE_ERROR, ignoreCase = true)
 
         else -> false
     }

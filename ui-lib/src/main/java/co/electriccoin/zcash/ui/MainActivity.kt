@@ -10,13 +10,16 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -31,12 +34,14 @@ import co.electriccoin.zcash.ui.common.compose.BindCompLocalProvider
 import co.electriccoin.zcash.ui.common.compose.DisableScreenTimeout
 import co.electriccoin.zcash.ui.common.extension.setContentCompat
 import co.electriccoin.zcash.ui.common.migration.MigrationAppHooks
+import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.usecase.HandleExternalLinkUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationUIState
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.OldHomeViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
+import co.electriccoin.zcash.ui.common.viewmodel.isAppAccessLocked
 import co.electriccoin.zcash.ui.design.component.BlankSurface
 import co.electriccoin.zcash.ui.design.component.ConfigurationOverride
 import co.electriccoin.zcash.ui.design.component.Override
@@ -81,12 +86,19 @@ class MainActivity : FragmentActivity() {
 
     private val migrationAppHooks: MigrationAppHooks by inject()
     private val handleExternalLink: HandleExternalLinkUseCase by inject()
+    private val appAccessLockProvider: AppAccessLockProvider by inject()
 
+    /**
+     * Initializes the activity. A recreated Activity starts locked; the first composition of
+     * AuthenticationForAppAccess determines the actual lock state.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Twig.debug { "Activity state: Create" }
 
         setAllowedScreenOrientation()
+
+        appAccessLockProvider.setLocked(true)
 
         setupSplashScreen()
 
@@ -212,7 +224,16 @@ class MainActivity : FragmentActivity() {
                             .semantics { testTagsAsResourceId = true }
                     ) {
                         BindCompLocalProvider {
-                            MainContent()
+                            val isAppAccessLocked by appAccessLockProvider.isLocked.collectAsStateWithLifecycle()
+                            // While the app-access lock overlay is shown, hide the wallet UI underneath from
+                            // accessibility services so it can't be focused or activated through the lock.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (isAppAccessLocked) Modifier.clearAndSetSemantics {} else Modifier)
+                            ) {
+                                MainContent()
+                            }
                             AuthenticationForAppAccess()
                             ScreenTimeoutHandle()
                         }
@@ -231,6 +252,12 @@ class MainActivity : FragmentActivity() {
         val authState = authenticationViewModel.appAccessAuthenticationResultState.collectAsStateWithLifecycle().value
         val animateAppAccess = authenticationViewModel.showWelcomeAnimation.collectAsStateWithLifecycle().value
         val authFailed = authenticationViewModel.authFailed.collectAsStateWithLifecycle().value
+
+        LaunchedEffect(authState) {
+            appAccessLockProvider.setLocked(
+                isAppAccessLocked(authState, authenticationViewModel.appAccessAuthentication.value)
+            )
+        }
 
         if (animateAppAccess) {
             WelcomeAnimationAutostart(

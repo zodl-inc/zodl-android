@@ -6,11 +6,13 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.SwapProposalStaleException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
+import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
-import co.electriccoin.zcash.ui.common.model.LedgerOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.errorCopy
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.STACKTRACE_LIMIT
+import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.NonCancellable
@@ -25,7 +27,8 @@ class ErrorVM(
     args: ErrorArgs,
     private val navigateToErrorBottom: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
-    private val sendEmailUseCase: SendEmailUseCase
+    private val sendEmailUseCase: SendEmailUseCase,
+    private val viewOnlyContent: ViewOnlyContent,
 ) : ViewModel() {
     val state: StateFlow<ErrorState> = MutableStateFlow(createState(args)).asStateFlow()
 
@@ -154,29 +157,29 @@ class ErrorVM(
         )
 
     /**
-     * [LedgerOperationUnsupportedException] is a product limitation, not a failure — it gets its
-     * own copy instead of the generic title plus a stack trace, and so do [SwapQuoteExpiredException] and
+     * [AccountOperationUnsupportedException] is a product limitation, not a failure — it gets the
+     * copy of its kind instead of the generic title plus a stack trace, and so do [SwapQuoteExpiredException] and
      * [SwapProposalStaleException], which only ask for a new quote.
      */
-    private fun createGeneralErrorState(args: ErrorArgs.General) =
-        ErrorState(
+    private fun createGeneralErrorState(args: ErrorArgs.General): ErrorState {
+        val unsupported =
+            (args.exception as? AccountOperationUnsupportedException)?.kind?.errorCopy(viewOnlyContent)
+        val isQuoteUnavailable =
+            args.exception is SwapQuoteExpiredException || args.exception is SwapProposalStaleException
+        return ErrorState(
             title =
-                when (args.exception) {
-                    is LedgerOperationUnsupportedException -> stringRes(R.string.ledger_unsupported_title)
-
-                    is SwapQuoteExpiredException,
-                    is SwapProposalStaleException -> stringRes(R.string.swapAndPay_quoteUnavailable)
-
+                when {
+                    unsupported != null -> unsupported.title
+                    isQuoteUnavailable -> stringRes(R.string.swapAndPay_quoteUnavailable)
                     else -> stringRes(R.string.error_general_title)
                 },
             message =
-                when (args.exception) {
-                    is LedgerOperationUnsupportedException -> {
-                        stringRes(R.string.ledger_unsupported_message)
+                when {
+                    unsupported != null -> {
+                        unsupported.message
                     }
 
-                    is SwapQuoteExpiredException,
-                    is SwapProposalStaleException -> {
+                    isQuoteUnavailable -> {
                         stringRes(R.string.swap_quoteUnavailableSwap)
                     }
 
@@ -199,6 +202,7 @@ class ErrorVM(
                 ),
             onBack = ::onBack,
         )
+    }
 
     private fun createGeneralShieldingErrorState(args: ErrorArgs.ShieldingGeneralError) =
         ErrorState(

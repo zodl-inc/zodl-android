@@ -1,13 +1,14 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.Synchronizer
-import cash.z.ecc.android.sdk.exception.TorUnavailableException
 import cash.z.ecc.android.sdk.fixture.AccountFixture
 import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.fixture.WalletBalanceFixture
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZcashNetwork
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.voting.Proposal
 import co.electriccoin.zcash.ui.common.model.voting.SessionStatus
 import co.electriccoin.zcash.ui.common.model.voting.VoteOption
@@ -117,13 +118,30 @@ class PrecomputeVotingSnapshotBundlesUseCaseTest {
             coVerify(exactly = 0) { env.votingProofPrecomputeRepository.startSnapshotBundlePrecompute(any()) }
         }
 
+    @Test
+    fun aViewOnlyAccountPrecomputesNothing() =
+        runTest {
+            val viewOnly = mockk<ViewOnlyAccount>(relaxed = true) { every { isSpendable } returns false }
+            val env = environment(selected = viewOnly)
+            coEvery { env.votingConfigRepository.get() } returns
+                VotingConfigSnapshot(serviceConfig = env.serviceConfig(), source = VotingConfigSource.REMOTE)
+
+            env.useCase(ROUND_ID)
+
+            coVerify(exactly = 0) { env.synchronizerProvider.getVotingWalletDbPath() }
+            coVerify(exactly = 0) { env.synchronizerProvider.getSynchronizer() }
+            coVerify(exactly = 0) { env.votingCryptoClient.getWalletNotesJson(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { env.votingProofPrecomputeRepository.startSnapshotBundlePrecompute(any()) }
+        }
+
     private class Environment(
         val votingApiRepository: VotingApiRepository,
         val votingConfigRepository: VotingConfigRepository,
         val votingCryptoClient: VotingCryptoClient,
+        val synchronizerProvider: SynchronizerProvider,
         val synchronizer: Synchronizer,
         val votingProofPrecomputeRepository: VotingProofPrecomputeRepository,
-        val account: ZashiAccount,
+        val account: ZodlAccount,
         val accountUuidString: String,
         val useCase: PrecomputeVotingSnapshotBundlesUseCase
     ) {
@@ -138,7 +156,10 @@ class PrecomputeVotingSnapshotBundlesUseCaseTest {
             )
     }
 
-    private fun environment(includeRound: Boolean = true): Environment {
+    private fun environment(
+        includeRound: Boolean = true,
+        selected: WalletAccount? = null,
+    ): Environment {
         val votingApiRepository = mockk<VotingApiRepository>()
         val votingConfigRepository = mockk<VotingConfigRepository>()
         val votingCryptoClient = mockk<VotingCryptoClient>()
@@ -147,7 +168,7 @@ class PrecomputeVotingSnapshotBundlesUseCaseTest {
         val getSelectedWalletAccount = mockk<GetSelectedWalletAccountUseCase>()
 
         val account =
-            ZashiAccount(
+            ZodlAccount(
                 sdkAccount = AccountFixture.new(),
                 unifiedAddress = WalletAddressFixture.UNIFIED_ADDRESS_STRING,
                 transparentAddress = WalletAddressFixture.TRANSPARENT_ADDRESS_STRING,
@@ -164,11 +185,10 @@ class PrecomputeVotingSnapshotBundlesUseCaseTest {
 
         val synchronizer = mockk<Synchronizer>()
         every { synchronizer.network } returns ZcashNetwork.Testnet
-        coEvery { synchronizer.acquireVotingTorLease() } throws TorUnavailableException()
 
         coEvery { synchronizerProvider.getSynchronizer() } returns synchronizer
         coEvery { synchronizerProvider.getVotingWalletDbPath() } returns "/wallet/db"
-        coEvery { getSelectedWalletAccount() } returns account
+        coEvery { getSelectedWalletAccount() } returns (selected ?: account)
 
         val useCase =
             PrecomputeVotingSnapshotBundlesUseCase(
@@ -184,6 +204,7 @@ class PrecomputeVotingSnapshotBundlesUseCaseTest {
             votingApiRepository = votingApiRepository,
             votingConfigRepository = votingConfigRepository,
             votingCryptoClient = votingCryptoClient,
+            synchronizerProvider = synchronizerProvider,
             synchronizer = synchronizer,
             votingProofPrecomputeRepository = votingProofPrecomputeRepository,
             account = account,

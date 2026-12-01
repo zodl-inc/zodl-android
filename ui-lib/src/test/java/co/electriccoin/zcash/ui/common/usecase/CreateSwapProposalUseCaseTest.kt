@@ -22,7 +22,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -117,11 +117,13 @@ class CreateSwapProposalUseCaseTest {
     private val accountDataSource = mockk<AccountDataSource>()
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val navigateToErrorUseCase = mockk<NavigateToErrorUseCase>(relaxed = true)
+    private val navigateToTooManyNotes =
+        mockk<NavigateToTooManyNotesUseCase> { coEvery { this@mockk() } returns TooManyNotesOutcome.OK }
 
     @Test
-    fun aZashiProposalPayingTheQuoteIsBuilt() =
+    fun aZodlProposalPayingTheQuoteIsBuilt() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             zashiProposal.value = proposal(quote)
 
             assertTrue(useCase.isBuilt(quote))
@@ -130,7 +132,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aProposalOfAnotherQuoteIsNotBuilt() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             zashiProposal.value = proposal(quote, depositAddress = "other-deposit")
 
             assertFalse(useCase.isBuilt(quote))
@@ -139,7 +141,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aKeystoneProposalIsBuiltOnlyWithItsPczt() =
         runBlocking {
-            val useCase = useCase(mockk<KeystoneAccount>())
+            val useCase = useCase(spendable<KeystoneAccount>())
             keystoneProposal.value = proposal(quote)
 
             assertFalse(useCase.isBuilt(quote))
@@ -151,7 +153,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aLedgerProposalIsBuiltOnlyWithItsPczt() =
         runBlocking {
-            val useCase = useCase(mockk<LedgerAccount>())
+            val useCase = useCase(spendable<LedgerAccount>())
             ledgerProposal.value = proposal(quote)
 
             assertFalse(useCase.isBuilt(quote))
@@ -167,7 +169,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aBuildCancelledMidwayLeavesNoPartialProposal() =
         runBlocking {
-            val useCase = useCase(mockk<KeystoneAccount>())
+            val useCase = useCase(spendable<KeystoneAccount>())
             val pcztStarted = CompletableDeferred<Unit>()
             coEvery { keystoneProposalRepository.createExactInputSwapProposal(any(), any()) } coAnswers {
                 proposal(quote).also { keystoneProposal.value = it }
@@ -195,7 +197,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aFailureUnderTheOpenQuoteScreenClosesItBeforeTheFailureIsShown() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
             val swapRepository = mockk<SwapRepository>(relaxed = true)
@@ -213,7 +215,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aFailedExactOutputBuildUnderTheOpenQuoteScreenClosesBackToThePayForm() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             val exactOutput =
                 FakeSwapQuote(
                     originAsset = SwapAssetTestFixture.zecAsset(),
@@ -244,7 +246,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aFailureBeforeTheQuoteScreenOpensNavigatesNowhereBack() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
             val swapRepository = mockk<SwapRepository>(relaxed = true)
@@ -259,7 +261,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aSuccessfulBuildUnderTheOpenQuoteScreenKeepsIt() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } coAnswers {
                 proposal(quote).also { zashiProposal.value = it }
             }
@@ -278,9 +280,9 @@ class CreateSwapProposalUseCaseTest {
      * as a single send.
      */
     @Test
-    fun aMemoNoteQuoteOfAZashiAccountIsProposedFromTheTwoPaymentRequest() =
+    fun aMemoNoteQuoteOfAZodlAccountIsProposedFromTheTwoPaymentRequest() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
 
             assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
 
@@ -296,7 +298,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aMemoNoteQuoteOfAKeystoneAccountIsProposedFromTheTwoPaymentRequestWithItsPczt() =
         runBlocking {
-            val useCase = useCase(mockk<KeystoneAccount>())
+            val useCase = useCase(spendable<KeystoneAccount>())
 
             assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
 
@@ -313,7 +315,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aMemoNoteQuoteOfALedgerAccountIsProposedFromTheTwoPaymentRequestWithItsPczt() =
         runBlocking {
-            val useCase = useCase(mockk<LedgerAccount>())
+            val useCase = useCase(spendable<LedgerAccount>())
 
             assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
 
@@ -331,7 +333,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aQuoteWithoutAMemoNoteAddressKeepsItsSingleSend() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             val nearQuote =
                 FakeSwapQuote(
                     originAsset = SwapAssetTestFixture.zecAsset(),
@@ -366,7 +368,7 @@ class CreateSwapProposalUseCaseTest {
     @Test
     fun aMemoNoteQuoteWithAnExactOutputIsNeverProposed() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             val exactOutput =
                 FakeSwapQuote(
                     originAsset = SwapAssetTestFixture.zecAsset(),
@@ -390,10 +392,22 @@ class CreateSwapProposalUseCaseTest {
             verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
         }
 
+    /** An account that cannot spend is refused before anything is derived from the quote. */
+    @Test
+    fun anAccountThatCannotSpendIsRefusedBeforeAnyProposal() =
+        runBlocking {
+            val useCase = useCase(mockk<ZodlAccount> { every { isSpendable } returns false })
+
+            assertFalse(useCase(memoNoteQuote, mockk(relaxed = true)))
+
+            coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
+            verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
+        }
+
     @Test
     fun aMemoNoteProposalPayingTheQuoteIsBuilt() =
         runBlocking {
-            val useCase = useCase(mockk<ZashiAccount>())
+            val useCase = useCase(spendable<ZodlAccount>())
             zashiProposal.value =
                 ExactInputSwapTransactionProposal(
                     destination = WalletAddress.Transparent.new(VAULT),
@@ -429,9 +443,12 @@ class CreateSwapProposalUseCaseTest {
             ledgerProposalPipeline = ledgerProposalPipeline,
             accountDataSource = accountDataSource,
             synchronizerProvider =
-                mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns synchronizer }
+                mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns synchronizer },
+            navigateToTooManyNotes = navigateToTooManyNotes
         )
     }
+
+    private inline fun <reified T : WalletAccount> spendable(): T = mockk<T> { every { isSpendable } returns true }
 
     private suspend fun proposal(quote: FakeSwapQuote, depositAddress: String = "deposit") =
         ExactInputSwapTransactionProposal(

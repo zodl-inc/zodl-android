@@ -91,6 +91,7 @@ private fun scanFailureText(
             ScanValidationState.INVALID -> invalidQrText ?: stringResource(id = R.string.scan_invalidQR)
             ScanValidationState.INVALID_IMAGE -> stringResource(id = R.string.scan_invalidImage)
             ScanValidationState.SEVERAL_CODES_FOUND -> stringResource(id = R.string.scan_severalCodesFound)
+            ScanValidationState.MULTIPLE_PAYMENTS -> stringResource(id = R.string.scan_multiRecipientRequest)
             else -> null
         }
 

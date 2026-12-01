@@ -7,6 +7,232 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
+  theme.
+
+### Changed:
+
+- [MOB-2664] The Syncing banner now shows a spinner and the plain title "Syncing" while the sync figure reads 100%,
+  instead of "100% Complete". After a long catch-up starts, the figure climbs from 0% as the wallet catches up.
+- OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
+  (app-config 1.1.0). The Private connection is shown as active only when every relay of the list is an
+  independent one.
+- OHTTP: the list of independent relays now comes from app-config 1.2.0 (`INDEPENDENT_RELAY_URL_SHA256`), shared
+  with iOS, instead of a list in the app. A missing or malformed list means no relay is independent and Private is
+  not shown.
+- [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
+  "Add Wallet".
+
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
+- [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
+  voting round it has verified. A round whose content does not match is not shown.
+- [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
+- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
+  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
+  default voting servers still go only through the private connection, never directly: the app hands each default
+  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
+  app then tries the next server. A refused server does not count as an unhealthy one.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Fixed:
+
+- [MOB-2374] A sent transaction no longer shows as "Sending failed" when it was mined while the app was in the
+  background for a long time. The row stays "Sending" until the wallet has scanned the block that mined it, and only
+  turns failed once the wallet has scanned past the transaction's expiry height without finding it.
+- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
+- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- [MOB-2644] After a successful payment, tapping Check Status or Close no longer briefly shows the Sending screen again.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Changed:
+
+- The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
+  fields that the build filled from CI secrets or a local AWS cache. Every build, including F-Droid, has the same
+  source of the values.
+
+### Removed:
+
+- The `ZODL_OHTTP_*` Gradle properties and environment variables, the 8 `BuildConfig.OHTTP_*` fields, the
+  `scripts/ohttp-build-values.py` local cache script, the `scripts/check_ohttp_release_values.py` release guard and
+  the OHTTP secrets in the release, deploy, Firebase and E2E workflows. The guard's checks now run as a unit test.
+
+## [3.21.0 (3881)] - 2026-11-16
+
+### Added:
+
+- [MOB-1987] Send Max: a Max chip next to the Send amount fills in everything the selected account can spend, net of
+  the network fee. Before a recipient is entered the amount is a preview priced for the account's own address, and it
+  is priced again for the recipient as soon as a valid address is entered or changed (the fee depends on the
+  recipient's pool); a memo does not change the fee. Changing the address before Max has filled in the amount cancels
+  it, and it does not start again by itself. Review stays off while the amount is being computed. While a Max amount is
+  filled, a line above the Review button says "Max leaves room for a transaction fee."; editing the amount removes it.
+  A failure is shown as an inline banner in the same place instead of a snackbar, until Max is tapped again or the
+  amount or recipient is changed. A wallet with too many notes for one transaction gets a "Too many notes to send at
+  once" sheet, both when Max is tapped and at Review, instead of the raw error; its OK button clears and
+  focuses the amount and ends Max, so a later recipient change does not fill it in again.
+- [MOB-1989] Swap Max: a Max chip next to the From amount fills in everything the selected account can swap, net of
+  the network fees (two marginal fees stay back for the deposit), in ZEC or, in USD mode, floored to the cent. The
+  amount follows each new quote down and back up, never above the amount at the tap, until the amount, the asset or the
+  direction is changed. It does not request a quote; it is unavailable while a quote is being requested and, in USD
+  mode, without a ZEC price. A line above "Get a quote" says that Max leaves room for fees and slippage and updates
+  with each quote. A failed Max shows an inline banner instead of a toast. A wallet with too many notes for one
+  transaction gets the "Too many notes to send at once" sheet.
+- [MOB-1988] Pay Max: a Max chip next to the Pay amount fills in the largest token amount the selected account can
+  pay, converted from its spendable ZEC (net of the network fees and the 0.67 percent app fee) through the USD prices
+  and floored to 8 decimals, with the USD amount following from it. At Review the amount is quoted again, up to twice,
+  aiming 0.3 percent below what is spendable, so a quote comes back far more often (about 0.3 percent of the balance
+  stays unspent). It does not request a quote; it is unavailable while a quote is being requested or without both
+  prices. A failed Max shows an inline banner instead of a toast. A wallet with too many notes for one transaction gets
+  the "Too many notes to send at once" sheet. Without a USD price Max is disabled and the USD field shows a dash.
+- Bitcoin, Litecoin, EIP-681 and Solana payment URIs are parsed through the SDK and routed into asset selection,
+  Pay and Swap; unsupported schemes, Solana transaction requests and unknown assets are rejected (MOB-1751).
+
+### Changed:
+
+- The Keystone shop offer opens the new Zodl discount link, https://shop.keyst.one/discount/Zodl.
+- [MOB-2296] How many notes a send can spend in one transaction now follows the memory available on the device when
+  you send (and, for a hardware signer, what it signs at once), so a large send no longer runs a phone out of memory. A Max,
+  a manual amount or a swap over that limit shows the "Too many notes to send at once" message.
+- [MOB-2296] A transaction the network refuses for good is shown as failed in the history instead of pending, and when
+  it is refused for having too many notes the send screen shows the "Too many notes to send at once" message.
+- [MOB-1987] The Send Review button is off while the wallet has nothing it can spend (only pending or transparent
+  funds, or a balance that is not known yet), the same condition that turns Max off, and while a Max amount is being
+  computed.
+- [MOB-1988] The USD amount on the Pay screen that is computed from the token amount (after Max, or when the asset
+  changes) is now written without grouping separators, such as `1234.5` instead of `1,234.5`, as on iOS.
+
+### Fixed:
+
+- [MOB-2167] Sending to a TEX address now treats it like a transparent one: a memo typed before the recipient was
+  changed to a TEX address is no longer sent (the payment used to fail because a TEX address cannot receive a memo),
+  a memo that is too long no longer disables the Send button, and a zero amount is rejected whichever way the
+  amount was entered.
+- Pay: the check of a quote's minimum deposit against the amount the wallet deposits now works. It compared the minimum
+  with a ceiling above the deposit and could not fail. A minimum far below the deposit (more slippage buffer than
+  chosen) or above it (the deposit would be refunded) is now rejected.
+- Swap and Pay: when the selected asset drops out of the asset list, a Max in progress or following the quotes ends
+  with it instead of leaving its hint and a running request behind.
+
+## [3.20.0 (3807)] - 2026-11-09
+
+### Changed:
+
+- The OHTTP configuration is part of the app build instead of the SDK: release builds (Google Play and both FOSS
+  builds, so also foss.zodl.com) pass it to the SDK at startup. A build without it, such as a local or third-party
+  build, offers only the Public connection.
+
+- The app now connects to Zcash servers through OHTTP relays by default for private network
+  connections. Exchange rate updates also route through OHTTP without requiring a build-time API key.
+- Choose a Server now offers three connection modes: Private (Zodl servers over OHTTP, the default for
+  new wallets and for users who were on Automatic), Public (the fastest public server, switched
+  automatically) and Manual (a server of your choice, including a custom one). Private has an
+  info sheet explaining how it protects your IP address.
+- When the private connection is unavailable, a bottom sheet lets you keep waiting or switch to public
+  servers, with a Tor Protection toggle to hide your IP address on public servers. After a switch made
+  from that sheet, the wallet returns to Private on its own once the private connection works again.
+  A Public or Manual choice made on purpose is never changed automatically.
+- Users on Public or Manual see a Home message offering the private connection, with a screen that
+  explains it and a "Not now" option that hides the message for good.
+- Flexa's API calls go through OHTTP to the gateway, which holds the publishable key, so Flexa no
+  longer sees the user's IP address for them and the app no longer needs a build-time Flexa key. The
+  Flexa SDK is built from source (`third-party/flexa`). Its web pages and images load from Flexa
+  directly, so on the private connection or with Tor on its images are not downloaded (a placeholder
+  shows) and its pages (places to pay, locations, legal pages) open only after you agree to a notice that
+  Flexa can see your IP address.
+- The F-Droid build now behaves like the Google Play build: it offers Flexa (its API calls go through
+  OHTTP, so no publishable key is needed), and its release checks that the FOSS runtime classpath has
+  no non-free dependency. It still ships without Firebase Crashlytics and ML Kit (QR scanning uses
+  zxing-cpp).
+- The private connection's info and opt-in sheets say what it covers: the wallet servers' requests, not
+  Flexa's pages and images, custom servers or opened links.
+- Choose a Server marks Private as "Not private" when this build reaches the gateway through a test relay.
+
+## [3.19.0 (3234)] - 2026-10-29
+
+### Changed:
+
+- Migration time estimates, the plan's total duration and the Syncing banner follow NU7's 25-second target block
+  spacing. An estimate that reaches past the NU7 activation height counts each side at its own spacing, and the
+  Syncing banner still opens at three days behind.
+- The scheduled (private) Ironwood migration is not offered until the chain reaches the NU7 activation height, and
+  the Setup screen shows it as available after the upgrade with the estimated date. The one-transaction migration
+  stays available at every height, and a migration that is already running keeps sending its valid transfers until
+  the activation. After NU7 a run that still holds a transfer signed for the old consensus branch is cancelled and a
+  one-time Home notice offers to migrate what is left. Confirmed transfers are unaffected, and unconfirmed ones can
+  stay unavailable until they expire and the wallet syncs.
+- Restarting a migration that has a transfer needing attention, before NU7, ends the run and opens the Setup screen
+  (the scheduled migration is shown as available after the upgrade, the one-transaction one now) instead of failing.
+- The Keystone signing and scanning screens explain that a scheduled migration cannot start before NU7 instead of a
+  generic error. Spanish copy was added for the new migration messages. A wallet that has not synced yet is told to
+  finish syncing instead.
+
+## [3.18.0 (3206)] - 2026-10-23
+
+### Added:
+
+- You can now add a view-only account by importing a Unified Full Viewing Key: tap Add Account in
+  the Wallets & Hardware screen, choose Import full viewing key, paste the key or scan its QR code,
+  tell Zodl when the account was created, then name it and pick its colour. A view-only account
+  shows its balance, addresses and activity, receives funds, swaps into ZEC, exports its viewing
+  key and tax file, and is marked View Only under its name at the top of Home. It holds no spending
+  key, so Home offers only Receive and Swap for it, and sending, paying, shielding, swapping from
+  ZEC, voting and migration are refused. A key that is malformed, for another network, or missing
+  its Orchard or transparent part is rejected, a key that is already in the wallet is not added
+  twice, and a name another account already shows is refused.
+- A view-only account can now be edited and removed from the "..." of its row in the Wallets &
+  Hardware screen. Edit Account renames it, up to 12 characters, and changes its colour; Save
+  changes is enabled once the name or the colour is new and the name is not one another account
+  already shows. The new name shows everywhere the account appears, and the account's icon shows
+  in its colour. The name is kept on this device only. Remove Account asks for confirmation and
+  then for your device authentication, and removes the account from Zodl on this device while
+  keeping your address book contacts and the account's other metadata; if it was the selected
+  account, the Zodl account is selected again. The Zodl account's name and colour cannot be edited.
+
+### Changed:
+
+- The account picker opened from the account switch at the top of Home is now the full-screen
+  Wallets & Hardware screen instead of a sheet. It groups the wallets into Zodl, Keystone, Ledger and
+  view-only sections, shows each wallet's balance, which hides with Hide Balances, and marks the
+  selected wallet. Tapping a wallet selects it; the "..." of a Keystone or Ledger wallet opens
+  Wallet Options, from which Disconnect hardware wallet disconnects that wallet even while another
+  one is selected; disconnecting a hardware wallet moved there from Advanced Settings, which no
+  longer offers it. While no Keystone is connected the screen shows the Keystone shop offer again.
+- The Wallets & Hardware screen's Connect Hardware Wallet button is now Add Account, which offers
+  connecting a hardware wallet, while one can still be added, and importing a viewing key.
+
+## [3.17.2 (3157)] - 2026-10-20
+
+### Fixed:
+
+- Updated the Zcash SDK to 5.2.2, which refreshes the bundled Rust TLS root certificates (`rustls-webpki`, `webpki-roots`), so connections made from the Rust layer (including Tor) no longer trust the revoked eMudhra roots.
+
+## [3.17.1 (3155)] - 2026-10-14
+
+### Changed:
+
+- Updated the SDK to 5.2.1, which builds `pasta_curves` with its `asm` feature. Proving, syncing and
+  shielded transactions use the assembly field arithmetic on 64-bit devices (`arm64-v8a`, `x86_64`).
+
+## [3.17.0 (3149)] - 2026-10-10
+
+### Added:
+
+- We added support for Ledger hardware wallets. Connect your Ledger to receive ZEC and to send it with approval on your device. You can choose which Ledger account to connect; one account can be connected at a time.
+
+### Changed:
+
+- We updated our cryptography library for faster performance.
+
 ### Added:
 
 - You can now connect a Ledger hardware wallet over Bluetooth: pair a Ledger account, then see it
