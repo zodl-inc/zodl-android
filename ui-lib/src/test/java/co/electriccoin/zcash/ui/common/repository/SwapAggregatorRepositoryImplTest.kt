@@ -24,9 +24,11 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,12 +36,15 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
+import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -158,13 +163,40 @@ class SwapAggregatorRepositoryImplTest {
             assertEquals(SwapProvider.NEAR, settled.quote.provider)
         }
 
+    /**
+     * Clearing the quote clears the sources one after another, from another thread than the one collecting: a
+     * collector of every emission sees NEAR's quote, then nothing, and never SwapKit's error left on its own in
+     * between.
+     */
+    @Test
+    fun clearingTheQuoteNeverShowsAnotherSourcesLeftoverError() =
+        runTest {
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("maya"))
+            val emitted = Collections.synchronizedList(mutableListOf<SwapQuoteData?>())
+            val collector = CoroutineScope(Dispatchers.Unconfined).launch { aggregator.quote.collect { emitted += it } }
+
+            withContext(Dispatchers.Default) { aggregator.clearQuote() }
+            collector.cancelAndJoin()
+
+            assertEquals(2, emitted.size, "emitted $emitted")
+            assertEquals(SwapProvider.NEAR, assertIs<SwapQuoteData.Success>(emitted.first()).quote.provider)
+            assertNull(emitted.last())
+        }
+
     /** A drop for a round that has ended changes nothing, and a new round lists every provider's quote again. */
     @Test
     fun aDropForAnEndedRoundIsIgnoredAndANewRoundForgetsTheDrops() =
         runTest {
             val endedRound = aggregator.round
             aggregator.dropQuote(SwapProvider.MAYA, endedRound)
-            aggregator.clearQuote()
+            aggregator.requestExactInputQuote(
+                amount = BigDecimal.ONE,
+                address = "address",
+                refundAddress = { "refund" },
+                destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                slippage = BigDecimal("2")
+            )
             maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "10", provider = SwapProvider.MAYA))
             near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.NEAR))
 

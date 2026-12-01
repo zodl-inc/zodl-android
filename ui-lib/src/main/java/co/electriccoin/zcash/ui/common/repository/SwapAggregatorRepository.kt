@@ -95,6 +95,14 @@ class SwapAggregatorRepositoryImpl(
 
     private var slowSourceJob: Job? = null
 
+    /**
+     * Whether the current round was started by [clear] or [clearQuote], or by a request still being dispatched: the
+     * sources are cleared or asked one after another, so while it is set [quotes] is `null` whatever they hold, and
+     * no source's leftover result from the round before is ever shown on its own. A request lifts it once every
+     * source it asked is loading.
+     */
+    private val isRoundHidden = MutableStateFlow(false)
+
     /** The providers whose quotes [dropQuote] dropped from the current round. */
     private val droppedProviders = MutableStateFlow<Set<SwapProvider>>(emptySet())
 
@@ -119,7 +127,8 @@ class SwapAggregatorRepositoryImpl(
 
     /**
      * The results of every source participating in the current round, concatenated: one per provider that
-     * answered, without the quotes [dropQuote] dropped; `null` if no source participates. A cold combine over the
+     * answered, without the quotes [dropQuote] dropped; `null` if no source participates or the round is hidden
+     * (see [isRoundHidden]). A cold combine over the
      * sources' state, so a new collector always reads the current round and never a value replayed from an earlier
      * one.
      */
@@ -127,10 +136,11 @@ class SwapAggregatorRepositoryImpl(
         combine(
             combine(sources.mapIndexed { index, source -> source.quotes.sourceResults(index) }) { it.toList() },
             roundError,
-            droppedProviders
-        ) { results, error, dropped ->
+            droppedProviders,
+            isRoundHidden
+        ) { results, error, dropped, isHidden ->
             val kept = results.filterNotNull().flatten().filterNot { it.isQuoteOfAny(dropped) }
-            (kept + listOfNotNull(error)).ifEmpty { null }
+            (kept + listOfNotNull(error)).ifEmpty { null }.takeUnless { isHidden }
         }.distinctUntilChanged()
 
     private fun SwapQuoteData.isQuoteOfAny(providers: Set<SwapProvider>): Boolean =
@@ -185,7 +195,7 @@ class SwapAggregatorRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        startRound()
+        val round = startRound()
         val requested =
             forEachSource(destinationAsset) { source, sourceAsset ->
                 source.requestExactInputQuote(amount, address, refundAddress, sourceAsset, slippage)
@@ -195,6 +205,7 @@ class SwapAggregatorRepositoryImpl(
         } else {
             watchSlowSources(SwapMode.EXACT_INPUT, requested)
         }
+        showRound(round)
     }
 
     /**
@@ -208,12 +219,13 @@ class SwapAggregatorRepositoryImpl(
         destinationAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        startRound()
+        val round = startRound()
         val requested =
             requestFromNearOnly(destinationAsset) { source, subAsset ->
                 source.requestExactOutputQuote(amount, address, refundAddress, subAsset, slippage)
             }
         if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.EXACT_OUTPUT, SwapPairUnsupportedException()) }
+        showRound(round)
     }
 
     /** Only NEAR swaps into ZEC; every other source is cleared, as for [requestExactOutputQuote]. */
@@ -224,12 +236,13 @@ class SwapAggregatorRepositoryImpl(
         originAsset: SwapAsset,
         slippage: BigDecimal
     ) {
-        startRound()
+        val round = startRound()
         val requested =
             requestFromNearOnly(originAsset) { source, subAsset ->
                 source.requestFlexInputIntoZec(amount, refundAddress, destinationAddress, subAsset, slippage)
             }
         if (!requested) roundError.update { SwapQuoteData.Error(SwapMode.FLEX_INPUT, SwapPairUnsupportedException()) }
+        showRound(round)
     }
 
     override suspend fun submitDepositTransaction(txId: String, transactionProposal: SwapTransactionProposal) =
@@ -253,8 +266,10 @@ class SwapAggregatorRepositoryImpl(
         sources.forEach { it.clearQuote() }
     }
 
-    private fun startRound() {
+    /** Starts a new round, hidden (see [isRoundHidden]) until a request shows it, and returns its id. */
+    private fun startRound(): Long =
         synchronized(roundLock) {
+            isRoundHidden.update { true }
             currentRound++
             slowSourceJob?.cancel()
             slowSourceJob = null
@@ -262,8 +277,14 @@ class SwapAggregatorRepositoryImpl(
             roundError.update { null }
             timedOut.update { emptyMap() }
             droppedProviders.update { emptySet() }
+            currentRound
         }
-    }
+
+    /** Shows round [round], once its request asked every source, unless another round started meanwhile. */
+    private fun showRound(round: Long) =
+        synchronized(roundLock) {
+            if (round == currentRound) isRoundHidden.update { false }
+        }
 
     /**
      * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and either one of the [requested] sources offered a quote or

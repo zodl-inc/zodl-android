@@ -376,7 +376,7 @@ class SwapDepositFallbackTest {
 
             val build = async { useCase.build(mayaQuote) }
             started.await()
-            aggregator.clearQuote()
+            startNewRound()
             near.quoteFlow.value = SwapQuoteData.Success(nearQuote)
             release.complete(Unit)
 
@@ -405,7 +405,7 @@ class SwapDepositFallbackTest {
 
             val stale = async { useCase.build(mayaQuote) }
             started.await()
-            aggregator.clearQuote()
+            startNewRound()
             near.quoteFlow.value = SwapQuoteData.Success(nearQuote)
             val current = async { useCase.build(nearQuote) }
             release.complete(Unit)
@@ -419,6 +419,16 @@ class SwapDepositFallbackTest {
         this.near.quoteFlow.value = SwapQuoteData.Success(near)
         this.maya.quoteFlow.value = SwapQuoteData.Success(maya)
     }
+
+    /** Starts a new quote round, as a new request of the user does, asking NEAR alone. */
+    private fun startNewRound() =
+        aggregator.requestExactOutputQuote(
+            amount = BigDecimal.ONE,
+            address = "destination",
+            refundAddress = { "refund" },
+            destinationAsset = SwapAssetTestFixture.asset(),
+            slippage = BigDecimal.ONE
+        )
 
     private fun givenBuildFails(provider: SwapProvider, failure: Exception) {
         coEvery {
