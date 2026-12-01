@@ -50,6 +50,22 @@ class SwapMemoNoteDepositRequestTest {
         assertTrue(encodedMemo.none { it == '+' || it == '/' || it == '=' })
     }
 
+    /**
+     * The shared vector of iOS's `SwapMemoNoteDepositTests.uriMatchesAndroidVector` (zodl-ios-private #310), with the
+     * memo's base64url encoding written out rather than computed, so both platforms build the same bytes.
+     */
+    @Test
+    fun theRequestIsByteIdenticalToTheIosVector() {
+        val encodedMemo =
+            "PTpFVEguVVNEQzoweDUyOTA4NDAwMDk4NTI3ODg2RTBGNzAzMDA2OTg1N0QyRTQxNjlF" +
+                "RTcvdTFyZWZ1bmQ6MjEzODU4MzAwLzMvMDpfL25jOjE1LzA"
+
+        assertEquals(
+            "zcash:?address.1=$VAULT&amount.1=0.002&address.2=$MAYA_UA&amount.2=0&memo.2=$encodedMemo",
+            request()
+        )
+    }
+
     @Test
     fun thePaymentsReadBackFromTheRequestAreTheOnesItWasBuiltWith() {
         assertEquals(
