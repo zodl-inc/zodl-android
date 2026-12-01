@@ -149,11 +149,11 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * The USD prices of [identifiers]. The last `/price` batch answers while it is younger than [PRICE_BATCH_TTL_SECONDS]
-     * and named every one of them; otherwise one `/price` call asks for [identifiers] together with the offered
-     * identifiers of every other provider whose token list has loaded, so the next provider refreshing in the same
-     * cycle is served from that batch. [priceBatchMutex] serialises the calls, so providers refreshing at once
-     * wait for one batch rather than each sending their own.
+     * The USD prices of [identifiers]. The last `/price` batch answers while it is younger than
+     * [PRICE_BATCH_TTL_SECONDS] and named every one of them; otherwise one `/price` call asks for [identifiers]
+     * together with the offered identifiers of every other provider whose token list has loaded, so the next provider
+     * refreshing in the same cycle is served from that batch. [priceBatchMutex] serialises the calls, so providers
+     * refreshing at once wait for one batch rather than each sending their own.
      */
     private suspend fun loadPrices(identifiers: List<String>): Map<String, BigDecimal> {
         if (identifiers.isEmpty()) return emptyMap()

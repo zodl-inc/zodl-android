@@ -332,9 +332,9 @@ class SwapAggregatorRepositoryImpl(
             data = merged,
             zecAsset = if (zecAssets.isEmpty()) null else CompositeSwapAsset(zecAssets),
             isLoading = active.any { it.isLoading },
-        ).withErrorOf(active).let { merged ->
+        ).withErrorOf(active).let { snapshot ->
             val nearError = snapshots.getOrNull(nearIndex)?.error
-            if (nearError == null) merged else merged.copy(error = nearError)
+            if (nearError == null) snapshot else snapshot.copy(error = nearError)
         }
     }
 
