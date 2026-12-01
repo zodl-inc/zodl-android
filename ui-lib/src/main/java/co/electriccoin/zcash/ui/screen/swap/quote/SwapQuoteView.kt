@@ -3,12 +3,6 @@
 package co.electriccoin.zcash.ui.screen.swap.quote
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
 import co.electriccoin.zcash.ui.design.component.Spacer
@@ -176,15 +169,14 @@ private fun Error(
 
 private enum class SwapQuoteTab { BREAKDOWN, COMPARISON }
 
+/** The corner radius of a provider row in the Comparison tab. */
+private val PROVIDER_ROW_RADIUS = 16.dp
+
 /**
- * The tab switch keeps AnimatedContent's default fade and scale, but does not clip its content, so the selected
- * provider row's ring, drawn just outside the row, is never cut off.
+ * The width of the selected provider row's outer ring, drawn just outside the row. The rows sit inset by it so the
+ * tab switch, which clips its content, never cuts the ring off.
  */
-private const val TAB_FADE_IN_MILLIS = 220
-
-private const val TAB_FADE_OUT_MILLIS = 90
-
-private const val TAB_INITIAL_SCALE = 0.92f
+private val PROVIDER_ROW_RING_WIDTH = 2.dp
 
 @Suppress("MagicNumber", "LongMethod")
 @Composable
@@ -216,7 +208,7 @@ private fun Success(
                             from = state.from,
                             to = state.to
                         ),
-                    color = ZashiColors.Utility.Gray.utilityGray50
+                    color = ZashiColors.Surfaces.bgPrimary
                 )
             }
 
@@ -224,8 +216,8 @@ private fun Success(
             if (comparison != null) {
                 Spacer(16.dp)
                 var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.BREAKDOWN) }
-                ZodlTabLayout(
-                    items =
+                val tabs =
+                    remember(comparison.breakdownTab, comparison.comparisonTab, tab) {
                         listOf(
                             SegmentedControlItem(
                                 text = comparison.breakdownTab,
@@ -237,29 +229,26 @@ private fun Success(
                                 isSelected = tab == SwapQuoteTab.COMPARISON,
                                 onClick = { tab = SwapQuoteTab.COMPARISON }
                             ),
-                        ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                        )
+                    }
+                ZodlTabLayout(items = tabs, modifier = Modifier.fillMaxWidth())
                 Spacer(24.dp)
                 AnimatedContent(
                     targetState = tab,
-                    modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = {
-                        (
-                            fadeIn(tween(TAB_FADE_IN_MILLIS, delayMillis = TAB_FADE_OUT_MILLIS)) +
-                                scaleIn(
-                                    animationSpec = tween(TAB_FADE_IN_MILLIS, delayMillis = TAB_FADE_OUT_MILLIS),
-                                    initialScale = TAB_INITIAL_SCALE
-                                )
-                        ).togetherWith(fadeOut(tween(TAB_FADE_OUT_MILLIS))) using SizeTransform(clip = false)
-                    }
+                    modifier = Modifier.fillMaxWidth()
                 ) { targetTab ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         when (targetTab) {
-                            SwapQuoteTab.COMPARISON -> ComparisonContent(comparison)
-                            SwapQuoteTab.BREAKDOWN -> BreakdownContent(state)
+                            SwapQuoteTab.COMPARISON -> {
+                                ComparisonContent(comparison)
+                                Spacer(24.dp - PROVIDER_ROW_RING_WIDTH)
+                            }
+
+                            SwapQuoteTab.BREAKDOWN -> {
+                                BreakdownContent(state)
+                                Spacer(24.dp)
+                            }
                         }
-                        Spacer(24.dp)
                     }
                 }
             } else {
@@ -347,7 +336,12 @@ private fun ColumnScope.BreakdownContent(state: SwapQuoteState.Success) {
 @Suppress("MagicNumber")
 @Composable
 private fun ComparisonContent(state: SwapQuoteComparisonState) {
-    Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PROVIDER_ROW_RING_WIDTH)
+    ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = state.providerHeader.getValue(),
@@ -361,55 +355,69 @@ private fun ComparisonContent(state: SwapQuoteComparisonState) {
                 color = ZashiColors.Text.textTertiary
             )
         }
-        Spacer(16.dp)
-        state.rows.forEachIndexed { index, row ->
-            if (index != 0) {
-                Spacer(8.dp)
+        Spacer(16.dp - PROVIDER_ROW_RING_WIDTH)
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = PROVIDER_ROW_RING_WIDTH)
+                    .selectableGroup()
+        ) {
+            state.rows.forEachIndexed { index, row ->
+                if (index != 0) {
+                    Spacer(8.dp)
+                }
+                ProviderQuoteRow(row)
             }
-            ProviderQuoteRow(row)
         }
     }
 }
 
 /**
- * A provider's quote as a selectable card, per Figma: the selected card is filled with the primary surface, outlined
- * and ringed; every other card is filled with the secondary gray and has no outline.
+ * A provider's quote as a selectable card on the sheet: every card is filled with the primary surface and outlined; the
+ * selected one takes the focused input's dark outline and its outer ring.
  */
 @Suppress("MagicNumber")
 @Composable
 private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    val ringColor = ZashiColors.Utility.Gray.utilityGray200
+    val shape = RoundedCornerShape(PROVIDER_ROW_RADIUS)
+    val onClick =
+        remember(state.isSelected, state.onClick) {
+            if (state.isSelected) {
+                state.onClick
+            } else {
+                {
+                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                    state.onClick()
+                }
+            }
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .pressMorph(interactionSource, PressMorphDefaults.PRESSED_SCALE_SUBTLE)
                 .then(
-                    if (state.isSelected) {
-                        Modifier
-                            .selectionRing(color = ringColor, width = 2.dp, cornerRadius = 16.dp)
-                            .clip(shape)
-                            .background(ZashiColors.Surfaces.bgPrimary)
-                            .border(width = 1.dp, color = ZashiColors.Utility.Gray.utilityGray900, shape = shape)
-                    } else {
-                        Modifier
-                            .clip(shape)
-                            .background(ZashiColors.Utility.Gray.utilityGray50)
-                    }
+                    if (state.isSelected) Modifier.selectionRing(ZashiColors.Inputs.Focused.stroke2) else Modifier
+                ).clip(shape)
+                .background(ZashiColors.Surfaces.bgPrimary)
+                .border(
+                    width = 1.dp,
+                    color =
+                        if (state.isSelected) {
+                            ZashiColors.Inputs.Focused.stroke
+                        } else {
+                            ZashiColors.Surfaces.strokeSecondary
+                        },
+                    shape = shape
                 ).selectable(
                     selected = state.isSelected,
                     interactionSource = interactionSource,
                     indication = ripple(),
                     role = Role.RadioButton,
-                    onClick = {
-                        if (!state.isSelected) {
-                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
-                        }
-                        state.onClick()
-                    }
+                    onClick = onClick
                 ).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -444,19 +452,18 @@ private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
     }
 }
 
-/** Figma's inner focus ring: a [width] wide band drawn just outside the bounds, which leaves the layout unchanged. */
-private fun Modifier.selectionRing(
-    color: Color,
-    width: Dp,
-    cornerRadius: Dp
-): Modifier =
+/**
+ * Figma's focus ring around a provider row: a [PROVIDER_ROW_RING_WIDTH] wide band drawn just outside the bounds, which
+ * leaves the layout unchanged.
+ */
+private fun Modifier.selectionRing(color: Color): Modifier =
     drawBehind {
-        val stroke = width.toPx()
+        val stroke = PROVIDER_ROW_RING_WIDTH.toPx()
         drawRoundRect(
             color = color,
             topLeft = Offset(-stroke / 2, -stroke / 2),
             size = Size(size.width + stroke, size.height + stroke),
-            cornerRadius = CornerRadius(cornerRadius.toPx() + stroke / 2),
+            cornerRadius = CornerRadius(PROVIDER_ROW_RADIUS.toPx() + stroke / 2),
             style = Stroke(width = stroke)
         )
     }
