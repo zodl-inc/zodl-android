@@ -16,9 +16,13 @@ import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.design.util.withStyle
 
 internal sealed interface SwapQuoteState : ModalBottomSheetState {
+    /**
+     * @param providerIcon the logo of the provider that quoted the swap, drawn beside the title; null for a CrossPay
+     * payment, which carries no provider branding.
+     */
     data class Success(
         val title: StringResource,
-        val providerIcon: ImageResource,
+        val providerIcon: ImageResource?,
         val rotateIcon: Boolean,
         val from: SwapTokenAmountState,
         val to: SwapTokenAmountState,
@@ -43,6 +47,15 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
     @Suppress("MagicNumber")
     companion object {
         val preview: Success = preview(comparison = null)
+
+        /** A CrossPay payment quote: the Pay title, no provider logo and no comparison. */
+        val previewPay: Success =
+            preview(comparison = null).copy(
+                title = stringRes("Pay now"),
+                providerIcon = null,
+                rotateIcon = true,
+                infoText = null
+            )
 
         /** A quote offered by NEAR, Maya and Flashnet, with the Breakdown and Comparison tabs. */
         val previewComparison: Success =
@@ -144,7 +157,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
                 rotateIcon = false,
                 providerIcon = imageRes(R.drawable.ic_provider_near),
                 infoText = stringRes("Total amount includes max slippage of 0.5%."),
-                title = stringRes("Pay now"),
+                title = stringRes("Swap now"),
                 comparison = comparison
             )
 

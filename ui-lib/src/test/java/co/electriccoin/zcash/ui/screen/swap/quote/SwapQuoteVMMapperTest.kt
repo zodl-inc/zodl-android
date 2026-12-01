@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import org.junit.runner.RunWith
@@ -18,11 +19,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * The quote sheet's "Swap from" / "Pay from" row must name whichever account is selected, not a
  * hardcoded "Zodl" — a Ledger or Keystone account has to be named correctly. The row itself is
- * only shown for a cross-chain quote; a ZEC-to-ZEC on-ramp quote drops it entirely.
+ * only shown for a cross-chain quote; a ZEC-to-ZEC on-ramp quote drops it entirely. A swap quote carries its
+ * provider's logo beside the title; a CrossPay quote carries none.
  *
  * Runs under Robolectric because [SwapQuoteVMMapper] resolves `FiatCurrency.USD.symbol`, which
  * needs the real ICU currency data that a plain JVM unit test does not have.
@@ -66,28 +69,45 @@ class SwapQuoteVMMapperTest {
         )
     }
 
+    @Test
+    fun aSwapQuoteShowsItsProviderLogo() {
+        val state = createState(account = zashi(), destinationAsset = destinationAsset, mode = SwapMode.EXACT_INPUT)
+
+        assertEquals(ImageResource.ByDrawable(R.drawable.ic_provider_near), state.providerIcon)
+    }
+
+    @Test
+    fun aCrossPayQuoteShowsNoProviderLogo() {
+        val state = createState(account = zashi(), destinationAsset = destinationAsset, mode = SwapMode.EXACT_OUTPUT)
+
+        assertNull(state.providerIcon)
+    }
+
     private fun createItems(
         account: WalletAccount,
         destinationAsset: SwapAsset,
         mode: SwapMode = SwapMode.EXACT_INPUT
-    ): List<SwapQuoteInfoItem> {
-        val state =
-            mapper.createState(
-                state =
-                    SwapQuoteInternalState(
-                        proposal = null,
-                        quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode),
-                        account = account,
-                        isProposalBuilt = false
-                    ),
-                successQuotes = emptyList(),
-                onBack = {},
-                onSubmitQuoteClick = {},
-                onNavigateToOnRampSwap = {},
-                onSelectProvider = {}
-            )
-        return state.items
-    }
+    ): List<SwapQuoteInfoItem> = createState(account, destinationAsset, mode).items
+
+    private fun createState(
+        account: WalletAccount,
+        destinationAsset: SwapAsset,
+        mode: SwapMode
+    ): SwapQuoteState.Success =
+        mapper.createState(
+            state =
+                SwapQuoteInternalState(
+                    proposal = null,
+                    quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode),
+                    account = account,
+                    isProposalBuilt = false
+                ),
+            successQuotes = emptyList(),
+            onBack = {},
+            onSubmitQuoteClick = {},
+            onNavigateToOnRampSwap = {},
+            onSelectProvider = {}
+        )
 
     private fun zashi(isSelected: Boolean = true) =
         ZodlAccount(

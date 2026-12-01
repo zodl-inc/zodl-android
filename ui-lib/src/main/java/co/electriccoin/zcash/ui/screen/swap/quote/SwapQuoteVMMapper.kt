@@ -44,7 +44,7 @@ internal class SwapQuoteVMMapper {
                         quote.mode == EXACT_OUTPUT -> stringRes(R.string.swapAndPay_payNow)
                         else -> throw IllegalStateException("Unknown swap mode")
                     },
-                providerIcon = quote.provider.icon(),
+                providerIcon = quote.provider.icon().takeIf { quote.mode != EXACT_OUTPUT },
                 rotateIcon = quote.mode == EXACT_OUTPUT,
                 from = createFromState(),
                 to = createToState(),

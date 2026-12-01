@@ -531,6 +531,10 @@ private fun SuccessPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState
 
 @PreviewScreens
 @Composable
+private fun PayPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewPay) }
+
+@PreviewScreens
+@Composable
 private fun ComparisonPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewComparison) }
 
 @PreviewScreens
