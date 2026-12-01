@@ -88,7 +88,7 @@ class SwapQuoteFailureNavigationTest {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
 
-            useCase().build(quote, mockk(relaxed = true), isQuoteScreenOpen = true)
+            useCase().build(quote, isQuoteScreenOpen = true)
             runCurrent()
 
             assertEquals(
@@ -104,7 +104,7 @@ class SwapQuoteFailureNavigationTest {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 IllegalStateException("build failed")
 
-            useCase().build(quote, mockk(relaxed = true), isQuoteScreenOpen = true)
+            useCase().build(quote, isQuoteScreenOpen = true)
             runCurrent()
 
             assertEquals(listOf(NavigationCommand.ReplaceFrom(SwapQuoteArgs::class, listOf(ErrorDialog))), commands)
@@ -126,7 +126,7 @@ class SwapQuoteFailureNavigationTest {
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
 
-            useCase().build(quote, mockk(relaxed = true), isQuoteScreenOpen = true)
+            useCase().build(quote, isQuoteScreenOpen = true)
             runCurrent()
 
             val command = assertIs<NavigationCommand.ReplaceFrom>(commands.single())
@@ -144,12 +144,10 @@ class SwapQuoteFailureNavigationTest {
     private fun useCase(): CreateSwapProposalUseCase {
         val account = mockk<ZodlAccount> { every { isSpendable } returns true }
         val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
-        return CreateSwapProposalUseCase(
+        return createSwapProposalUseCase(
             navigationRouter = router,
             navigateToErrorUseCase = NavigateToErrorUseCase(router),
             zashiProposalRepository = zashiProposalRepository,
-            keystoneProposalRepository = mockk(relaxed = true),
-            ledgerProposalPipeline = mockk(relaxed = true),
             accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } returns account },
             synchronizerProvider = mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns synchronizer },
             navigateToTooManyNotes = navigateToTooManyNotes

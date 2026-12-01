@@ -163,7 +163,8 @@ class ViewOnlySpendGuardTest {
                     swapRepository = swapRepository,
                     accountDataSource = accountDataSource,
                     createSwapProposal =
-                        CreateSwapProposalUseCase(
+                        createSwapProposalUseCase(
+                            swapRepository = swapRepository,
                             navigationRouter = navigationRouter,
                             navigateToErrorUseCase = navigateToError,
                             zashiProposalRepository = zashiProposalRepository,

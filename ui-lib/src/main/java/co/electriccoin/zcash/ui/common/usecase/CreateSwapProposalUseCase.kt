@@ -76,11 +76,10 @@ sealed interface SwapProposalOutcome {
  * Either deposit is proposed within the size bound of the account's signer, so a deposit needing too many notes
  * ends on the too-many-notes sheet whichever provider quoted it.
  *
- * Builds run one at a time, across every caller, so a build of an earlier quote round still running when a new
- * round starts finishes, sees that its round has ended and drops its result before the new round's build starts.
- * Registered as a single for that reason.
+ * Registered as a single so [buildLock] serialises builds across callers.
  */
 class CreateSwapProposalUseCase(
+    private val swapRepository: SwapAggregatorRepository,
     private val navigationRouter: NavigationRouter,
     private val navigateToErrorUseCase: NavigateToErrorUseCase,
     private val zashiProposalRepository: ZashiProposalRepository,
@@ -91,18 +90,6 @@ class CreateSwapProposalUseCase(
     private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
 ) {
     private val buildLock = Mutex()
-
-    /**
-     * [build], reduced to whether the proposal was built.
-     *
-     * @return whether the proposal was built.
-     */
-    suspend operator fun invoke(
-        quote: SwapQuote,
-        swapRepository: SwapAggregatorRepository,
-        isQuoteScreenOpen: Boolean = false,
-        round: Long = swapRepository.round,
-    ): Boolean = build(quote, swapRepository, isQuoteScreenOpen, round) == SwapProposalOutcome.Built
 
     /**
      * Builds the proposal of [quote], each attempt clearing every proposal holder first. When the deposit cannot be
@@ -129,14 +116,11 @@ class CreateSwapProposalUseCase(
      */
     suspend fun build(
         quote: SwapQuote,
-        swapRepository: SwapAggregatorRepository,
         isQuoteScreenOpen: Boolean = false,
         round: Long = swapRepository.round,
-    ): SwapProposalOutcome {
-        var failure: Exception? = null
-        var failedRound = round
-        val outcome =
-            buildLock.withLock {
+    ): SwapProposalOutcome =
+        buildLock
+            .withLock {
                 val failures = mutableListOf<Exception>()
                 var candidate: SwapQuote? = quote
                 var isBuilt = false
@@ -149,33 +133,22 @@ class CreateSwapProposalUseCase(
                         candidate = swapRepository.nextQuoteAfter(candidate, round)
                     }
                 }
-                when {
-                    swapRepository.round != round -> {
-                        if (isBuilt) clearProposals()
-                        Twig.info { "Swap deposit dropped: its quote round has ended" }
-                        SwapProposalOutcome.Dropped
-                    }
-
-                    isBuilt -> {
-                        SwapProposalOutcome.Built
-                    }
-
-                    else -> {
-                        swapRepository.clearQuote()
-                        failedRound = swapRepository.round
-                        failure = failures.shownFailure()
-                        SwapProposalOutcome.Failed
-                    }
+                if (swapRepository.round != round) {
+                    if (isBuilt) clearProposals()
+                    Twig.info { "Swap deposit dropped: its quote round has ended" }
+                    return SwapProposalOutcome.Dropped
+                }
+                if (isBuilt) return SwapProposalOutcome.Built
+                swapRepository.clearQuote()
+                failures.shownFailure() to swapRepository.round
+            }.let { (failure, failedRound) ->
+                if (swapRepository.round == failedRound) {
+                    routeFailure(quote, failure, isQuoteScreenOpen)
+                } else {
+                    Twig.info { "Swap deposit failure dropped: a new quote round started before it was shown" }
+                    SwapProposalOutcome.Dropped
                 }
             }
-        val shown = failure ?: return outcome
-        return if (swapRepository.round == failedRound) {
-            routeFailure(quote, shown, isQuoteScreenOpen)
-        } else {
-            Twig.info { "Swap deposit failure dropped: a new quote round started before it was shown" }
-            SwapProposalOutcome.Dropped
-        }
-    }
 
     /**
      * Builds the proposal of [quote] and returns null, or clears every proposal and returns why it could not be

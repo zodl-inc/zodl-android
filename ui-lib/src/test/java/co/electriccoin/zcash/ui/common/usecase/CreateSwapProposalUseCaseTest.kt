@@ -118,6 +118,7 @@ class CreateSwapProposalUseCaseTest {
                 ledgerPczt = null
             }
         }
+    private val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
     private val accountDataSource = mockk<AccountDataSource>()
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val navigateToErrorUseCase = mockk<NavigateToErrorUseCase>(relaxed = true)
@@ -186,9 +187,8 @@ class CreateSwapProposalUseCaseTest {
                 pcztStarted.complete(Unit)
                 awaitCancellation()
             }
-            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
-            val build = launch { useCase(quote, swapRepository) }
+            val build = launch { useCase.builds(quote) }
             pcztStarted.await()
             build.cancelAndJoin()
 
@@ -208,9 +208,8 @@ class CreateSwapProposalUseCaseTest {
             val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
-            assertFalse(useCase(quote, swapRepository, isQuoteScreenOpen = true))
+            assertFalse(useCase.builds(quote, isQuoteScreenOpen = true))
 
             coVerifyOrder {
                 swapRepository.clearQuote()
@@ -244,7 +243,7 @@ class CreateSwapProposalUseCaseTest {
             coEvery { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) } throws
                 IllegalStateException("build failed")
 
-            assertFalse(useCase(exactOutput, mockk(relaxed = true), isQuoteScreenOpen = true))
+            assertFalse(useCase.builds(exactOutput, isQuoteScreenOpen = true))
 
             val navigate = slot<NavigationRouter.(Any) -> Unit>()
             verify(exactly = 1) { navigateToErrorUseCase(any(), capture(navigate)) }
@@ -264,9 +263,8 @@ class CreateSwapProposalUseCaseTest {
             val useCase = useCase(spendable<ZodlAccount>())
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } throws
                 InsufficientFundsException()
-            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
-            assertFalse(useCase(quote, swapRepository))
+            assertFalse(useCase.builds(quote))
 
             coVerify(exactly = 1) { swapRepository.clearQuote() }
             verify(exactly = 0) { navigationRouter.backTo(any()) }
@@ -281,9 +279,8 @@ class CreateSwapProposalUseCaseTest {
             coEvery { zashiProposalRepository.createExactInputSwapProposal(any(), any()) } coAnswers {
                 proposal(quote).also { zashiProposal.value = it }
             }
-            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
-            assertTrue(useCase(quote, swapRepository, isQuoteScreenOpen = true))
+            assertTrue(useCase.builds(quote, isQuoteScreenOpen = true))
 
             assertTrue(useCase.isBuilt(quote))
             coVerify(exactly = 0) { swapRepository.clearQuote() }
@@ -300,7 +297,7 @@ class CreateSwapProposalUseCaseTest {
         runBlocking {
             val useCase = useCase(spendable<ZodlAccount>())
 
-            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+            assertTrue(useCase.builds(memoNoteQuote))
 
             coVerify(exactly = 1) {
                 zashiProposalRepository.createExactInputMemoNoteSwapProposal(
@@ -316,7 +313,7 @@ class CreateSwapProposalUseCaseTest {
         runBlocking {
             val useCase = useCase(spendable<KeystoneAccount>())
 
-            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+            assertTrue(useCase.builds(memoNoteQuote))
 
             coVerifyOrder {
                 keystoneProposalRepository.createExactInputMemoNoteSwapProposal(
@@ -333,7 +330,7 @@ class CreateSwapProposalUseCaseTest {
         runBlocking {
             val useCase = useCase(spendable<LedgerAccount>())
 
-            assertTrue(useCase(memoNoteQuote, mockk(relaxed = true)))
+            assertTrue(useCase.builds(memoNoteQuote))
 
             coVerifyOrder {
                 ledgerProposalPipeline.createExactInputMemoNoteSwapProposal(
@@ -365,7 +362,7 @@ class CreateSwapProposalUseCaseTest {
                     depositMemo = "near-memo"
                 )
 
-            assertTrue(useCase(nearQuote, mockk(relaxed = true)))
+            assertTrue(useCase.builds(nearQuote))
 
             coVerify(exactly = 1) {
                 zashiProposalRepository.createExactInputSwapProposal(
@@ -401,7 +398,7 @@ class CreateSwapProposalUseCaseTest {
                     depositMemoAddress = MAYA_UA
                 )
 
-            assertFalse(useCase(exactOutput, mockk(relaxed = true)))
+            assertFalse(useCase.builds(exactOutput))
 
             coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
             coVerify(exactly = 0) { zashiProposalRepository.createExactOutputSwapProposal(any(), any()) }
@@ -420,9 +417,8 @@ class CreateSwapProposalUseCaseTest {
                 TransactionProposalNotCreatedException(
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
-            val swapRepository = mockk<SwapAggregatorRepository>(relaxed = true)
 
-            val outcome = useCase.build(memoNoteQuote, swapRepository)
+            val outcome = useCase.build(memoNoteQuote)
 
             assertEquals(SwapProposalOutcome.TooManyNotes(TooManyNotesOutcome.OK), outcome)
             coVerify(exactly = 1) { navigateToTooManyNotes() }
@@ -445,7 +441,7 @@ class CreateSwapProposalUseCaseTest {
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
 
-            val outcome = useCase.build(memoNoteQuote, mockk(relaxed = true), isQuoteScreenOpen = true)
+            val outcome = useCase.build(memoNoteQuote, isQuoteScreenOpen = true)
 
             assertEquals(SwapProposalOutcome.Failed, outcome)
             verify(exactly = 1) { navigateToTooManyNotes.requestOnSwapForm() }
@@ -479,7 +475,7 @@ class CreateSwapProposalUseCaseTest {
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
 
-            val outcome = useCase.build(exactOutput, mockk(relaxed = true), isQuoteScreenOpen = true)
+            val outcome = useCase.build(exactOutput, isQuoteScreenOpen = true)
 
             assertEquals(SwapProposalOutcome.TooManyNotes(TooManyNotesOutcome.DISMISSED), outcome)
             coVerify(exactly = 1) { navigateToTooManyNotes.replacingQuote(any()) }
@@ -497,7 +493,7 @@ class CreateSwapProposalUseCaseTest {
                     TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
                 )
 
-            assertFalse(useCase(quote, mockk(relaxed = true)))
+            assertFalse(useCase.builds(quote))
 
             coVerify(exactly = 1) { navigateToTooManyNotes() }
             verify(exactly = 0) { navigateToErrorUseCase(any(), any()) }
@@ -509,7 +505,7 @@ class CreateSwapProposalUseCaseTest {
         runBlocking {
             val useCase = useCase(mockk<ZodlAccount> { every { isSpendable } returns false })
 
-            assertFalse(useCase(memoNoteQuote, mockk(relaxed = true)))
+            assertFalse(useCase.builds(memoNoteQuote))
 
             coVerify(exactly = 0) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), any()) }
             verify(exactly = 1) { navigateToErrorUseCase(any(), any()) }
@@ -546,7 +542,8 @@ class CreateSwapProposalUseCaseTest {
     private suspend fun useCase(account: WalletAccount): CreateSwapProposalUseCase {
         coEvery { accountDataSource.getSelectedAccount() } returns account
         val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
-        return CreateSwapProposalUseCase(
+        return createSwapProposalUseCase(
+            swapRepository = swapRepository,
             navigationRouter = navigationRouter,
             navigateToErrorUseCase = navigateToErrorUseCase,
             zashiProposalRepository = zashiProposalRepository,
@@ -558,6 +555,9 @@ class CreateSwapProposalUseCaseTest {
             navigateToTooManyNotes = navigateToTooManyNotes
         )
     }
+
+    private suspend fun CreateSwapProposalUseCase.builds(quote: FakeSwapQuote, isQuoteScreenOpen: Boolean = false) =
+        build(quote, isQuoteScreenOpen) == SwapProposalOutcome.Built
 
     private inline fun <reified T : WalletAccount> spendable(): T = mockk<T> { every { isSpendable } returns true }
 

@@ -22,7 +22,10 @@ import kotlin.test.Test
  * proposal that pays the quote then shown, so a NEAR proposal can never be confirmed under a Maya quote.
  */
 class SelectSwapProviderUseCaseTest {
-    private val createSwapProposal = mockk<CreateSwapProposalUseCase>(relaxed = true)
+    private val createSwapProposal =
+        mockk<CreateSwapProposalUseCase>(relaxed = true) {
+            coEvery { build(any(), any(), any()) } returns SwapProposalOutcome.Built
+        }
     private val nearQuote = quote(SwapProvider.NEAR, destinationAsset = SwapAssetTestFixture.asset())
     private val mayaQuote = quote(SwapProvider.MAYA, destinationAsset = SwapAssetTestFixture.asset())
 
@@ -36,7 +39,7 @@ class SelectSwapProviderUseCaseTest {
             coVerifyOrder {
                 createSwapProposal.clearProposals()
                 repository.selectProvider(SwapProvider.MAYA)
-                createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true, round = 0L)
+                createSwapProposal.build(mayaQuote, isQuoteScreenOpen = true, round = 0L)
             }
         }
 
@@ -57,7 +60,7 @@ class SelectSwapProviderUseCaseTest {
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
-            coVerify(exactly = 1) { createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true, round = ROUND) }
+            coVerify(exactly = 1) { createSwapProposal.build(mayaQuote, isQuoteScreenOpen = true, round = ROUND) }
         }
 
     /** Tapping the provider already shown keeps its fully built proposal; nothing is dropped or rebuilt. */
@@ -71,7 +74,7 @@ class SelectSwapProviderUseCaseTest {
 
             coVerify(exactly = 0) { createSwapProposal.clearProposals() }
             coVerify(exactly = 0) { repository.selectProvider(any()) }
-            coVerify(exactly = 0) { createSwapProposal(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal.build(any(), any(), any()) }
         }
 
     /**
@@ -89,7 +92,7 @@ class SelectSwapProviderUseCaseTest {
 
             coVerifyOrder {
                 createSwapProposal.clearProposals()
-                createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true, round = 0L)
+                createSwapProposal.build(mayaQuote, isQuoteScreenOpen = true, round = 0L)
             }
         }
 
@@ -103,7 +106,7 @@ class SelectSwapProviderUseCaseTest {
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.NEAR)
 
             coVerify(exactly = 0) { createSwapProposal.clearProposals() }
-            coVerify(exactly = 0) { createSwapProposal(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal.build(any(), any(), any()) }
         }
 
     /**
@@ -120,7 +123,7 @@ class SelectSwapProviderUseCaseTest {
             coVerifyOrder {
                 createSwapProposal.clearProposals()
                 repository.selectProvider(SwapProvider.MAYA)
-                createSwapProposal(nearQuote, repository, isQuoteScreenOpen = true, round = 0L)
+                createSwapProposal.build(nearQuote, isQuoteScreenOpen = true, round = 0L)
             }
         }
 
@@ -132,7 +135,7 @@ class SelectSwapProviderUseCaseTest {
 
             SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
 
-            coVerify(exactly = 0) { createSwapProposal(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { createSwapProposal.build(any(), any(), any()) }
         }
 
     private fun repository(shown: FakeSwapQuote, afterSelection: FakeSwapQuote): SwapAggregatorRepository {
@@ -156,8 +159,6 @@ class SelectSwapProviderUseCaseTest {
             refundAddress = "refund",
             provider = provider
         )
-
-    private companion object {
-        const val ROUND = 7L
-    }
 }
+
+private const val ROUND = 7L

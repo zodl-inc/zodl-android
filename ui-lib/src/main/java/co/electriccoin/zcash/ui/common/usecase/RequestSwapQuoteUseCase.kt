@@ -20,9 +20,7 @@ import java.math.BigDecimal
  * provider puts that address on-chain in its swap memo, so sharing one would link the quotes of different sources;
  * the providers one SwapKit request routes share that request's address.
  *
- * When the selected quote's deposit cannot be built, the next-best quote of the round is built instead, and a build
- * whose round ended before it finished is dropped (see [CreateSwapProposalUseCase.build]); the quote screen opens
- * only on the quote whose deposit was built.
+ * The deposit is built for the request's round; see [CreateSwapProposalUseCase.build].
  */
 class RequestSwapQuoteUseCase(
     private val navigationRouter: NavigationRouter,
@@ -144,7 +142,7 @@ class RequestSwapQuoteUseCase(
             }
 
             if (result is SwapQuoteData.Success && createProposal) {
-                when (val outcome = createSwapProposal.build(result.quote, swapRepository, round = round)) {
+                when (val outcome = createSwapProposal.build(result.quote, round = round)) {
                     SwapProposalOutcome.Built -> Unit
                     SwapProposalOutcome.Failed, SwapProposalOutcome.Dropped -> return@withContext null
                     is SwapProposalOutcome.TooManyNotes -> return@withContext outcome.outcome

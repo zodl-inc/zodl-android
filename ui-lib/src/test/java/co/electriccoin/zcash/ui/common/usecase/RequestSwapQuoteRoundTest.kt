@@ -30,7 +30,7 @@ class RequestSwapQuoteRoundTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val createSwapProposal =
         mockk<CreateSwapProposalUseCase> {
-            coEvery { build(any(), any(), any(), any()) } returns SwapProposalOutcome.Built
+            coEvery { build(any(), any(), any()) } returns SwapProposalOutcome.Built
         }
     private val swapRepository =
         mockk<SwapAggregatorRepository>(relaxed = true) {
@@ -60,7 +60,7 @@ class RequestSwapQuoteRoundTest {
         runBlocking<Unit> {
             useCase.requestExactInput(BigDecimal.ONE, "destination", btc, BigDecimal("2")) { true }
 
-            coVerify(exactly = 1) { createSwapProposal.build(any(), swapRepository, false, 1L) }
+            coVerify(exactly = 1) { createSwapProposal.build(any(), false, 1L) }
         }
 
     /**
@@ -83,13 +83,13 @@ class RequestSwapQuoteRoundTest {
                 }
             )
 
-            coVerify(exactly = 1) { createSwapProposal.build(any(), swapRepository, false, REVISED_ROUND) }
+            coVerify(exactly = 1) { createSwapProposal.build(any(), false, REVISED_ROUND) }
         }
 
     @Test
     fun aDroppedBuildNavigatesNowhere() =
         runBlocking {
-            coEvery { createSwapProposal.build(any(), any(), any(), any()) } returns SwapProposalOutcome.Dropped
+            coEvery { createSwapProposal.build(any(), any(), any()) } returns SwapProposalOutcome.Dropped
 
             assertNull(useCase.requestExactInput(BigDecimal.ONE, "destination", btc, BigDecimal("2")) { true })
 
@@ -114,9 +114,7 @@ class RequestSwapQuoteRoundTest {
                 )
             )
     }
-
-    private companion object {
-        /** The first request, the revision's clearing of the quote, then the revised request. */
-        const val REVISED_ROUND = 3L
-    }
 }
+
+/** The first request, the revision's clearing of the quote, then the revised request. */
+private const val REVISED_ROUND = 3L

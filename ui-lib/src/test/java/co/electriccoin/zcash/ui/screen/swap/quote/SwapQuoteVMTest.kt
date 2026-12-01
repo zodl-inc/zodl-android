@@ -33,6 +33,7 @@ import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
+import co.electriccoin.zcash.ui.common.usecase.createSwapProposalUseCase
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import io.mockk.coEvery
@@ -578,10 +579,7 @@ class SwapQuoteVMTest {
         account: WalletAccount,
         proposals: StateFlow<TransactionProposal?>,
         pczt: () -> Pczt?
-    ) = CreateSwapProposalUseCase(
-        navigationRouter = mockk(relaxed = true),
-        navigateToErrorUseCase = mockk(relaxed = true),
-        zashiProposalRepository = mockk(relaxed = true),
+    ) = createSwapProposalUseCase(
         keystoneProposalRepository =
             mockk<KeystoneProposalRepository>(relaxed = true) {
                 every { transactionProposal } returns proposals
@@ -593,8 +591,6 @@ class SwapQuoteVMTest {
                 every { getProposalPCZT() } answers { pczt() }
             },
         accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } returns account },
-        synchronizerProvider = mockk(relaxed = true),
-        navigateToTooManyNotes = mockk(relaxed = true),
     )
 
     private fun quote(provider: SwapProvider, depositAddress: String) =
