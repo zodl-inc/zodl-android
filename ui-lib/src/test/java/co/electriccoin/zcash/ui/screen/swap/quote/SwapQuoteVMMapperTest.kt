@@ -9,6 +9,8 @@ import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.design.util.ImageResource
@@ -17,15 +19,17 @@ import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
  * The quote sheet's "Swap from" / "Pay from" row must name whichever account is selected, not a
  * hardcoded "Zodl" — a Ledger or Keystone account has to be named correctly. The row itself is
  * only shown for a cross-chain quote; a ZEC-to-ZEC on-ramp quote drops it entirely. A swap quote carries its
- * provider's logo beside the title; a CrossPay quote carries none.
+ * provider's logo beside the title; a CrossPay quote carries none. The comparison lists the best quote first.
  *
  * Runs under Robolectric because [SwapQuoteVMMapper] resolves `FiatCurrency.USD.symbol`, which
  * needs the real ICU currency data that a plain JVM unit test does not have.
@@ -83,6 +87,46 @@ class SwapQuoteVMMapperTest {
         assertNull(state.providerIcon)
     }
 
+    @Test
+    fun theComparisonListsTheBestQuoteFirstWhateverIsSelected() {
+        val near = FakeSwapQuote(destinationAsset, SwapMode.EXACT_INPUT, amountOutFormatted = BigDecimal("99.00"))
+        val maya =
+            FakeSwapQuote(
+                destinationAsset,
+                SwapMode.EXACT_INPUT,
+                provider = SwapProvider.MAYA,
+                amountOutFormatted = BigDecimal("99.01")
+            )
+
+        val selectingNear = comparisonOrder(selected = near, quotes = listOf(near, maya))
+        val selectingMaya = comparisonOrder(selected = maya, quotes = listOf(near, maya))
+
+        assertEquals(listOf(SwapProvider.MAYA, SwapProvider.NEAR), selectingNear)
+        assertEquals(listOf(SwapProvider.MAYA, SwapProvider.NEAR), selectingMaya)
+    }
+
+    @Test
+    fun theComparisonListsNearFirstOnATie() {
+        val near = FakeSwapQuote(destinationAsset, SwapMode.EXACT_INPUT, amountOutFormatted = BigDecimal("99.0"))
+        val maya =
+            FakeSwapQuote(
+                destinationAsset,
+                SwapMode.EXACT_INPUT,
+                provider = SwapProvider.MAYA,
+                amountOutFormatted = BigDecimal("99.00")
+            )
+
+        assertEquals(
+            listOf(SwapProvider.NEAR, SwapProvider.MAYA),
+            comparisonOrder(selected = maya, quotes = listOf(maya, near))
+        )
+    }
+
+    private fun comparisonOrder(selected: SwapQuote, quotes: List<SwapQuote>): List<SwapProvider> =
+        assertNotNull(createState(account = zashi(), quote = selected, successQuotes = quotes).comparison)
+            .rows
+            .map { it.provider }
+
     private fun createItems(
         account: WalletAccount,
         destinationAsset: SwapAsset,
@@ -94,15 +138,22 @@ class SwapQuoteVMMapperTest {
         destinationAsset: SwapAsset,
         mode: SwapMode
     ): SwapQuoteState.Success =
+        createState(account = account, quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode))
+
+    private fun createState(
+        account: WalletAccount,
+        quote: SwapQuote,
+        successQuotes: List<SwapQuote> = emptyList()
+    ): SwapQuoteState.Success =
         mapper.createState(
             state =
                 SwapQuoteInternalState(
                     proposal = null,
-                    quote = FakeSwapQuote(destinationAsset = destinationAsset, mode = mode),
+                    quote = quote,
                     account = account,
                     isProposalBuilt = false
                 ),
-            successQuotes = emptyList(),
+            successQuotes = successQuotes,
             onBack = {},
             onSubmitQuoteClick = {},
             onNavigateToOnRampSwap = {},

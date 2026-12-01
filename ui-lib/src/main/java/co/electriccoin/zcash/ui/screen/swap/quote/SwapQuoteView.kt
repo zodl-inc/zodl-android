@@ -216,7 +216,7 @@ private fun Success(
             val comparison = state.comparison
             if (comparison != null) {
                 Spacer(16.dp)
-                var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.BREAKDOWN) }
+                var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.COMPARISON) }
                 val tabs =
                     remember(comparison.breakdownTab, comparison.comparisonTab, tab) {
                         listOf(
