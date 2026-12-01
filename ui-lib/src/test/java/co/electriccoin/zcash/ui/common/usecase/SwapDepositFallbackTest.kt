@@ -11,19 +11,23 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
+import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.pays
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
+import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.FakeSwapRepository
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
@@ -34,6 +38,7 @@ import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -87,10 +92,9 @@ class SwapDepositFallbackTest {
             coEvery { this@mockk() } returns TooManyNotesOutcome.DISMISSED
             every { requestOnSwapForm() } returns Unit
         }
-    private val accountDataSource =
-        mockk<AccountDataSource> {
-            coEvery { getSelectedAccount() } returns mockk<ZodlAccount> { every { isSpendable } returns true }
-        }
+    private var account: WalletAccount = mockk<ZodlAccount> { every { isSpendable } returns true }
+    private val accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } answers { account } }
+    private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
     private val walletSynchronizer =
         mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
 
@@ -99,7 +103,7 @@ class SwapDepositFallbackTest {
             navigationRouter = navigationRouter,
             navigateToErrorUseCase = navigateToError,
             zashiProposalRepository = zashiProposalRepository,
-            keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true),
+            keystoneProposalRepository = keystoneProposalRepository,
             ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true),
             accountDataSource = accountDataSource,
             synchronizerProvider =
@@ -216,6 +220,104 @@ class SwapDepositFallbackTest {
             assertEquals(SwapProposalOutcome.Built, useCase.build(nearQuote, aggregator))
             answer.complete(TooManyNotesOutcome.OK)
             assertEquals(SwapProposalOutcome.TooManyNotes(TooManyNotesOutcome.OK), failed.await())
+        }
+
+    /** With three quotes, the deposits are tried from the best "You get" down. */
+    @Test
+    fun aFallbackTriesTheQuotesFromTheBestDown() =
+        runBlocking {
+            val flashnet = FakeSwapRepository(listOf(SwapProvider.FLASHNET))
+            val threeSources = SwapAggregatorRepositoryImpl(sources = listOf(near, maya, flashnet), scope = scope)
+            val flashnetQuote = quote(SwapProvider.FLASHNET, amountOut = "7")
+            givenQuotes()
+            flashnet.quoteFlow.value = SwapQuoteData.Success(flashnetQuote)
+            givenBuildFails(SwapProvider.MAYA, InsufficientFundsException())
+            givenBuildFails(SwapProvider.FLASHNET, IllegalStateException("flashnet"))
+
+            assertEquals(SwapProposalOutcome.Built, useCase.build(mayaQuote, threeSources))
+
+            coVerifyOrder {
+                zashiProposalRepository.createExactInputSwapProposal(any(), mayaQuote)
+                zashiProposalRepository.createExactInputSwapProposal(any(), flashnetQuote)
+                zashiProposalRepository.createExactInputSwapProposal(any(), nearQuote)
+            }
+            assertEquals(nearQuote, (threeSources.quote.first() as SwapQuoteData.Success).quote)
+        }
+
+    /** NEAR wins a tie, so its deposit is built first and Maya's only when NEAR's cannot be. */
+    @Test
+    fun nearWinsATieAndMayaIsItsFallback() =
+        runBlocking {
+            val tiedNear = quote(SwapProvider.NEAR, amountOut = "10")
+            givenQuotes(near = tiedNear)
+            assertShown(tiedNear)
+            givenBuildFails(SwapProvider.NEAR, IllegalStateException("near"))
+
+            assertEquals(SwapProposalOutcome.Built, useCase.build(shownQuote(), aggregator))
+
+            coVerifyOrder {
+                zashiProposalRepository.createExactInputSwapProposal(any(), tiedNear)
+                zashiProposalRepository.createExactInputSwapProposal(any(), mayaQuote)
+            }
+            assertShown(mayaQuote)
+        }
+
+    /**
+     * A Keystone account cannot pay NEAR's TEX deposit address: Maya's two-output deposit, which pays a transparent
+     * vault, is built with its PCZT instead and no TEX-unsupported screen shows.
+     */
+    @Test
+    fun aKeystoneAccountFallsBackFromNearsTexDepositToMaya() =
+        runBlocking {
+            account = mockk<KeystoneAccount> { every { isSpendable } returns true }
+            val mayaMemoNote =
+                FakeSwapQuote(
+                    originAsset = SwapAssetTestFixture.zecAsset(),
+                    destinationAsset = SwapAssetTestFixture.asset(),
+                    mode = SwapMode.EXACT_INPUT,
+                    amountIn = BigDecimal(MEMO_NOTE_AMOUNT),
+                    amountInFormatted = BigDecimal("0.002"),
+                    amountOutFormatted = BigDecimal("5"),
+                    depositAddress = VAULT,
+                    destinationAddress = "destination",
+                    refundAddress = "refund",
+                    provider = SwapProvider.MAYA,
+                    depositMemo = MEMO,
+                    depositMemoAddress = MAYA_UA
+                )
+            val texNear = quote(SwapProvider.NEAR, amountOut = "10")
+            givenQuotes(near = texNear, maya = mayaMemoNote)
+            coEvery { keystoneProposalRepository.createExactInputSwapProposal(any(), texNear) } throws
+                TexUnsupportedOnKSException()
+
+            assertEquals(SwapProposalOutcome.Built, useCase.build(texNear, aggregator))
+
+            coVerifyOrder {
+                keystoneProposalRepository.createExactInputSwapProposal(any(), texNear)
+                keystoneProposalRepository.createExactInputMemoNoteSwapProposal(any(), mayaMemoNote)
+                keystoneProposalRepository.createPCZTFromProposal()
+            }
+            assertShown(mayaMemoNote)
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
+        }
+
+    /**
+     * No quote could be built, but a new round started after the build let go of its lock and before its failure
+     * was shown: the failure belongs to no round on screen, so nothing is navigated.
+     */
+    @Test
+    fun aFailureIsNotShownOnceANewRoundStartedAfterTheBuild() =
+        runBlocking {
+            givenQuotes()
+            givenBuildFails(SwapProvider.MAYA, InsufficientFundsException())
+            givenBuildFails(SwapProvider.NEAR, InsufficientFundsException())
+            val newRoundAfterBuild = NewRoundOnSecondReadAfterClear(aggregator)
+
+            assertEquals(SwapProposalOutcome.Dropped, useCase.build(mayaQuote, newRoundAfterBuild))
+
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
+            verify(exactly = 0) { navigateToError(any(), any()) }
         }
 
     /** With no priority failure, the failure of the last quote tried shows, once. */
@@ -344,4 +446,35 @@ class SwapDepositFallbackTest {
             refundAddress = "refund",
             provider = provider
         )
+
+    private companion object {
+        const val MEMO_NOTE_AMOUNT = 200_000L
+        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+        const val MAYA_UA =
+            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
+                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+        const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
+    }
+}
+
+/**
+ * [delegate], except that a new quote round starts at the second read of [round] after [clearQuote]: the first read
+ * is the build taking the round its own clearing started, the second the check right before its failure is shown.
+ */
+private class NewRoundOnSecondReadAfterClear(
+    private val delegate: SwapAggregatorRepositoryImpl
+) : SwapAggregatorRepository by delegate {
+    private var readsUntilNewRound = -1
+
+    override val round: Long
+        get() {
+            if (readsUntilNewRound == 0) delegate.clearQuote()
+            if (readsUntilNewRound >= 0) readsUntilNewRound--
+            return delegate.round
+        }
+
+    override fun clearQuote() {
+        delegate.clearQuote()
+        readsUntilNewRound = 1
+    }
 }

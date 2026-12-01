@@ -40,6 +40,26 @@ class SelectSwapProviderUseCaseTest {
             }
         }
 
+    /**
+     * The deposit is built for the round read before the selection, so a round that starts meanwhile makes the
+     * build drop its result instead of landing in that round.
+     */
+    @Test
+    fun theProposalIsBuiltForTheRoundReadBeforeTheSelection() =
+        runBlocking {
+            var round = ROUND
+            val repository = repository(shown = nearQuote, afterSelection = mayaQuote)
+            every { repository.round } answers { round }
+            every { repository.selectProvider(any()) } answers {
+                round++
+                (repository.quote as MutableStateFlow<SwapQuoteData?>).value = SwapQuoteData.Success(mayaQuote)
+            }
+
+            SelectSwapProviderUseCase(repository, createSwapProposal)(SwapProvider.MAYA)
+
+            coVerify(exactly = 1) { createSwapProposal(mayaQuote, repository, isQuoteScreenOpen = true, round = ROUND) }
+        }
+
     /** Tapping the provider already shown keeps its fully built proposal; nothing is dropped or rebuilt. */
     @Test
     fun tappingTheShownProviderChangesNothing() =
@@ -136,4 +156,8 @@ class SelectSwapProviderUseCaseTest {
             refundAddress = "refund",
             provider = provider
         )
+
+    private companion object {
+        const val ROUND = 7L
+    }
 }

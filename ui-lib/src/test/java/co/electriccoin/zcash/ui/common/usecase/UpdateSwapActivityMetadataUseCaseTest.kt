@@ -21,7 +21,9 @@ import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
+import java.util.Collections
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /**
  * An expired swap is terminal, but a Maya swap only expires because its deposit was not seen in time and may still
@@ -58,6 +60,30 @@ class UpdateSwapActivityMetadataUseCaseTest {
             delay(SETTLE_MS)
             coVerify(exactly = 2) { getSwapStatus.recheckExpired(any()) }
             coVerify(exactly = 0) { getSwapStatus(any()) }
+        }
+
+    /**
+     * Many expired swaps displayed at once are asked one after another with a pause between them, so their `/track`
+     * calls do not burst into the gateway's rate limit.
+     */
+    @Test
+    fun consecutiveRechecksAreSpaced() =
+        runBlocking<Unit> {
+            val asked = Collections.synchronizedList(mutableListOf<Long>())
+            coEvery { getSwapStatus.recheckExpired(any()) } coAnswers {
+                asked += System.nanoTime()
+                null
+            }
+            val first = expired(provider = "maya", depositTxId = "tx1", expiredAgo = Duration.ofDays(3))
+            val second = expired(provider = "maya", depositTxId = "tx2", expiredAgo = Duration.ofDays(3))
+            val useCase = useCase(first, second)
+
+            useCase(ActivityData.BySwap(first))
+            useCase(ActivityData.BySwap(second))
+
+            coVerify(timeout = TIMEOUT_MS, exactly = 2) { getSwapStatus.recheckExpired(any()) }
+            val gapMs = (asked[1] - asked[0]) / NANOS_PER_MS
+            assertTrue(gapMs >= MIN_RECHECK_GAP_MS, "re-checks only $gapMs ms apart")
         }
 
     /** The once-per-session set lives in memory: a new app session asks about the expired swap again. */
@@ -136,5 +162,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
     private companion object {
         const val TIMEOUT_MS = 5_000L
         const val SETTLE_MS = 300L
+        const val NANOS_PER_MS = 1_000_000L
+        const val MIN_RECHECK_GAP_MS = 500L
     }
 }

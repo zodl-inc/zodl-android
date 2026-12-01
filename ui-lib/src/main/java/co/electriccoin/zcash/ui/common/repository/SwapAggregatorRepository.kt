@@ -59,9 +59,11 @@ interface SwapAggregatorRepository : SwapRepository {
     /**
      * Drops [provider]'s quote from [round] while that round is current, because its deposit could not be built:
      * [quotes] no longer lists it, [quote] selects the best remaining one, and a selection of [provider] is reset.
-     * Returns whether the quote was dropped: false once another round started, or when it already was.
+     * Returns whether the quote was dropped: false once another round started, or when [provider] has no quote in
+     * the round (it never answered with one, or it was dropped already), so a fallback chain ends instead of trying
+     * the failing provider again.
      */
-    fun dropQuote(provider: SwapProvider, round: Long): Boolean
+    suspend fun dropQuote(provider: SwapProvider, round: Long): Boolean
 }
 
 @Suppress("TooManyFunctions")
@@ -145,15 +147,21 @@ class SwapAggregatorRepositoryImpl(
 
     override fun selectProvider(provider: SwapProvider) = selectedProvider.update { provider }
 
-    override fun dropQuote(provider: SwapProvider, round: Long): Boolean =
-        synchronized(roundLock) {
-            val isDropped = round == currentRound && provider !in droppedProviders.value
+    /**
+     * Reads the round's quotes first, which suspends, so the round is checked again under [roundLock]: a quote read
+     * from an earlier round is never dropped from a later one.
+     */
+    override suspend fun dropQuote(provider: SwapProvider, round: Long): Boolean {
+        val hasQuote = quotes.first().orEmpty().any { it is SwapQuoteData.Success && it.quote.provider == provider }
+        return synchronized(roundLock) {
+            val isDropped = hasQuote && round == currentRound && provider !in droppedProviders.value
             if (isDropped) {
                 droppedProviders.update { it + provider }
                 selectedProvider.update { selected -> selected.takeUnless { it == provider } }
             }
             isDropped
         }
+    }
 
     override fun requestRefreshAssets() = sources.forEach { it.requestRefreshAssets() }
 

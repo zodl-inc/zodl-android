@@ -33,9 +33,10 @@ import kotlin.time.Instant
  * Expired is terminal, but a provider with a memo deposit reports a swap as expired only because its deposit was
  * not seen before the quote expired, and may still complete or refund it later. Such an expired swap is therefore
  * asked once more per app session when it is displayed, whatever its backoff, as iOS does: the session's check is
- * used up when it is queued, so a failed lookup is not retried before the next app start, and only an answer
- * reporting an outcome is saved ([GetSwapStatusUseCase.recheckExpired]), so a late swap is corrected in the list
- * without opening its detail. An expired NEAR swap is never asked again.
+ * used up when it is queued, so a failed lookup is not retried before the next app start, the checks are paced
+ * [EXPIRED_RECHECK_PACE_MIN_MS]..[EXPIRED_RECHECK_PACE_MAX_MS] apart, and only an answer reporting an outcome is
+ * saved ([GetSwapStatusUseCase.recheckExpired]), so a late swap is corrected in the list without opening its detail.
+ * An expired NEAR swap is never asked again.
  *
  * A NEAR swap is checked at most every [NEAR_POLL_INTERVAL_SECONDS], the pipeline waiting out the rest of it. A swap
  * polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
@@ -147,6 +148,7 @@ class UpdateSwapActivityMetadataUseCase(
                             Twig.debug { "Activities: checking expired $swapKey again" }
                             getSwapStatus.recheckExpired(swapMetadata)
                             pipelineCacheSemaphore.withLock { item.close() }
+                            delay((EXPIRED_RECHECK_PACE_MIN_MS..EXPIRED_RECHECK_PACE_MAX_MS).random().milliseconds)
                         } else if (swapMetadata != null && !swapMetadata.status.isTerminal) {
                             Twig.debug { "Activities: consuming $swapKey" }
                             val apiRequestTimestamp = clock.now()
@@ -172,6 +174,8 @@ class UpdateSwapActivityMetadataUseCase(
                                     }
                                 }
                             }
+                        } else {
+                            pipelineCacheSemaphore.withLock { item.close() }
                         }
                     }
                     yield()
@@ -243,6 +247,14 @@ class UpdateSwapActivityMetadataUseCase(
         }
     }
 }
+
+/**
+ * The pause after the session's check of an expired swap, as between two swaps the pipeline polls in turn, so a list
+ * of many expired swaps does not send their `/track` calls back to back into the gateway's rate limit.
+ */
+private const val EXPIRED_RECHECK_PACE_MIN_MS = 500L
+
+private const val EXPIRED_RECHECK_PACE_MAX_MS = 1500L
 
 /** The shortest time between two checks of a NEAR swap. */
 private const val NEAR_POLL_INTERVAL_SECONDS = 15

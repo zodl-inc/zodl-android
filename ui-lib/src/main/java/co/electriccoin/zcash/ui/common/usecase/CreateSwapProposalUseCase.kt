@@ -115,7 +115,9 @@ class CreateSwapProposalUseCase(
      *
      * Once [round] is no longer [swapRepository]'s current round, as when the user left the quote or requested a new
      * one meanwhile, the build stops with [SwapProposalOutcome.Dropped]: a proposal it built is cleared, no other
-     * quote is tried, and neither the quote nor the navigation is touched.
+     * quote is tried, and neither the quote nor the navigation is touched. The failure is shown only while the round
+     * the build's own clearing of the quote started is still current, so a round started after the build released
+     * its lock is not interrupted by it either (iOS drops such an orphaned failure too).
      *
      * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
      * provider: on failure the quote screen, which has no quote left to show, is replaced by the failure in one
@@ -132,6 +134,7 @@ class CreateSwapProposalUseCase(
         round: Long = swapRepository.round,
     ): SwapProposalOutcome {
         var failure: Exception? = null
+        var failedRound = round
         val outcome =
             buildLock.withLock {
                 val failures = mutableListOf<Exception>()
@@ -159,12 +162,19 @@ class CreateSwapProposalUseCase(
 
                     else -> {
                         swapRepository.clearQuote()
+                        failedRound = swapRepository.round
                         failure = failures.shownFailure()
                         SwapProposalOutcome.Failed
                     }
                 }
             }
-        return failure?.let { routeFailure(quote, it, isQuoteScreenOpen) } ?: outcome
+        val shown = failure ?: return outcome
+        return if (swapRepository.round == failedRound) {
+            routeFailure(quote, shown, isQuoteScreenOpen)
+        } else {
+            Twig.info { "Swap deposit failure dropped: a new quote round started before it was shown" }
+            SwapProposalOutcome.Dropped
+        }
     }
 
     /**
