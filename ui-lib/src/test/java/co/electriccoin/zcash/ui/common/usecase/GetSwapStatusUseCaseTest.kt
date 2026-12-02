@@ -243,9 +243,8 @@ class GetSwapStatusUseCaseTest {
                         coEvery { checkSwapStatus(any()) } returns swapStatusResult(swapStatus = outcome)
                     }
 
-                val saved = GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap())
+                GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap())
 
-                assertEquals(outcome, saved)
                 verify(exactly = 1) {
                     metadataRepository.updateSwap(
                         swapKey = "mayatx",
@@ -271,9 +270,9 @@ class GetSwapStatusUseCaseTest {
                 }
             val useCase = GetSwapStatusUseCase(metadataRepository, swapRepository)
 
-            assertNull(useCase.recheckExpired(expiredMayaSwap()))
+            useCase.recheckExpired(expiredMayaSwap())
             coEvery { swapRepository.checkSwapStatus(any()) } throws IllegalStateException("offline")
-            assertNull(useCase.recheckExpired(expiredMayaSwap()))
+            useCase.recheckExpired(expiredMayaSwap())
 
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
@@ -289,7 +288,7 @@ class GetSwapStatusUseCaseTest {
                         coEvery { checkSwapStatus(any()) } returns swapStatusResult(swapStatus = answered)
                     }
 
-                assertNull(GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap()))
+                GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap())
 
                 verify(exactly = 0) {
                     metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any())

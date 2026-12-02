@@ -15,20 +15,9 @@ import java.math.MathContext
 import kotlin.time.Instant
 
 /**
- * A [SwapQuote] built in `SwapkitSwapDataSource.requestQuotes` from `/v3/quote` + `/v3/swap`, the request inputs
- * and the loaded assets. SwapKit-routed providers sell ZEC with an exact input ([SwapMode.EXACT_INPUT]): the
- * deposit is one transaction paying [amountIn] to [depositAddress], the provider's shared transparent vault,
- * without a memo, and a zero-valued shielded note to [depositMemoAddress], the provider's unified address, carrying
- * [depositMemo], the memo that instructs the swap.
- *
- * USD amounts come from the quote-time prices. The provider takes its fees, the affiliate share included, from
- * the swap itself, so none of them is added to what the wallet sends: [providerFeesUsd] (every itemised fee)
- * and [affiliateFeeUsd] (the affiliate share of it) are shown in ZEC at [zecExchangeRate] next to the network
- * fee of the proposal. Without a known ZEC price, [amountInUsd], [zecExchangeRate] and [getTotalUsd] are null and
- * the fees cannot be converted to ZEC.
- *
- * [amountIn] is in zatoshi, [amountInFormatted] at ZEC's own [ZEC_DECIMALS], whatever decimals the provider's token
- * list reports for ZEC.
+ * A [SwapQuote] of a SwapKit-routed provider: an exact-input sale of ZEC paid by [amountIn] to the transparent
+ * [depositAddress] plus a zero-valued note carrying [depositMemo] to [depositMemoAddress]. The provider takes its fees
+ * from the swap, so none is added to what the wallet sends; without a ZEC price the USD values are null.
  *
  * @param originUsdPrice the quote-time USD price of ZEC, or null when unknown.
  * @param providerFeesUsd the USD value of every itemised fee of the quote.

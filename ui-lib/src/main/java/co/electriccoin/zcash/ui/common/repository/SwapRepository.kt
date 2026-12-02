@@ -152,8 +152,7 @@ data class SwapAssetsData(
 ) {
     val hasUsableLivePrices: Boolean
         get() =
-            data?.any { asset -> asset.usdPrice?.let { it > BigDecimal.ZERO } == true } == true &&
-                zecAsset?.usdPrice?.let { it > BigDecimal.ZERO } == true
+            data?.any { it.hasUsdPrice } == true && zecAsset?.hasUsdPrice == true
 
     /**
      * This merge of [snapshots] with the first of their errors once nothing is loading and no usable live prices
@@ -185,16 +184,10 @@ internal fun List<SwapAssetsData>.withoutStaleUnpricedAssets(): List<SwapAssetsD
 class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
 
 /**
- * The quote [quotes] settle to: `null` without a request, [SwapQuoteData.Loading] while any result still is —
- * never a winner while a sibling provider is loading — and otherwise the user's [selected] provider when it offered
- * a quote, else the first in [BEST_SWAP_QUOTE_FIRST] order: the higher "You get" (received) amount, NEAR's on a tie.
- *
- * A [GiftCardAddressNotAllowedException] wins over every success: the address is rejected as such, so another
- * provider's quote for it must never be selected. Without a success, an error the user can act on
- * ([isActionableQuoteError]) is reported first, as iOS does, so a mismatch never hides what the user can change; then
- * a quote rejected as a [SwapQuoteMismatchException], so the mismatch sheet shows ahead of a generic error; then a
- * source's own error ahead of a [SwapQuoteTimeoutException] the aggregator settled a slow source with, whatever the
- * order the sources answered in.
+ * The quote [quotes] settle to: [SwapQuoteData.Loading] while any is loading, else the [selected] provider's quote,
+ * else the first in [BEST_SWAP_QUOTE_FIRST] order. A [GiftCardAddressNotAllowedException] beats every success;
+ * without a success an actionable error comes first (iOS parity), then a [SwapQuoteMismatchException], then a
+ * source's own error ahead of a [SwapQuoteTimeoutException].
  */
 internal fun selectSwapQuote(quotes: List<SwapQuoteData>?, selected: SwapProvider?): SwapQuoteData? =
     when {

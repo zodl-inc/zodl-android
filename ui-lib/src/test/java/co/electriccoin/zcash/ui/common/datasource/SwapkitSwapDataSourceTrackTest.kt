@@ -1,30 +1,23 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
-import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.DESTINATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.EXPIRATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapkitAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
-import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitErrorDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackLegDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
-import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
-import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
-import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.common.repository.requireStatusMatchesMetadata
-import co.electriccoin.zcash.ui.design.util.imageRes
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -38,7 +31,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
@@ -49,28 +41,13 @@ import kotlin.time.toKotlinInstant
  */
 class SwapkitSwapDataSourceTrackTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
-    private val walletSynchronizer =
-        mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
-    private val synchronizerProvider =
-        mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
     private var now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
     private val dataSource =
-        SwapkitSwapDataSource(
-            configs = listOf(SwapkitProviderConfig.MAYA),
-            swapkitApiProvider = swapkitApiProvider,
-            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
-            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
-            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
-            addressResolver = SwapAddressResolver(synchronizerProvider),
-            clock =
-                object : Clock {
-                    override fun now() = this@SwapkitSwapDataSourceTrackTest.now
-                }
-        )
+        SwapkitTestFixture.dataSource(swapkitApiProvider, SwapkitTestFixture.walletSynchronizer()) { now }
 
-    private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC", usdPrice = "40")
-    private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC", usdPrice = "120000")
-    private val eth = mayaAsset(tokenTicker = "eth", assetId = "ETH.ETH", usdPrice = "4000")
+    private val zec = swapkitAsset(tokenTicker = "zec", assetId = "ZEC.ZEC", usdPrice = "40")
+    private val btc = swapkitAsset(tokenTicker = "btc", assetId = "BTC.BTC", usdPrice = "120000")
+    private val eth = swapkitAsset(tokenTicker = "eth", assetId = "ETH.ETH", usdPrice = "4000")
     private val tokens = listOf(zec, btc, eth)
 
     /**
@@ -577,8 +554,8 @@ class SwapkitSwapDataSourceTrackTest {
     @Test
     fun theSavedIdentifierTellsApartTwoAssetsOfOneTickerOnOneChain() =
         runBlocking<Unit> {
-            val firstUsdc = mayaAsset(tokenTicker = "usdc", assetId = USDC_A, usdPrice = "1", chainTicker = "eth")
-            val secondUsdc = mayaAsset(tokenTicker = "usdc", assetId = USDC_B, usdPrice = "1", chainTicker = "eth")
+            val firstUsdc = swapkitAsset(tokenTicker = "usdc", assetId = USDC_A, usdPrice = "1", chainTicker = "eth")
+            val secondUsdc = swapkitAsset(tokenTicker = "usdc", assetId = USDC_B, usdPrice = "1", chainTicker = "eth")
             givenTrack(completedSwapTo(USDC_B, toAmount = BigDecimal("3")))
             val metadata =
                 metadata().copy(
@@ -754,22 +731,6 @@ class SwapkitSwapDataSourceTrackTest {
             amountInUsd = BigDecimal("3.25"),
             amountOutUsd = BigDecimal("3.1"),
         )
-
-    private fun mayaAsset(
-        tokenTicker: String,
-        assetId: String,
-        usdPrice: String,
-        chainTicker: String = tokenTicker,
-    ) = SwapkitSwapAsset(
-        provider = SwapProvider.MAYA,
-        tokenTicker = tokenTicker,
-        tokenName = stringRes(tokenTicker.uppercase()),
-        tokenIcon = imageRes(0),
-        blockchain = SwapAssetTestFixture.blockchain(chainTicker),
-        usdPrice = BigDecimal(usdPrice),
-        assetId = assetId,
-        decimals = 8,
-    )
 }
 
 private const val TRACK_URL = "https://swapkit.zodl.com/track"
@@ -777,10 +738,6 @@ private const val TRACK_URL = "https://swapkit.zodl.com/track"
 private val OUTCOMES = listOf(SwapStatus.SUCCESS, SwapStatus.REFUNDED, SwapStatus.FAILED)
 
 private const val MAYA_UA = "u1mayavault"
-
-private const val DESTINATION = "bc1qdestination"
-
-private const val EXPIRATION = 1_800_000_000L
 
 private const val DEPOSIT_TX_ID = "9ff08d0a448cc"
 

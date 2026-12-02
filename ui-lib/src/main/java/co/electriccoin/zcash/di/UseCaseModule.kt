@@ -323,15 +323,8 @@ val useCaseModule =
         factory { (swapRepository: SwapRepository) ->
             GetCuratedSwapAssetsUseCase(swapRepository = swapRepository, simpleSwapAssetProvider = get())
         }
-        factory { (swapRepository: SwapRepository) ->
-            CancelSwapUseCase(swapRepository = swapRepository, navigationRouter = get())
-        }
-        factory { (swapRepository: SwapRepository) ->
-            NavigateToSwapQuoteIfAvailableUseCase(
-                swapRepository = swapRepository,
-                navigationRouter = get()
-            )
-        }
+        factoryOf(::CancelSwapUseCase)
+        factoryOf(::NavigateToSwapQuoteIfAvailableUseCase)
         factory { (swapRepository: SwapRepository) ->
             GetPreselectedSwapAssetUseCase(
                 swapRepository = swapRepository,

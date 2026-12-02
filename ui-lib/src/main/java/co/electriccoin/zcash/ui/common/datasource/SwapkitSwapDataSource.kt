@@ -52,25 +52,10 @@ import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 /**
- * The data source of every liquidity provider routed through SwapKit, each driven by its [SwapkitProviderConfig] of
- * [configs]. One instance serves them all.
- *
- * - [getSupportedTokens] = `/tokens?provider=<namespace>` + `POST /price` for one provider. The provider's token
- *   list is reused for [TOKEN_LIST_TTL_MINUTES], and one `/price` batch names the offered identifiers of every
- *   provider whose list has loaded and serves them all for [PRICE_BATCH_TTL_SECONDS], so the providers' catalogs
- *   refreshing in the same cycle share one `/price` call (see [loadPrices]). A failed call is never reused.
- * - [requestQuotes] = one `/v3/quote` per pair of assets asked about (normally one), naming the `quoteProviders` of
- *   every provider asked about it, then, for each provider
- *   that answered with a route, `/v3/swap` with `disableBuildTx` for the deposit targets and memo of its route.
- *   Every such provider sells ZEC with an exact input only: the deposit is one transaction paying the exact input
- *   to the provider's shared transparent vault (`inboundAddress`) without a memo, plus a zero-valued shielded note
- *   to the provider's unified address (`shieldedMemo.unifiedAddress`) carrying the swap memo, which is checked
- *   against the request by [requireSwapkitMemoMatchesRequest] with that provider's config before the quote is
- *   offered.
- * - There is no deposit submission: the provider detects the deposit on-chain and there is no submit endpoint. The
- *   deposit transaction id is persisted with the swap metadata instead.
- * - [checkSwapStatus] = `POST /track` keyed by the deposit transaction hash and the provider's
- *   [SwapkitProviderConfig.trackChainId].
+ * The data source of every provider routed through SwapKit, each driven by its [SwapkitProviderConfig]. A deposit
+ * is one transaction: the exact ZEC input to the provider's transparent vault plus a zero-valued note carrying the
+ * memo to its unified address; anything that cannot be verified fails closed. There is no submit endpoint: the
+ * provider detects the deposit on-chain, tracked by its transaction id.
  */
 @Suppress("TooManyFunctions")
 class SwapkitSwapDataSource(
@@ -197,23 +182,10 @@ class SwapkitSwapDataSource(
     }
 
     /**
-     * Quotes selling [amount] ZEC with every provider of [pairs]. SwapKit identifies assets the same way for every
-     * provider, so the providers asked about the same two identifiers share one `/v3/quote` naming every one of their
-     * `quoteProviders`; providers whose catalogs name the asset by different identifiers (different contracts) get a
-     * `/v3/quote` per pair, run concurrently. Each route returned is assigned to a provider of its request by
-     * `route.providers` (see [assignRoutes]).
-     *
-     * Returns the result of every provider that answered with a route: its quote, or why that quote cannot be
-     * offered. A provider without a route has no entry. A request whose providers got no route at all fails with a
-     * mapped SwapKit error code, else [SwapRouteNotFoundException]: when another request answered, each of its
-     * providers' entries is that failure; when none did, the first failure is thrown instead.
-     *
-     * Throws [GiftCardAddressNotAllowedException], before anything is sent to SwapKit, when [refundAddress] or
-     * [destinationAddress] is a gift card link.
-     *
-     * A quote is an explicit user request: its OHTTP calls are attributed to it (see [runOhttpOperation]), and it
-     * counts as failed when it throws or when no provider's quote could be offered, such as when every `/v3/swap`
-     * failed.
+     * Quotes selling [amount] ZEC with every provider of [pairs], one `/v3/quote` per distinct pair of identifiers.
+     * Returns an entry per provider that answered with a route; throws the first failure only when no request
+     * answered. A gift card link as either address fails before anything is sent. The OHTTP operation counts as
+     * failed when no provider's quote can be offered.
      */
     @Throws(
         OhttpSwapkitErrorException::class,
@@ -534,32 +506,10 @@ class SwapkitSwapDataSource(
         }
 
     /**
-     * Tracks the deposit by its transaction id, with the chain id of the provider [swapMetadata] names. The status
-     * is built from [swapMetadata] alone until `/track` describes the swap: the assets, the addresses, the amounts
-     * and their USD values at the quote's prices are the ones saved when the deposit was sent, and every value
-     * not saved stays unset. `/track` answers with the deposit transaction alone until the provider observes it
-     * (see [describedSwap]), and reports a hash it has not indexed as `txNotFound` (see [trackDeposit]); either
-     * answer, whatever its status, leaves the swap pending, or expired once the persisted deadline plus
-     * [UNSEEN_DEPOSIT_GRACE_MINUTES] has passed: the memo carries no expiry, so the provider may still execute it.
-     * Expired is terminal, so background polling stops, but the transaction detail screen checks the status again
-     * whenever it is opened and saves what `/track` reports then, and the activity list asks once more per app
-     * session and saves a late outcome, so a late swap still ends up shown as completed or refunded.
-     *
-     * A swap saved with an outcome (completed, refunded or failed, see [SwapStatus.hasOutcome]) never moves back: an
-     * answer that does not report an outcome, whether it describes no swap (an indexer outage or a pruned hash
-     * answers `txNotFound`) or describes one still in progress, is ignored, and the status is the saved one with the
-     * saved assets and amounts, the refunded amount included. An answer reporting an outcome is still used, so a swap
-     * may move between outcomes.
-     *
-     * Once `/track` describes the swap to the destination asset, its status, the asset sold and the amounts it
-     * reports are used, every missing one keeping the saved value. `/track` echoes neither the quote nor its USD
-     * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD value received is
-     * the saved quote-time value scaled to the amount actually received, and the USD values fall back to the loaded
-     * asset prices only on a record saved without them. Both assets are resolved by the identifiers the record
-     * saved, by ticker and chain on a record saved without them, and an asset [supportedTokens] does not hold is
-     * built from the record (see [savedAsset]), so the status never depends on the provider still listing it. The
-     * fees are the swap's total fees saved at submit, the network fee and every itemised provider fee the review
-     * screen showed, else the affiliate fee of a record saved without them.
+     * The status of [swapMetadata] by `/track`, built from the saved record until `/track` describes the swap. An
+     * unseen deposit stays pending until the deadline plus [UNSEEN_DEPOSIT_GRACE_MINUTES], as the memo carries no
+     * expiry; a saved outcome is kept as [SwapStatus.hasOutcome] states. Quote values `/track` does not echo
+     * (slippage, deadline, fees, USD prices) always come from the record.
      */
     @Throws(OhttpSwapkitErrorException::class)
     suspend fun checkSwapStatus(

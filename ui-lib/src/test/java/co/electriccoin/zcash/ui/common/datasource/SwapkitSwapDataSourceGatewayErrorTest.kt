@@ -1,26 +1,21 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.Synchronizer
-import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
 import co.electriccoin.lightwallet.client.health.currentOhttpOperation
 import co.electriccoin.lightwallet.client.health.runOhttpOperation
-import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.DESTINATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.QUOTE_URL
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.REFUND
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.route
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapResponse
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapkitAsset
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapkitError
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.tokens
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitErrorDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteResponseDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitRouteDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitShieldedMemoDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
-import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.design.util.imageRes
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -33,8 +28,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 /**
  * How [SwapkitSwapDataSource] reads the OHTTP gateway's own answers to a quote, which carry no SwapKit error body:
@@ -43,30 +36,11 @@ import kotlin.time.Instant
  */
 class SwapkitSwapDataSourceGatewayErrorTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
-    private val walletSynchronizer =
-        mockk<Synchronizer> {
-            coEvery { validateAddress(any()) } returns AddressType.Unified
-            coEvery { validateAddress(MAYA_VAULT) } returns AddressType.Transparent
-        }
     private val dataSource =
-        SwapkitSwapDataSource(
-            configs = listOf(SwapkitProviderConfig.MAYA),
-            swapkitApiProvider = swapkitApiProvider,
-            tokenIconProvider = mockk(relaxed = true),
-            tokenNameProvider = mockk(relaxed = true),
-            blockchainProvider = mockk(relaxed = true),
-            addressResolver =
-                SwapAddressResolver(
-                    mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
-                ),
-            clock =
-                object : Clock {
-                    override fun now() = Instant.fromEpochSeconds(NOW_EPOCH_SECONDS)
-                }
-        )
+        SwapkitTestFixture.dataSource(swapkitApiProvider, SwapkitTestFixture.walletSynchronizer())
 
-    private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
-    private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC")
+    private val zec = swapkitAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
+    private val btc = swapkitAsset(tokenTicker = "btc", assetId = "BTC.BTC")
 
     /** The gateway's abuse fuse answers `429` without a SwapKit body: rate-limited, like `rateLimitExceeded`. */
     @Test
@@ -212,62 +186,11 @@ class SwapkitSwapDataSourceGatewayErrorTest {
     private fun givenQuote() {
         coEvery { swapkitApiProvider.requestQuote(any()) } returns SwapkitQuoteResponseDto(routes = listOf(route()))
         coEvery { swapkitApiProvider.buildSwap(any()) } returns swapResponse()
-        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
-            SwapkitTokensResponseDto(
-                tokens =
-                    listOf("ZEC.ZEC", "BTC.BTC").map { identifier ->
-                        SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
-                    }
-            )
+        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns tokens()
     }
-
-    private fun route() =
-        SwapkitRouteDto(
-            routeId = "route-id",
-            providers = listOf("MAYACHAIN_STREAMING"),
-            sellAsset = "ZEC.ZEC",
-            buyAsset = "BTC.BTC",
-            sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.00724"),
-            expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
-        )
-
-    private fun swapResponse() =
-        SwapkitSwapResponseDto(
-            swapId = "swap-id",
-            targetAddress = MAYA_VAULT,
-            inboundAddress = MAYA_VAULT,
-            memo = MEMO,
-            shieldedMemo = SwapkitShieldedMemoDto(unifiedAddress = MAYA_UA),
-            txHint = "transferWithMemo",
-            expiration = BigDecimal(EXPIRATION),
-        )
-
-    private fun swapkitError(code: String, status: Int): OhttpSwapkitErrorException =
-        OhttpSwapkitErrorException(status = status, error = SwapkitErrorDto(error = code), url = QUOTE_URL)
 
     private fun gatewayError(status: Int): OhttpSwapkitErrorException =
         OhttpSwapkitErrorException(status = status, error = null, url = QUOTE_URL)
-
-    private fun mayaAsset(tokenTicker: String, assetId: String) =
-        SwapkitSwapAsset(
-            provider = SwapProvider.MAYA,
-            tokenTicker = tokenTicker,
-            tokenName = stringRes(tokenTicker.uppercase()),
-            tokenIcon = imageRes(0),
-            blockchain = SwapAssetTestFixture.blockchain(tokenTicker),
-            usdPrice = BigDecimal("30"),
-            assetId = assetId,
-            decimals = 8,
-        )
 }
 
-private const val QUOTE_URL = "https://swapkit.zodl.com/v3/quote"
 private const val HEALTH_CONTEXT_FILE = "co.electriccoin.lightwallet.client.health.OhttpHealthContextKt"
-private const val MAYA_VAULT = "t1mayavault"
-private const val MAYA_UA = "u1mayamemo"
-private const val REFUND = "u1refund"
-private const val DESTINATION = "bc1qdestination"
-private const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-private const val EXPIRATION = 1_800_000_000L
-private const val NOW_EPOCH_SECONDS = 1_700_000_000L

@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.crash.android.GlobalCrashReporter
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.hasUsdPrice
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import kotlinx.coroutines.CancellationException
@@ -115,11 +116,7 @@ internal class SwapAssetCatalog(
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun refresh() {
-        fun filterSwapAssets(assets: List<SwapAsset>) =
-            assets.filterNot {
-                val usdPrice = it.usdPrice
-                it.isZCashAsset || usdPrice == null || usdPrice.signum() <= 0
-            }
+        fun filterSwapAssets(assets: List<SwapAsset>) = assets.filterNot { it.isZCashAsset || !it.hasUsdPrice }
 
         mutableAssets.update { it.copy(isLoading = true, error = null) }
         try {

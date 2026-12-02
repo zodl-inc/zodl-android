@@ -373,14 +373,12 @@ private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(PROVIDER_ROW_RADIUS)
     val onClick =
-        remember(state.isSelected, state.onClick) {
-            if (state.isSelected) {
-                state.onClick
-            } else {
-                {
-                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
-                    state.onClick()
-                }
+        if (state.isSelected) {
+            state.onClick
+        } else {
+            {
+                runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                state.onClick()
             }
         }
     Row(

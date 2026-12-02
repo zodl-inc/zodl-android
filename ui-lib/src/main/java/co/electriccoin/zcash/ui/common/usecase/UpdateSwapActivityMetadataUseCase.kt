@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
-import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
@@ -27,24 +26,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * Keeps the status of the swaps the activity list shows up to date: a displayed swap that is not terminal is
- * polled until it is.
- *
- * Expired is terminal, but a provider with a memo deposit reports a swap as expired only because its deposit was
- * not seen before the quote expired, and may still complete or refund it later. Such an expired swap is therefore
- * asked once more per app session when it is displayed, whatever its backoff, as iOS does: the session's check is
- * used up once it has run for the selected account, so a check still queued or running when the account changes is
- * asked again once the swap is displayed again, while a failed lookup is not retried before the next app start; the
- * checks are paced [SWAP_PACE_MIN_MS]..[SWAP_PACE_MAX_MS] apart, and only an answer reporting an outcome is saved
- * ([GetSwapStatusUseCase.recheckExpired]), so a late swap is corrected in the list without opening its detail.
- * An expired NEAR swap is never asked again.
- *
- * A NEAR swap is checked at most every [NEAR_POLL_INTERVAL_SECONDS], the pipeline waiting out the rest of it. A swap
- * polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is checked at most every
- * [backedOffStatusPollInterval], and one that is not due yet is set aside until it is rather than holding up the
- * pipeline, so its longer pause never delays another swap. A failed lookup leaves the swap non-terminal, so it is
- * retried at the same cadence. A swap of a provider no active source serves ([GetSwapStatusUseCase.isTracked]
- * false) is never queued and keeps its saved status.
+ * Polls the displayed non-terminal swaps until they are terminal; a backed-off swap not due yet is set aside so it
+ * never delays another. An expired swap of a shared-address provider is asked once more per app session, as iOS does,
+ * because its provider may still complete or refund it ([GetSwapStatusUseCase.recheckExpired]).
  *
  * @param clock the time the cadence is measured by.
  * @param scope the scope the pipeline runs on.
@@ -111,7 +95,7 @@ class UpdateSwapActivityMetadataUseCase(
     }
 
     private fun TransactionSwapMetadata.isExpiredRecheckDue(): Boolean =
-        status == SwapStatus.EXPIRED && SwapProvider.from(provider).isDepositAddressShared
+        status == SwapStatus.EXPIRED && isStatusPolledWithBackoff
 
     private fun TransactionSwapMetadata.pollInterval(): Duration =
         if (isStatusPolledWithBackoff) backedOffStatusPollInterval(clock) else NEAR_POLL_INTERVAL_SECONDS.seconds
@@ -149,9 +133,11 @@ class UpdateSwapActivityMetadataUseCase(
                             if (isDue) {
                                 Twig.debug { "Activities: checking expired $swapKey again" }
                                 getSwapStatus.recheckExpired(swapMetadata)
-                                pipelineCacheSemaphore.withLock { recheckedExpiredSwapKeys += swapKey }
                             }
-                            pipelineCacheSemaphore.withLock { item.close() }
+                            pipelineCacheSemaphore.withLock {
+                                recheckedExpiredSwapKeys += swapKey
+                                item.close()
+                            }
                             if (isDue) paceBetweenSwaps()
                         } else if (swapMetadata != null && !swapMetadata.status.isTerminal) {
                             Twig.debug { "Activities: consuming $swapKey" }

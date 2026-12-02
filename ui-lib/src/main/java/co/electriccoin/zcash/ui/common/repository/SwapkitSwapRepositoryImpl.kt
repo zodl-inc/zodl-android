@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.singleOrComposite
 import co.electriccoin.zcash.ui.common.model.subAssetFor
 import co.electriccoin.zcash.ui.common.model.swapQuoteMismatchSignal
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
@@ -40,19 +41,9 @@ import java.math.BigDecimal
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The SwapKit quote source: the quotes and assets of every liquidity provider SwapKit routes. A request asks all
- * of them at once — one `/v3/quote` per pair of SwapKit identifiers, normally one (see
- * [SwapkitSwapDataSource.requestQuotes]) — with one ZEC address resolved for the request, and [quotes] then holds
- * one result per provider that answered; [quote] is the selected one. Each result is checked against the request on
- * its own, and a rejection reports the provider it came from.
- *
- * Every provider keeps its own asset catalog and cache; [assets] lists their assets side by side, each naming its
- * provider, so the aggregator merges them with the other source's into composites. The catalogs refresh every
- * [SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS] rather than NEAR's 30 s, because every install shares one SwapKit API key
- * and its rate limit: each refresh reuses a provider's `/tokens` list for ten minutes and the providers refreshing
- * together share one `/price` call (see [SwapkitSwapDataSource.getSupportedTokens]), so the steady load is about one
- * `/price` call a minute and one `/tokens` call per provider every ten minutes. Every SwapKit-routed provider
- * sells ZEC with an exact input only, so exact-output payments and swaps into ZEC are unsupported here.
+ * The SwapKit quote source: one result per routed provider in [quotes], each checked against the request on its own.
+ * The catalogs refresh every [SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS] rather than NEAR's 30 s because every install
+ * shares one SwapKit API key and its rate limit. Only exact-input swaps from ZEC are supported.
  */
 @Suppress("TooManyFunctions")
 class SwapkitSwapRepositoryImpl(
@@ -251,8 +242,6 @@ class SwapkitSwapRepositoryImpl(
                 exception =
                     e.withQuoteReportContext(provider, result.getOrNull(), pair.originAsset, pair.destinationAsset)
             )
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             SwapQuoteData.Error(EXACT_INPUT, e)
         }
@@ -309,7 +298,7 @@ private fun mergeProviderAssets(providerSnapshots: List<SwapAssetsData>): SwapAs
     val zecAssets = snapshots.mapNotNull { it.zecAsset }
     return SwapAssetsData(
         data = if (withData.isEmpty()) null else withData.flatten(),
-        zecAsset = zecAssets.singleOrNull() ?: zecAssets.takeIf { it.isNotEmpty() }?.let(::CompositeSwapAsset),
+        zecAsset = zecAssets.singleOrComposite(),
         isLoading = snapshots.any { it.isLoading },
     ).withErrorOf(snapshots)
 }

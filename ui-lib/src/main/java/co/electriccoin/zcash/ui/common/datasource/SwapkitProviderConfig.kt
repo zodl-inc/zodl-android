@@ -70,20 +70,10 @@ data class SwapkitProviderConfig(
             )
 
         /**
-         * Flashnet. `/tokens` and `/v3/quote` both use the `FLASHNET` id. It is off: it is not in [ALL], so its
-         * catalog is not loaded, priced or quoted, until SwapKit confirms its shielded deposit flow. Re-enabling it
-         * is adding it back to [ALL], once the OHTTP gateway allowlist admits `/tokens?provider=FLASHNET` (COR-2846):
-         * until then the gateway refuses that call with a 403 and trips its policy alerts. Even then a quote is
-         * offered only when `/v3/swap` answers with a transparent vault (`inboundAddress`), a unified memo note
-         * address and a memo that passes the memo guard (asset, destination, refund address, slippage floor), so a
-         * route without them is never offered. The precision of its memo amounts is unconfirmed, so
-         * [memoAmountDecimals] is null and the guard rejects every Flashnet quote until it is set. No short asset
-         * codes are known, so a memo must name its asset by its identifier or a bare `CHAIN.TICKER`.
-         *
-         * By product choice tokenized stocks are left out of the offer, which is easy to change here: every asset
-         * of the Robinhood chain (`HOOD.*`, tokenized stocks, ETFs and memecoins) and the Solana xStocks, whose
-         * identifiers name a ticker ending in `x`, dotted ones included, and a mint starting with `Xs`
-         * (`SOL.AAPLx-Xs…`, `SOL.BRK.Bx-Xs…`). Stablecoins and native assets stay offered.
+         * Flashnet, off (not in [ALL]) until SwapKit confirms its shielded deposit flow and the OHTTP gateway
+         * allowlist admits `/tokens?provider=FLASHNET` (COR-2846), which it refuses with a 403 until then. Its memo
+         * precision is unconfirmed, so [memoAmountDecimals] is null and the guard rejects every Flashnet quote.
+         * By product choice tokenized stocks (`HOOD.*` and Solana xStocks, mint `Xs…`) are not offered.
          */
         val FLASHNET =
             SwapkitProviderConfig(

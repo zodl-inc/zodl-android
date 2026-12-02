@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
+import co.electriccoin.zcash.ui.common.model.singleOrComposite
 import co.electriccoin.zcash.ui.common.model.subAssetFor
 import co.electriccoin.zcash.ui.common.model.swapContract
 import co.electriccoin.zcash.ui.common.model.swapIdentifier
@@ -35,19 +36,10 @@ import java.math.BigDecimal
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Aggregates the quote sources — NEAR and SwapKit, which routes several providers (Maya) — behind the same
- * interface. Assets that stand for the same token across providers — the same SwapKit identifier, or the same
- * (chain, ticker) where an identifier is not exposed (see [mergeGroup]) — are merged into a single
- * [CompositeSwapAsset]; a quote request goes to every source with a provider whose sub-asset the composite has, each
- * source resolving its own ZEC address; [quotes] concatenates the sources' results, one per provider that answered,
- * the better "You get" across all of them is auto-selected in every round and [selectProvider] lets the UI override
- * it for that round. A source still loading [SLOW_PROVIDER_TIMEOUT_SECONDS] into a round, once another source offered
- * a quote, is settled as a [SwapQuoteTimeoutException] so it cannot hold the offered quote back; without a quote
- * every source is awaited until it answers or its own request times out. Submission, status and support requests of
- * a swap go to the source that owns its provider. See `docs/SwapKit Spec (Maya DEX).md`.
- *
- * Only NEAR swaps into ZEC and quotes exact-output payments; every other provider sells ZEC with an exact
- * input.
+ * Aggregates the quote sources (NEAR, and SwapKit for Maya) behind one interface, merging assets of the same token
+ * into a [CompositeSwapAsset]; the best "You get" is preselected each round. Slow-source rule: a source still
+ * loading [SLOW_PROVIDER_TIMEOUT_SECONDS] into a round is dropped only once a quote exists, as iOS does; without one
+ * every source is awaited. Only NEAR swaps into ZEC and quotes exact-output payments.
  */
 interface SwapAggregatorRepository : SwapRepository {
     /**
@@ -288,14 +280,9 @@ class SwapAggregatorRepositoryImpl(
         }
 
     /**
-     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources offered a quote, settles each
-     * one still loading as a [SwapQuoteTimeoutException] and cancels its request, so the offered quote never waits on
-     * a hung source. Without a quote nothing is cut short, as iOS does: an error, NEAR's included, waits for the
-     * other sources until each answers or its own request times out, as it may still be the one to offer a quote.
-     * The watcher ends once no source is loading. The timeout is applied only while [watchedRound] is still current,
-     * and only to a source still loading when re-read after the trigger: the combined snapshot can lag a source that
-     * settled in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after
-     * it.
+     * Applies the slow-source rule of [SwapAggregatorRepository] to the [requested] sources of [watchedRound]. A
+     * source is re-read after the trigger, as the combined snapshot can lag one that settled, and [roundLock] is taken
+     * only after that suspending read.
      */
     private fun watchSlowSources(watchedRound: Long, mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
@@ -350,10 +337,8 @@ class SwapAggregatorRepositoryImpl(
      * The part of [this] the providers of [source] quote: the one sub-asset of a single provider, a composite of
      * several providers' sub-assets, or null when none of its providers serves it.
      */
-    private fun SwapAsset.assetFor(source: SwapRepository): SwapAsset? {
-        val subAssets = source.providers.mapNotNull { subAssetFor(it) }
-        return subAssets.singleOrNull() ?: subAssets.takeIf { it.isNotEmpty() }?.let(::CompositeSwapAsset)
-    }
+    private fun SwapAsset.assetFor(source: SwapRepository): SwapAsset? =
+        source.providers.mapNotNull { subAssetFor(it) }.singleOrComposite()
 
     /** Asks NEAR's source alone, clearing every other source. Returns whether NEAR was asked. */
     private fun requestFromNearOnly(asset: SwapAsset, request: (SwapRepository, SwapAsset) -> Unit): Boolean {
@@ -369,15 +354,9 @@ class SwapAggregatorRepositoryImpl(
     }
 
     /**
-     * Merges whatever every source has loaded so far: a source still loading or without data never holds the
-     * others back, and the merged snapshot is loading while any source is. A source's ZEC that is a composite of
-     * its providers' ZEC assets is unpacked, so the merged ZEC holds one sub-asset per provider.
-     *
-     * NEAR's catalog keeps the behaviour it has on its own: its assets are listed as they are, and its error is
-     * always carried, so the form shows it with its retry. Any other source's error is kept, once nothing is loading,
-     * only when the merged data has no usable live prices (the MOB-1923 rule each provider catalog applies on its
-     * own), and a source that failed that way lists only its priced assets next to a live one (see
-     * [withoutStaleUnpricedAssets]), so nothing it can't quote is offered.
+     * Merges whatever every source has loaded so far, unpacking composite ZEC assets. NEAR's error is always carried
+     * so the form shows its retry; any other source's error is kept only without usable live prices (MOB-1923), see
+     * [withoutStaleUnpricedAssets].
      */
     private fun mergeAssets(snapshots: List<SwapAssetsData>): SwapAssetsData {
         val nearIndex = sources.indexOfFirst { SwapProvider.NEAR in it.providers }

@@ -1,27 +1,24 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.type.AddressType
-import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.DESTINATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.EXPIRATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.MAYA_UA
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.MAYA_VAULT
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.MEMO
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.REFUND
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.route
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapResponse
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapkitAsset
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.tokens
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.ZcashShieldedSwapAddress
 import co.electriccoin.zcash.ui.common.model.ZcashTransparentSwapAddress
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteResponseDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitRouteDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitShieldedMemoDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapQuote
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
-import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
-import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
-import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
-import co.electriccoin.zcash.ui.design.util.imageRes
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -31,7 +28,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
 /**
@@ -41,30 +37,11 @@ import kotlin.time.toKotlinInstant
  */
 class SwapkitSwapDataSourceDepositTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
-    private val walletSynchronizer =
-        mockk<Synchronizer> {
-            coEvery { validateAddress(any()) } returns AddressType.Unified
-            coEvery { validateAddress(MAYA_VAULT) } returns AddressType.Transparent
-        }
-    private val synchronizerProvider =
-        mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
-    private val now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
-    private val dataSource =
-        SwapkitSwapDataSource(
-            configs = listOf(SwapkitProviderConfig.MAYA),
-            swapkitApiProvider = swapkitApiProvider,
-            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
-            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
-            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
-            addressResolver = SwapAddressResolver(synchronizerProvider),
-            clock =
-                object : Clock {
-                    override fun now() = this@SwapkitSwapDataSourceDepositTest.now
-                }
-        )
+    private val walletSynchronizer = SwapkitTestFixture.walletSynchronizer()
+    private val dataSource = SwapkitTestFixture.dataSource(swapkitApiProvider, walletSynchronizer)
 
-    private val zec = mayaAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
-    private val btc = mayaAsset(tokenTicker = "btc", assetId = "BTC.BTC")
+    private val zec = swapkitAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
+    private val btc = swapkitAsset(tokenTicker = "btc", assetId = "BTC.BTC")
 
     @Test
     fun theDepositPaysMayasVaultWithAMemoNoteToMayasUnifiedAddress() =
@@ -172,65 +149,9 @@ class SwapkitSwapDataSourceDepositTest {
     private fun givenQuote(swap: SwapkitSwapResponseDto = swapResponse()) {
         coEvery { swapkitApiProvider.requestQuote(any()) } returns SwapkitQuoteResponseDto(routes = listOf(route()))
         coEvery { swapkitApiProvider.buildSwap(any()) } returns swap
-        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
-            SwapkitTokensResponseDto(
-                tokens =
-                    listOf("ZEC.ZEC", "BTC.BTC").map { identifier ->
-                        SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
-                    }
-            )
+        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns tokens()
     }
-
-    private fun route() =
-        SwapkitRouteDto(
-            routeId = "route-id",
-            providers = listOf("MAYACHAIN_STREAMING"),
-            sellAsset = "ZEC.ZEC",
-            buyAsset = "BTC.BTC",
-            sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.00724"),
-            expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
-        )
-
-    private fun swapResponse(
-        shieldedMemo: SwapkitShieldedMemoDto? = SwapkitShieldedMemoDto(unifiedAddress = MAYA_UA),
-        txHint: String = "transferWithMemo",
-        memo: String = MEMO,
-        inboundAddress: String? = MAYA_VAULT,
-    ) = SwapkitSwapResponseDto(
-        swapId = "swap-id",
-        targetAddress = MAYA_VAULT,
-        inboundAddress = inboundAddress,
-        memo = memo,
-        shieldedMemo = shieldedMemo,
-        txHint = txHint,
-        expiration = BigDecimal(EXPIRATION),
-    )
-
-    private fun mayaAsset(tokenTicker: String, assetId: String) =
-        SwapkitSwapAsset(
-            provider = SwapProvider.MAYA,
-            tokenTicker = tokenTicker,
-            tokenName = stringRes(tokenTicker.uppercase()),
-            tokenIcon = imageRes(0),
-            blockchain = SwapAssetTestFixture.blockchain(tokenTicker),
-            usdPrice = BigDecimal("30"),
-            assetId = assetId,
-            decimals = 8,
-        )
 }
-
-private const val MAYA_VAULT = "t1mayavault"
-
-private const val MAYA_UA = "u1mayamemo"
-
-private const val REFUND = "u1refund"
-
-private const val DESTINATION = "bc1qdestination"
-
-private const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-
-private const val EXPIRATION = 1_800_000_000L
 
 private const val DEADLINE_SECONDS = 1_800_000_500L
 

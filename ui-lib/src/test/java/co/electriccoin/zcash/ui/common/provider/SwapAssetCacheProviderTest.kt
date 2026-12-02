@@ -68,7 +68,7 @@ class SwapAssetCacheProviderTest {
 
             val restored = provider(preferences, SwapProvider.NEAR).get().single()
 
-            assertEquals("swap_asset_metadata_cache_v1", SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR))
+            assertEquals("swap_asset_metadata_cache_v1", swapAssetCacheKey(SwapProvider.NEAR))
             assertEquals(setOf("swap_asset_metadata_cache_v1"), preferences.keys)
             assertIs<NearSwapAsset>(restored)
             assertTrue(provider(preferences, SwapProvider.MAYA).get().isEmpty())
@@ -94,8 +94,8 @@ class SwapAssetCacheProviderTest {
             assertIs<SwapkitSwapAsset>(restoredMaya)
             assertEquals(
                 setOf(
-                    SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR),
-                    SwapAssetCacheProviderImpl.cacheKey(SwapProvider.MAYA)
+                    swapAssetCacheKey(SwapProvider.NEAR),
+                    swapAssetCacheKey(SwapProvider.MAYA)
                 ),
                 preferences.keys
             )
@@ -115,7 +115,7 @@ class SwapAssetCacheProviderTest {
             assertEquals(SwapProvider.FLASHNET, restored.provider)
             assertEquals(
                 "swap_asset_metadata_cache_flashnet_v1",
-                SwapAssetCacheProviderImpl.cacheKey(SwapProvider.FLASHNET)
+                swapAssetCacheKey(SwapProvider.FLASHNET)
             )
             assertEquals(setOf("swap_asset_metadata_cache_flashnet_v1"), preferences.keys)
             assertTrue(provider(preferences, SwapProvider.MAYA).get().isEmpty())
@@ -147,7 +147,7 @@ private class RecordingPreferenceProvider(
 ) : PreferenceProvider {
     private val values =
         mutableMapOf<String, String>().apply {
-            if (initialNearValue != null) put(SwapAssetCacheProviderImpl.cacheKey(SwapProvider.NEAR), initialNearValue)
+            if (initialNearValue != null) put(swapAssetCacheKey(SwapProvider.NEAR), initialNearValue)
         }
     val keys: Set<String>
         get() = values.keys

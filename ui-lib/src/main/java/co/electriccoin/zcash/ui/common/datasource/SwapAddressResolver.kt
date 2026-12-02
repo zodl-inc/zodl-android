@@ -42,7 +42,7 @@ class SwapAddressResolver(
 
     /** The address funds are refunded to on failure — same side as [depositAddress]. */
     suspend fun refundAddress(address: String, originAsset: SwapAsset): SwapAddress =
-        if (originAsset.isZCashAsset) zcashSwapAddress(address) else DynamicSwapAddress(address)
+        depositAddress(address, originAsset)
 
     /**
      * A provider's memo note address that must be a unified address, so the note carrying the swap memo pays a

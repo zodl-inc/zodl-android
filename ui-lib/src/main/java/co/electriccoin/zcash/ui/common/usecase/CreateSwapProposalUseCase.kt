@@ -68,15 +68,9 @@ sealed interface SwapProposalOutcome {
 }
 
 /**
- * Builds the ZEC deposit proposal of a swap quote for the selected account, through the Zodl, Keystone (PCZT) or
- * Ledger pipeline. A quote without a [SwapQuote.depositMemoAddress] is paid by a send of its exact input to its
- * deposit address carrying its [SwapQuote.depositMemo]. A quote with one (the SwapKit-routed providers) is paid by
- * one transaction with two outputs, proposed from the ZIP-321 request of [SwapMemoNoteDepositRequest]: the exact
- * input to the deposit address without a memo, and a zero-valued note carrying the memo to the memo note address.
- * Either deposit is proposed within the size bound of the account's signer, so a deposit needing too many notes
- * ends on the too-many-notes sheet whichever provider quoted it.
- *
- * Registered as a single so [buildLock] serialises builds across callers.
+ * Builds the ZEC deposit proposal of a swap quote for the selected account through the Zodl, Keystone or Ledger
+ * pipeline; a quote with a [SwapQuote.depositMemoAddress] is paid by the two-output request of
+ * [SwapMemoNoteDepositRequest]. Registered as a single so [buildLock] serialises builds across callers.
  */
 class CreateSwapProposalUseCase(
     private val swapRepository: SwapAggregatorRepository,
@@ -92,26 +86,12 @@ class CreateSwapProposalUseCase(
     private val buildLock = Mutex()
 
     /**
-     * Builds the proposal of [quote], each attempt clearing every proposal holder first. When the deposit cannot be
-     * built, the quote is dropped from [round] ([SwapAggregatorRepository.dropQuote]) and the proposal of the best
-     * quote left is built instead, until one is built or none is left. Only then does the failure show: every
-     * proposal and [swapRepository]'s quote are cleared, and it routes to the too-many-notes sheet when any attempt
-     * needed more notes than fit in one transaction, else to insufficient funds when any attempt ran out of funds,
-     * else to the TEX-unsupported or error screen of the last failure. A build cancelled midway clears every proposal
-     * too, so a proposal whose PCZT was never created cannot be confirmed.
+     * Builds the proposal of [quote], falling back to the next-best quote of [round] while a deposit cannot be built
+     * (iOS parity); the failure shown prefers too-many-notes, then insufficient funds, then the last one. Once [round]
+     * is no longer current the build is [SwapProposalOutcome.Dropped] and touches nothing, so it never lands in the
+     * round that replaced it.
      *
-     * Once [round] is no longer [swapRepository]'s current round, as when the user left the quote or requested a new
-     * one meanwhile, the build stops with [SwapProposalOutcome.Dropped]: a proposal it built is cleared, no other
-     * quote is tried, and neither the quote nor the navigation is touched. The failure is shown only while the round
-     * the build's own clearing of the quote started is still current, so a round started after the build released
-     * its lock is not interrupted by it either (iOS drops such an orphaned failure too).
-     *
-     * @param isQuoteScreenOpen true when the build runs under the open quote screen, as after picking another
-     * provider: on failure the quote screen, which has no quote left to show, is replaced by the failure in one
-     * navigation command, so it closes back to the swap or pay form underneath. A swap deposit with too many notes is
-     * then handed to the swap form ([NavigateToTooManyNotesUseCase.requestOnSwapForm]), which outlives the closed
-     * quote screen, shows the sheet in its place and handles the outcome as after its own quote request; the result
-     * is [SwapProposalOutcome.Failed].
+     * @param isQuoteScreenOpen true when the open quote screen is replaced by the failure in one navigation command.
      * @param round the quote round [quote] belongs to, read before the build waits for an earlier one to finish.
      */
     suspend fun build(
@@ -387,6 +367,6 @@ private fun BigDecimal.toExactQuoteZatoshi(): Zatoshi =
     }
 
 private class InvalidSwapQuoteAmountException(
-    val amount: BigDecimal,
+    amount: BigDecimal,
     cause: ArithmeticException
 ) : IllegalArgumentException("Swap quote amount must be an exact zatoshi value: $amount", cause)

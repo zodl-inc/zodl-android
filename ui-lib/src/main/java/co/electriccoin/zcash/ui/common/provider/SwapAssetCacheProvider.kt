@@ -30,7 +30,7 @@ class SwapAssetCacheProviderImpl(
     private val tokenNameProvider: TokenNameProvider,
     private val blockchainProvider: BlockchainProvider,
 ) : SwapAssetCacheProvider {
-    private val preference = StringPreferenceDefault(PreferenceKey(cacheKey(swapProvider)), "")
+    private val preference = StringPreferenceDefault(PreferenceKey(swapAssetCacheKey(swapProvider)), "")
     private val json = Json { ignoreUnknownKeys = true }
 
     @Suppress("TooGenericExceptionCaught")
@@ -101,18 +101,16 @@ class SwapAssetCacheProviderImpl(
         val chainTicker: String,
         val decimals: Int,
     )
-
-    internal companion object {
-        private const val NEAR_CACHE_KEY = "swap_asset_metadata_cache_v1"
-
-        /**
-         * NEAR keeps the original key; every other provider is keyed by its persisted [SwapProvider.value]
-         * (`swap_asset_metadata_cache_maya_v1` for Maya).
-         */
-        fun cacheKey(swapProvider: SwapProvider): String =
-            when (swapProvider) {
-                SwapProvider.NEAR -> NEAR_CACHE_KEY
-                else -> "swap_asset_metadata_cache_${swapProvider.value}_v1"
-            }
-    }
 }
+
+private const val NEAR_CACHE_KEY = "swap_asset_metadata_cache_v1"
+
+/**
+ * NEAR keeps the original key; every other provider is keyed by its persisted [SwapProvider.value]
+ * (`swap_asset_metadata_cache_maya_v1` for Maya).
+ */
+internal fun swapAssetCacheKey(swapProvider: SwapProvider): String =
+    when (swapProvider) {
+        SwapProvider.NEAR -> NEAR_CACHE_KEY
+        else -> "swap_asset_metadata_cache_${swapProvider.value}_v1"
+    }

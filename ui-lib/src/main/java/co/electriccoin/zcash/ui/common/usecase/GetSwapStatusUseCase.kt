@@ -21,21 +21,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Polls the status of the persisted swap identified by `swapKey`: its
- * [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey], which is the deposit address of a
- * NEAR swap and the deposit transaction id of a swap to a shared deposit address.
- *
- * A NEAR swap is polled every [POLL_INTERVAL_SECONDS] until its status is terminal, and polling stops at the first
- * failed lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled
- * every [POLL_INTERVAL_SECONDS] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows
- * its error and is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the
- * error. The swap's metadata is read again before every further lookup, so a lookup builds on what another check
- * saved in the meantime, such as an outcome the activity list's polling saved, and never takes it back.
- *
- * A swap of a provider no active source serves ([isTracked] false), such as a record left by a provider that is
- * switched off, is never polled: its saved metadata is emitted with its saved status as
- * [SwapQuoteStatusData.savedStatus], no looked-up status and no error, so the screens show the saved status instead of
- * a status that keeps loading, and the record keeps it.
+ * Polls the status of the persisted swap identified by its swap key. A backed-off swap ([isStatusPolledWithBackoff])
+ * keeps polling through failed lookups and rereads its metadata before each one, so it never takes back an outcome
+ * saved meanwhile ([SwapStatus.hasOutcome]); a swap no active source serves ([isTracked] false) is never polled.
  */
 class GetSwapStatusUseCase(
     private val metadataRepository: MetadataRepository,
@@ -45,24 +33,20 @@ class GetSwapStatusUseCase(
     suspend operator fun invoke(swapKey: String) = observe(swapKey).first { !it.isLoading }
 
     /**
-     * Asks once more for the status of [swapMetadata], a swap saved as expired that its provider may still complete
-     * or refund, and saves the answer only when it reports such an outcome (completed, refunded or failed). An answer
-     * without an outcome, such as a swap still in progress, saves nothing, so the swap stays expired until it is asked
-     * again; a failed lookup is logged and saves nothing either.
-     *
-     * @return the outcome saved, or null when nothing was saved.
+     * Asks once more for the status of [swapMetadata], a swap saved as expired, and saves the answer only when it
+     * [SwapStatus.hasOutcome]; anything else, including a failed lookup, saves nothing and leaves it expired.
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun recheckExpired(swapMetadata: TransactionSwapMetadata): SwapStatus? =
+    suspend fun recheckExpired(swapMetadata: TransactionSwapMetadata) {
         try {
             val result = swapRepository.checkSwapStatus(swapMetadata)
-            result.status.takeIf { it.hasOutcome }?.also { save(swapMetadata, result) }
+            if (result.status.hasOutcome) save(swapMetadata, result)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Twig.warn { "Expired swap ${swapMetadata.provider} could not be checked again: ${e.javaClass.simpleName}" }
-            null
         }
+    }
 
     /** Whether the provider of [swapMetadata] is served by an active source, so its status can be checked. */
     fun isTracked(swapMetadata: TransactionSwapMetadata): Boolean =

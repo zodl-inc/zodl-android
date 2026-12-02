@@ -45,7 +45,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
         mockk<GetSwapStatusUseCase> {
             coEvery { this@mockk.invoke(any()) } returns
                 SwapQuoteStatusData(status = FakeSwapQuoteStatus(status = SwapStatus.SUCCESS), isLoading = false)
-            coEvery { recheckExpired(any()) } returns null
+            coEvery { recheckExpired(any()) } returns Unit
             every { isTracked(any()) } answers { firstArg<TransactionSwapMetadata>().provider != "flashnet" }
         }
 
@@ -79,7 +79,6 @@ class UpdateSwapActivityMetadataUseCaseTest {
             val asked = Collections.synchronizedList(mutableListOf<Long>())
             coEvery { getSwapStatus.recheckExpired(any()) } coAnswers {
                 asked += System.nanoTime()
-                null
             }
             val first = expired(provider = "maya", depositTxId = "tx1", expiredAgo = Duration.ofDays(3))
             val second = expired(provider = "maya", depositTxId = "tx2", expiredAgo = Duration.ofDays(3))
@@ -124,7 +123,6 @@ class UpdateSwapActivityMetadataUseCaseTest {
                         firstCheckCancelled.complete(Unit)
                     }
                 }
-                null
             }
             val selectedAccount = MutableStateFlow<WalletAccount?>(account)
             val useCase = useCase(maya, selectedAccount = selectedAccount)

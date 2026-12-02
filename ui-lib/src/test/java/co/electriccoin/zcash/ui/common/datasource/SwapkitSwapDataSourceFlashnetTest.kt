@@ -1,8 +1,13 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
-import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.DESTINATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.EXPIRATION
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.MAYA_UA
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.REFUND
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.route
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.swapkitAsset
+import co.electriccoin.zcash.ui.common.datasource.SwapkitTestFixture.tokens
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
@@ -15,19 +20,11 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitShieldedMemoDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapQuote
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapResponseDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
-import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokensResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
-import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
-import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
-import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
-import co.electriccoin.zcash.ui.design.util.imageRes
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -40,8 +37,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
-import kotlin.time.toKotlinInstant
 
 /**
  * Flashnet next to Maya in one [SwapkitSwapDataSource] of both configs, as it runs once it is added back to
@@ -51,20 +46,13 @@ import kotlin.time.toKotlinInstant
  */
 class SwapkitSwapDataSourceFlashnetTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
-    private val walletSynchronizer =
-        mockk<Synchronizer> {
-            coEvery { validateAddress(any()) } returns AddressType.Unified
-            coEvery { validateAddress(VAULT) } returns AddressType.Transparent
-        }
-    private val synchronizerProvider =
-        mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer }
-    private val now: kotlin.time.Instant = Instant.ofEpochSecond(1_700_000_000).toKotlinInstant()
+    private val walletSynchronizer = SwapkitTestFixture.walletSynchronizer(transparentAddress = VAULT)
     private val dataSource = dataSource(MAYA_AND_FLASHNET)
 
-    private val mayaZec = asset(SwapProvider.MAYA, tokenTicker = "zec", assetId = "ZEC.ZEC")
-    private val mayaBtc = asset(SwapProvider.MAYA, tokenTicker = "btc", assetId = "BTC.BTC")
-    private val flashnetZec = asset(SwapProvider.FLASHNET, tokenTicker = "zec", assetId = "ZEC.ZEC")
-    private val flashnetBtc = asset(SwapProvider.FLASHNET, tokenTicker = "btc", assetId = "BTC.BTC")
+    private val mayaZec = swapkitAsset(tokenTicker = "zec", assetId = "ZEC.ZEC")
+    private val mayaBtc = swapkitAsset(tokenTicker = "btc", assetId = "BTC.BTC")
+    private val flashnetZec = swapkitAsset(tokenTicker = "zec", assetId = "ZEC.ZEC", provider = SwapProvider.FLASHNET)
+    private val flashnetBtc = swapkitAsset(tokenTicker = "btc", assetId = "BTC.BTC", provider = SwapProvider.FLASHNET)
 
     /** Flashnet is off: the active providers are Maya alone, and the Flashnet config stays defined to re-enable. */
     @Test
@@ -121,7 +109,7 @@ class SwapkitSwapDataSourceFlashnetTest {
     @Test
     fun anAbsentFlashnetRouteLeavesOnlyMaya() =
         runBlocking<Unit> {
-            givenMayaAndFlashnetRoutes(routes = listOf(route(MAYA_PROVIDER, MAYA_ROUTE)))
+            givenMayaAndFlashnetRoutes(routes = listOf(route(MAYA_ROUTE, listOf(MAYA_PROVIDER))))
 
             val quotes = requestQuotes()
 
@@ -258,51 +246,30 @@ class SwapkitSwapDataSourceFlashnetTest {
     /** Maya's and Flashnet's routes of ZEC to BTC, each built into a shielded memo deposit to its own address. */
     private fun givenMayaAndFlashnetRoutes(
         routes: List<SwapkitRouteDto> =
-            listOf(route(MAYA_PROVIDER, MAYA_ROUTE), route(FLASHNET_PROVIDER, FLASHNET_ROUTE))
+            listOf(route(MAYA_ROUTE, listOf(MAYA_PROVIDER)), route(FLASHNET_ROUTE, listOf(FLASHNET_PROVIDER)))
     ) {
         coEvery { swapkitApiProvider.requestQuote(any()) } returns SwapkitQuoteResponseDto(routes = routes)
         coEvery { swapkitApiProvider.buildSwap(match { it.routeId == MAYA_ROUTE }) } returns
             swapResponse(MAYA_UA, memo = MAYA_MEMO)
         givenFlashnetSwap(swapResponse(FLASHNET_UA, memo = FLASHNET_MEMO))
-        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns tokens(listOf("ZEC.ZEC", "BTC.BTC"))
-        coEvery { swapkitApiProvider.getSupportedTokens("FLASHNET") } returns tokens(listOf("ZEC.ZEC", "BTC.BTC"))
+        coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns tokens()
+        coEvery { swapkitApiProvider.getSupportedTokens("FLASHNET") } returns tokens()
     }
 
     private fun givenFlashnetSwap(response: SwapkitSwapResponseDto) {
         coEvery { swapkitApiProvider.buildSwap(match { it.routeId == FLASHNET_ROUTE }) } returns response
     }
 
-    private fun tokens(catalog: List<String>) =
-        SwapkitTokensResponseDto(
-            tokens =
-                catalog.map { identifier ->
-                    SwapkitTokenDto(chain = identifier.substringBefore('.'), identifier = identifier, decimals = 8)
-                }
-        )
-
-    private fun route(provider: String, routeId: String) =
-        SwapkitRouteDto(
-            routeId = routeId,
-            providers = listOf(provider),
-            sellAsset = "ZEC.ZEC",
-            buyAsset = "BTC.BTC",
-            sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.00724"),
-            expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
-        )
-
     private fun swapResponse(
         depositAddress: String?,
         memo: String,
         txHint: String = "transferWithMemo",
-    ) = SwapkitSwapResponseDto(
-        swapId = "swap-id",
-        targetAddress = VAULT,
-        inboundAddress = VAULT,
-        memo = memo,
+    ) = SwapkitTestFixture.swapResponse(
         shieldedMemo = depositAddress?.let { SwapkitShieldedMemoDto(unifiedAddress = it) },
         txHint = txHint,
-        expiration = BigDecimal(EXPIRATION),
+        memo = memo,
+        inboundAddress = VAULT,
+        targetAddress = VAULT,
     )
 
     private fun flashnetSwap() =
@@ -325,33 +292,7 @@ class SwapkitSwapDataSourceFlashnetTest {
         )
 
     private fun dataSource(configs: List<SwapkitProviderConfig>) =
-        SwapkitSwapDataSource(
-            configs = configs,
-            swapkitApiProvider = swapkitApiProvider,
-            tokenIconProvider = mockk<TokenIconProvider>(relaxed = true),
-            tokenNameProvider = mockk<TokenNameProvider>(relaxed = true),
-            blockchainProvider = mockk<BlockchainProvider>(relaxed = true),
-            addressResolver = SwapAddressResolver(synchronizerProvider),
-            clock =
-                object : Clock {
-                    override fun now() = this@SwapkitSwapDataSourceFlashnetTest.now
-                }
-        )
-
-    private fun asset(
-        provider: SwapProvider,
-        tokenTicker: String,
-        assetId: String
-    ) = SwapkitSwapAsset(
-        provider = provider,
-        tokenTicker = tokenTicker,
-        tokenName = stringRes(tokenTicker.uppercase()),
-        tokenIcon = imageRes(0),
-        blockchain = SwapAssetTestFixture.blockchain(tokenTicker),
-        usdPrice = BigDecimal("30"),
-        assetId = assetId,
-        decimals = 8,
-    )
+        SwapkitTestFixture.dataSource(swapkitApiProvider, walletSynchronizer, configs)
 }
 
 private val MAYA_AND_FLASHNET = listOf(SwapkitProviderConfig.MAYA, SwapkitProviderConfig.FLASHNET)
@@ -366,21 +307,13 @@ private const val FLASHNET_ROUTE = "flashnet-route"
 
 private const val VAULT = "t1sharedvault"
 
-private const val MAYA_UA = "u1mayamemo"
-
 private const val FLASHNET_UA = "u1flashnetmemo"
-
-private const val REFUND = "u1refund"
-
-private const val DESTINATION = "bc1qdestination"
 
 private const val MAYA_MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
 
 private const val FLASHNET_MEMO = "=:BTC.BTC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
 
 private const val FOREIGN_REFUND_MEMO = "=:BTC.BTC:$DESTINATION/u1attacker:714956/3/0:_/nc:15/0"
-
-private const val EXPIRATION = 1_800_000_000L
 
 private const val SOL_USDC = "SOL.USDC-EPJFWDD5AUFQSSQEM2QN1XZYBAPC8G4WEGGKZWYTDT1V"
 

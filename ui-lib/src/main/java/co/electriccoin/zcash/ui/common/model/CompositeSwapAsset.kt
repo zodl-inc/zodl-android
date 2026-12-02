@@ -7,18 +7,9 @@ import co.electriccoin.zcash.ui.design.util.StringResource
 import java.math.BigDecimal
 
 /**
- * A [SwapAsset] representing the same token offered by more than one provider (e.g. NEAR + Maya). The picker
- * shows a single row per composite; the aggregator unpacks [assets] to route a quote request to each provider
- * that has a sub-asset for the pair.
- *
- * Every delegated property comes from the first sub-asset with a positive price, NEAR's ahead of the others, so a
- * provider whose catalog only has cached, unpriced metadata never hides another provider's live price; without any
- * priced sub-asset NEAR's (else the first) is used. [contractAddress] is the first sub-asset's that has one, priced
- * or not, so a scanned payment request naming a token contract still resolves to the composite. The values are
- * computed with property initializers — not getters — so they are stable for the lifetime of the instance. [assetId]
- * concatenates the sub-asset ids so two composites are equal iff they wrap the same underlying assets; it
- * changes whenever a provider joins or leaves, so a selection is matched across catalog refreshes by
- * [findSameAsset] instead.
+ * One token offered by several providers. Its properties come from the first sub-asset with a positive price, NEAR's
+ * first, so cached unpriced metadata never hides a live price; they are initialised once, not computed by getters.
+ * [assetId] changes whenever a provider joins or leaves, so a selection is matched by [findSameAsset] instead.
  */
 data class CompositeSwapAsset(
     val assets: List<SwapAsset>
@@ -42,9 +33,6 @@ data class CompositeSwapAsset(
     override val blockchain: SwapBlockchain = primary.blockchain
 }
 
-/** Returns the sub-asset produced by [provider], or null if this composite has no quote source for it. */
-fun CompositeSwapAsset.assetFor(provider: SwapProvider): SwapAsset? = assets.firstOrNull { it.swapProvider == provider }
-
 /** The provider that quotes this asset, or null for an asset that is not provider-specific (a composite). */
 val SwapAsset.swapProvider: SwapProvider?
     get() = (this as? ProviderSwapAsset)?.provider
@@ -52,8 +40,16 @@ val SwapAsset.swapProvider: SwapProvider?
 /** The sub-asset to send to [provider]: the composite's own sub-asset, or this asset when [provider] quotes it. */
 fun SwapAsset.subAssetFor(provider: SwapProvider): SwapAsset? =
     when (this) {
-        is CompositeSwapAsset -> assetFor(provider)
+        is CompositeSwapAsset -> assets.firstOrNull { it.swapProvider == provider }
         else -> takeIf { it.swapProvider == provider }
+    }
+
+/** The one asset of this list, a [CompositeSwapAsset] of several, or null when it is empty. */
+internal fun List<SwapAsset>.singleOrComposite(): SwapAsset? =
+    when (size) {
+        0 -> null
+        1 -> single()
+        else -> CompositeSwapAsset(this)
     }
 
 /** Whether [provider] can quote this asset, directly or through a composite's sub-asset. */
