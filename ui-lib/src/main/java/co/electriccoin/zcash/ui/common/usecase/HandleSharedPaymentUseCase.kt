@@ -121,6 +121,10 @@ class HandleSharedPaymentUseCase(
                 parsed.address to null
             }
 
+            Zip321ParseUriValidation.MultiplePayments -> {
+                null
+            }
+
             // The parser knows the ZIP 321 grammar; what it rejects can still be an address the SDK accepts.
             Zip321ParseUriValidation.Invalid -> {
                 candidate to null

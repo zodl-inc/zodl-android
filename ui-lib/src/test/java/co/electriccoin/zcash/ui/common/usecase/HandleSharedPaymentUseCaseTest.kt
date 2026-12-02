@@ -190,6 +190,18 @@ class HandleSharedPaymentUseCaseTest {
         }
 
     @Test
+    fun parserRejectsMultiplePaymentsWithoutAddressFallback() =
+        runTest {
+            accepted[ZIP321_URI] = Zip321ParseUriValidation.MultiplePayments
+
+            useCase(ZIP321_URI)
+
+            assertEquals(emptyList(), router.commands)
+            coVerify(exactly = 0) { validateAddress(any()) }
+            verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
+        }
+
+    @Test
     fun bareAddressOpensSendOverHomeWithoutAmountOrMemo() =
         runTest {
             accepted[TRANSPARENT_ADDRESS] = Zip321ParseUriValidation.SingleAddress(TRANSPARENT_ADDRESS)
