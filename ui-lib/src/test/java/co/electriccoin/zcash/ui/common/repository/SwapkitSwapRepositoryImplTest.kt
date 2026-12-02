@@ -252,6 +252,92 @@ class SwapkitSwapRepositoryImplTest {
             assertEquals(CompositeSwapAsset(listOf(mayaZec, secondZec)), assets.zecAsset)
         }
 
+    /**
+     * ZEC is the asset a SwapKit provider sells, never one it offers to buy: it is left out of the catalog's assets,
+     * while its price is kept as the catalog's ZEC asset, and a status lookup still gets it.
+     */
+    @Test
+    fun zecIsNotOfferedToBuyButItsPriceIsKept() =
+        runTest {
+            val pricedZec = mayaZec.copy(usdPrice = BigDecimal("41"))
+            val mayaOnly =
+                mockk<SwapkitSwapDataSource> {
+                    every { providers } returns listOf(SwapProvider.MAYA)
+                    coEvery { getSupportedTokens(SwapProvider.MAYA) } returns listOf(pricedZec, mayaBtc)
+                }
+            val swapkit =
+                SwapkitSwapRepositoryImpl(
+                    swapDataSource = mayaOnly,
+                    swapAssetCacheProviders = mapOf(SwapProvider.MAYA to mockk(relaxed = true)),
+                    scope = testScope
+                )
+
+            swapkit.requestRefreshAssetsOnce()
+            val assets = swapkit.assets.first { !it.isLoading && it.data != null }
+
+            assertEquals(listOf<SwapAsset>(mayaBtc), assets.data)
+            assertEquals(pricedZec, assets.zecAsset)
+            assertEquals(BigDecimal("41"), assets.zecAsset?.usdPrice)
+
+            val swap = mayaSwap()
+            val status =
+                mockk<SwapQuoteStatus> {
+                    every { originAsset } returns pricedZec
+                    every { destinationAsset } returns mayaBtc
+                }
+            coEvery { mayaOnly.checkSwapStatus(swap, listOf(mayaBtc, pricedZec)) } returns status
+
+            assertEquals(status, swapkit.checkSwapStatus(swap))
+        }
+
+    /**
+     * A Maya swap's detail resolves its assets from Maya's own catalog, even once the aggregated list has merged
+     * Maya's BTC into NEAR's BTC row: the lookup is handed Maya's assets, never the merged row.
+     */
+    @Test
+    fun aMayaStatusResolvesItsAssetsFromMayasCatalogWhenTheyAreMergedIntoNearRows() =
+        runTest {
+            val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+            val near =
+                FakeSwapRepository(listOf(SwapProvider.NEAR)).apply {
+                    assets.value =
+                        SwapAssetsData(data = listOf(nearBtc), zecAsset = SwapAssetTestFixture.zecAsset())
+                }
+            val mayaOnly =
+                mockk<SwapkitSwapDataSource> {
+                    every { providers } returns listOf(SwapProvider.MAYA)
+                    coEvery { getSupportedTokens(SwapProvider.MAYA) } returns listOf(mayaZec, mayaBtc)
+                }
+            val maya =
+                SwapkitSwapRepositoryImpl(
+                    swapDataSource = mayaOnly,
+                    swapAssetCacheProviders = mapOf(SwapProvider.MAYA to mockk(relaxed = true)),
+                    scope = testScope
+                )
+            val aggregator = SwapAggregatorRepositoryImpl(sources = listOf(near, maya), scope = testScope)
+            aggregator.requestRefreshAssetsOnce()
+
+            val merged =
+                aggregator.assets
+                    .first { !it.isLoading && it.data.orEmpty().any { asset -> asset.containsSubAsset(mayaBtc) } }
+                    .data
+                    .orEmpty()
+                    .single { it.containsSubAsset(mayaBtc) }
+            assertIs<CompositeSwapAsset>(merged)
+            assertEquals(setOf(nearBtc, mayaBtc), merged.assets.toSet())
+
+            val swap = mayaSwap()
+            val status =
+                mockk<SwapQuoteStatus> {
+                    every { originAsset } returns mayaZec
+                    every { destinationAsset } returns mayaBtc
+                }
+            coEvery { mayaOnly.checkSwapStatus(swap, listOf(mayaBtc, mayaZec)) } returns status
+
+            assertEquals(status, aggregator.checkSwapStatus(swap))
+            coVerify(exactly = 1) { mayaOnly.checkSwapStatus(swap, listOf(mayaBtc, mayaZec)) }
+        }
+
     /** A swap's status is checked against the catalog of the provider its metadata names. */
     @Test
     fun theStatusIsCheckedWithTheCatalogOfTheSwapsProvider() =
@@ -377,6 +463,16 @@ class SwapkitSwapRepositoryImplTest {
             coEvery { getSupportedTokens(SwapProvider.MAYA) } returns listOf(mayaZec, mayaBtc)
             coEvery { getSupportedTokens(SwapProvider.FLASHNET) } returns listOf(flashnetZec, flashnetBtc)
         }
+
+    private fun mayaSwap(): TransactionSwapMetadata =
+        mockk {
+            every { provider } returns SwapProvider.MAYA.value
+            every { origin } returns SwapAssetTestFixture.zecSimpleAsset()
+            every { destination } returns SwapAssetTestFixture.simpleAsset()
+        }
+
+    private fun SwapAsset.containsSubAsset(asset: SwapAsset): Boolean =
+        this == asset || (this as? CompositeSwapAsset)?.assets?.contains(asset) == true
 
     private fun mayaAndFlashnetRepository() =
         SwapkitSwapRepositoryImpl(

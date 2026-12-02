@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import java.math.BigDecimal
@@ -195,6 +196,62 @@ class SwapkitApiProviderTest {
             assertEquals("ZEC.ZEC", leg.toAsset)
             assertEquals(BigDecimal("-1"), leg.fromAmount)
         }
+
+    /**
+     * The five calls are exactly the gateway's allowlist, each with its method, path and query: a `GET` of
+     * `/tokens?provider=MAYACHAIN` and `POST`s of `/price`, `/v3/quote`, `/v3/swap` and `/track` without a query, and
+     * none of them carries a credential.
+     */
+    @Test
+    fun theFiveCallsAreExactlyTheGatewaysAllowlist() =
+        runBlocking {
+            responseBody = TOKENS_BODY
+            provider.getSupportedTokens("MAYACHAIN")
+            responseBody = PRICE_BODY
+            provider.getPrices(listOf("ZEC.ZEC"))
+            responseBody = QUOTE_BODY
+            provider.requestQuote(quoteRequest())
+            responseBody = SWAP_BODY
+            provider.buildSwap(SwapkitSwapRequestDto(routeId = "r1", sourceAddress = "t1", destinationAddress = "bc1"))
+            responseBody = TRACK_BODY
+            provider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash"))
+
+            assertEquals(
+                listOf(
+                    "GET" to "https://swapkit.zodl.com/tokens?provider=MAYACHAIN",
+                    "POST" to "https://swapkit.zodl.com/price",
+                    "POST" to "https://swapkit.zodl.com/v3/quote",
+                    "POST" to "https://swapkit.zodl.com/v3/swap",
+                    "POST" to "https://swapkit.zodl.com/track",
+                ),
+                requests.map { it.method to it.url }
+            )
+            requests.forEach(::assertNoCredentialHeader)
+        }
+
+    /** An HTML page answered with `200`, as a captive portal or a misrouted gateway gives, fails to decode. */
+    @Test
+    fun anHtmlSuccessBodyFailsWithTheDecodingError() {
+        runBlocking {
+            responseBody = "<html><body>Welcome</body></html>"
+
+            assertFailsWith<SerializationException> { provider.requestQuote(quoteRequest()) }
+            assertFailsWith<SerializationException> {
+                provider.track(SwapkitTrackRequestDto(hash = "deposittxid", chainId = "zcash"))
+            }
+        }
+    }
+
+    /** A cancelled call is cancelled, never turned into a SwapKit error. */
+    @Test
+    fun aCancellationPropagates() {
+        runBlocking {
+            coEvery { ohttpClient.execute(any()) } throws CancellationException("left the screen")
+
+            assertFailsWith<CancellationException> { provider.requestQuote(quoteRequest()) }
+            assertFailsWith<CancellationException> { provider.getSupportedTokens("MAYACHAIN") }
+        }
+    }
 
     /** Each call runs on an isolated OHTTP client of its own, as NEAR's do. */
     @Test

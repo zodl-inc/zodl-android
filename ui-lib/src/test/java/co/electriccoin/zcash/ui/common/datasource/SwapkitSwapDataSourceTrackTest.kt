@@ -270,6 +270,88 @@ class SwapkitSwapDataSourceTrackTest {
             assertEquals(BigDecimal("0.0069"), status.amountOutFormatted)
         }
 
+    /**
+     * A record saved without a deadline, as before the deadline was saved, is given the route lifetime: 75 minutes
+     * from when it was saved, and expires once the grace past that has run out too.
+     */
+    @Test
+    fun aRecordWithoutADeadlineExpiresSeventyFiveMinutesAfterItWasSavedAndTheGrace() =
+        runBlocking<Unit> {
+            givenTrackFails(swapkitError("txNotFound"))
+            val metadata = metadata().copy(deadline = null)
+            val deadline = metadata.lastUpdated + Duration.ofMinutes(75)
+            val graceEnd = deadline + Duration.ofMinutes(60)
+
+            now = (graceEnd - Duration.ofSeconds(1)).toKotlinInstant()
+            val beforeGraceEnd = dataSource.checkSwapStatus(metadata, tokens)
+            assertEquals(SwapStatus.PENDING, beforeGraceEnd.status)
+            assertEquals(deadline.toKotlinInstant(), beforeGraceEnd.deadline)
+
+            now = (graceEnd + Duration.ofSeconds(1)).toKotlinInstant()
+            assertEquals(SwapStatus.EXPIRED, dataSource.checkSwapStatus(metadata, tokens).status)
+        }
+
+    /**
+     * Every saved outcome is kept against every answer that reports none, a swap answer still in progress, a
+     * deposit-only, an empty or an unindexed one, before the deadline and once it and the grace have passed.
+     */
+    @Test
+    fun aSavedOutcomeIsNeverMovedBackByAnAnswerWithoutOne() =
+        runBlocking<Unit> {
+            val answers =
+                mapOf(
+                    "not_started" to { givenTrack(swapAnswer(SwapkitTrackStatus.NOT_STARTED)) },
+                    "pending" to { givenTrack(swapAnswer(SwapkitTrackStatus.PENDING)) },
+                    "swapping" to { givenTrack(swapAnswer(SwapkitTrackStatus.SWAPPING)) },
+                    "unknown" to { givenTrack(swapAnswer(SwapkitTrackStatus.UNKNOWN)) },
+                    "no status" to { givenTrack(swapAnswer(null)) },
+                    "deposit only" to {
+                        givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+                    },
+                    "empty" to { givenTrack(SwapkitTrackResponseDto()) },
+                    "txNotFound" to { givenTrackFails(swapkitError("txNotFound")) },
+                )
+            val times =
+                listOf(
+                    now,
+                    (Instant.ofEpochSecond(EXPIRATION) + Duration.ofHours(2)).toKotlinInstant(),
+                )
+            for (saved in OUTCOMES) {
+                for ((answer, givenAnswer) in answers) {
+                    for (time in times) {
+                        givenAnswer()
+                        now = time
+
+                        val status = dataSource.checkSwapStatus(metadata().copy(status = saved), tokens)
+
+                        assertEquals(saved, status.status, "$saved after a $answer answer at $time")
+                    }
+                }
+            }
+        }
+
+    /** Every outcome `/track` reports is taken, whatever status was saved before it, an outcome included. */
+    @Test
+    fun aReportedOutcomeIsTakenWhateverWasSaved() =
+        runBlocking<Unit> {
+            val reports =
+                mapOf(
+                    SwapStatus.SUCCESS to completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")),
+                    SwapStatus.FAILED to swapAnswer(SwapkitTrackStatus.FAILED),
+                    SwapStatus.REFUNDED to
+                        swapAnswer(SwapkitTrackStatus.REFUNDED).copy(toAsset = "ZEC.ZEC", toAddress = "u1refund"),
+                )
+            for (saved in SwapStatus.entries) {
+                for ((reported, answer) in reports) {
+                    givenTrack(answer)
+
+                    val status = dataSource.checkSwapStatus(metadata().copy(status = saved), tokens)
+
+                    assertEquals(reported, status.status, "$reported reported over a saved $saved")
+                }
+            }
+        }
+
     /** A pending swap whose hash is not indexed still expires past the deadline and grace. */
     @Test
     fun aPendingRecordStillExpiresWhenTheHashIsNotIndexed() =
@@ -621,6 +703,10 @@ class SwapkitSwapDataSourceTrackTest {
             toAddress = DESTINATION,
         )
 
+    /** A `/track` answer describing the swap to BTC with [status]. */
+    private fun swapAnswer(status: SwapkitTrackStatus?) =
+        completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")).copy(status = status)
+
     private fun givenTrack(response: SwapkitTrackResponseDto) {
         coEvery { swapkitApiProvider.track(SwapkitTrackRequestDto(hash = DEPOSIT_TX_ID, chainId = "zcash")) } returns
             response
@@ -687,6 +773,8 @@ class SwapkitSwapDataSourceTrackTest {
 }
 
 private const val TRACK_URL = "https://swapkit.zodl.com/track"
+
+private val OUTCOMES = listOf(SwapStatus.SUCCESS, SwapStatus.REFUNDED, SwapStatus.FAILED)
 
 private const val MAYA_UA = "u1mayavault"
 

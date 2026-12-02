@@ -61,6 +61,55 @@ class SwapSupportMapperTest {
         )
     }
 
+    /**
+     * An expired Maya swap shown from its saved status alone, never looked up again, has no reported deposit: it
+     * gets the unseen-deposit copy, and still offers support with its deposit transaction.
+     */
+    @Test
+    fun aSavedExpiredMayaSwapThatWasNotLookedUpSaysTheDepositWasNotSeen() {
+        val swap =
+            SwapQuoteStatusData(
+                isLoading = false,
+                metadata = metadata(provider = "maya", depositTxId = "mayatx"),
+                savedStatus = SwapStatus.EXPIRED
+            )
+
+        assertEquals(R.string.swapAndPay_expiredMsg_unseenDeposit, expiredMessage(swap))
+        assertEquals("mayatx", supportKey(swap))
+    }
+
+    /** Flashnet, the other memo-deposit provider, tells an unseen deposit from a seen one the same way. */
+    @Test
+    fun anExpiredFlashnetSwapTellsAnUnseenDepositFromASeenOne() {
+        val metadata = metadata(provider = "flashnet", depositTxId = "flashnettx")
+
+        assertEquals(R.string.swapAndPay_expiredMsg_unseenDeposit, expiredMessage(swap(metadata)))
+        assertEquals(
+            R.string.swapAndPay_expiredMsg,
+            expiredMessage(swap(metadata, depositedAmount = BigDecimal("0.1")))
+        )
+    }
+
+    /** NEAR keeps its validity-window copy whether a deposit was reported or not. */
+    @Test
+    fun anExpiredNearSwapWithAReportedDepositKeepsTheValidityWindowCopy() {
+        assertEquals(
+            R.string.swapAndPay_expiredMsg,
+            expiredMessage(
+                swap(metadata(provider = "near", depositAddress = "t1near"), depositedAmount = BigDecimal("0.1"))
+            )
+        )
+    }
+
+    /** Both expired Maya branches offer support, keyed by the deposit transaction. */
+    @Test
+    fun bothExpiredMayaBranchesOfferSupportByTheDepositTransaction() {
+        val metadata = metadata(provider = "maya", depositTxId = "mayatx")
+
+        assertEquals("mayatx", supportKey(swap(metadata)))
+        assertEquals("mayatx", supportKey(swap(metadata, depositedAmount = BigDecimal("0.1"))))
+    }
+
     private fun supportKey(swap: SwapQuoteStatusData): String? {
         var clicked: String? = null
         assertNotNull(mapper.getButton(swap) { clicked = it }).onClick()

@@ -21,7 +21,9 @@ import kotlin.test.assertTrue
  * one, such as a NEAR quote, is paid only by a single-output deposit, as before.
  */
 class SwapTransactionProposalPaysTest {
-    private val mayaQuote =
+    private val mayaQuote = mayaQuote(MEMO)
+
+    private fun mayaQuote(memo: String) =
         FakeSwapQuote(
             originAsset = SwapAssetTestFixture.zecAsset(),
             destinationAsset = SwapAssetTestFixture.asset(),
@@ -33,7 +35,7 @@ class SwapTransactionProposalPaysTest {
             destinationAddress = "destination",
             refundAddress = "refund",
             provider = SwapProvider.MAYA,
-            depositMemo = MEMO,
+            depositMemo = memo,
             depositMemoAddress = MAYA_UA,
         )
 
@@ -75,6 +77,32 @@ class SwapTransactionProposalPaysTest {
         runBlocking {
             assertFalse(memoNoteProposal(note = note(memo = "$MEMO-x")).pays(mayaQuote))
             assertFalse(memoNoteProposal(note = note(memo = null)).pays(mayaQuote))
+        }
+
+    /**
+     * The memo note's memo is compared byte for byte with the quote's: another case, surrounding whitespace or a
+     * canonically equivalent character is another memo, which Maya would read as another instruction.
+     */
+    @Test
+    fun aMemoNoteMemoDifferingInAnyByteDoesNotPayTheQuote() =
+        runBlocking {
+            listOf(MEMO.lowercase(), " $MEMO", "$MEMO ", "$MEMO\n", MEMO.replace("ETH", "ETH\u200B"))
+                .forEach { variant ->
+                    assertFalse(memoNoteProposal(note = note(memo = variant)).pays(mayaQuote), variant)
+                }
+            val kelvinQuote = mayaQuote(MEMO.replace("u1refund", "u1K"))
+            assertFalse(
+                memoNoteProposal(note = note(memo = MEMO.replace("u1refund", "u1\u212A"))).pays(kelvinQuote)
+            )
+        }
+
+    /** The memo note address is compared byte for byte too: another case or surrounding whitespace is another one. */
+    @Test
+    fun aMemoNoteAddressDifferingInAnyByteDoesNotPayTheQuote() =
+        runBlocking {
+            listOf(MAYA_UA.uppercase(), " $MAYA_UA", "$MAYA_UA ").forEach { variant ->
+                assertFalse(memoNoteProposal(note = note(address = variant)).pays(mayaQuote), variant)
+            }
         }
 
     /** The value goes to the vault alone: a memo note carrying any value is not the deposit of the quote. */

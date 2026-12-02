@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackType
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
@@ -70,6 +71,31 @@ class SwapkitTrackSerializerTest {
         val response = Json.decodeFromString<SwapkitTrackResponseDto>("""{"fromAmount": ""}""")
 
         assertNull(response.fromAmount)
+        assertNull(response.describedSwap(destinationAssetId = "BTC.BTC"))
+    }
+
+    /**
+     * A whole answer mixing an unknown type, a blank status, an unknown tracking status, a blank amount and a leg of
+     * blank, unknown and null values decodes rather than failing the lookup.
+     */
+    @Test
+    fun aWholeAnswerOfUnknownAndBlankValuesDecodes() {
+        val response =
+            Json.decodeFromString<SwapkitTrackResponseDto>(
+                """
+                { "type": "somethingNew", "status": "", "trackingStatus": "weird", "fromAmount": "",
+                  "legs": [ { "type": "", "status": "futureStatus", "toAmount": null } ] }
+                """.trimIndent()
+            )
+
+        assertEquals(SwapkitTrackType.UNKNOWN, response.type)
+        assertNull(response.status)
+        assertEquals(SwapkitTrackStatus.UNKNOWN, response.trackingStatus)
+        assertNull(response.fromAmount)
+        val leg = assertNotNull(response.legs).single()
+        assertNull(leg.type)
+        assertEquals(SwapkitTrackStatus.UNKNOWN, leg.status)
+        assertNull(leg.toAmount)
         assertNull(response.describedSwap(destinationAssetId = "BTC.BTC"))
     }
 

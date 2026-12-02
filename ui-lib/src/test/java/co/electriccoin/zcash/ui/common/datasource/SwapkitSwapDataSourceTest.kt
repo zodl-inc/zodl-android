@@ -44,6 +44,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
@@ -135,6 +136,58 @@ class SwapkitSwapDataSourceTest {
             assertEquals(SwapQuoteMismatchType.REFUND_ADDRESS, rejection.type)
             assertEquals("maya", rejection.provider)
             assertEquals("swap-id", rejection.depositAddress)
+        }
+
+    /**
+     * A route selling or buying another asset than the pair asked for is a mismatch, before `/v3/swap` is asked: a
+     * route selling another asset an origin mismatch, one buying another a destination mismatch.
+     */
+    @Test
+    fun aRouteForAnotherPairIsRejected() =
+        runBlocking<Unit> {
+            givenQuote(routes = listOf(route().copy(sellAsset = "BTC.BTC")))
+            val anotherOrigin = assertFailsWith<SwapQuoteMismatchException> { requestQuote() }
+            assertEquals(SwapQuoteMismatchType.ORIGIN_ASSET, anotherOrigin.type)
+
+            givenQuote(routes = listOf(route().copy(buyAsset = "ETH.ETH")))
+            val anotherDestination = assertFailsWith<SwapQuoteMismatchException> { requestQuote() }
+            assertEquals(SwapQuoteMismatchType.DESTINATION_ASSET, anotherDestination.type)
+
+            coVerify(exactly = 0) { swapkitApiProvider.buildSwap(any()) }
+        }
+
+    /** The route's pair is matched ignoring case, as SwapKit may echo the identifiers in another case. */
+    @Test
+    fun theRoutePairIsMatchedIgnoringCase() =
+        runBlocking<Unit> {
+            givenQuote(routes = listOf(route().copy(sellAsset = "zec.zec", buyAsset = "btc.btc")))
+
+            assertEquals(SwapProvider.MAYA, requestQuote().provider)
+        }
+
+    /**
+     * A quote whose meta prices no ZEC converts at the catalog's ZEC price: the amount sold, the rate and the fees
+     * in ZEC are all at that price.
+     */
+    @Test
+    fun withoutAQuotePriceOfZecTheCatalogPriceIsUsed() =
+        runBlocking<Unit> {
+            val btcOnlyMeta =
+                SwapkitMetaDto(assets = listOf(SwapkitMetaAssetDto(asset = "BTC.BTC", price = BigDecimal("100000"))))
+            givenQuote(routes = listOf(route().copy(meta = btcOnlyMeta)))
+            val catalogZec = zec.copy(usdPrice = BigDecimal("50"))
+
+            val quote =
+                assertIs<SwapkitSwapQuote>(
+                    dataSource
+                        .requestQuotes(pairs = mapOf(SwapProvider.MAYA to SwapkitQuotePair(catalogZec, btc)))
+                        .getValue(SwapProvider.MAYA)
+                        .getOrThrow()
+                )
+
+            assertEquals(0, BigDecimal("50").compareTo(quote.zecExchangeRate))
+            assertEquals(0, BigDecimal("5").compareTo(quote.amountInUsd))
+            assertEquals(Zatoshi(2_200_000), quote.getTotalFeesZatoshi(null))
         }
 
     /** Only a `MAYACHAIN_STREAMING` route is used; there is no fallback to any other route. */
@@ -725,6 +778,38 @@ class SwapkitSwapDataSourceTest {
         check("99")
         check("98.99999999")
         assertFailsWith<SwapQuoteMismatchException> { check("98.99999998") }
+    }
+
+    /**
+     * At every slippage the form offers and for buy assets of 6, 8 and 18 decimals, the floor may sit at the bound
+     * (the expected amount less the slippage, rounded down to a base unit) or one base unit under it, never two.
+     */
+    @Test
+    fun theSlippageFloorBoundaryHoldsAtEverySlippageAndDecimals() {
+        for (slippage in listOf("0.5", "1", "2", "3").map(::BigDecimal)) {
+            for (decimals in listOf(6, 8, 18)) {
+                val expected = BigDecimal("12.345678901234567891").setScale(decimals, RoundingMode.DOWN)
+                val bound =
+                    expected
+                        .movePointRight(decimals)
+                        .multiply(BigDecimal(100) - slippage)
+                        .divide(BigDecimal(100), 0, RoundingMode.DOWN)
+
+                fun check(unitsUnder: Long) =
+                    requireSwapkitFloorWithinSlippage(
+                        minAmountOutFormatted = (bound - BigDecimal(unitsUnder)).movePointLeft(decimals),
+                        amountOutFormatted = expected,
+                        slippage = slippage,
+                        decimals = decimals
+                    )
+
+                val case = "$slippage% at $decimals decimals"
+                check(0)
+                check(1)
+                val rejection = assertFailsWith<SwapQuoteMismatchException>(case) { check(2) }
+                assertEquals(SwapQuoteMismatchType.SLIPPAGE_EXCEEDED, rejection.type, case)
+            }
+        }
     }
 
     /**

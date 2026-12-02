@@ -211,6 +211,57 @@ class ProcessSwapTransactionUseCaseTest {
             }
         }
 
+    /**
+     * A software Maya deposit whose submission timed out or failed in transport still exists and may still reach the
+     * chain: it is saved with the full Maya record, keyed by the last transaction id, the one paying the vault.
+     */
+    @Test
+    fun aMayaDepositWhoseSubmissionTimedOutIsSavedWithItsRecord() =
+        runTest {
+            listOf(
+                SubmitResult.GrpcFailure(
+                    txIds = listOf("shieldtx", "deposittxid"),
+                    reason = SubmitResult.GrpcFailure.Reason.TIMEOUT
+                ),
+                SubmitResult.GrpcFailure(txIds = listOf("deposittxid", "")),
+            ).forEach { result ->
+                val fx = Fixtures()
+
+                fx.useCase(swapProposal(SwapProvider.MAYA), result)
+
+                coVerify(exactly = 1) {
+                    fx.metadataRepository.markTxAsSwap(
+                        depositAddress = "deposit-address",
+                        provider = "maya",
+                        origin = origin,
+                        destination = destinationAsset,
+                        totalFees = Zatoshi(1000),
+                        totalFeesUsd = BigDecimal("0.5"),
+                        amountOutFormatted = BigDecimal("1.23"),
+                        mode = SwapMode.EXACT_INPUT,
+                        status = SwapStatus.PENDING,
+                        tracking = mayaTracking()
+                    )
+                }
+            }
+        }
+
+    /** A transport failure that left no transaction id has nothing to track a Maya swap by: nothing is saved. */
+    @Test
+    fun aMayaDepositWithoutATransactionIdAfterATimeoutIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.GrpcFailure(txIds = listOf(""), reason = SubmitResult.GrpcFailure.Reason.TIMEOUT)
+            )
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            }
+        }
+
     /** A NEAR swap keeps main's behaviour: it is saved whatever the submit result. */
     @Test
     fun aNearSwapIsSavedEvenWhenItsSubmitFailed() =
@@ -243,6 +294,24 @@ class ProcessSwapTransactionUseCaseTest {
                 fx.swapRepository.submitDepositTransaction(txId = "tx2", transactionProposal = proposal)
             }
         }
+
+    private fun mayaTracking() =
+        SwapTrackingMetadata(
+            depositTxId = "deposittxid",
+            chainId = "zcash",
+            swapId = "swap-id",
+            slippage = BigDecimal("2"),
+            deadline = DEADLINE.toJavaInstant(),
+            affiliateFee = BigDecimal("0.001"),
+            amountInFormatted = BigDecimal("0.1"),
+            destinationAddress = "bc1qdestination",
+            refundAddress = "u1refund",
+            amountInUsd = BigDecimal("3"),
+            amountOutUsd = BigDecimal("2.9"),
+            originAssetId = origin.assetId,
+            destinationAssetId = destinationAsset.assetId,
+            quotedAmountOutFormatted = BigDecimal("1.23"),
+        )
 
     private suspend fun swapProposal(swapProvider: SwapProvider = SwapProvider.NEAR): SwapTransactionProposal {
         val walletAddress = WalletAddress.Unified.new("deposit-address")

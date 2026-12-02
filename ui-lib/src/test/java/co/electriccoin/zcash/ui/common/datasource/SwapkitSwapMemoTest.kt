@@ -105,6 +105,48 @@ class SwapkitSwapMemoTest {
         assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) { guard(memo = memo(refund = "u1attacker")) }
     }
 
+    /** A destination only canonically equivalent to the requested one (KELVIN SIGN for `K`) is another address. */
+    @Test
+    fun aCanonicallyEquivalentDestinationIsRejected() {
+        assertMismatch(SwapQuoteMismatchType.RECIPIENT_ADDRESS) {
+            guard(memo = memo(destination = "bc1q\u212A"), destinationAddress = "bc1qK")
+        }
+    }
+
+    /** A refund address only canonically equivalent to the requested one is another address. */
+    @Test
+    fun aCanonicallyEquivalentRefundIsRejected() {
+        assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) {
+            guard(memo = memo(refund = "u1\u212A"), refundAddress = "u1K")
+        }
+    }
+
+    /**
+     * Both addresses are compared byte for byte: another case, surrounding or inner whitespace or a zero-width
+     * character each name another address.
+     */
+    @Test
+    fun theAddressesAreComparedByteForByte() {
+        listOf(DESTINATION.uppercase(), " $DESTINATION", "$DESTINATION ", "bc1q destination", "$DESTINATION\u200B")
+            .forEach { variant ->
+                assertMismatch(SwapQuoteMismatchType.RECIPIENT_ADDRESS) { guard(memo = memo(destination = variant)) }
+            }
+        listOf(REFUND.uppercase(), " $REFUND", "$REFUND\t", "u1\u200Brefund").forEach { variant ->
+            assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) { guard(memo = memo(refund = variant)) }
+        }
+    }
+
+    /** A composed accent never matches its decomposed form, on either address. */
+    @Test
+    fun aComposedAndADecomposedAccentAreDifferentAddresses() {
+        assertMismatch(SwapQuoteMismatchType.RECIPIENT_ADDRESS) {
+            guard(memo = memo(destination = "bc1qe\u0301"), destinationAddress = "bc1q\u00E9")
+        }
+        assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) {
+            guard(memo = memo(refund = "u1\u00E9"), refundAddress = "u1e\u0301")
+        }
+    }
+
     @Test
     fun aMissingRefundAddressIsRejected() {
         assertMismatch(SwapQuoteMismatchType.REFUND_ADDRESS) {
@@ -198,12 +240,14 @@ class SwapkitSwapMemoTest {
         catalog: Set<String> = CATALOG,
         config: SwapkitProviderConfig = SwapkitProviderConfig.MAYA,
         minAmountOutFormatted: BigDecimal = BigDecimal("0.00714956"),
+        destinationAddress: String = DESTINATION,
+        refundAddress: String = REFUND,
     ) = requireSwapkitMemoMatchesRequest(
         memo = memo,
         config = config,
         buyAssetId = buyAssetId,
-        destinationAddress = DESTINATION,
-        refundAddress = REFUND,
+        destinationAddress = destinationAddress,
+        refundAddress = refundAddress,
         minAmountOutFormatted = minAmountOutFormatted,
         catalogAssetIds = catalog
     )

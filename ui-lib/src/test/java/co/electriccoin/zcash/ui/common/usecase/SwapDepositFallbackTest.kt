@@ -55,6 +55,7 @@ import java.math.BigDecimal
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -414,6 +415,105 @@ class SwapDepositFallbackTest {
             assertEquals(SwapProposalOutcome.Built, current.await())
             assertTrue(useCase.isBuilt(nearQuote))
         }
+
+    /**
+     * Leaving the swap form clears the swap and so ends the round while its deposit is still being built: the build
+     * is dropped, its proposal cleared, and nothing navigates.
+     */
+    @Test
+    fun leavingTheFormDropsTheDepositBeingBuilt() =
+        runBlocking {
+            givenQuotes()
+            val (started, release) = givenSlowBuild(SwapProvider.MAYA) { quote -> proposalOf(quote) }
+
+            val build = async { useCase.build(mayaQuote) }
+            started.await()
+            aggregator.clear()
+            release.complete(Unit)
+
+            assertEquals(SwapProposalOutcome.Dropped, build.await())
+            assertNull(zashiProposal.value)
+            assertFalse(useCase.isBuilt(mayaQuote))
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /**
+     * Closing the quote sheet clears the quote and so ends the round of a provider switch still building its deposit:
+     * the switch's build is dropped and its proposal cleared, so Confirm can never pay it.
+     */
+    @Test
+    fun closingTheQuoteSheetDropsAProviderSwitchBuild() =
+        runBlocking {
+            givenQuotes(
+                near = quote(SwapProvider.NEAR, amountOut = "10"),
+                maya = quote(SwapProvider.MAYA, amountOut = "5")
+            )
+            aggregator.selectProvider(SwapProvider.MAYA)
+            val switched = shownQuote()
+            val (started, release) = givenSlowBuild(SwapProvider.MAYA) { quote -> proposalOf(quote) }
+
+            val build = async { useCase.build(switched, isQuoteScreenOpen = true) }
+            started.await()
+            aggregator.clearQuote()
+            release.complete(Unit)
+
+            assertEquals(SwapProposalOutcome.Dropped, build.await())
+            assertNull(zashiProposal.value)
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /**
+     * Closing the quote sheet while a provider switch's build fails drops that failure together with its fallback:
+     * NEAR's deposit is never built for a round that has ended, and nothing is shown.
+     */
+    @Test
+    fun closingTheQuoteSheetDropsTheFallbackOfAFailedSwitchBuild() =
+        runBlocking {
+            givenQuotes(
+                near = quote(SwapProvider.NEAR, amountOut = "10"),
+                maya = quote(SwapProvider.MAYA, amountOut = "5")
+            )
+            aggregator.selectProvider(SwapProvider.MAYA)
+            val switched = shownQuote()
+            val (started, release) = givenSlowBuild(SwapProvider.MAYA) { throw InsufficientFundsException() }
+
+            val build = async { useCase.build(switched, isQuoteScreenOpen = true) }
+            started.await()
+            aggregator.clearQuote()
+            release.complete(Unit)
+
+            assertEquals(SwapProposalOutcome.Dropped, build.await())
+            coVerify(exactly = 0) {
+                zashiProposalRepository.createExactInputSwapProposal(any(), match { it.provider == SwapProvider.NEAR })
+            }
+            assertNull(zashiProposal.value)
+            verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
+            verify(exactly = 0) { navigationRouter.replaceFrom(any(), *anyVararg()) }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /**
+     * Makes [provider]'s deposit build wait until the returned release completes, then run [result]; the first
+     * deferred completes once the build has started.
+     */
+    private fun givenSlowBuild(
+        provider: SwapProvider,
+        result: suspend (SwapQuote) -> ExactInputSwapTransactionProposal,
+    ): Pair<CompletableDeferred<Unit>, CompletableDeferred<Unit>> {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery {
+            zashiProposalRepository.createExactInputSwapProposal(any(), match { it.provider == provider })
+        } coAnswers {
+            started.complete(Unit)
+            release.await()
+            result(secondArg()).also { zashiProposal.value = it }
+        }
+        return started to release
+    }
 
     private fun givenQuotes(near: SwapQuote = nearQuote, maya: SwapQuote = mayaQuote) {
         this.near.quoteFlow.value = SwapQuoteData.Success(near)

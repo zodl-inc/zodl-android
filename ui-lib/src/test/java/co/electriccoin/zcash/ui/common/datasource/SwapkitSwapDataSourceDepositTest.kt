@@ -145,6 +145,19 @@ class SwapkitSwapDataSourceDepositTest {
             assertFailsWith<SwapQuoteUnusableException> { requestQuote() }
         }
 
+    /** The `/v3/swap` expiration is read as seconds, or as milliseconds above 1e12: both name the same deadline. */
+    @Test
+    fun theDeadlineIsReadFromSecondsAndFromMilliseconds() =
+        runBlocking<Unit> {
+            val deadline = Instant.ofEpochSecond(DEADLINE_SECONDS).toKotlinInstant()
+
+            givenQuote(swap = swapResponse().copy(expiration = BigDecimal(DEADLINE_SECONDS)))
+            assertEquals(deadline, requestQuote().deadline)
+
+            givenQuote(swap = swapResponse().copy(expiration = BigDecimal(DEADLINE_SECONDS * 1000)))
+            assertEquals(deadline, requestQuote().deadline)
+        }
+
     private suspend fun requestQuote() =
         dataSource
             .requestQuotes(
@@ -218,5 +231,7 @@ private const val DESTINATION = "bc1qdestination"
 private const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
 
 private const val EXPIRATION = 1_800_000_000L
+
+private const val DEADLINE_SECONDS = 1_800_000_500L
 
 private const val MAX_MEMO_BYTES = 512

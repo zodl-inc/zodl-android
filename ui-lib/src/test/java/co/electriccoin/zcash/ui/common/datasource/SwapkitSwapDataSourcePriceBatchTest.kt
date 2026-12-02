@@ -89,6 +89,33 @@ class SwapkitSwapDataSourcePriceBatchTest {
             assertEquals(listOf(BigDecimal.TEN, BigDecimal.TEN), flashnet.map { it.usdPrice })
         }
 
+    /**
+     * A batch that did not name every identifier a provider asks for is not reused, however young: Flashnet's
+     * `SOL.SOL` was not in the batch Maya asked for, so a new call names both lists, and that batch then serves
+     * Maya without another call.
+     */
+    @Test
+    fun aPriceBatchMissingARequestedIdentifierIsNotReused() =
+        runBlocking<Unit> {
+            val batches = mutableListOf<List<String>>()
+            coEvery { swapkitApiProvider.getPrices(capture(batches)) } answers {
+                firstArg<List<String>>().map { SwapkitPriceDto(identifier = it, priceUsd = BigDecimal.TEN) }
+            }
+
+            dataSource.getSupportedTokens(SwapProvider.MAYA)
+            assertEquals(1, batches.size)
+
+            now += 5.seconds
+            val flashnet = dataSource.getSupportedTokens(SwapProvider.FLASHNET)
+            assertEquals(2, batches.size)
+            assertEquals(setOf("ZEC.ZEC", "BTC.BTC", "SOL.SOL"), batches[1].toSet())
+            assertEquals(listOf(BigDecimal.TEN, BigDecimal.TEN), flashnet.map { it.usdPrice })
+
+            now += 5.seconds
+            dataSource.getSupportedTokens(SwapProvider.MAYA)
+            assertEquals(2, batches.size)
+        }
+
     /** A failed `/price` call is not reused: the next refresh asks again at once. */
     @Test
     fun aFailedPriceCallIsNotReused() =

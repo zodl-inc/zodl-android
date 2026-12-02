@@ -1,11 +1,21 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import cash.z.ecc.android.sdk.model.WalletAddress
+import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
+import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
+import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
 import io.mockk.coEvery
@@ -19,7 +29,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /**
  * [SubmitKSProposalUseCase] submits an already-prepared Keystone proposal: it clears swap state,
@@ -101,6 +114,89 @@ class SubmitKSProposalUseCaseTest {
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
         }
 
+    /**
+     * A Keystone Maya deposit is recorded once its submit returns, with the Maya record: keyed by the deposit
+     * transaction, with the quote details `/track` cannot echo.
+     */
+    @Test
+    fun aKeystoneMayaSwapIsRecordedWithItsMayaRecord() =
+        runTest {
+            val metadataRepository = mockk<MetadataRepository>(relaxed = true)
+            val fx = useCase(ProcessSwapTransactionUseCase(metadataRepository, mockk<SwapRepository>(relaxed = true)))
+            val proposal = mayaProposal()
+            coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
+            coEvery { fx.keystoneProposalRepository.submit() } returns SubmitResult.Success(listOf("deposittxid"))
+
+            fx.useCase()
+
+            coVerify(exactly = 1) {
+                metadataRepository.markTxAsSwap(
+                    depositAddress = VAULT,
+                    provider = "maya",
+                    origin = mayaOrigin,
+                    destination = mayaDestination,
+                    totalFees = Zatoshi(1000),
+                    totalFeesUsd = BigDecimal("0.5"),
+                    amountOutFormatted = BigDecimal("1.23"),
+                    mode = SwapMode.EXACT_INPUT,
+                    status = SwapStatus.PENDING,
+                    tracking =
+                        SwapTrackingMetadata(
+                            depositTxId = "deposittxid",
+                            chainId = "zcash",
+                            swapId = "swap-id",
+                            slippage = BigDecimal("2"),
+                            deadline = DEADLINE.toJavaInstant(),
+                            affiliateFee = BigDecimal("0.001"),
+                            amountInFormatted = BigDecimal("0.1"),
+                            destinationAddress = "bc1qdestination",
+                            refundAddress = "u1refund",
+                            amountInUsd = BigDecimal("3"),
+                            amountOutUsd = BigDecimal("2.9"),
+                            originAssetId = mayaOrigin.assetId,
+                            destinationAssetId = mayaDestination.assetId,
+                            quotedAmountOutFormatted = BigDecimal("1.23"),
+                        )
+                )
+            }
+        }
+
+    private val mayaOrigin = SwapAssetTestFixture.zecAsset()
+
+    private val mayaDestination = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+
+    /** A Maya deposit to [VAULT], its quote stubbed with the details a Maya record keeps. */
+    private suspend fun mayaProposal(): SwapTransactionProposal {
+        val stubbed =
+            mockk<SwapQuote> {
+                every { provider } returns SwapProvider.MAYA
+                every { swapId } returns "swap-id"
+                every { trackingChainId } returns "zcash"
+                every { slippage } returns BigDecimal("2")
+                every { deadline } returns DEADLINE
+                every { affiliateFee } returns BigDecimal("0.001")
+                every { originAsset } returns mayaOrigin
+                every { destinationAsset } returns mayaDestination
+                every { amountOutFormatted } returns BigDecimal("1.23")
+                every { amountInFormatted } returns BigDecimal("0.1")
+                every { amountInUsd } returns BigDecimal("3")
+                every { amountOutUsd } returns BigDecimal("2.9")
+                every { mode } returns SwapMode.EXACT_INPUT
+            }
+        val quote =
+            object : SwapQuote by stubbed {
+                override val destinationAddress: SwapAddress = DynamicSwapAddress("bc1qdestination")
+                override val refundAddress: SwapAddress = DynamicSwapAddress("u1refund")
+            }
+        val vault = WalletAddress.Transparent.new(VAULT)
+        return mockk {
+            every { this@mockk.quote } returns quote
+            every { destination } returns vault
+            every { totalFees } returns Zatoshi(1000)
+            every { totalFeesUsd } returns BigDecimal("0.5")
+        }
+    }
+
     private fun swapProposal(): SwapTransactionProposal =
         mockk {
             every { quote } returns
@@ -111,17 +207,20 @@ class SubmitKSProposalUseCaseTest {
         }
 
     /** Builds the use case with the off-thread submit scope pinned to the test scheduler. */
-    private fun TestScope.useCase(): Fixtures {
-        val fx = Fixtures()
+    private fun TestScope.useCase(
+        processSwapTransaction: ProcessSwapTransactionUseCase = mockk(relaxed = true)
+    ): Fixtures {
+        val fx = Fixtures(processSwapTransaction)
         fx.useCase.scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         return fx
     }
 
-    private class Fixtures {
+    private class Fixtures(
+        val processSwapTransaction: ProcessSwapTransactionUseCase
+    ) {
         val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
         val navigationRouter = mockk<NavigationRouter>(relaxed = true)
         val swapRepository = mockk<SwapRepository>(relaxed = true)
-        val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
         val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
@@ -135,3 +234,7 @@ class SubmitKSProposalUseCaseTest {
             )
     }
 }
+
+private const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+
+private val DEADLINE = Instant.fromEpochSeconds(1_800_000_000)

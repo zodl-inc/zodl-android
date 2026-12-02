@@ -25,7 +25,9 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,6 +109,34 @@ class SwapkitSwapDataSourceGatewayErrorTest {
             coEvery { swapkitApiProvider.requestQuote(any()) } throws error
 
             assertEquals(error, assertFailsWith<OhttpSwapkitErrorException> { requestQuote() })
+        }
+
+    /**
+     * A `200` whose body does not decode, as an HTML page, is rethrown as it is, never mapped to an error the user
+     * could act on, so the quote screen shows its generic copy; on `/v3/swap` it fails Maya's quote alone.
+     */
+    @Test
+    fun aSuccessAnswerThatDoesNotDecodeIsRethrownAsItIs() =
+        runBlocking<Unit> {
+            val undecodable = SerializationException("<html> is not JSON")
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws undecodable
+            assertEquals(undecodable.message, assertFailsWith<SerializationException> { requestQuote() }.message)
+
+            givenQuote()
+            coEvery { swapkitApiProvider.buildSwap(any()) } throws undecodable
+            assertEquals(undecodable.message, assertFailsWith<SerializationException> { requestQuote() }.message)
+        }
+
+    /** A cancelled quote is cancelled, whether `/v3/quote` or `/v3/swap` was running: never a provider's failure. */
+    @Test
+    fun aCancellationPropagatesInsteadOfFailingTheProvider() =
+        runBlocking<Unit> {
+            coEvery { swapkitApiProvider.requestQuote(any()) } throws CancellationException("left the form")
+            assertFailsWith<CancellationException> { requestQuote() }
+
+            givenQuote()
+            coEvery { swapkitApiProvider.buildSwap(any()) } throws CancellationException("left the form")
+            assertFailsWith<CancellationException> { requestQuote() }
         }
 
     /** A quote is an explicit user request, so its SwapKit calls run inside an OHTTP health operation. */

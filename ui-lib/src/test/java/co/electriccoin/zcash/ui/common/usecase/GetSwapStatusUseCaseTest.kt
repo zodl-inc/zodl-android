@@ -278,6 +278,25 @@ class GetSwapStatusUseCaseTest {
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
         }
 
+    /** The session's check of an expired swap saves only a real outcome: no status without one is ever saved. */
+    @Test
+    fun aRecheckSavesNoStatusWithoutAnOutcome() =
+        runTest {
+            SwapStatus.entries.filterNot { it.hasOutcome }.forEach { answered ->
+                val metadataRepository = mockk<MetadataRepository>(relaxed = true)
+                val swapRepository =
+                    mockk<SwapRepository> {
+                        coEvery { checkSwapStatus(any()) } returns swapStatusResult(swapStatus = answered)
+                    }
+
+                assertNull(GetSwapStatusUseCase(metadataRepository, swapRepository).recheckExpired(expiredMayaSwap()))
+
+                verify(exactly = 0) {
+                    metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any())
+                }
+            }
+        }
+
     /**
      * Two pollers of one swap: while the detail screen polls a pending swap, the activity list saves its outcome.
      * The detail screen's next lookup starts from the saved outcome, so an answer without one (an unindexed hash)

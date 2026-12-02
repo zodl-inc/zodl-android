@@ -429,6 +429,31 @@ class ProposalDataSourceTest {
         }
 
     /**
+     * A swap flow builds NEAR's single-send deposit or Maya's two-output one, as the fallback picks, and both are held
+     * to the one size bound of the account's signer, so falling back never proposes a deposit the signer cannot take.
+     */
+    @Test
+    fun theNearAndTheMayaDepositOfOneFlowAreHeldToOneBound() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val uri = memoNoteRequest()
+            val nearBound = slot<TransactionSizeBound>()
+            val mayaBound = slot<TransactionSizeBound>()
+            coEvery { synchronizer.proposeTransfer(any(), any(), any(), any(), capture(nearBound)) } returns mockk()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, capture(mayaBound)) } returns
+                proposalPaying(Zatoshi(AMOUNT))
+            val dataSource = dataSource(synchronizer)
+
+            dataSource.createExactInputProposal(account, send(), mockk())
+            dataSource.createExactInputMemoNoteProposal(account, uri, mockk())
+
+            assertEquals(bound, nearBound.captured)
+            assertEquals(nearBound.captured, mayaBound.captured)
+            coVerify(exactly = 2) { signerCapabilities.forAccount(account) }
+        }
+
+    /**
      * The SDK's proposal must pay exactly what the request asks, the vault's value plus the zero-valued memo note,
      * or it is refused like a ZIP-321 send that does not pay its shown amount.
      */
