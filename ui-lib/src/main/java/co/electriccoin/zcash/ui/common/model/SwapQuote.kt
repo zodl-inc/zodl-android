@@ -64,3 +64,11 @@ interface SwapQuote {
 
     fun getTotalFeesZatoshi(proposal: Proposal?): Zatoshi
 }
+
+/**
+ * The order of the best quote first: the higher "You get" (received) amount, and on a tie NEAR's quote. The quote
+ * preselection picks the first quote in this order and the quote sheet's comparison lists the quotes in it, so the
+ * preselected quote is always the top row.
+ */
+internal val BEST_SWAP_QUOTE_FIRST: Comparator<SwapQuote> =
+    compareByDescending<SwapQuote> { it.amountOutFormatted }.thenBy { it.provider != SwapProvider.NEAR }

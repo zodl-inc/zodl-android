@@ -13,6 +13,8 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
+import co.electriccoin.zcash.ui.common.repository.selectSwapQuote
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -22,6 +24,7 @@ import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -120,6 +123,28 @@ class SwapQuoteVMMapperTest {
             listOf(SwapProvider.NEAR, SwapProvider.MAYA),
             comparisonOrder(selected = maya, quotes = listOf(maya, near))
         )
+    }
+
+    @Test
+    fun thePreselectedQuoteIsTheTopComparisonRowOnATieWhateverTheSourceOrder() {
+        val near = FakeSwapQuote(destinationAsset, SwapMode.EXACT_INPUT, amountOutFormatted = BigDecimal("99.0"))
+        val maya =
+            FakeSwapQuote(
+                destinationAsset,
+                SwapMode.EXACT_INPUT,
+                provider = SwapProvider.MAYA,
+                amountOutFormatted = BigDecimal("99.00")
+            )
+
+        listOf(listOf(near, maya), listOf(maya, near)).forEach { quotes ->
+            val preselected =
+                assertIs<SwapQuoteData.Success>(
+                    selectSwapQuote(quotes.map { SwapQuoteData.Success(it) }, selected = null)
+                ).quote
+
+            assertEquals(SwapProvider.NEAR, preselected.provider)
+            assertEquals(preselected.provider, comparisonOrder(selected = preselected, quotes = quotes).first())
+        }
     }
 
     private fun comparisonOrder(selected: SwapQuote, quotes: List<SwapQuote>): List<SwapProvider> =

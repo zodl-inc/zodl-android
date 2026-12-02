@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.datasource.SwapAddressRejectedException
 import co.electriccoin.zcash.ui.common.datasource.SwapDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteTimeoutException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.model.BEST_SWAP_QUOTE_FIRST
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
@@ -186,7 +187,7 @@ class SwapAssetsUnavailableException : Exception("Swap assets are unavailable")
 /**
  * The quote [quotes] settle to: `null` without a request, [SwapQuoteData.Loading] while any result still is —
  * never a winner while a sibling provider is loading — and otherwise the user's [selected] provider when it offered
- * a quote, else the higher "You get" (received) amount.
+ * a quote, else the first in [BEST_SWAP_QUOTE_FIRST] order: the higher "You get" (received) amount, NEAR's on a tie.
  *
  * A [GiftCardAddressNotAllowedException] wins over every success: the address is rejected as such, so another
  * provider's quote for it must never be selected. Without a success, a quote rejected as a
@@ -213,7 +214,7 @@ private fun selectSettledSwapQuote(quotes: List<SwapQuoteData>, selected: SwapPr
 
         successes.isNotEmpty() -> {
             selected?.let { provider -> successes.firstOrNull { it.quote.provider == provider } }
-                ?: successes.maxByOrNull { it.quote.amountOutFormatted }
+                ?: successes.minWithOrNull(compareBy(BEST_SWAP_QUOTE_FIRST) { it.quote })
         }
 
         else -> {

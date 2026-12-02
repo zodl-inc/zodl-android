@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.swap.quote
 import cash.z.ecc.android.sdk.ext.convertZecToZatoshi
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.model.BEST_SWAP_QUOTE_FIRST
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
@@ -171,8 +172,9 @@ internal class SwapQuoteVMMapper {
         )
 
     /**
-     * The comparison tabs, with one row per provider that returned a quote, the best "You get" first and NEAR first
-     * on a tie; null for a single quote. The order ignores the selection, so a tap never moves the rows.
+     * The comparison tabs, with one row per provider that returned a quote in [BEST_SWAP_QUOTE_FIRST] order, the one
+     * the preselection picks first; null for a single quote. The order ignores the selection, so a tap never moves the
+     * rows.
      */
     private fun createComparison(
         quotes: List<SwapQuote>,
@@ -194,7 +196,7 @@ internal class SwapQuoteVMMapper {
         selectedProvider: SwapProvider,
         onSelectProvider: (SwapProvider) -> Unit
     ): List<SwapProviderQuoteState> =
-        quotes.sortedWith(BEST_QUOTE_FIRST).map { quote ->
+        quotes.sortedWith(BEST_SWAP_QUOTE_FIRST).map { quote ->
             SwapProviderQuoteState(
                 provider = quote.provider,
                 icon = quote.provider.icon(),
@@ -217,7 +219,3 @@ internal class SwapQuoteVMMapper {
             SwapProvider.FLASHNET -> stringRes(R.string.swapAndPay_providerFlashnet)
         }
 }
-
-/** The higher "You get" first; on a tie NEAR first, as the preselection prefers it. */
-private val BEST_QUOTE_FIRST: Comparator<SwapQuote> =
-    compareByDescending<SwapQuote> { it.amountOutFormatted }.thenBy { it.provider != SwapProvider.NEAR }
