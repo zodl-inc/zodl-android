@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.viewmodel
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
@@ -152,19 +153,58 @@ class SharedPaymentViewModelTest {
         }
 
     @Test
-    fun sharedTextDoesNotStayInTheIntent() {
-        val intent = textIntent("payment")
+    fun sharedTextDoesNotStayInTheIntent() =
+        runTest {
+            val intent =
+                textIntent("payment").apply {
+                    putExtra(Intent.EXTRA_HTML_TEXT, "<b>payment</b>")
+                    clipData = ClipData.newHtmlText(null, "payment", "<b>payment</b>")
+                }
+            vm.accept(intent)
+
+            assertNull(intent.getStringExtra(Intent.EXTRA_TEXT))
+            assertNull(intent.getStringExtra(Intent.EXTRA_HTML_TEXT))
+            assertNull(intent.clipData)
+            startCollecting()
+            runCurrent()
+            coVerify(exactly = 1) { handleSharedPayment("payment") }
+        }
+
+    @Test
+    fun plainTextClipDataDoesNotStayInTheIntent() {
+        val intent =
+            textIntent("payment").apply {
+                clipData = ClipData.newPlainText(null, "payment")
+            }
         vm.accept(intent)
 
+        assertNull(intent.clipData)
         assertNull(intent.getStringExtra(Intent.EXTRA_TEXT))
     }
 
     @Test
+    fun imageIsStillHandledAfterClearingClipData() =
+        runTest {
+            val intent =
+                imageIntent().apply {
+                    clipData = ClipData.newRawUri(null, image)
+                }
+            vm.accept(intent)
+
+            assertNull(intent.clipData)
+            startCollecting()
+            runCurrent()
+            coVerify(exactly = 1) { handleSharedPayment(image) }
+        }
+
+    @Test
     fun textOfAnIntentThatIsNotAShareIsKept() {
         val intent = textIntent("replay").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        intent.clipData = ClipData.newPlainText(null, "replay")
         vm.accept(intent)
 
         assertEquals("replay", intent.getStringExtra(Intent.EXTRA_TEXT))
+        assertEquals("replay", intent.clipData?.getItemAt(0)?.text)
     }
 
     private fun TestScope.startCollecting() {
