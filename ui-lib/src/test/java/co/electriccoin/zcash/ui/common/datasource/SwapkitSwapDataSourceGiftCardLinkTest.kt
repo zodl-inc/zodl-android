@@ -73,8 +73,6 @@ class SwapkitSwapDataSourceGiftCardLinkTest {
         pairs = mapOf(SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = destination)),
         slippage = BigDecimal("2"),
     )
-
-    private companion object {
-        const val ORDINARY_ADDRESS = "u1ordinaryrefundaddress"
-    }
 }
+
+private const val ORDINARY_ADDRESS = "u1ordinaryrefundaddress"

@@ -22,7 +22,7 @@ data class SwapkitTokensResponseDto(
 @JsonIgnoreUnknownKeys
 @Serializable
 data class SwapkitTokenDto(
-    @SerialName("chain") val chain: String,
+    @SerialName("chain") val chain: String? = null,
     @SerialName("chainId") val chainId: String? = null,
     @SerialName("ticker") val ticker: String? = null,
     @SerialName("identifier") val identifier: String,
@@ -89,12 +89,13 @@ data class SwapkitRouteDto(
     @SerialName("providers") val providers: List<String> = emptyList(),
     @SerialName("sellAsset") val sellAsset: String,
     @SerialName("buyAsset") val buyAsset: String,
+    /** Optional like every amount here: `/v3/swap`'s own amount, when present, is used ahead of it. */
     @SerialName("sellAmount")
     @Serializable(LenientBigDecimalSerializer::class)
-    val sellAmount: BigDecimal,
+    val sellAmount: BigDecimal? = null,
     @SerialName("expectedBuyAmount")
     @Serializable(LenientBigDecimalSerializer::class)
-    val expectedBuyAmount: BigDecimal,
+    val expectedBuyAmount: BigDecimal? = null,
     @SerialName("expectedBuyAmountMaxSlippage")
     @Serializable(LenientBigDecimalSerializer::class)
     val expectedBuyAmountMaxSlippage: BigDecimal? = null,

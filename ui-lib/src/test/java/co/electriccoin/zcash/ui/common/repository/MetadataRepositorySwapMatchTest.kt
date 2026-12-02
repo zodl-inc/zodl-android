@@ -206,8 +206,6 @@ class MetadataRepositorySwapMatchTest {
             amountOutFormatted = BigDecimal.ONE,
             depositTxId = depositTxId,
         )
-
-    private companion object {
-        const val MAYA_VAULT = "u1mayavault"
-    }
 }
+
+private const val MAYA_VAULT = "u1mayavault"

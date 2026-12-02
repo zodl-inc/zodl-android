@@ -175,7 +175,7 @@ class SwapkitSwapDataSourceDepositTest {
             sellAsset = "ZEC.ZEC",
             buyAsset = "BTC.BTC",
             sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.0073"),
+            expectedBuyAmount = BigDecimal("0.00724"),
             expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
         )
 
@@ -205,14 +205,18 @@ class SwapkitSwapDataSourceDepositTest {
             assetId = assetId,
             decimals = 8,
         )
-
-    private companion object {
-        const val MAYA_VAULT = "t1mayavault"
-        const val MAYA_UA = "u1mayamemo"
-        const val REFUND = "u1refund"
-        const val DESTINATION = "bc1qdestination"
-        const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-        const val EXPIRATION = 1_800_000_000L
-        const val MAX_MEMO_BYTES = 512
-    }
 }
+
+private const val MAYA_VAULT = "t1mayavault"
+
+private const val MAYA_UA = "u1mayamemo"
+
+private const val REFUND = "u1refund"
+
+private const val DESTINATION = "bc1qdestination"
+
+private const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+
+private const val EXPIRATION = 1_800_000_000L
+
+private const val MAX_MEMO_BYTES = 512

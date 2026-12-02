@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTokenDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
+import co.electriccoin.zcash.ui.common.model.swapkit.ZEC_DECIMALS
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.OhttpSwapkitErrorException
 import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
@@ -43,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.MathContext
+import java.math.RoundingMode
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -190,7 +192,7 @@ class SwapkitSwapDataSource(
             blockchain = blockchainProvider.getBlockchain(chainTicker),
             usdPrice = price,
             assetId = dto.identifier,
-            decimals = dto.decimals,
+            decimals = if (dto.identifier.equals(ZEC_ASSET_ID, ignoreCase = true)) ZEC_DECIMALS else dto.decimals,
         )
     }
 
@@ -296,7 +298,7 @@ class SwapkitSwapDataSource(
                     SwapkitQuoteRequestDto(
                         sellAsset = pair.originAsset.assetId,
                         buyAsset = pair.destinationAsset.assetId,
-                        sellAmount = request.amount.toPlainString(),
+                        sellAmount = request.amount.toZatoshiPrecision().toPlainString(),
                         slippage = request.slippage.toDouble(),
                         providers = quoteProviders,
                         sourceAddress = request.refundAddress,
@@ -363,7 +365,7 @@ class SwapkitSwapDataSource(
                 request = request
             )
         } catch (e: SwapQuoteMismatchException) {
-            throw e.withQuoteContext(depositAddress = swapResponse.swapId, provider = config.provider.value)
+            throw e.withQuoteContext(depositAddress = swapResponse.boundedSwapId, provider = config.provider.value)
         }
     }
 
@@ -408,6 +410,13 @@ class SwapkitSwapDataSource(
         return DepositTarget(vaultAddress = vaultAddress, memoAddress = memoAddress, memo = memo)
     }
 
+    /**
+     * The quote of [route] and [swapResponse], built only from amounts that pass every check: the slippage floor is
+     * positive and the memo guard accepts it, the amount sold is the requested amount at ZEC's precision (see
+     * [requireRequestedSellAmount]), the expected amount is positive and the floor is within the requested slippage
+     * of it (see [requireSwapkitFloorWithinSlippage]). An amount that is missing or not positive makes the quote
+     * unusable, so it is dropped like a quote without a route rather than reported as a mismatch.
+     */
     private suspend fun buildQuote(
         config: SwapkitProviderConfig,
         route: SwapkitRouteDto,
@@ -419,9 +428,10 @@ class SwapkitSwapDataSource(
         val originAsset = pair.originAsset
         val destinationAsset = pair.destinationAsset
         val minAmountOutFormatted =
-            swapResponse.expectedBuyAmountMaxSlippage
-                ?: route.expectedBuyAmountMaxSlippage
-                ?: throw SwapQuoteUnusableException("no slippage floor")
+            requirePositive(
+                swapResponse.expectedBuyAmountMaxSlippage ?: route.expectedBuyAmountMaxSlippage,
+                "slippage floor"
+            )
         requireSwapkitMemoMatchesRequest(
             memo = depositTarget.memo,
             config = config,
@@ -431,6 +441,19 @@ class SwapkitSwapDataSource(
             minAmountOutFormatted = minAmountOutFormatted,
             catalogAssetIds = catalogAssetIdsFor(config, depositTarget.memo, destinationAsset.assetId)
         )
+        val amountInFormatted =
+            requireRequestedSellAmount(
+                quoted = requirePositive(swapResponse.sellAmount ?: route.sellAmount, "sell amount"),
+                requested = request.amount
+            )
+        val amountOutFormatted =
+            requirePositive(swapResponse.expectedBuyAmount ?: route.expectedBuyAmount, "expected buy amount")
+        requireSwapkitFloorWithinSlippage(
+            minAmountOutFormatted = minAmountOutFormatted,
+            amountOutFormatted = amountOutFormatted,
+            slippage = request.slippage,
+            decimals = destinationAsset.decimals
+        )
 
         val metaPrices =
             (swapResponse.meta ?: route.meta)
@@ -438,13 +461,14 @@ class SwapkitSwapDataSource(
                 ?.mapNotNull { asset -> asset.price?.let { asset.asset.uppercase() to it } }
                 ?.toMap()
                 .orEmpty()
-        val originUsdPrice = metaPrices[originAsset.assetId.uppercase()] ?: originAsset.usdPrice ?: BigDecimal.ZERO
+        val originUsdPrice =
+            (metaPrices[originAsset.assetId.uppercase()] ?: originAsset.usdPrice)?.takeIf { it.signum() > 0 }
         val destinationUsdPrice =
             metaPrices[destinationAsset.assetId.uppercase()] ?: destinationAsset.usdPrice ?: BigDecimal.ZERO
         val prices =
             metaPrices +
-                mapOf(
-                    originAsset.assetId.uppercase() to originUsdPrice,
+                listOfNotNull(
+                    originUsdPrice?.let { originAsset.assetId.uppercase() to it },
                     destinationAsset.assetId.uppercase() to destinationUsdPrice
                 )
         val fees = swapResponse.fees ?: route.fees
@@ -462,17 +486,33 @@ class SwapkitSwapDataSource(
             depositAddress = addressResolver.requireTransparentAddress(depositTarget.vaultAddress),
             destinationAddress = addressResolver.destinationAddress(request.destinationAddress, originAsset),
             refundAddress = addressResolver.refundAddress(request.refundAddress, originAsset),
-            amountInFormatted = swapResponse.sellAmount ?: route.sellAmount,
-            amountOutFormatted = swapResponse.expectedBuyAmount ?: route.expectedBuyAmount,
+            amountInFormatted = amountInFormatted,
+            amountOutFormatted = amountOutFormatted,
             slippage = request.slippage,
             timestamp = now,
             deadline = deadlineFrom(swapResponse.expiration) ?: (now + DEFAULT_QUOTE_TTL_MINUTES.minutes),
             depositMemo = depositTarget.memo,
             depositMemoAddress = addressResolver.requireUnifiedAddress(depositTarget.memoAddress),
-            swapId = swapResponse.swapId,
+            swapId = swapResponse.boundedSwapId,
             trackingChainId = config.trackChainId,
             minAmountOutFormatted = minAmountOutFormatted,
         )
+    }
+
+    /**
+     * The amount sold, [requested] at ZEC's precision, once the [quoted] amount is that same amount: the quote must
+     * sell exactly what was asked for, so an amount differing at ZEC's precision is rejected as a
+     * [SwapQuoteMismatchType.REQUESTED_AMOUNT] mismatch.
+     */
+    private fun requireRequestedSellAmount(quoted: BigDecimal, requested: BigDecimal): BigDecimal {
+        val requestedAmount = requirePositive(requested.toZatoshiPrecision(), "requested sell amount")
+        if (quoted.toZatoshiPrecision().compareTo(requestedAmount) != 0) {
+            throw SwapQuoteMismatchException.Rejected(
+                type = SwapQuoteMismatchType.REQUESTED_AMOUNT,
+                message = "Swap quote sells $quoted instead of the requested $requestedAmount"
+            )
+        }
+        return requestedAmount
     }
 
     /**
@@ -516,11 +556,12 @@ class SwapkitSwapDataSource(
      * prices, so the slippage, the deadline and the fees always come from [swapMetadata]; the USD value received is
      * the saved quote-time value scaled to the amount actually received, and the USD values fall back to the loaded
      * asset prices only on a record saved without them. Both assets are resolved by the identifiers the record
-     * saved, by ticker and chain on a record saved without them. The fees are the swap's total fees saved at
-     * submit, the network fee and every itemised provider fee the review screen showed, else the affiliate fee of
-     * a record saved without them.
+     * saved, by ticker and chain on a record saved without them, and an asset [supportedTokens] does not hold is
+     * built from the record (see [savedAsset]), so the status never depends on the provider still listing it. The
+     * fees are the swap's total fees saved at submit, the network fee and every itemised provider fee the review
+     * screen showed, else the affiliate fee of a record saved without them.
      */
-    @Throws(OhttpSwapkitErrorException::class, AssetNotFoundException::class)
+    @Throws(OhttpSwapkitErrorException::class)
     suspend fun checkSwapStatus(
         swapMetadata: TransactionSwapMetadata,
         supportedTokens: List<SwapAsset>
@@ -534,15 +575,16 @@ class SwapkitSwapDataSource(
                     chainId = swapMetadata.chainId ?: config.trackChainId
                 )
             )
-        val destinationAsset = supportedTokens.requireAsset(swapMetadata.destinationAssetId, swapMetadata.destination)
+        val destinationAsset =
+            supportedTokens.resolveAsset(config, swapMetadata.destinationAssetId, swapMetadata.destination)
         val deadline = swapMetadata.statusDeadline()
         val swap =
             response
                 ?.describedSwap(destinationAsset.assetId)
                 ?.takeUnless { it.isRegressionOf(swapMetadata.status, deadline) }
         val originAsset =
-            swap?.fromAsset?.let { supportedTokens.requireAsset(it) }
-                ?: supportedTokens.requireAsset(swapMetadata.originAssetId, swapMetadata.origin)
+            swap?.fromAsset?.let { supportedTokens.findAsset(it) }
+                ?: supportedTokens.resolveAsset(config, swapMetadata.originAssetId, swapMetadata.origin)
         val status = swap?.let { mapStatus(it.status, deadline) } ?: unreportedStatus(swapMetadata.status, deadline)
         val isRefunded = status == SwapStatus.REFUNDED
         val amountIn = swap?.depositedAmount ?: swapMetadata.amountInFormatted
@@ -590,18 +632,42 @@ class SwapkitSwapDataSource(
             null
         }
 
-    private fun List<SwapAsset>.requireAsset(assetId: String): SwapAsset =
-        find { it.assetId.equals(assetId, ignoreCase = true) } ?: throw AssetNotFoundException(assetId)
+    private fun List<SwapAsset>.findAsset(assetId: String): SwapAsset? =
+        find { it.assetId.equals(assetId, ignoreCase = true) }
 
     /**
      * The asset a swap record saved: by the provider's [assetId] when the record has one and the list holds it, as
      * two assets may share a ticker and a chain, else the first asset of the saved ticker and chain, which is all a
-     * record written before the identifiers were saved has.
+     * record written before the identifiers were saved has; null when the list holds neither.
      */
-    private fun List<SwapAsset>.requireAsset(assetId: String?, asset: SimpleSwapAsset): SwapAsset =
-        assetId?.let { id -> find { it.assetId.equals(id, ignoreCase = true) } }
+    private fun List<SwapAsset>.findAsset(assetId: String?, asset: SimpleSwapAsset): SwapAsset? =
+        assetId?.let { id -> findAsset(id) }
             ?: find { it.isSame(token = asset.tokenTicker, chain = asset.chainTicker) }
-            ?: throw AssetNotFoundException("${asset.chainTicker}.${asset.tokenTicker}")
+
+    /** The asset a swap record saved: the loaded one (see [findAsset]), else one built from the record. */
+    private fun List<SwapAsset>.resolveAsset(
+        config: SwapkitProviderConfig,
+        assetId: String?,
+        asset: SimpleSwapAsset
+    ): SwapAsset = findAsset(assetId, asset) ?: savedAsset(config, assetId, asset)
+
+    /**
+     * The asset a swap record saved, built from the record alone for an asset the loaded list does not hold (one the
+     * provider delisted, or any asset while the list cannot be loaded): the status is read from the record and
+     * `/track`, and the loaded list only adds the asset's price. It has no price, and its identifier is the saved
+     * one, else the saved `CHAIN.TICKER`. A status never scales an amount by an asset's decimals, so ZEC's stand in.
+     */
+    private fun savedAsset(config: SwapkitProviderConfig, assetId: String?, asset: SimpleSwapAsset): SwapAsset =
+        SwapkitSwapAsset(
+            provider = config.provider,
+            tokenTicker = asset.tokenTicker,
+            tokenName = asset.tokenName,
+            tokenIcon = asset.tokenIcon,
+            blockchain = asset.blockchain,
+            usdPrice = null,
+            assetId = assetId ?: "${asset.chainTicker}.${asset.tokenTicker}".uppercase(),
+            decimals = ZEC_DECIMALS,
+        )
 
     /**
      * The saved quote-time USD value of the amount received, scaled to [amountOut] by its ratio to the quoted
@@ -727,12 +793,17 @@ class SwapkitSwapDataSource(
         }
 
     /**
-     * The provider's "do not deposit after" time from `/v3/swap`, or null when absent so the caller falls back
-     * to the measured route lifetime. Epoch values above 1e12 are read as milliseconds, else as seconds.
+     * The provider's "do not deposit after" time from `/v3/swap`, or null when absent, not positive or beyond any
+     * epoch, so the caller falls back to the measured route lifetime. Epoch values above 1e12 are read as
+     * milliseconds, else as seconds.
      */
     @Suppress("MagicNumber")
     private fun deadlineFrom(expiration: BigDecimal?): Instant? {
-        val epoch = expiration?.toLong() ?: return null
+        val epoch =
+            expiration
+                ?.takeIf { it.signum() > 0 && it <= MAX_EPOCH }
+                ?.toLong()
+                ?: return null
         return if (epoch > 1_000_000_000_000L) Instant.fromEpochMilliseconds(epoch) else Instant.fromEpochSeconds(epoch)
     }
 
@@ -852,6 +923,59 @@ private const val DEFAULT_QUOTE_TTL_MINUTES = 75
  * mempool until it is mined or expires, and the provider observes it a few blocks later.
  */
 private const val UNSEEN_DEPOSIT_GRACE_MINUTES = 60
+
+/** SwapKit's identifier of ZEC, whose decimals are ZEC's own whatever `/tokens` reports. */
+private const val ZEC_ASSET_ID = "ZEC.ZEC"
+
+/** The latest `/v3/swap` expiration read as an epoch: anything above it cannot be one and is ignored. */
+private val MAX_EPOCH = BigDecimal.valueOf(Long.MAX_VALUE)
+
+/** The longest `swapId` kept: the id is persisted with the swap and shown to support. */
+private const val MAX_SWAP_ID_LENGTH = 256
+
+/** The provider's id of the swap, or null when it is longer than [MAX_SWAP_ID_LENGTH] and cannot be a real one. */
+private val SwapkitSwapResponseDto.boundedSwapId: String?
+    get() = swapId?.takeIf { it.length <= MAX_SWAP_ID_LENGTH }
+
+/** This ZEC amount at ZEC's precision, extra digits dropped, keeping a shorter scale as it is. */
+internal fun BigDecimal.toZatoshiPrecision(): BigDecimal =
+    if (scale() > ZEC_DECIMALS) setScale(ZEC_DECIMALS, RoundingMode.DOWN) else this
+
+/** [value] when it is above zero; otherwise the quote is unusable, as nothing safe can be built from it. */
+private fun requirePositive(value: BigDecimal?, name: String): BigDecimal =
+    value?.takeIf { it.signum() > 0 } ?: throw SwapQuoteUnusableException("the $name is not a positive number")
+
+/**
+ * Rejects a quote whose slippage floor [minAmountOutFormatted] lets the swap pay out less than [amountOutFormatted]
+ * less the requested [slippage] percent, as NEAR's `requireWithinSlippage` does. Both are compared in the buy asset's
+ * base units of [decimals], the bound rounded down, and the floor may sit one unit under it for the provider's own
+ * rounding.
+ *
+ * @throws SwapQuoteMismatchException.Rejected of [SwapQuoteMismatchType.SLIPPAGE_EXCEEDED] when the floor is lower.
+ */
+internal fun requireSwapkitFloorWithinSlippage(
+    minAmountOutFormatted: BigDecimal,
+    amountOutFormatted: BigDecimal,
+    slippage: BigDecimal,
+    decimals: Int,
+) {
+    val bound =
+        amountOutFormatted
+            .movePointRight(decimals)
+            .multiply(BigDecimal(HUNDRED_PERCENT) - slippage)
+            .divide(BigDecimal(HUNDRED_PERCENT), 0, RoundingMode.DOWN)
+    val floor = minAmountOutFormatted.movePointRight(decimals).setScale(0, RoundingMode.DOWN)
+    if (floor < bound - BigDecimal.ONE) {
+        throw SwapQuoteMismatchException.Rejected(
+            type = SwapQuoteMismatchType.SLIPPAGE_EXCEEDED,
+            message =
+                "Swap slippage floor $minAmountOutFormatted is below $amountOutFormatted less $slippage% " +
+                    "at $decimals decimals"
+        )
+    }
+}
+
+private const val HUNDRED_PERCENT = 100
 
 /** The assets one SwapKit-routed provider is asked to quote a swap between. */
 data class SwapkitQuotePair(

@@ -198,7 +198,7 @@ class SwapkitSwapDataSourceGatewayErrorTest {
             sellAsset = "ZEC.ZEC",
             buyAsset = "BTC.BTC",
             sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.0073"),
+            expectedBuyAmount = BigDecimal("0.00724"),
             expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
         )
 

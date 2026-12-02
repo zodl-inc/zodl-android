@@ -145,7 +145,7 @@ internal class SwapQuoteVMMapper {
         SwapQuoteInfoItem(
             description = stringRes(R.string.swapAndPay_totalAmount),
             title = stringResByDynamicCurrencyNumber(total, quote.originAsset.tokenTicker).withStyle(),
-            subtitle = stringResByDynamicCurrencyNumber(totalUsd, FiatCurrency.USD.symbol).withStyle()
+            subtitle = totalUsd?.let { stringResByDynamicCurrencyNumber(it, FiatCurrency.USD.symbol).withStyle() }
         )
 
     private fun SwapQuoteInternalState.createFromState(): SwapTokenAmountState =
@@ -153,7 +153,7 @@ internal class SwapQuoteVMMapper {
             bigIcon = quote.originAsset.swapQuoteTokenIcon(),
             smallIcon = quote.originAsset.swapQuoteChainIcon(isShielded = true),
             amount = stringResByDynamicNumber(quote.amountInFormatted),
-            fiatAmount = stringResByDynamicCurrencyNumber(quote.amountInUsd, FiatCurrency.USD.symbol),
+            fiatAmount = quote.amountInUsd?.let { stringResByDynamicCurrencyNumber(it, FiatCurrency.USD.symbol) },
             token = stringRes(quote.originAsset.tokenTicker),
             chain = quote.originAsset.chainName
         )

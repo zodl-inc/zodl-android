@@ -15,9 +15,14 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
@@ -34,6 +39,8 @@ import kotlin.test.assertTrue
 class UpdateSwapActivityMetadataUseCaseTest {
     private val account =
         mockk<WalletAccount> { every { sdkAccount } returns Account.new(AccountUuid.new(ByteArray(16))) }
+    private val otherAccount =
+        mockk<WalletAccount> { every { sdkAccount } returns Account.new(AccountUuid.new(ByteArray(16) { 1 })) }
     private val getSwapStatus =
         mockk<GetSwapStatusUseCase> {
             coEvery { this@mockk.invoke(any()) } returns
@@ -99,6 +106,42 @@ class UpdateSwapActivityMetadataUseCaseTest {
             coVerify(timeout = TIMEOUT_MS, exactly = 2) { getSwapStatus.recheckExpired(maya) }
         }
 
+    /**
+     * The session's check of an expired swap is used up only once it ran: a check the account switch cancelled is
+     * asked again once the account is back and the swap is displayed again, and then never again.
+     */
+    @Test
+    fun anExpiredCheckCancelledByAnAccountSwitchIsAskedAgain() =
+        runBlocking<Unit> {
+            val maya = expired(provider = "maya", depositTxId = "mayatx", expiredAgo = Duration.ofHours(1))
+            val firstCheckCancelled = CompletableDeferred<Unit>()
+            var checks = 0
+            coEvery { getSwapStatus.recheckExpired(maya) } coAnswers {
+                if (++checks == 1) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        firstCheckCancelled.complete(Unit)
+                    }
+                }
+                null
+            }
+            val selectedAccount = MutableStateFlow<WalletAccount?>(account)
+            val useCase = useCase(maya, selectedAccount = selectedAccount)
+
+            useCase(ActivityData.BySwap(maya))
+            coVerify(timeout = TIMEOUT_MS, exactly = 1) { getSwapStatus.recheckExpired(maya) }
+            selectedAccount.value = otherAccount
+            withTimeout(TIMEOUT_MS) { firstCheckCancelled.await() }
+            selectedAccount.value = account
+            useCase(ActivityData.BySwap(maya))
+
+            coVerify(timeout = TIMEOUT_MS, exactly = 2) { getSwapStatus.recheckExpired(maya) }
+            useCase(ActivityData.BySwap(maya))
+            delay(SETTLE_MS)
+            coVerify(exactly = 2) { getSwapStatus.recheckExpired(maya) }
+        }
+
     @Test
     fun anExpiredNearSwapIsNotCheckedAgain() =
         runBlocking<Unit> {
@@ -131,13 +174,17 @@ class UpdateSwapActivityMetadataUseCaseTest {
             coVerify(exactly = 0) { getSwapStatus.recheckExpired(any()) }
         }
 
-    private fun useCase(vararg swaps: TransactionSwapMetadata): UpdateSwapActivityMetadataUseCase {
+    private fun useCase(
+        vararg swaps: TransactionSwapMetadata,
+        selectedAccount: Flow<WalletAccount?> = flowOf(account),
+    ): UpdateSwapActivityMetadataUseCase {
         val metadataRepository =
             mockk<MetadataRepository>(relaxed = true) {
                 swaps.forEach { swap -> coEvery { getSwapMetadata(swap.swapKey) } returns swap }
             }
         return UpdateSwapActivityMetadataUseCase(
-            accountDataSource = mockk<AccountDataSource> { every { selectedAccount } returns flowOf(account) },
+            accountDataSource =
+                mockk<AccountDataSource> { every { this@mockk.selectedAccount } returns selectedAccount },
             metadataRepository = metadataRepository,
             getSwapStatus = getSwapStatus
         )
@@ -158,12 +205,11 @@ class UpdateSwapActivityMetadataUseCaseTest {
             depositTxId = depositTxId,
             deadline = Instant.now() - expiredAgo,
         )
-
-    private companion object {
-        const val TIMEOUT_MS = 5_000L
-        const val SETTLE_MS = 300L
-    }
 }
+
+private const val TIMEOUT_MS = 5_000L
+
+private const val SETTLE_MS = 300L
 
 private const val NANOS_PER_MS = 1_000_000L
 

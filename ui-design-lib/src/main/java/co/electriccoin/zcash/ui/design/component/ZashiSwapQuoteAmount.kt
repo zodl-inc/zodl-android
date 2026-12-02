@@ -103,13 +103,15 @@ private fun Layout(
                 fontWeight = FontWeight.Medium,
                 color = ZashiColors.Text.textPrimary,
             )
-            ShimmerableText(
-                text = state?.let { it.fiatAmount orHiddenString stringRes(R.string.general_hideBalancesMost) },
-                shimmerText = stringResByNumber(BigDecimal(".123")).getValue(),
-                style = ZashiTypography.textXxs,
-                fontWeight = FontWeight.Medium,
-                color = ZashiColors.Text.textTertiary,
-            )
+            if (state == null || state.fiatAmount != null) {
+                ShimmerableText(
+                    text = state?.fiatAmount?.let { it orHiddenString stringRes(R.string.general_hideBalancesMost) },
+                    shimmerText = stringResByNumber(BigDecimal(".123")).getValue(),
+                    style = ZashiTypography.textXxs,
+                    fontWeight = FontWeight.Medium,
+                    color = ZashiColors.Text.textTertiary,
+                )
+            }
         }
     }
 }
@@ -207,9 +209,10 @@ private fun Icon(state: SwapTokenAmountState) {
     }
 }
 
+/** @param fiatAmount the USD value of [amount], or null when its price is unknown, so none is shown. */
 data class SwapTokenAmountState(
     val amount: StringResource,
-    val fiatAmount: StringResource,
+    val fiatAmount: StringResource?,
     val token: StringResource,
     val chain: StringResource,
     val bigIcon: ImageResource,

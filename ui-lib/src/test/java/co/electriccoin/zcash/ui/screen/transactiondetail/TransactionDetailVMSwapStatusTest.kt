@@ -203,8 +203,6 @@ class TransactionDetailVMSwapStatusTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }
         return vm.state.value
     }
-
-    private companion object {
-        const val TX_ID = "deposittxid"
-    }
 }
+
+private const val TX_ID = "deposittxid"

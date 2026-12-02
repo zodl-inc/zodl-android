@@ -337,19 +337,33 @@ class SwapAggregatorRepositoryImplTest {
             assertNull(near.quoteFlow.value)
         }
 
-    /** Without a success, a rejected quote is reported ahead of any other error so the mismatch sheet shows. */
+    /**
+     * Without a success, a rejected quote is reported ahead of a generic error so the mismatch sheet shows, but never
+     * ahead of an error the user can act on, and a rejected gift card link ahead of both, as iOS orders them.
+     */
     @Test
-    fun aMismatchIsReportedAheadOfOtherErrors() =
+    fun aMismatchIsReportedAheadOfGenericErrorsButNeverHidesAnActionableOne() =
         runTest {
-            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
-            maya.quoteFlow.value =
+            val mismatch =
                 SwapQuoteData.Error(
                     SwapMode.EXACT_INPUT,
                     SwapQuoteMismatchException.Rejected(type = SwapQuoteMismatchType.REFUND_ADDRESS, message = "maya")
                 )
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            maya.quoteFlow.value = mismatch
 
-            val settled = assertIs<SwapQuoteData.Error>(aggregator.quote.first())
-            assertIs<SwapQuoteMismatchException>(settled.exception)
+            assertIs<SwapQuoteMismatchException>(assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception)
+
+            val nearMessage = nearError("Amount is too low for bridge, try at least 0.5")
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, nearMessage)
+
+            assertEquals(nearMessage, assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception)
+
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, GiftCardAddressNotAllowedException())
+
+            assertIs<GiftCardAddressNotAllowedException>(
+                assertIs<SwapQuoteData.Error>(aggregator.quote.first()).exception
+            )
         }
 
     /**
@@ -434,11 +448,11 @@ class SwapAggregatorRepositoryImplTest {
         }
 
     /**
-     * NEAR failing fast while SwapKit hangs: 15 s in, SwapKit is settled as a timeout and NEAR's error shows instead
-     * of waiting on SwapKit's own network timeout.
+     * NEAR failing fast while SwapKit is slow, with no quote yet: SwapKit is never cut at 15 s but awaited until it
+     * answers (or its own request times out), as iOS does, so its late quote still shows.
      */
     @Test
-    fun aSlowProviderTimesOutOnceAnotherFailedAndTheSettledErrorShows() =
+    fun aSlowSourceIsAwaitedWithoutAnySuccess() =
         runTest {
             val timed = timedAggregator()
             timed.requestExactInputQuote(
@@ -448,17 +462,16 @@ class SwapAggregatorRepositoryImplTest {
                 destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
                 slippage = BigDecimal("2")
             )
-            val nearError = IllegalStateException("near")
-            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, nearError)
-            advanceTimeBy(14.seconds)
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            advanceTimeBy(60.seconds)
             runCurrent()
+
+            assertEquals(0, maya.clearQuoteCallCount)
+            assertEquals(SwapQuoteData.Loading, maya.quoteFlow.value)
             assertEquals(SwapQuoteData.Loading, timed.quote.first())
 
-            advanceTimeBy(2.seconds)
-            runCurrent()
-
-            assertEquals(nearError, assertIs<SwapQuoteData.Error>(timed.quote.first()).exception)
-            assertEquals(1, maya.clearQuoteCallCount)
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.MAYA))
+            assertEquals(SwapProvider.MAYA, assertIs<SwapQuoteData.Success>(timed.quote.first()).quote.provider)
             timed.cancelScope()
         }
 
@@ -491,29 +504,65 @@ class SwapAggregatorRepositoryImplTest {
             timed.cancelScope()
         }
 
-    /** NEAR's actionable error is shown whatever order the sources are listed in, ahead of the timeout. */
+    /** A source's own error is shown ahead of the timeout a slow source was settled with, whatever their order. */
     @Test
-    fun theSettledErrorRanksAheadOfTheTimeoutOfTheSlowSource() =
+    fun aSourcesOwnErrorRanksAheadOfATimeout() {
+        val nearError = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+        val timeout = SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapQuoteTimeoutException())
+
+        assertEquals(nearError, selectSwapQuote(listOf(timeout, nearError), null))
+        assertEquals(nearError, selectSwapQuote(listOf(nearError, timeout), null))
+    }
+
+    /**
+     * Every round preselects its best quote again: a provider the user picked in one round is not carried into the
+     * next, which shows the best "You get" first like the comparison does.
+     */
+    @Test
+    fun aNewRoundPreselectsTheBestQuoteAgain() =
         runTest {
-            val timed =
-                SwapAggregatorRepositoryImpl(
-                    sources = listOf(maya, near),
-                    scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
-                )
+            val composite = CompositeSwapAsset(listOf(nearBtc, mayaBtc))
+            aggregator.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, composite, TWO)
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "10", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.MAYA))
+            aggregator.selectProvider(SwapProvider.MAYA)
+            assertEquals(SwapProvider.MAYA, assertIs<SwapQuoteData.Success>(aggregator.quote.first()).quote.provider)
+
+            aggregator.requestExactInputQuote(BigDecimal.ONE, "address", { "refund" }, composite, TWO)
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "10", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "5", provider = SwapProvider.MAYA))
+
+            assertEquals(SwapProvider.NEAR, assertIs<SwapQuoteData.Success>(aggregator.quote.first()).quote.provider)
+        }
+
+    /**
+     * A round started while a request is still being dispatched, here by a source clearing the quote as it is asked,
+     * is never timed out by the watcher of the request it interrupted: the watcher is bound to its own round.
+     */
+    @Test
+    fun aSlowSourceWatcherIsBoundToTheRoundItWasStartedFor() =
+        runTest {
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+            lateinit var timed: SwapAggregatorRepositoryImpl
+            val interrupting = InterruptingSource(maya) { timed.clearQuote() }
+            timed = SwapAggregatorRepositoryImpl(sources = listOf(near, interrupting), scope = scope)
+
             timed.requestExactInputQuote(
-                amount = BigDecimal.ONE,
-                address = "address",
-                refundAddress = { "refund" },
-                destinationAsset = CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
-                slippage = BigDecimal("2")
+                BigDecimal.ONE,
+                "address",
+                { "refund" },
+                CompositeSwapAsset(listOf(nearBtc, mayaBtc)),
+                TWO
             )
-            val nearError = IllegalStateException("near")
-            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, nearError)
+            assertEquals(1, maya.clearQuoteCallCount)
+            near.quoteFlow.value = SwapQuoteData.Success(quote(amountOutFormatted = "1", provider = SwapProvider.NEAR))
+            maya.quoteFlow.value = SwapQuoteData.Loading
             advanceTimeBy(16.seconds)
             runCurrent()
 
-            assertEquals(nearError, assertIs<SwapQuoteData.Error>(timed.quote.first()).exception)
-            timed.cancelScope()
+            assertEquals(1, maya.clearQuoteCallCount)
+            assertEquals(SwapQuoteData.Loading, maya.quoteFlow.value)
+            scope.cancel()
         }
 
     /**
@@ -780,10 +829,6 @@ class SwapAggregatorRepositoryImplTest {
 
     private val flashnetBtc = mayaBtc.copy(provider = SwapProvider.FLASHNET)
 
-    private companion object {
-        val TWO = BigDecimal("2")
-    }
-
     private fun quote(amountOutFormatted: String, provider: SwapProvider): SwapQuote =
         FakeSwapQuote(
             originAsset = SwapAssetTestFixture.zecAsset(),
@@ -798,6 +843,8 @@ class SwapAggregatorRepositoryImplTest {
             provider = provider
         )
 }
+
+private val TWO = BigDecimal("2")
 
 /**
  * A minimal, hand-written [SwapRepository] double of one quote source quoting [providers]: [quotesFlow] lets a test
@@ -912,6 +959,23 @@ private class SettlingSource(
             }
             emitAll(delegate.quote)
         }
+}
+
+/** [delegate] that runs [onRequest] once it was asked for an exact-input quote: a round started mid-dispatch. */
+private class InterruptingSource(
+    private val delegate: FakeSwapRepository,
+    private val onRequest: () -> Unit,
+) : SwapRepository by delegate {
+    override fun requestExactInputQuote(
+        amount: BigDecimal,
+        address: String,
+        refundAddress: SwapZecAddressSource,
+        destinationAsset: SwapAsset,
+        slippage: BigDecimal
+    ) {
+        delegate.requestExactInputQuote(amount, address, refundAddress, destinationAsset, slippage)
+        onRequest()
+    }
 }
 
 /** A view of [quotes] as one result: reading it gives the only entry, setting it replaces the list with it. */

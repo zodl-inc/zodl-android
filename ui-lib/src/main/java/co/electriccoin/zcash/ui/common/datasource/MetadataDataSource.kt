@@ -121,7 +121,10 @@ interface MetadataDataSource {
 
     /**
      * Updates the swap whose [SwapMetadataV3.swapKey] is [swapKey]. A [refundedAmountFormatted] is saved only with
-     * a [SwapStatus.REFUNDED] status, and a null one keeps the amount saved before.
+     * a [SwapStatus.REFUNDED] status, and a null one keeps the amount saved before. A swap saved with an outcome
+     * ([SwapStatus.hasOutcome]) is never moved back to a status without one: such an update keeps the saved record,
+     * its amounts included, as the check runs under the lock every update takes, so a lookup that read the record
+     * before another one saved the outcome cannot take it back.
      */
     suspend fun updateSwap(
         swapKey: String,
@@ -339,6 +342,7 @@ class MetadataDataSourceImpl(
                                 swapIds =
                                     metadata.swaps.swapIds
                                         .update(predicate = { it.swapKey == swapKey }) {
+                                            if (it.status?.hasOutcome == true && !status.hasOutcome) return@update it
                                             it.copy(
                                                 status = status,
                                                 amountOutFormatted = amountOutFormatted,

@@ -29,7 +29,7 @@ internal data class FakeSwapQuote(
     override val zecExchangeRate: BigDecimal = BigDecimal("30"),
     override val amountIn: BigDecimal = BigDecimal("1.5"),
     override val amountInFormatted: BigDecimal = BigDecimal("1.5"),
-    override val amountInUsd: BigDecimal = BigDecimal("100"),
+    override val amountInUsd: BigDecimal? = BigDecimal("100"),
     override val amountOut: BigDecimal = BigDecimal("99"),
     override val amountOutUsd: BigDecimal = BigDecimal("99"),
     override val amountOutFormatted: BigDecimal = BigDecimal("99"),
@@ -42,7 +42,7 @@ internal data class FakeSwapQuote(
 ) : SwapQuote {
     override fun getTotal(proposal: Proposal?): BigDecimal = amountIn
 
-    override fun getTotalUsd(proposal: Proposal?): BigDecimal = amountInUsd
+    override fun getTotalUsd(proposal: Proposal?): BigDecimal? = amountInUsd
 
     override fun getTotalFeesUsd(proposal: Proposal?): BigDecimal = affiliateFeeUsd
 

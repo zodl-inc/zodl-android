@@ -564,6 +564,52 @@ class SwapkitSwapDataSourceTrackTest {
             assertEquals(BigDecimal("3.1"), dataSource.checkSwapStatus(metadata, tokens).amountOutUsd)
         }
 
+    /** A destination the provider no longer lists still resolves: the asset is built from the saved record. */
+    @Test
+    fun aDelistedDestinationStillResolvesFromTheSavedRecord() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")))
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, listOf(zec, eth))
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals("BTC.BTC", status.destinationAsset.assetId)
+            assertNull(status.destinationAsset.usdPrice)
+            assertEquals(BigDecimal("0.0069"), status.amountOutFormatted)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** Without any loaded asset, as when the catalog cannot be loaded, both assets come from the saved record. */
+    @Test
+    fun withoutLoadedAssetsBothAssetsComeFromTheSavedRecord() =
+        runBlocking<Unit> {
+            givenTrack(Json.decodeFromString<SwapkitTrackResponseDto>(DEPOSIT_ONLY_RESPONSE))
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, emptyList())
+
+            assertEquals(SwapStatus.PENDING, status.status)
+            assertEquals("ZEC.ZEC", status.originAsset.assetId)
+            assertEquals("BTC.BTC", status.destinationAsset.assetId)
+            assertEquals(BigDecimal("3.25"), status.amountInUsd)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
+    /** A sell asset `/track` names that the catalog does not hold resolves to the saved origin. */
+    @Test
+    fun aTrackedSellAssetOutsideTheCatalogResolvesToTheSavedOrigin() =
+        runBlocking<Unit> {
+            givenTrack(completedSwapTo("BTC.BTC", toAmount = BigDecimal("0.0069")).copy(fromAsset = "ZEC.UNLISTED"))
+            val metadata = metadata()
+
+            val status = dataSource.checkSwapStatus(metadata, tokens)
+
+            assertEquals(SwapStatus.SUCCESS, status.status)
+            assertEquals(zec, status.originAsset)
+            requireStatusMatchesMetadata(status, metadata)
+        }
+
     private fun completedSwapTo(assetId: String, toAmount: BigDecimal) =
         SwapkitTrackResponseDto(
             type = SwapkitTrackType.SWAP,
@@ -638,38 +684,41 @@ class SwapkitSwapDataSourceTrackTest {
         assetId = assetId,
         decimals = 8,
     )
-
-    private companion object {
-        const val MAYA_UA = "u1mayavault"
-        const val DESTINATION = "bc1qdestination"
-        const val EXPIRATION = 1_800_000_000L
-        const val DEPOSIT_TX_ID = "9ff08d0a448cc"
-        const val USDC_A = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
-        const val USDC_B = "ETH.USDC-0X0000000000000000000000000000000000000BAD"
-
-        /** The shape of the real `/track` answer for a Maya deposit Maya had not observed yet. */
-        val DEPOSIT_ONLY_RESPONSE =
-            """
-            {
-              "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
-              "type": "native_send", "status": "completed", "trackingStatus": "completed",
-              "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
-              "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
-              "finalisedAt": 1792062897,
-              "meta": { "provider": "", "images": { "from": "", "to": "" } },
-              "payload": { "memo": "" },
-              "legs": [
-                {
-                  "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
-                  "type": "native_send", "status": "completed", "trackingStatus": "completed",
-                  "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
-                  "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
-                  "finalisedAt": 1792062897
-                }
-              ]
-            }
-            """.trimIndent()
-    }
 }
 
 private const val TRACK_URL = "https://swapkit.zodl.com/track"
+
+private const val MAYA_UA = "u1mayavault"
+
+private const val DESTINATION = "bc1qdestination"
+
+private const val EXPIRATION = 1_800_000_000L
+
+private const val DEPOSIT_TX_ID = "9ff08d0a448cc"
+
+private const val USDC_A = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+
+private const val USDC_B = "ETH.USDC-0X0000000000000000000000000000000000000BAD"
+
+/** The shape of the real `/track` answer for a Maya deposit Maya had not observed yet. */
+private val DEPOSIT_ONLY_RESPONSE =
+    """
+    {
+      "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
+      "type": "native_send", "status": "completed", "trackingStatus": "completed",
+      "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+      "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
+      "finalisedAt": 1792062897,
+      "meta": { "provider": "", "images": { "from": "", "to": "" } },
+      "payload": { "memo": "" },
+      "legs": [
+        {
+          "chainId": "zcash", "hash": "$DEPOSIT_TX_ID", "block": 3518578,
+          "type": "native_send", "status": "completed", "trackingStatus": "completed",
+          "fromAsset": "ZEC.ZEC", "fromAmount": "-1", "fromAddress": "",
+          "toAsset": "ZEC.ZEC", "toAmount": "-1", "toAddress": "",
+          "finalisedAt": 1792062897
+        }
+      ]
+    }
+    """.trimIndent()

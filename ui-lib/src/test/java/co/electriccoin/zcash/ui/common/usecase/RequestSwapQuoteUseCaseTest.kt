@@ -910,9 +910,8 @@ class RequestSwapQuoteUseCaseTest {
     private class TestException : Exception()
 
     // endregion
-
-    private companion object {
-        const val MAYA_UA = "u1mayavault"
-        const val MAYA_MEMO = "=:b:bc1qdest/deposit:714956/3/0:_/nc:15/0"
-    }
 }
+
+private const val MAYA_UA = "u1mayavault"
+
+private const val MAYA_MEMO = "=:b:bc1qdest/deposit:714956/3/0:_/nc:15/0"

@@ -50,7 +50,7 @@ class SwapSupportMapper {
             SwapStatus.EXPIRED -> {
                 ZashiMessageState(
                     title = stringRes(R.string.swapAndPay_expiredTitle),
-                    text = styledStringResource(expiredMessage(swap.metadata?.provider)),
+                    text = styledStringResource(expiredMessage(swap.metadata?.provider, quoteStatus)),
                     type = ZashiMessageState.Type.ERROR,
                 )
             }
@@ -117,17 +117,26 @@ class SwapSupportMapper {
     }
 
     /**
-     * NEAR quotes are valid for 24 hours. A provider with a memo deposit has no such window: its deposit was only
-     * not seen before the quote expired.
+     * NEAR quotes are valid for 24 hours. A provider with a memo deposit has no such window: its swap expires when its
+     * deposit was not seen before the quote expired, which [quoteStatus] tells by reporting no deposited amount, as
+     * iOS does; an expired swap whose deposit the provider did report gets NEAR's message.
      */
     @StringRes
-    private fun expiredMessage(provider: String?): Int =
+    private fun expiredMessage(provider: String?, quoteStatus: SwapQuoteStatus?): Int =
         when (provider?.let { SwapProvider.from(it) }) {
             SwapProvider.MAYA,
-            SwapProvider.FLASHNET -> R.string.swapAndPay_expiredMsg_unseenDeposit
+            SwapProvider.FLASHNET -> {
+                if (quoteStatus?.depositedAmountFormatted == null) {
+                    R.string.swapAndPay_expiredMsg_unseenDeposit
+                } else {
+                    R.string.swapAndPay_expiredMsg
+                }
+            }
 
             SwapProvider.NEAR,
-            null -> R.string.swapAndPay_expiredMsg
+            null -> {
+                R.string.swapAndPay_expiredMsg
+            }
         }
 
     private fun createIncompleteDepositMessage(

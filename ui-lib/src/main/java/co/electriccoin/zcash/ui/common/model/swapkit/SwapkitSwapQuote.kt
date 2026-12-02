@@ -24,8 +24,13 @@ import kotlin.time.Instant
  * USD amounts come from the quote-time prices. The provider takes its fees, the affiliate share included, from
  * the swap itself, so none of them is added to what the wallet sends: [providerFeesUsd] (every itemised fee)
  * and [affiliateFeeUsd] (the affiliate share of it) are shown in ZEC at [zecExchangeRate] next to the network
- * fee of the proposal.
+ * fee of the proposal. Without a known ZEC price, [amountInUsd], [zecExchangeRate] and [getTotalUsd] are null and
+ * the fees cannot be converted to ZEC.
  *
+ * [amountIn] is in zatoshi, [amountInFormatted] at ZEC's own [ZEC_DECIMALS], whatever decimals the provider's token
+ * list reports for ZEC.
+ *
+ * @param originUsdPrice the quote-time USD price of ZEC, or null when unknown.
  * @param providerFeesUsd the USD value of every itemised fee of the quote.
  * @param affiliateFeeUsd the USD value of the affiliate fees among them.
  * @param depositMemo the swap instruction memo the deposit's memo note carries.
@@ -36,7 +41,7 @@ import kotlin.time.Instant
  */
 @Suppress("LongParameterList")
 class SwapkitSwapQuote(
-    originUsdPrice: BigDecimal,
+    originUsdPrice: BigDecimal?,
     destinationUsdPrice: BigDecimal,
     val providerFeesUsd: BigDecimal,
     override val affiliateFeeUsd: BigDecimal,
@@ -65,13 +70,14 @@ class SwapkitSwapQuote(
 
     override val mode = SwapMode.EXACT_INPUT
 
-    override val amountIn: BigDecimal = amountInFormatted.movePointRight(originAsset.decimals)
-    override val amountInUsd: BigDecimal = amountInFormatted.multiply(originUsdPrice, MathContext.DECIMAL128)
+    override val amountIn: BigDecimal = amountInFormatted.movePointRight(ZEC_DECIMALS)
+    override val amountInUsd: BigDecimal? =
+        originUsdPrice?.takeIf { it.signum() > 0 }?.let { amountInFormatted.multiply(it, MathContext.DECIMAL128) }
 
     override val amountOut: BigDecimal = amountOutFormatted.movePointRight(destinationAsset.decimals)
     override val amountOutUsd: BigDecimal = amountOutFormatted.multiply(destinationUsdPrice, MathContext.DECIMAL128)
 
-    override val zecExchangeRate: BigDecimal = amountInUsd.divide(amountInFormatted, MathContext.DECIMAL128)
+    override val zecExchangeRate: BigDecimal? = amountInUsd?.divide(amountInFormatted, MathContext.DECIMAL128)
 
     override val affiliateFee: BigDecimal = affiliateFeeUsd.toZec()
 
@@ -82,7 +88,7 @@ class SwapkitSwapQuote(
 
     override fun getTotal(proposal: Proposal?) = amountInFormatted + (getZecFee(proposal) ?: BigDecimal.ZERO)
 
-    override fun getTotalUsd(proposal: Proposal?) = amountInUsd + getZecFeeUsd(proposal)
+    override fun getTotalUsd(proposal: Proposal?): BigDecimal? = amountInUsd?.let { it + getZecFeeUsd(proposal) }
 
     override fun getTotalFeesUsd(proposal: Proposal?) = providerFeesUsd + getZecFeeUsd(proposal)
 
@@ -90,10 +96,13 @@ class SwapkitSwapQuote(
         (proposal?.totalFeeRequired() ?: Zatoshi.ZERO) + providerFeesZatoshi
 
     private fun BigDecimal.toZec(): BigDecimal =
-        if (zecExchangeRate.signum() > 0) divide(zecExchangeRate, MathContext.DECIMAL128) else BigDecimal.ZERO
+        zecExchangeRate?.let { divide(it, MathContext.DECIMAL128) } ?: BigDecimal.ZERO
 
     private fun getZecFee(proposal: Proposal?): BigDecimal? = proposal?.totalFeeRequired()?.convertZatoshiToZec()
 
     private fun getZecFeeUsd(proposal: Proposal?): BigDecimal =
-        zecExchangeRate.multiply(getZecFee(proposal) ?: BigDecimal.ZERO, MathContext.DECIMAL128)
+        zecExchangeRate?.multiply(getZecFee(proposal) ?: BigDecimal.ZERO, MathContext.DECIMAL128) ?: BigDecimal.ZERO
 }
+
+/** The decimals of ZEC: one ZEC is 10^8 zatoshi. */
+internal const val ZEC_DECIMALS = 8

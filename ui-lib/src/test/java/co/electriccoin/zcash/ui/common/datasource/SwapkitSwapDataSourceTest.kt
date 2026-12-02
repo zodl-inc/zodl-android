@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitErrorDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitFeeDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitMetaAssetDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitMetaDto
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteRequestDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitQuoteResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitRouteDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitShieldedMemoDto
@@ -50,7 +51,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toKotlinInstant
 
 /**
@@ -59,6 +62,7 @@ import kotlin.time.toKotlinInstant
  * targets themselves are covered by [SwapkitSwapDataSourceDepositTest]). Several routed providers are quoted by one
  * `/v3/quote`, one result per provider that answered with a route.
  */
+@Suppress("LargeClass")
 class SwapkitSwapDataSourceTest {
     private val swapkitApiProvider = mockk<SwapkitApiProvider>()
     private val walletSynchronizer =
@@ -298,7 +302,7 @@ class SwapkitSwapDataSourceTest {
                     listOf(
                         route(providers = listOf("MAYACHAIN_STREAMING")),
                         route(providers = listOf("SECOND"))
-                            .copy(routeId = "second-route", expectedBuyAmount = BigDecimal("0.0074")),
+                            .copy(routeId = "second-route", expectedBuyAmount = BigDecimal("0.0072")),
                     )
             )
 
@@ -308,7 +312,7 @@ class SwapkitSwapDataSourceTest {
             assertEquals(SwapProvider.MAYA, quotes.getValue(SwapProvider.MAYA).getOrThrow().provider)
             val second = quotes.getValue(SECOND_PROVIDER.provider).getOrThrow()
             assertEquals(SECOND_PROVIDER.provider, second.provider)
-            assertEquals(BigDecimal("0.0074"), second.amountOutFormatted)
+            assertEquals(BigDecimal("0.0072"), second.amountOutFormatted)
             coVerify(exactly = 1) {
                 swapkitApiProvider.requestQuote(match { it.providers == listOf("MAYACHAIN_STREAMING", "SECOND") })
             }
@@ -593,6 +597,216 @@ class SwapkitSwapDataSourceTest {
             assertEquals(DESTINATION, status.destinationAddress?.address)
         }
 
+    /**
+     * An amount entered in USD carries more digits than ZEC has: the request names it at ZEC's eight decimals,
+     * extra digits dropped, and the quote sells that amount, in zatoshi.
+     */
+    @Test
+    fun aSellAmountBeyondZecPrecisionIsRequestedAtEightDecimals() =
+        runBlocking<Unit> {
+            val requests = givenQuoteRecordingRequests(route().copy(sellAmount = BigDecimal("0.12345678")))
+
+            val quote = requestQuoteOf(BigDecimal("0.123456789987654321"))
+
+            assertEquals(listOf("0.12345678"), requests.map { it.sellAmount })
+            assertEquals(BigDecimal("0.12345678"), quote.amountInFormatted)
+            assertEquals(0, BigDecimal("12345678").compareTo(quote.amountIn))
+        }
+
+    /** Neither a large nor a tiny amount is ever requested in exponent notation. */
+    @Test
+    fun aSellAmountIsNeverRequestedInExponentNotation() =
+        runBlocking<Unit> {
+            val requests = givenQuoteRecordingRequests(route())
+
+            listOf("1E+3", "1E-8", "1.5E-7", "12345.678901234").map(::BigDecimal).forEach {
+                dataSource.requestQuotes(amount = it, pairs = mayaPair())
+            }
+
+            assertEquals(
+                listOf("1000", "0.00000001", "0.00000015", "12345.67890123"),
+                requests.map { it.sellAmount }
+            )
+        }
+
+    /** A quote selling another amount than the one requested is a mismatch, whether the route or the swap says so. */
+    @Test
+    fun aQuoteSellingAnotherAmountIsARequestedAmountMismatch() =
+        runBlocking<Unit> {
+            givenQuote(routes = listOf(route().copy(sellAmount = BigDecimal("0.2"))))
+            val byRoute = assertFailsWith<SwapQuoteMismatchException> { requestQuote() }
+            assertEquals(SwapQuoteMismatchType.REQUESTED_AMOUNT, byRoute.type)
+
+            givenQuote(swap = swapResponse().copy(sellAmount = BigDecimal("0.10000001")))
+            val bySwap = assertFailsWith<SwapQuoteMismatchException> { requestQuote() }
+            assertEquals(SwapQuoteMismatchType.REQUESTED_AMOUNT, bySwap.type)
+        }
+
+    /** A sell amount equal to the request at ZEC's eight decimals is the requested amount. */
+    @Test
+    fun aSellAmountEqualAtEightDecimalsIsAccepted() =
+        runBlocking<Unit> {
+            givenQuote(routes = listOf(route().copy(sellAmount = BigDecimal("0.100000001"))))
+
+            val quote = requestQuote()
+
+            assertEquals(BigDecimal("0.1"), quote.amountInFormatted)
+            assertEquals(0, BigDecimal("10000000").compareTo(quote.amountIn))
+        }
+
+    /** The zatoshi amount is ZEC's own, whatever decimals `/tokens` reports for ZEC. */
+    @Test
+    fun theZatoshiAmountIgnoresTheDecimalsTokensReportsForZec() =
+        runBlocking<Unit> {
+            givenQuote()
+            listOf(9, 7).forEach { decimals ->
+                val pair = SwapkitQuotePair(originAsset = zec.copy(decimals = decimals), destinationAsset = btc)
+                val quote =
+                    dataSource
+                        .requestQuotes(pairs = mapOf(SwapProvider.MAYA to pair))
+                        .getValue(SwapProvider.MAYA)
+                        .getOrThrow()
+
+                assertEquals(0, BigDecimal("10000000").compareTo(quote.amountIn), "decimals $decimals")
+            }
+        }
+
+    /** The ZEC asset of the catalog has ZEC's decimals, whatever `/tokens` reports for it. */
+    @Test
+    fun theCatalogZecAssetHasZecsDecimalsWhateverTokensReports() =
+        runBlocking<Unit> {
+            listOf(9, 7).forEach { decimals ->
+                val catalog = dataSource(listOf(SwapkitProviderConfig.MAYA))
+                coEvery { swapkitApiProvider.getSupportedTokens("MAYACHAIN") } returns
+                    SwapkitTokensResponseDto(
+                        tokens =
+                            listOf(
+                                SwapkitTokenDto(identifier = "ZEC.ZEC", decimals = decimals),
+                                SwapkitTokenDto(identifier = "BTC.BTC", decimals = 6),
+                            )
+                    )
+                coEvery { swapkitApiProvider.getPrices(any()) } returns emptyList()
+
+                val assets = catalog.getSupportedTokens(SwapProvider.MAYA).associateBy { it.assetId }
+
+                assertEquals(8, assets.getValue("ZEC.ZEC").decimals, "decimals $decimals")
+                assertEquals(6, assets.getValue("BTC.BTC").decimals)
+            }
+        }
+
+    /** A slippage floor far below the expected amount less the requested slippage is a mismatch, as for NEAR. */
+    @Test
+    fun aSlippageFloorBelowTheRequestedSlippageIsAMismatch() =
+        runBlocking<Unit> {
+            givenQuote(swap = swapResponse().copy(expectedBuyAmountMaxSlippage = BigDecimal("0.00001")))
+
+            val rejection = assertFailsWith<SwapQuoteMismatchException> { requestQuote() }
+
+            assertEquals(SwapQuoteMismatchType.SLIPPAGE_EXCEEDED, rejection.type)
+            assertEquals("maya", rejection.provider)
+        }
+
+    /** A floor of 1 for an expected 100 at 1% slippage is far below the bound of 99. */
+    @Test
+    fun aFloorOfOneForAnExpectedHundredAtOnePercentIsRejected() {
+        val rejection =
+            assertFailsWith<SwapQuoteMismatchException> {
+                requireSwapkitFloorWithinSlippage(BigDecimal.ONE, BigDecimal(100), BigDecimal.ONE, decimals = 8)
+            }
+        assertEquals(SwapQuoteMismatchType.SLIPPAGE_EXCEEDED, rejection.type)
+    }
+
+    /** The floor may sit at the bound or one base unit under it, never two. */
+    @Test
+    fun aFloorAtTheSlippageBoundOrOneUnitUnderIsAccepted() {
+        fun check(floor: String) =
+            requireSwapkitFloorWithinSlippage(BigDecimal(floor), BigDecimal(100), BigDecimal.ONE, decimals = 8)
+
+        check("99")
+        check("98.99999999")
+        assertFailsWith<SwapQuoteMismatchException> { check("98.99999998") }
+    }
+
+    /**
+     * A missing, zero or negative amount makes the quote unusable, never a mismatch: nothing safe can be built
+     * from it, so it is dropped like a quote without a route.
+     */
+    @Test
+    fun aNonPositiveOrMissingAmountMakesTheQuoteUnusable() =
+        runBlocking<Unit> {
+            listOf(
+                route().copy(expectedBuyAmountMaxSlippage = BigDecimal.ZERO),
+                route().copy(expectedBuyAmountMaxSlippage = BigDecimal("-1")),
+                route().copy(expectedBuyAmountMaxSlippage = null),
+                route().copy(expectedBuyAmount = BigDecimal.ZERO),
+                route().copy(expectedBuyAmount = null),
+                route().copy(sellAmount = BigDecimal("-0.1")),
+                route().copy(sellAmount = null),
+            ).forEach { route ->
+                givenQuote(routes = listOf(route))
+                assertFailsWith<SwapQuoteUnusableException>(route.toString()) { requestQuote() }
+            }
+        }
+
+    /** Amounts the route leaves out are read from `/v3/swap`, as iOS does. */
+    @Test
+    fun amountsTheRouteLeavesOutAreReadFromTheSwap() =
+        runBlocking<Unit> {
+            givenQuote(
+                routes = listOf(route().copy(sellAmount = null, expectedBuyAmount = null)),
+                swap = swapResponse().copy(sellAmount = BigDecimal("0.1"), expectedBuyAmount = BigDecimal("0.00725"))
+            )
+
+            val quote = requestQuote()
+
+            assertEquals(BigDecimal("0.1"), quote.amountInFormatted)
+            assertEquals(BigDecimal("0.00725"), quote.amountOutFormatted)
+        }
+
+    /** An expiration that is not a positive epoch falls back to the route lifetime; milliseconds are still read. */
+    @Test
+    fun anExpirationThatIsNotAPositiveEpochFallsBackToTheRouteLifetime() =
+        runBlocking<Unit> {
+            val fallback = now + 75.minutes
+            listOf(null, BigDecimal.ZERO, BigDecimal("-5"), BigDecimal("1E+30")).forEach { expiration ->
+                givenQuote(swap = swapResponse().copy(expiration = expiration))
+                assertEquals(fallback, requestQuote().deadline, "expiration $expiration")
+            }
+
+            givenQuote(swap = swapResponse().copy(expiration = BigDecimal(EXPIRATION * 1000)))
+            assertEquals(kotlin.time.Instant.fromEpochSeconds(EXPIRATION), requestQuote().deadline)
+        }
+
+    /** A `swapId` longer than any real one is not kept, so it is never persisted. */
+    @Test
+    fun anOverlongSwapIdIsNotKept() =
+        runBlocking<Unit> {
+            givenQuote(swap = swapResponse().copy(swapId = "s".repeat(256)))
+            assertEquals("s".repeat(256), requestQuote().swapId)
+
+            givenQuote(swap = swapResponse().copy(swapId = "s".repeat(257)))
+            assertNull(requestQuote().swapId)
+        }
+
+    /** Without any ZEC price the USD value of the amount sold is unknown rather than zero. */
+    @Test
+    fun anUnknownZecPriceLeavesTheUsdValueUnknown() =
+        runBlocking<Unit> {
+            val unpricedZec = zec.copy(usdPrice = null)
+            givenQuote(routes = listOf(route().copy(meta = null)))
+
+            val quote =
+                dataSource
+                    .requestQuotes(
+                        pairs = mapOf(SwapProvider.MAYA to SwapkitQuotePair(unpricedZec, destinationAsset = btc))
+                    ).getValue(SwapProvider.MAYA)
+                    .getOrThrow()
+
+            assertNull(quote.amountInUsd)
+            assertNull(quote.getTotalUsd(null))
+            assertNull(quote.zecExchangeRate)
+        }
+
     /** A deposit `/track` has not seen yet: `not_started` with blank assets and a zero amount. */
     private fun unseenDeposit() =
         SwapkitTrackResponseDto(status = SwapkitTrackStatus.NOT_STARTED, fromAsset = "", toAsset = "", toAmount = ZERO)
@@ -644,14 +858,34 @@ class SwapkitSwapDataSourceTest {
             ).getValue(SwapProvider.MAYA)
             .getOrThrow()
 
-    private suspend fun SwapkitSwapDataSource.requestQuotes(pairs: Map<SwapProvider, SwapkitQuotePair>) =
-        requestQuotes(
-            amount = BigDecimal("0.1"),
-            refundAddress = REFUND,
-            destinationAddress = DESTINATION,
-            pairs = pairs,
-            slippage = BigDecimal("2"),
-        )
+    private suspend fun SwapkitSwapDataSource.requestQuotes(
+        pairs: Map<SwapProvider, SwapkitQuotePair>,
+        amount: BigDecimal = BigDecimal("0.1"),
+    ) = requestQuotes(
+        amount = amount,
+        refundAddress = REFUND,
+        destinationAddress = DESTINATION,
+        pairs = pairs,
+        slippage = BigDecimal("2"),
+    )
+
+    /** Maya's quote of selling [amount]. */
+    private suspend fun requestQuoteOf(amount: BigDecimal) =
+        dataSource
+            .requestQuotes(amount = amount, pairs = mayaPair())
+            .getValue(SwapProvider.MAYA)
+            .getOrThrow()
+
+    private fun mayaPair() = mapOf(SwapProvider.MAYA to SwapkitQuotePair(originAsset = zec, destinationAsset = btc))
+
+    /** Answers every quote request with [route] and returns the requests sent, in order. */
+    private fun givenQuoteRecordingRequests(route: SwapkitRouteDto): List<SwapkitQuoteRequestDto> {
+        givenQuote(routes = listOf(route))
+        val requests = mutableListOf<SwapkitQuoteRequestDto>()
+        coEvery { swapkitApiProvider.requestQuote(capture(requests)) } returns
+            SwapkitQuoteResponseDto(routes = listOf(route))
+        return requests
+    }
 
     private fun bothProviders() =
         mapOf(
@@ -704,7 +938,7 @@ class SwapkitSwapDataSourceTest {
             sellAsset = "ZEC.ZEC",
             buyAsset = "BTC.BTC",
             sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.0073"),
+            expectedBuyAmount = BigDecimal("0.00724"),
             expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
             fees =
                 listOf(
@@ -751,31 +985,38 @@ class SwapkitSwapDataSourceTest {
             assetId = assetId,
             decimals = 8,
         )
-
-    private companion object {
-        const val MAYA_VAULT = "t1mayavault"
-        const val MAYA_UA = "u1mayamemo"
-        const val REFUND = "u1refund"
-        const val DESTINATION = "bc1qdestination"
-        const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-        const val EXPIRATION = 1_800_000_000L
-        const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
-        const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
-        const val USDC_MEMO = "=:$ETH_USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-        val ZERO: BigDecimal = BigDecimal.ZERO
-
-        /**
-         * A stand-in for a second SwapKit-routed provider, tagged with another app-side provider so its results can
-         * be told apart from Maya's; its memo rules are Maya's.
-         */
-        val SECOND_PROVIDER =
-            SwapkitProviderConfig.MAYA.copy(
-                provider = SwapProvider.NEAR,
-                tokensNamespace = "SECOND",
-                quoteProviders = listOf("SECOND"),
-                trackChainId = "second",
-            )
-    }
 }
 
 private const val QUOTE_URL = "https://swapkit.zodl.com/v3/quote"
+
+private const val MAYA_VAULT = "t1mayavault"
+
+private const val MAYA_UA = "u1mayamemo"
+
+private const val REFUND = "u1refund"
+
+private const val DESTINATION = "bc1qdestination"
+
+private const val MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+
+private const val EXPIRATION = 1_800_000_000L
+
+private const val BOTH_QUOTES_REACH_THE_CATALOG_MS = 100L
+
+private const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+
+private const val USDC_MEMO = "=:$ETH_USDC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+
+private val ZERO: BigDecimal = BigDecimal.ZERO
+
+/**
+ * A stand-in for a second SwapKit-routed provider, tagged with another app-side provider so its results can
+ * be told apart from Maya's; its memo rules are Maya's.
+ */
+private val SECOND_PROVIDER =
+    SwapkitProviderConfig.MAYA.copy(
+        provider = SwapProvider.NEAR,
+        tokensNamespace = "SECOND",
+        quoteProviders = listOf("SECOND"),
+        trackChainId = "second",
+    )

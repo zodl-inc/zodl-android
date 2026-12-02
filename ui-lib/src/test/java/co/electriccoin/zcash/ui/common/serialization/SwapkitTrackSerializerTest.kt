@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.serialization
 
+import co.electriccoin.zcash.ui.common.datasource.describedSwap
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackLegDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackResponseDto
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitTrackStatus
@@ -61,6 +62,15 @@ class SwapkitTrackSerializerTest {
         assertNull(status("null"))
         assertNull(type("\"\""))
         assertNull(status("\" \""))
+    }
+
+    /** An empty `fromAmount` decodes rather than failing the answer, which then describes only the deposit. */
+    @Test
+    fun anEmptyFromAmountDecodesAsADepositOnlyAnswer() {
+        val response = Json.decodeFromString<SwapkitTrackResponseDto>("""{"fromAmount": ""}""")
+
+        assertNull(response.fromAmount)
+        assertNull(response.describedSwap(destinationAssetId = "BTC.BTC"))
     }
 
     @Test

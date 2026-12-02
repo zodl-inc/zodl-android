@@ -287,7 +287,7 @@ class SwapkitSwapDataSourceFlashnetTest {
             sellAsset = "ZEC.ZEC",
             buyAsset = "BTC.BTC",
             sellAmount = BigDecimal("0.1"),
-            expectedBuyAmount = BigDecimal("0.0073"),
+            expectedBuyAmount = BigDecimal("0.00724"),
             expectedBuyAmountMaxSlippage = BigDecimal("0.00714956"),
         )
 
@@ -352,23 +352,36 @@ class SwapkitSwapDataSourceFlashnetTest {
         assetId = assetId,
         decimals = 8,
     )
-
-    private companion object {
-        val MAYA_AND_FLASHNET = listOf(SwapkitProviderConfig.MAYA, SwapkitProviderConfig.FLASHNET)
-        const val MAYA_PROVIDER = "MAYACHAIN_STREAMING"
-        const val FLASHNET_PROVIDER = "FLASHNET"
-        const val MAYA_ROUTE = "maya-route"
-        const val FLASHNET_ROUTE = "flashnet-route"
-        const val VAULT = "t1sharedvault"
-        const val MAYA_UA = "u1mayamemo"
-        const val FLASHNET_UA = "u1flashnetmemo"
-        const val REFUND = "u1refund"
-        const val DESTINATION = "bc1qdestination"
-        const val MAYA_MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-        const val FLASHNET_MEMO = "=:BTC.BTC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
-        const val FOREIGN_REFUND_MEMO = "=:BTC.BTC:$DESTINATION/u1attacker:714956/3/0:_/nc:15/0"
-        const val EXPIRATION = 1_800_000_000L
-        const val SOL_USDC = "SOL.USDC-EPJFWDD5AUFQSSQEM2QN1XZYBAPC8G4WEGGKZWYTDT1V"
-        const val SOL_FLUX = "SOL.FLUXx-FLUXmint111111111111111111111111111"
-    }
 }
+
+private val MAYA_AND_FLASHNET = listOf(SwapkitProviderConfig.MAYA, SwapkitProviderConfig.FLASHNET)
+
+private const val MAYA_PROVIDER = "MAYACHAIN_STREAMING"
+
+private const val FLASHNET_PROVIDER = "FLASHNET"
+
+private const val MAYA_ROUTE = "maya-route"
+
+private const val FLASHNET_ROUTE = "flashnet-route"
+
+private const val VAULT = "t1sharedvault"
+
+private const val MAYA_UA = "u1mayamemo"
+
+private const val FLASHNET_UA = "u1flashnetmemo"
+
+private const val REFUND = "u1refund"
+
+private const val DESTINATION = "bc1qdestination"
+
+private const val MAYA_MEMO = "=:b:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+
+private const val FLASHNET_MEMO = "=:BTC.BTC:$DESTINATION/$REFUND:714956/3/0:_/nc:15/0"
+
+private const val FOREIGN_REFUND_MEMO = "=:BTC.BTC:$DESTINATION/u1attacker:714956/3/0:_/nc:15/0"
+
+private const val EXPIRATION = 1_800_000_000L
+
+private const val SOL_USDC = "SOL.USDC-EPJFWDD5AUFQSSQEM2QN1XZYBAPC8G4WEGGKZWYTDT1V"
+
+private const val SOL_FLUX = "SOL.FLUXx-FLUXmint111111111111111111111111111"

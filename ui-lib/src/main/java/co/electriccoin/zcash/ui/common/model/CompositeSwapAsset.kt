@@ -80,20 +80,31 @@ val SwapAsset.swapIdentifier: String?
     get() = (this as? SwapkitSwapAsset)?.assetId?.uppercase()
 
 /**
- * The token contract this asset exposes, or null for a native asset or one whose id does not reveal it: the part of
- * a SwapKit identifier after `CHAIN.TICKER-`, or the EVM address an Omni-bridged NEAR asset id encodes
- * (`nep141:<chain>-0x<address>.omft.near`). Other NEAR ids (native tokens, hashed or other bridges' ids) expose no
- * contract, and NEAR's `/tokens` contract address is not read, so a NEAR asset without one is matched to a SwapKit
- * asset by (chain, token) alone, and only when that match is unambiguous. A composite exposes its sub-assets' one.
- * Compared ignoring case.
+ * The token contract this asset exposes, or null for a native asset or one that does not reveal it: the part of a
+ * SwapKit identifier after `CHAIN.TICKER-`, or for a NEAR asset the EVM address an Omni-bridged id encodes
+ * (`nep141:<chain>-0x<address>.omft.near`), else the contract address NEAR's `/tokens` lists for it. A NEAR asset
+ * with neither is matched to a SwapKit asset by (chain, token) alone, and only when that match is unambiguous. A
+ * composite exposes its sub-assets' one. Compared ignoring case.
  */
 val SwapAsset.swapContract: String?
     get() =
         when (this) {
-            is CompositeSwapAsset -> assets.firstNotNullOfOrNull { it.swapContract }
-            is SwapkitSwapAsset -> assetId.substringAfter('.', "").substringAfter('-', "").ifEmpty { null }
-            is NearSwapAsset -> NEAR_OMFT_EVM_ASSET_ID.matchEntire(assetId)?.groupValues?.get(1)
-            else -> null
+            is CompositeSwapAsset -> {
+                assets.firstNotNullOfOrNull { it.swapContract }
+            }
+
+            is SwapkitSwapAsset -> {
+                assetId.substringAfter('.', "").substringAfter('-', "").ifEmpty { null }
+            }
+
+            is NearSwapAsset -> {
+                NEAR_OMFT_EVM_ASSET_ID.matchEntire(assetId)?.groupValues?.get(1)
+                    ?: contractAddress?.takeIf { it.isNotBlank() }
+            }
+
+            else -> {
+                null
+            }
         }
 
 private val NEAR_OMFT_EVM_ASSET_ID = Regex("nep141:[a-z0-9]+-(0x[0-9a-f]{40})\\.omft\\.near", RegexOption.IGNORE_CASE)

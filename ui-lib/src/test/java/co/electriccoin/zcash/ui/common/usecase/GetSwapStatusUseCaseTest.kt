@@ -15,7 +15,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import java.math.BigDecimal
 import java.time.Instant
 import kotlin.test.Test
@@ -23,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * [GetSwapStatusUseCase.invoke] emits the first non-loading [SwapQuoteStatusData]: it looks up the
@@ -273,6 +276,45 @@ class GetSwapStatusUseCaseTest {
             assertNull(useCase.recheckExpired(expiredMayaSwap()))
 
             verify(exactly = 0) { metadataRepository.updateSwap(any(), any(), any(), any(), any(), any(), any()) }
+        }
+
+    /**
+     * Two pollers of one swap: while the detail screen polls a pending swap, the activity list saves its outcome.
+     * The detail screen's next lookup starts from the saved outcome, so an answer without one (an unindexed hash)
+     * keeps it instead of polling the swap as pending again.
+     */
+    @Test
+    fun theNextLookupStartsFromAnOutcomeAnotherPollerSaved() =
+        runTest {
+            val pending = nearSwap(SwapStatus.PENDING)
+            val completed = nearSwap(SwapStatus.SUCCESS)
+            val metadataRepository =
+                mockk<MetadataRepository>(relaxed = true) {
+                    coEvery { getSwapMetadata("deposit") } returnsMany listOf(pending, completed)
+                }
+            val swapRepository =
+                mockk<SwapRepository> {
+                    every { providers } returns SwapProvider.entries
+                    coEvery { checkSwapStatus(pending) } returns swapStatusResult(swapStatus = SwapStatus.PENDING)
+                    coEvery { checkSwapStatus(completed) } returns swapStatusResult(swapStatus = SwapStatus.SUCCESS)
+                }
+
+            val result =
+                withTimeout(10.minutes) {
+                    GetSwapStatusUseCase(metadataRepository, swapRepository)
+                        .observe("deposit")
+                        .first { it.swapStatus == SwapStatus.SUCCESS }
+                }
+
+            assertEquals(SwapStatus.SUCCESS, result.swapStatus)
+            coVerify(exactly = 1) { swapRepository.checkSwapStatus(completed) }
+        }
+
+    private fun nearSwap(swapStatus: SwapStatus): TransactionSwapMetadata =
+        mockk {
+            every { swapKey } returns "deposit"
+            every { provider } returns "near"
+            every { status } returns swapStatus
         }
 
     private fun expiredMayaSwap(): TransactionSwapMetadata =

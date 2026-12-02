@@ -569,13 +569,14 @@ class CreateSwapProposalUseCaseTest {
             proposal = mockk<Proposal>(relaxed = true),
             quote = quote,
         )
-
-    private companion object {
-        const val MEMO_NOTE_AMOUNT = 200_000L
-        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
-        const val MAYA_UA =
-            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
-                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
-        const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
-    }
 }
+
+private const val MEMO_NOTE_AMOUNT = 200_000L
+
+private const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+
+private const val MAYA_UA =
+    "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
+        "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+
+private const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"

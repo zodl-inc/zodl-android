@@ -29,7 +29,8 @@ import kotlin.time.Duration.Companion.seconds
  * failed lookup. A swap polled with a backoff ([isStatusPolledWithBackoff], every SwapKit-routed provider) is polled
  * every [POLL_INTERVAL_SECONDS] or its [backedOffStatusPollInterval], whichever is longer, and a failed lookup shows
  * its error and is retried after [statusErrorRetryDelay] instead of ending the polling; the next success clears the
- * error.
+ * error. The swap's metadata is read again before every further lookup, so a lookup builds on what another check
+ * saved in the meantime, such as an outcome the activity list's polling saved, and never takes it back.
  *
  * A swap of a provider no active source serves ([isTracked] false), such as a record left by a provider that is
  * switched off, is never polled: its saved metadata is emitted with its saved status as
@@ -98,10 +99,11 @@ class GetSwapStatusUseCase(
 
                 val isBackedOff = expectedMetadata.isStatusPolledWithBackoff
                 var consecutiveErrors = 0
+                var currentMetadata: TransactionSwapMetadata = expectedMetadata
                 while (true) {
                     try {
-                        val result = swapRepository.checkSwapStatus(expectedMetadata)
-                        save(expectedMetadata, result)
+                        val result = swapRepository.checkSwapStatus(currentMetadata)
+                        save(currentMetadata, result)
                         data.update {
                             it.copy(
                                 status = result,
@@ -127,6 +129,7 @@ class GetSwapStatusUseCase(
                             POLL_INTERVAL_SECONDS.seconds
                         }
                     )
+                    currentMetadata = metadataRepository.getSwapMetadata(swapKey) ?: currentMetadata
                 }
             }
 

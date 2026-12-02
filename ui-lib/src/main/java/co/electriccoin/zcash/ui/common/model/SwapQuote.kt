@@ -13,11 +13,15 @@ interface SwapQuote {
     val refundAddress: SwapAddress
     val provider: SwapProvider
     val mode: SwapMode
-    val zecExchangeRate: BigDecimal
+
+    /** The USD price of one ZEC at quote time, or null when the provider's quote has no ZEC price. */
+    val zecExchangeRate: BigDecimal?
 
     val amountIn: BigDecimal
     val amountInFormatted: BigDecimal
-    val amountInUsd: BigDecimal
+
+    /** The USD value of [amountInFormatted], or null when no ZEC price is known; never shown as zero. */
+    val amountInUsd: BigDecimal?
 
     val amountOut: BigDecimal
     val amountOutUsd: BigDecimal
@@ -58,7 +62,8 @@ interface SwapQuote {
 
     fun getTotal(proposal: Proposal?): BigDecimal
 
-    fun getTotalUsd(proposal: Proposal?): BigDecimal
+    /** The USD value of [getTotal], or null when no ZEC price is known. */
+    fun getTotalUsd(proposal: Proposal?): BigDecimal?
 
     fun getTotalFeesUsd(proposal: Proposal?): BigDecimal
 

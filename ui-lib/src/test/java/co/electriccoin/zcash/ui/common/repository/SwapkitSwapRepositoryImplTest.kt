@@ -273,6 +273,27 @@ class SwapkitSwapRepositoryImplTest {
             assertEquals(status, repository.checkSwapStatus(swap))
         }
 
+    /** A catalog that cannot be loaded never fails a status lookup: the status is checked without its assets. */
+    @Test
+    fun aCatalogThatCannotLoadStillChecksTheStatus() =
+        runTest {
+            coEvery { dataSource.getSupportedTokens(SECOND) } throws IllegalStateException("catalog")
+            val swap =
+                mockk<TransactionSwapMetadata> {
+                    every { provider } returns SECOND.value
+                    every { origin } returns SwapAssetTestFixture.zecSimpleAsset()
+                    every { destination } returns SwapAssetTestFixture.simpleAsset()
+                }
+            val status =
+                mockk<SwapQuoteStatus> {
+                    every { originAsset } returns secondZec
+                    every { destinationAsset } returns secondBtc
+                }
+            coEvery { dataSource.checkSwapStatus(swap, emptyList()) } returns status
+
+            assertEquals(status, repository.checkSwapStatus(swap))
+        }
+
     /** Flashnet's catalog failing never hides Maya's live catalog behind an error. */
     @Test
     fun aFailedFlashnetCatalogNeverHidesMayas() =
@@ -405,11 +426,11 @@ class SwapkitSwapRepositoryImplTest {
         assetId = assetId,
         decimals = 8,
     )
-
-    private companion object {
-        /** The stand-in for a second SwapKit-routed provider. */
-        val SECOND = SwapProvider.NEAR
-        const val REFUND = "u1refund"
-        const val DESTINATION = "bc1qdestination"
-    }
 }
+
+/** The stand-in for a second SwapKit-routed provider. */
+private val SECOND = SwapProvider.NEAR
+
+private const val REFUND = "u1refund"
+
+private const val DESTINATION = "bc1qdestination"

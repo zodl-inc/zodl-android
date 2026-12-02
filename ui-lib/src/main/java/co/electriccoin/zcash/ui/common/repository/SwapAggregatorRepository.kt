@@ -40,9 +40,10 @@ import kotlin.time.Duration.Companion.seconds
  * (chain, ticker) where an identifier is not exposed (see [mergeGroup]) — are merged into a single
  * [CompositeSwapAsset]; a quote request goes to every source with a provider whose sub-asset the composite has, each
  * source resolving its own ZEC address; [quotes] concatenates the sources' results, one per provider that answered,
- * the better "You get" across all of them is auto-selected and [selectProvider] lets the UI override it. A source
- * still loading [SLOW_PROVIDER_TIMEOUT_SECONDS] into a round, once another source offered a quote, is settled as a
- * [SwapQuoteTimeoutException] so it cannot hold the offered quote back. Submission, status and support requests of
+ * the better "You get" across all of them is auto-selected in every round and [selectProvider] lets the UI override
+ * it for that round. A source still loading [SLOW_PROVIDER_TIMEOUT_SECONDS] into a round, once another source offered
+ * a quote, is settled as a [SwapQuoteTimeoutException] so it cannot hold the offered quote back; without a quote
+ * every source is awaited until it answers or its own request times out. Submission, status and support requests of
  * a swap go to the source that owns its provider. See `docs/SwapKit Spec (Maya DEX).md`.
  *
  * Only NEAR swaps into ZEC and quotes exact-output payments; every other provider sells ZEC with an exact
@@ -203,7 +204,7 @@ class SwapAggregatorRepositoryImpl(
         if (requested.isEmpty()) {
             roundError.update { SwapQuoteData.Error(SwapMode.EXACT_INPUT, SwapPairUnsupportedException()) }
         } else {
-            watchSlowSources(SwapMode.EXACT_INPUT, requested)
+            watchSlowSources(round, SwapMode.EXACT_INPUT, requested)
         }
         showRound(round)
     }
@@ -287,19 +288,17 @@ class SwapAggregatorRepositoryImpl(
         }
 
     /**
-     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and either one of the [requested] sources offered a quote or
-     * NEAR's source settled with an error, settles each one still loading as a [SwapQuoteTimeoutException] and
-     * cancels its request: neither a quote nor NEAR's error waits on a hung source. Another source's error alone
-     * never cuts NEAR short, so a slow NEAR quote still arrives as it did without the other sources, and the watcher
-     * ends once no source is loading. The timeout is applied only while the round it was started for is still
-     * current, and only to a source still loading when re-read after the trigger: the combined snapshot can lag a
-     * source that settled in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken
-     * right after it.
+     * Once [SLOW_PROVIDER_TIMEOUT_SECONDS] has passed and one of the [requested] sources offered a quote, settles each
+     * one still loading as a [SwapQuoteTimeoutException] and cancels its request, so the offered quote never waits on
+     * a hung source. Without a quote nothing is cut short, as iOS does: an error, NEAR's included, waits for the
+     * other sources until each answers or its own request times out, as it may still be the one to offer a quote.
+     * The watcher ends once no source is loading. The timeout is applied only while [watchedRound] is still current,
+     * and only to a source still loading when re-read after the trigger: the combined snapshot can lag a source that
+     * settled in the meantime, and [roundLock] cannot be held across that suspending read, so it is taken right after
+     * it.
      */
-    private fun watchSlowSources(mode: SwapMode, requested: List<Int>) {
+    private fun watchSlowSources(watchedRound: Long, mode: SwapMode, requested: List<Int>) {
         if (requested.size < 2) return
-        val watchedRound = round
-        val nearPosition = requested.indexOfFirst { index -> SwapProvider.NEAR in sources[index].providers }
         slowSourceJob =
             scope.launch {
                 delay(SLOW_PROVIDER_TIMEOUT_SECONDS.seconds)
@@ -307,7 +306,6 @@ class SwapAggregatorRepositoryImpl(
                     combine(requested.map { index -> sources[index].quote }) { it.toList() }
                         .first { results ->
                             results.any { it is SwapQuoteData.Success } ||
-                                results.getOrNull(nearPosition) is SwapQuoteData.Error ||
                                 results.none { it == SwapQuoteData.Loading }
                         }
                 if (settled.none { it == SwapQuoteData.Loading }) return@launch

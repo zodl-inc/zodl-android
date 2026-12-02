@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import co.electriccoin.zcash.crash.android.GlobalCrashReporter
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.SwapPairUnsupportedException
 import co.electriccoin.zcash.ui.common.datasource.SwapRouteNotFoundException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
@@ -259,15 +260,25 @@ class SwapkitSwapRepositoryImpl(
     /** No-op: the provider detects the deposit on-chain; the transaction id is kept with the swap metadata. */
     override suspend fun submitDepositTransaction(txId: String, transactionProposal: SwapTransactionProposal) = Unit
 
+    /**
+     * The status of [swapMetadata], read from the saved record and `/track`. The provider's catalog only adds the
+     * assets' prices, so a catalog that cannot be loaded leaves the status without them instead of failing it.
+     */
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun checkSwapStatus(swapMetadata: TransactionSwapMetadata): SwapQuoteStatus {
         val provider = SwapProvider.from(swapMetadata.provider)
         val catalog =
             catalogs[provider] ?: throw IllegalArgumentException("$provider is not routed through SwapKit")
-        val result =
-            swapDataSource.checkSwapStatus(
-                swapMetadata = swapMetadata,
-                supportedTokens = catalog.supportedTokensForStatus()
-            )
+        val supportedTokens =
+            try {
+                catalog.supportedTokensForStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Twig.warn { "$provider assets are unavailable for a status lookup: ${e.javaClass.simpleName}" }
+                emptyList()
+            }
+        val result = swapDataSource.checkSwapStatus(swapMetadata = swapMetadata, supportedTokens = supportedTokens)
         requireStatusMatchesMetadata(result, swapMetadata)
         return result
     }

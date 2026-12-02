@@ -59,7 +59,7 @@ class KtorSwapkitApiProviderLiveTest {
                 response.routes
                     .first()
                     .expectedBuyAmount
-                    .signum() > 0,
+                    ?.signum() == 1,
                 "expectedBuyAmount must be positive"
             )
         }

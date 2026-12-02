@@ -552,6 +552,52 @@ class MetadataDataSourceTest {
             assertEquals(Instant.ofEpochSecond(5), updated.lastUpdated)
         }
 
+    /**
+     * Two pollers of one swap: one saves the swap's outcome, then the other, whose lookup read the record before,
+     * saves an answer without an outcome (an unindexed hash): the outcome and its amount are kept. A later outcome is
+     * still saved.
+     */
+    @Test
+    fun anUpdateWithoutAnOutcomeNeverReplacesASavedOutcome() =
+        runTest {
+            val written = slot<MetadataV3>()
+            every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+            every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+                if (written.isCaptured) {
+                    written.captured
+                } else {
+                    metadata(lastUpdated = 1, swapIds = listOf(swap("s1", "near", 5)))
+                }
+            }
+            every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+            val dataSource = dataSource()
+
+            suspend fun update(status: SwapStatus, amountOut: BigDecimal) =
+                dataSource.updateSwap(
+                    swapKey = "s1",
+                    amountOutFormatted = amountOut,
+                    status = status,
+                    mode = SwapMode.EXACT_INPUT,
+                    origin = swapAsset(),
+                    destination = swapAsset(),
+                    key = key
+                )
+
+            fun saved() =
+                written.captured.accountMetadata.swaps.swapIds
+                    .single()
+
+            update(SwapStatus.SUCCESS, BigDecimal.TEN)
+            update(SwapStatus.PENDING, BigDecimal.ONE)
+
+            assertEquals(SwapStatus.SUCCESS, saved().status)
+            assertEquals(BigDecimal.TEN, saved().amountOutFormatted)
+
+            update(SwapStatus.REFUNDED, BigDecimal.ONE)
+
+            assertEquals(SwapStatus.REFUNDED, saved().status)
+        }
+
     @Test
     fun aFailedUpdateWriteEmitsNothing() =
         runTest {

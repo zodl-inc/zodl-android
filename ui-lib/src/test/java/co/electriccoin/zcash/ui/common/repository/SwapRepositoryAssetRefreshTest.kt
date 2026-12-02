@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +52,23 @@ class SwapRepositoryAssetRefreshTest {
             assertEquals(2, calls)
             assertEquals(listOf(btc), repository.assets.value.data)
             assertNull(repository.assets.value.error)
+        }
+
+    /** An asset priced at zero in any scale, or below zero, cannot be quoted and is not offered. */
+    @Test
+    fun anAssetPricedAtZeroOrBelowIsNotOffered() =
+        runTest {
+            val zeroInAnotherScale = SwapAssetTestFixture.asset(tokenTicker = "eth", usdPrice = BigDecimal("0.0"))
+            val negative = SwapAssetTestFixture.asset(tokenTicker = "sol", usdPrice = BigDecimal("-1"))
+            val dataSource =
+                mockk<SwapDataSource> {
+                    coEvery { getSupportedTokens() } returns listOf(zec, btc, zeroInAnotherScale, negative)
+                }
+            val repository = repository(dataSource)
+
+            repository.requestRefreshAssetsOnce()
+
+            assertEquals(listOf(btc), repository.assets.value.data)
         }
 
     @Test

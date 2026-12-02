@@ -42,6 +42,17 @@ class SwapSupportMapperTest {
         )
     }
 
+    /** An expired Maya swap whose deposit the provider reported was seen, so it keeps the general copy, as on iOS. */
+    @Test
+    fun anExpiredMayaSwapWithAReportedDepositKeepsTheGeneralCopy() {
+        assertEquals(
+            R.string.swapAndPay_expiredMsg,
+            expiredMessage(
+                swap(metadata(provider = "maya", depositTxId = "mayatx"), depositedAmount = BigDecimal("0.1"))
+            )
+        )
+    }
+
     @Test
     fun anExpiredNearSwapKeepsTheValidityWindowCopy() {
         assertEquals(
@@ -61,12 +72,13 @@ class SwapSupportMapperTest {
         return (text as StyledStringResource.ByResource).resource
     }
 
-    private fun swap(metadata: TransactionSwapMetadata) =
+    private fun swap(metadata: TransactionSwapMetadata, depositedAmount: BigDecimal? = null) =
         SwapQuoteStatusData(
             status =
                 FakeSwapQuoteStatus(
                     status = SwapStatus.EXPIRED,
-                    depositAddress = DynamicSwapAddress(metadata.depositAddress)
+                    depositAddress = DynamicSwapAddress(metadata.depositAddress),
+                    depositedAmountFormatted = depositedAmount
                 ),
             isLoading = false,
             metadata = metadata

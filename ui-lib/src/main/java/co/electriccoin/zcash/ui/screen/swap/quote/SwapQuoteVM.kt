@@ -348,7 +348,7 @@ internal data class SwapQuoteInternalState(
     val isConfirmable: Boolean = quote.destinationAsset.isZCashAsset || (proposal != null && isProposalBuilt)
 
     val total: BigDecimal = quote.getTotal(proposal?.proposal)
-    val totalUsd: BigDecimal = quote.getTotalUsd(proposal?.proposal)
+    val totalUsd: BigDecimal? = quote.getTotalUsd(proposal?.proposal)
     val totalFees = quote.affiliateFee
     val totalFeesZatoshi: Zatoshi = quote.getTotalFeesZatoshi(proposal?.proposal)
     val totalFeesUsd: BigDecimal = quote.getTotalFeesUsd(proposal?.proposal)

@@ -153,11 +153,12 @@ class SwapTransactionProposalPaysTest {
         amount: Zatoshi = Zatoshi(0L),
         memo: String? = MEMO,
     ) = SwapDepositPayment(address = address, amount = amount, memo = memo)
-
-    private companion object {
-        const val AMOUNT = 200_000L
-        const val VAULT = "t1mayavault"
-        const val MAYA_UA = "u1mayamemo"
-        const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
-    }
 }
+
+private const val AMOUNT = 200_000L
+
+private const val VAULT = "t1mayavault"
+
+private const val MAYA_UA = "u1mayamemo"
+
+private const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"

@@ -46,8 +46,8 @@ internal fun parseSwapkitSwapMemo(memo: String): SwapkitSwapMemo? {
  * [catalogAssetIds] are the identifiers of every asset the provider lists, which decide whether a memo naming a
  * token without its contract still names exactly one asset.
  *
- * @throws SwapQuoteUnusableException when the memo cannot be parsed, or the provider's memo amount precision is
- * unconfirmed.
+ * @throws SwapQuoteUnusableException when the memo cannot be parsed, the provider's memo amount precision is
+ * unconfirmed, or [minAmountOutFormatted] is not positive.
  * @throws SwapQuoteMismatchException.Rejected when a field disagrees with the request.
  */
 @Suppress("ThrowsCount")
@@ -82,12 +82,13 @@ internal fun requireSwapkitMemoMatchesRequest(
     val memoAmountDecimals =
         config.memoAmountDecimals
             ?: throw SwapQuoteUnusableException("the memo amount units of ${config.provider} are unconfirmed")
+    if (minAmountOutFormatted.signum() <= 0) throw SwapQuoteUnusableException("the slippage floor is not positive")
     val floor =
         minAmountOutFormatted
             .movePointRight(memoAmountDecimals)
             .setScale(0, RoundingMode.DOWN)
             .subtract(BigDecimal.ONE)
-    if (minAmountOutFormatted.signum() <= 0 || parsed.minAmountOut < floor) {
+    if (parsed.minAmountOut < floor) {
         throw SwapQuoteMismatchException.Rejected(
             type = SwapQuoteMismatchType.SLIPPAGE_EXCEEDED,
             message = "Swap memo limit is below the quoted slippage floor"

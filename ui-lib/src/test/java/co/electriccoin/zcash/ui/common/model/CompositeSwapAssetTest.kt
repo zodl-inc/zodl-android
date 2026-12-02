@@ -88,6 +88,19 @@ class CompositeSwapAssetTest {
         assertNull(mayaBtc.swapContract)
     }
 
+    /** A NEAR id that encodes no contract falls back to the contract address NEAR lists; the encoded one wins. */
+    @Test
+    fun aNearAssetFallsBackToItsListedContractAddress() {
+        val listed = nearAsset("usdc", "arb", "nep141:arb-usdc.near").copy(contractAddress = "0xlisted")
+        val encoded =
+            nearAsset("usdc", "arb", "nep141:arb-0xaf88d065e77c8cc2239327c5edb3a432268e5831.omft.near")
+                .copy(contractAddress = "0xlisted")
+
+        assertEquals("0xlisted", listed.swapContract)
+        assertEquals("0xaf88d065e77c8cc2239327c5edb3a432268e5831", encoded.swapContract)
+        assertNull(listed.copy(contractAddress = " ").swapContract)
+    }
+
     @Test
     fun sharedMergeKeysAreTheKeysOfSeveralEntries() {
         val catalog =
@@ -147,9 +160,8 @@ class CompositeSwapAssetTest {
             assetId = assetId,
             decimals = 10,
         )
-
-    private companion object {
-        const val ARB_USDC = "ARB.USDC-0xaf88d065e77c8cc2239327c5edb3a432268e5831"
-        const val ARB_BRIDGED_USDC = "ARB.USDC-0xff970a61a04b1ca14834a43f5de4533ebddb5cc8"
-    }
 }
+
+private const val ARB_USDC = "ARB.USDC-0xaf88d065e77c8cc2239327c5edb3a432268e5831"
+
+private const val ARB_BRIDGED_USDC = "ARB.USDC-0xff970a61a04b1ca14834a43f5de4533ebddb5cc8"

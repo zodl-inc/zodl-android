@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -119,7 +118,7 @@ internal class SwapAssetCatalog(
         fun filterSwapAssets(assets: List<SwapAsset>) =
             assets.filterNot {
                 val usdPrice = it.usdPrice
-                it.isZCashAsset || usdPrice == null || usdPrice == BigDecimal.ZERO
+                it.isZCashAsset || usdPrice == null || usdPrice.signum() <= 0
             }
 
         mutableAssets.update { it.copy(isLoading = true, error = null) }

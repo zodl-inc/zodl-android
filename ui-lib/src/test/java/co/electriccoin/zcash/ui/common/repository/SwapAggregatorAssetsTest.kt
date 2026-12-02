@@ -269,6 +269,35 @@ class SwapAggregatorAssetsTest {
             )
         }
 
+    /**
+     * A NEAR asset whose id encodes no contract is matched by the contract address NEAR lists for it, as iOS does: it
+     * stays apart from a SwapKit asset of another contract and joins the one of its own.
+     */
+    @Test
+    fun aNearAssetIsMatchedByItsListedContractAddressWhenItsIdEncodesNone() =
+        runTest {
+            val nearUsdc =
+                nearAsset(tokenTicker = "usdc", chainTicker = "arb", assetId = "nep141:arb-usdc.near")
+                    .copy(contractAddress = ARB_USDC.substringAfter('-').lowercase())
+            val mayaBridgedUsdc = swapkitAsset(tokenTicker = "usdc", chainTicker = "arb", assetId = ARB_BRIDGED_USDC)
+            near.assets.value = SwapAssetsData(data = listOf(nearUsdc), zecAsset = nearZec())
+            maya.assets.value = SwapAssetsData(data = listOf(mayaBridgedUsdc), zecAsset = mayaZec)
+
+            val apart = aggregator.assets.first { it.data?.size == 2 && !it.isLoading }
+
+            assertEquals(
+                listOf(listOf<SwapAsset>(nearUsdc), listOf(mayaBridgedUsdc)),
+                apart.data?.map { (it as CompositeSwapAsset).assets }
+            )
+
+            val mayaUsdc = swapkitAsset(tokenTicker = "usdc", chainTicker = "arb", assetId = ARB_USDC)
+            maya.assets.value = SwapAssetsData(data = listOf(mayaUsdc), zecAsset = mayaZec)
+
+            val joined = aggregator.assets.first { it.data?.size == 1 && !it.isLoading }
+
+            assertEquals(listOf(listOf(nearUsdc, mayaUsdc)), joined.data?.map { (it as CompositeSwapAsset).assets })
+        }
+
     /** A NEAR asset without a contract in its id cannot pick between two SwapKit contracts, so all stay apart. */
     @Test
     fun aNearAssetWithoutAContractStaysApartFromSeveralSwapkitContracts() =
@@ -375,11 +404,12 @@ class SwapAggregatorAssetsTest {
             is SwapkitSwapAsset -> asset.copy(usdPrice = null)
             else -> error("Unexpected asset $asset")
         }
-
-    private companion object {
-        val THIRTY = BigDecimal("30")
-        const val ARB_USDC = "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831"
-        const val ARB_BRIDGED_USDC = "ARB.USDC-0XFF970A61A04B1CA14834A43F5DE4533EBDDB5CC8"
-        const val NEAR_ARB_USDC = "nep141:arb-0xaf88d065e77c8cc2239327c5edb3a432268e5831.omft.near"
-    }
 }
+
+private val THIRTY = BigDecimal("30")
+
+private const val ARB_USDC = "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831"
+
+private const val ARB_BRIDGED_USDC = "ARB.USDC-0XFF970A61A04B1CA14834A43F5DE4533EBDDB5CC8"
+
+private const val NEAR_ARB_USDC = "nep141:arb-0xaf88d065e77c8cc2239327c5edb3a432268e5831.omft.near"

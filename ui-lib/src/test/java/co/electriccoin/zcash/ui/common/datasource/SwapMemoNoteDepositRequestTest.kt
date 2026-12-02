@@ -123,17 +123,20 @@ class SwapMemoNoteDepositRequestTest {
         memo = memo,
         context = ParserContext.MAINNET
     )
-
-    private companion object {
-        const val MAX_MEMO_BYTES = 512
-        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
-        const val MAYA_UA =
-            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
-                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
-        const val SAPLING =
-            "zs1z7rejlpsa98s2rrrfkwmaxu53e4ue0ulcrw0h4x5g8jl04tak0d3mm47vdtahatqrlkngh9sly"
-        const val MEMO =
-            "=:ETH.USDC:0x52908400098527886E0F7030069857D2E4169EE7/u1refund:213858300/3/0:_/nc:15/0"
-        val AMOUNT = Zatoshi(200_000L)
-    }
 }
+
+private const val MAX_MEMO_BYTES = 512
+
+private const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+
+private const val MAYA_UA =
+    "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
+        "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+
+private const val SAPLING =
+    "zs1z7rejlpsa98s2rrrfkwmaxu53e4ue0ulcrw0h4x5g8jl04tak0d3mm47vdtahatqrlkngh9sly"
+
+private const val MEMO =
+    "=:ETH.USDC:0x52908400098527886E0F7030069857D2E4169EE7/u1refund:213858300/3/0:_/nc:15/0"
+
+private val AMOUNT = Zatoshi(200_000L)

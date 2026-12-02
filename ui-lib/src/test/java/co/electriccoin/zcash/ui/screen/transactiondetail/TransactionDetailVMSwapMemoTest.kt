@@ -181,9 +181,8 @@ class TransactionDetailVMSwapMemoTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }
         return assertIs<SendSwapState>(vm.state.value.info)
     }
-
-    private companion object {
-        const val TX_ID = "deposittxid"
-        const val MEMO = "=:b:bc1qrecipient/u1refund:714956/3/0"
-    }
 }
+
+private const val TX_ID = "deposittxid"
+
+private const val MEMO = "=:b:bc1qrecipient/u1refund:714956/3/0"

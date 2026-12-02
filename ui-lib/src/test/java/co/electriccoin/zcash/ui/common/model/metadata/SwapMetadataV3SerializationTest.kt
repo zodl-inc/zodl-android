@@ -138,22 +138,20 @@ class SwapMetadataV3SerializationTest {
         assertEquals("u1mayavault", swapMetadataKey("maya", "u1mayavault", null))
         assertEquals("t1neardeposit", swapMetadataKey("near", "t1neardeposit", "deposittxid"))
     }
-
-    private companion object {
-        val LEGACY_RECORD =
-            """
-            {
-              "depositAddress": "t1neardeposit",
-              "provider": "near",
-              "totalFees": 1000,
-              "totalUSDFees": "0.5",
-              "lastUpdated": 1700000000000,
-              "fromAsset": "zec.zec",
-              "toAsset": "btc.btc",
-              "exactInput": true,
-              "status": "PENDING",
-              "amountOutFormatted": "1.23"
-            }
-            """.trimIndent()
-    }
 }
+
+private val LEGACY_RECORD =
+    """
+    {
+      "depositAddress": "t1neardeposit",
+      "provider": "near",
+      "totalFees": 1000,
+      "totalUSDFees": "0.5",
+      "lastUpdated": 1700000000000,
+      "fromAsset": "zec.zec",
+      "toAsset": "btc.btc",
+      "exactInput": true,
+      "status": "PENDING",
+      "amountOutFormatted": "1.23"
+    }
+    """.trimIndent()

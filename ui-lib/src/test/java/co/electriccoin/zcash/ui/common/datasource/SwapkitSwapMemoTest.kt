@@ -122,6 +122,15 @@ class SwapkitSwapMemoTest {
         assertMismatch(SwapQuoteMismatchType.SLIPPAGE_EXCEEDED) { guard(memo = memo(minOut = "0")) }
     }
 
+    /** A slippage floor that is not positive makes the quote unusable rather than a slippage mismatch. */
+    @Test
+    fun aNonPositiveFloorIsUnusableNotAMismatch() {
+        assertFailsWith<SwapQuoteUnusableException> { guard(memo = memo(), minAmountOutFormatted = BigDecimal.ZERO) }
+        assertFailsWith<SwapQuoteUnusableException> {
+            guard(memo = memo(minOut = "0"), minAmountOutFormatted = BigDecimal("-1"))
+        }
+    }
+
     /** The floor 0.00714956 BTC is 714956 base units; one unit of rounding by the provider is tolerated. */
     @Test
     fun oneBaseUnitOfRoundingIsTolerated() {
@@ -210,24 +219,24 @@ class SwapkitSwapMemoTest {
         val rejection = assertFailsWith<SwapQuoteMismatchException.Rejected> { block() }
         assertEquals(type, rejection.type)
     }
-
-    private companion object {
-        const val DESTINATION = "bc1qdestination"
-        const val REFUND = "u1refund"
-        const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
-
-        /** Token identifiers of the Maya catalog whose live memos named them by their bare `CHAIN.TICKER`. */
-        val LIVE_TOKEN_IDS =
-            listOf(
-                ETH_USDC,
-                "ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7",
-                "ETH.WSTETH-0X7F39C581F595B53C5CB19BD0B3F8DA6C935E2CA0",
-                "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831",
-                "ARB.GLD-0XAFD091F140C21770F4E5D53D26B2859AE97555AA",
-                "ARB.YUM-0X9F41B34F42058A7B74672055A5FAE22C4B113FD1",
-            )
-
-        val CATALOG =
-            setOf("ARB.ETH", "BTC.BTC", "DASH.DASH", "ETH.ETH", "THOR.RUNE", "ZEC.ZEC") + LIVE_TOKEN_IDS
-    }
 }
+
+private const val DESTINATION = "bc1qdestination"
+
+private const val REFUND = "u1refund"
+
+private const val ETH_USDC = "ETH.USDC-0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
+
+/** Token identifiers of the Maya catalog whose live memos named them by their bare `CHAIN.TICKER`. */
+private val LIVE_TOKEN_IDS =
+    listOf(
+        ETH_USDC,
+        "ETH.USDT-0XDAC17F958D2EE523A2206206994597C13D831EC7",
+        "ETH.WSTETH-0X7F39C581F595B53C5CB19BD0B3F8DA6C935E2CA0",
+        "ARB.USDC-0XAF88D065E77C8CC2239327C5EDB3A432268E5831",
+        "ARB.GLD-0XAFD091F140C21770F4E5D53D26B2859AE97555AA",
+        "ARB.YUM-0X9F41B34F42058A7B74672055A5FAE22C4B113FD1",
+    )
+
+private val CATALOG =
+    setOf("ARB.ETH", "BTC.BTC", "DASH.DASH", "ETH.ETH", "THOR.RUNE", "ZEC.ZEC") + LIVE_TOKEN_IDS

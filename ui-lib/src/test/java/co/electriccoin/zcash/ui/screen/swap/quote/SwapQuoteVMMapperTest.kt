@@ -147,6 +147,18 @@ class SwapQuoteVMMapperTest {
         }
     }
 
+    /** Without a known ZEC price the sheet shows no USD value of the amount sold or of the total, never $0.00. */
+    @Test
+    fun aQuoteWithoutAZecPriceShowsNoUsdValueOfTheAmountSold() {
+        val quote = FakeSwapQuote(destinationAsset, SwapMode.EXACT_INPUT, amountInUsd = null)
+
+        val state = createState(account = zashi(), quote = quote)
+
+        assertNull(state.from.fiatAmount)
+        assertNull(state.amount.subtitle)
+        assertNotNull(state.to.fiatAmount)
+    }
+
     private fun comparisonOrder(selected: SwapQuote, quotes: List<SwapQuote>): List<SwapProvider> =
         assertNotNull(createState(account = zashi(), quote = selected, successQuotes = quotes).comparison)
             .rows

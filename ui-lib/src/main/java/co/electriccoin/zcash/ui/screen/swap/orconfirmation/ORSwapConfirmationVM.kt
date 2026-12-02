@@ -70,7 +70,8 @@ class ORSwapConfirmationVM(
                     bigIcon = quote.originAsset.tokenIcon,
                     smallIcon = quote.originAsset.chainIcon,
                     amount = stringResByNumber(quote.amountInFormatted),
-                    amountFiat = stringResByDynamicCurrencyNumber(quote.amountInUsd, FiatCurrency.USD.symbol),
+                    amountFiat =
+                        quote.amountInUsd?.let { stringResByDynamicCurrencyNumber(it, FiatCurrency.USD.symbol) },
                     onAmountClick = { onAmountClick(quote.amountInFormatted) },
                     qr = quote.depositAddress.address,
                     address = stringResByAddress(quote.depositAddress.address),

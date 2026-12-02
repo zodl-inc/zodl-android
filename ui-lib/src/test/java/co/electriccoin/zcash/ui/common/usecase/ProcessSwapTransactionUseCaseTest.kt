@@ -275,13 +275,11 @@ class ProcessSwapTransactionUseCaseTest {
         }
     }
 
-    private companion object {
-        val DEADLINE = Instant.fromEpochSeconds(1_800_000_000)
-    }
-
     private class Fixtures {
         val metadataRepository = mockk<MetadataRepository>(relaxed = true)
         val swapRepository = mockk<SwapRepository>(relaxed = true)
         val useCase = ProcessSwapTransactionUseCase(metadataRepository, swapRepository)
     }
 }
+
+private val DEADLINE = Instant.fromEpochSeconds(1_800_000_000)
