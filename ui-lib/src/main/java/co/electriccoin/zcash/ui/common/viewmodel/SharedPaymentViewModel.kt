@@ -25,6 +25,8 @@ class SharedPaymentViewModel(
     fun accept(intent: Intent) {
         pending.value = intent.sharedPayment() ?: return
         intent.removeExtra(Intent.EXTRA_TEXT)
+        intent.removeExtra(Intent.EXTRA_HTML_TEXT)
+        intent.clipData = null
     }
 
     suspend fun handlePending() {
