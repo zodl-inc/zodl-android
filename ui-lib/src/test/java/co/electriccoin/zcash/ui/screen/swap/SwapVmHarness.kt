@@ -62,7 +62,8 @@ internal fun swapVmHarness(
     scanResult: ScanResult? = null,
     assets: SwapAssetsData = SwapAssetTestFixture.assetsData(),
     refundWarningResult: Boolean = true,
-    account: WalletAccount? = mockk(relaxed = true) { every { isSpendable } returns true }
+    account: WalletAccount? = mockk(relaxed = true) { every { isSpendable } returns true },
+    preselectResult: CompletableDeferred<SwapAsset>? = null
 ): SwapVmHarness {
     val assetsRef = arrayOf(assets)
     val navigateToSlippage =
@@ -79,7 +80,9 @@ internal fun swapVmHarness(
         mockk<NavigateToScanGenericAddressUseCase> { coEvery { this@mockk.invoke() } returns scanResult }
     val getPreselectedSwapAsset =
         mockk<GetPreselectedSwapAssetUseCase> {
-            if (preselect != null) {
+            if (preselectResult != null) {
+                coEvery { this@mockk.invoke() } coAnswers { preselectResult.await() }
+            } else if (preselect != null) {
                 coEvery { this@mockk.invoke() } returns preselect
             } else {
                 // Never resolves -> the VM keeps `swapAsset` null (covers the no-asset-selected path).
