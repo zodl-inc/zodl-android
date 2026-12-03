@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * `ZCASH_RUN_LIVE_SWAP_API_TESTS=true` (see [assumeLiveApiTestsEnabled]); never runs in CI, and needs an OHTTP
  * client the JVM harness cannot build (see [realHttpClientProvider]). Quotes vary with pool depth, so assertions
  * only check the response shape. `/v3/swap` is always called with `disableBuildTx`, so nothing is ever signed or
- * broadcast (see `docs/SwapKit API (Maya DEX).md`).
+ * broadcast.
  */
 class KtorSwapkitApiProviderLiveTest {
     private val provider = KtorSwapkitApiProvider(realHttpClientProvider())
