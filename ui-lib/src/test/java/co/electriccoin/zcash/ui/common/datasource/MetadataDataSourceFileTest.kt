@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.datasource
 import android.content.Context
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.metadata.AccountMetadataV3
@@ -269,26 +270,25 @@ class MetadataDataSourceFileTest {
     fun aSwapKeepsItsRefundAddressAndQuoteUsdValues() =
         runTest {
             dataSource().markTxAsSwap(
-                depositAddress = "u1mayavault",
-                provider = "maya",
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
-                totalFees = Zatoshi(1),
-                totalFeesUsd = BigDecimal.ONE,
-                mode = SwapMode.EXACT_INPUT,
-                amountOutFormatted = BigDecimal.ONE,
-                status = SwapStatus.PENDING,
-                key = key,
-                tracking =
-                    SwapTrackingMetadata(
-                        depositTxId = "tx1",
-                        refundAddress = "u1refund",
-                        amountInUsd = BigDecimal("3.25"),
-                        amountOutUsd = BigDecimal("3.1"),
-                        originAssetId = "ZEC.ZEC",
-                        destinationAssetId = "BTC.BTC",
-                        quotedAmountOutFormatted = BigDecimal("0.007"),
-                    )
+                MarkTxAsSwapParams(
+                    depositAddress = "u1mayavault",
+                    provider = "maya",
+                    origin = quoteAsset("zec", "zec"),
+                    destination = quoteAsset("btc", "btc"),
+                    totalFees = Zatoshi(1),
+                    totalFeesUsd = BigDecimal.ONE,
+                    mode = SwapMode.EXACT_INPUT,
+                    amountOutFormatted = BigDecimal.ONE,
+                    status = SwapStatus.PENDING,
+                    depositTxId = "tx1",
+                    refundAddress = "u1refund",
+                    amountInUsd = BigDecimal("3.25"),
+                    amountOutUsd = BigDecimal("3.1"),
+                    originAssetId = "ZEC.ZEC",
+                    destinationAssetId = "BTC.BTC",
+                    quotedAmountOutFormatted = BigDecimal("0.007")
+                ),
+                key = key
             )
 
             val swap = storedSwaps().swapIds.single()
@@ -374,31 +374,36 @@ class MetadataDataSourceFileTest {
 
     private suspend fun markSwap(dataSource: MetadataDataSourceImpl, provider: String, mode: SwapMode) =
         dataSource.markTxAsSwap(
-            depositAddress = "deposit",
-            provider = provider,
-            origin = swapAsset("zec", "zec"),
-            destination = swapAsset("usdc", "near"),
-            totalFees = Zatoshi(1),
-            totalFeesUsd = BigDecimal.ONE,
-            mode = mode,
-            amountOutFormatted = BigDecimal.ONE,
-            status = SwapStatus.PENDING,
+            MarkTxAsSwapParams(
+                depositAddress = "deposit",
+                provider = provider,
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("usdc", "near"),
+                totalFees = Zatoshi(1),
+                totalFeesUsd = BigDecimal.ONE,
+                mode = mode,
+                amountOutFormatted = BigDecimal.ONE,
+                status = SwapStatus.PENDING
+            ),
             key = key
         )
 
     private suspend fun markMayaSwap(dataSource: MetadataDataSourceImpl, depositTxId: String) =
         dataSource.markTxAsSwap(
-            depositAddress = "u1mayavault",
-            provider = "maya",
-            origin = swapAsset("zec", "zec"),
-            destination = swapAsset("btc", "btc"),
-            totalFees = Zatoshi(1),
-            totalFeesUsd = BigDecimal.ONE,
-            mode = SwapMode.EXACT_INPUT,
-            amountOutFormatted = BigDecimal.ONE,
-            status = SwapStatus.PENDING,
-            key = key,
-            tracking = SwapTrackingMetadata(depositTxId = depositTxId, chainId = "zcash")
+            MarkTxAsSwapParams(
+                depositAddress = "u1mayavault",
+                provider = "maya",
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
+                totalFees = Zatoshi(1),
+                totalFeesUsd = BigDecimal.ONE,
+                mode = SwapMode.EXACT_INPUT,
+                amountOutFormatted = BigDecimal.ONE,
+                status = SwapStatus.PENDING,
+                depositTxId = depositTxId,
+                chainId = "zcash"
+            ),
+            key = key
         )
 
     private suspend fun updateMayaSwap(
@@ -438,6 +443,12 @@ class MetadataDataSourceFileTest {
                 every { tokenTicker } returns token
                 every { chainTicker } returns chain
             }
+        }
+
+    private fun quoteAsset(token: String, chain: String) =
+        mockk<SwapAsset> {
+            every { tokenTicker } returns token
+            every { chainTicker } returns chain
         }
 
     private fun metadata(

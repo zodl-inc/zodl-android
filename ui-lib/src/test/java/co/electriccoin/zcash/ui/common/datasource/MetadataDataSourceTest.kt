@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.datasource
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.metadata.AccountAppearanceMetadataV3
@@ -1326,21 +1327,30 @@ class MetadataDataSourceTest {
 
     private suspend fun MetadataDataSourceImpl.markMayaSwap(depositTxId: String, amountOut: BigDecimal) =
         markTxAsSwap(
-            depositAddress = MAYA_VAULT,
-            provider = "maya",
-            origin = swapAsset(),
-            destination = swapAsset(),
-            totalFees = Zatoshi(0),
-            totalFeesUsd = BigDecimal.ZERO,
-            mode = SwapMode.EXACT_INPUT,
-            amountOutFormatted = amountOut,
-            status = SwapStatus.PENDING,
-            key = key,
-            tracking = SwapTrackingMetadata(depositTxId = depositTxId, chainId = "zcash")
+            MarkTxAsSwapParams(
+                depositAddress = MAYA_VAULT,
+                provider = "maya",
+                origin = quoteAsset(),
+                destination = quoteAsset(),
+                totalFees = Zatoshi(0),
+                totalFeesUsd = BigDecimal.ZERO,
+                mode = SwapMode.EXACT_INPUT,
+                amountOutFormatted = amountOut,
+                status = SwapStatus.PENDING,
+                depositTxId = depositTxId,
+                chainId = "zcash"
+            ),
+            key = key
         )
 
     private fun swapAsset() =
         mockk<SimpleSwapAsset> {
+            every { tokenTicker } returns "zec"
+            every { chainTicker } returns "zec"
+        }
+
+    private fun quoteAsset() =
+        mockk<SwapAsset> {
             every { tokenTicker } returns "zec"
             every { chainTicker } returns "zec"
         }

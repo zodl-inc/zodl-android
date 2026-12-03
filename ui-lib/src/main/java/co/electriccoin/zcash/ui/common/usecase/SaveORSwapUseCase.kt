@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.usecase
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
@@ -26,15 +27,17 @@ class SaveORSwapUseCase(
         }
         if (quote != null) {
             metadataRepository.markTxAsSwap(
-                depositAddress = quote.depositAddress.address,
-                provider = quote.provider.value,
-                totalFees = Zatoshi(0),
-                totalFeesUsd = BigDecimal(0),
-                amountOutFormatted = quote.amountOutFormatted,
-                mode = quote.mode,
-                status = SwapStatus.PENDING,
-                origin = quote.originAsset,
-                destination = quote.destinationAsset
+                MarkTxAsSwapParams(
+                    depositAddress = quote.depositAddress.address,
+                    provider = quote.provider.value,
+                    origin = quote.originAsset,
+                    destination = quote.destinationAsset,
+                    totalFees = Zatoshi(0),
+                    totalFeesUsd = BigDecimal(0),
+                    amountOutFormatted = quote.amountOutFormatted,
+                    mode = quote.mode,
+                    status = SwapStatus.PENDING,
+                )
             )
             // ephemeralAddressRepository.invalidate()
             swapRepository.clear()

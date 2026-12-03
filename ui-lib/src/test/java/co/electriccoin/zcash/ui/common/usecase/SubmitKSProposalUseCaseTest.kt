@@ -3,7 +3,7 @@ package co.electriccoin.zcash.ui.common.usecase
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
@@ -131,32 +131,31 @@ class SubmitKSProposalUseCaseTest {
 
             coVerify(exactly = 1) {
                 metadataRepository.markTxAsSwap(
-                    depositAddress = VAULT,
-                    provider = "maya",
-                    origin = mayaOrigin,
-                    destination = mayaDestination,
-                    totalFees = Zatoshi(1000),
-                    totalFeesUsd = BigDecimal("0.5"),
-                    amountOutFormatted = BigDecimal("1.23"),
-                    mode = SwapMode.EXACT_INPUT,
-                    status = SwapStatus.PENDING,
-                    tracking =
-                        SwapTrackingMetadata(
-                            depositTxId = "deposittxid",
-                            chainId = "zcash",
-                            swapId = "swap-id",
-                            slippage = BigDecimal("2"),
-                            deadline = DEADLINE.toJavaInstant(),
-                            affiliateFee = BigDecimal("0.001"),
-                            amountInFormatted = BigDecimal("0.1"),
-                            destinationAddress = "bc1qdestination",
-                            refundAddress = "u1refund",
-                            amountInUsd = BigDecimal("3"),
-                            amountOutUsd = BigDecimal("2.9"),
-                            originAssetId = mayaOrigin.assetId,
-                            destinationAssetId = mayaDestination.assetId,
-                            quotedAmountOutFormatted = BigDecimal("1.23"),
-                        )
+                    MarkTxAsSwapParams(
+                        depositAddress = VAULT,
+                        provider = "maya",
+                        origin = mayaOrigin,
+                        destination = mayaDestination,
+                        totalFees = Zatoshi(1000),
+                        totalFeesUsd = BigDecimal("0.5"),
+                        amountOutFormatted = BigDecimal("1.23"),
+                        mode = SwapMode.EXACT_INPUT,
+                        status = SwapStatus.PENDING,
+                        depositTxId = "deposittxid",
+                        chainId = "zcash",
+                        swapId = "swap-id",
+                        slippage = BigDecimal("2"),
+                        deadline = DEADLINE.toJavaInstant(),
+                        affiliateFee = BigDecimal("0.001"),
+                        amountInFormatted = BigDecimal("0.1"),
+                        destinationAddress = "bc1qdestination",
+                        refundAddress = "u1refund",
+                        amountInUsd = BigDecimal("3"),
+                        amountOutUsd = BigDecimal("2.9"),
+                        originAssetId = mayaOrigin.assetId,
+                        destinationAssetId = mayaDestination.assetId,
+                        quotedAmountOutFormatted = BigDecimal("1.23")
+                    )
                 )
             }
         }

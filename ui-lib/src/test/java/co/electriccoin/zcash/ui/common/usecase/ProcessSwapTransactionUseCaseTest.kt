@@ -2,7 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -51,15 +51,17 @@ class ProcessSwapTransactionUseCaseTest {
 
             coVerify(exactly = 1) {
                 fx.metadataRepository.markTxAsSwap(
-                    depositAddress = "deposit-address",
-                    provider = "near",
-                    origin = origin,
-                    destination = destinationAsset,
-                    totalFees = Zatoshi(1000),
-                    totalFeesUsd = BigDecimal("0.5"),
-                    amountOutFormatted = BigDecimal("1.23"),
-                    mode = SwapMode.EXACT_INPUT,
-                    status = SwapStatus.PENDING
+                    MarkTxAsSwapParams(
+                        depositAddress = "deposit-address",
+                        provider = "near",
+                        origin = origin,
+                        destination = destinationAsset,
+                        totalFees = Zatoshi(1000),
+                        totalFeesUsd = BigDecimal("0.5"),
+                        amountOutFormatted = BigDecimal("1.23"),
+                        mode = SwapMode.EXACT_INPUT,
+                        status = SwapStatus.PENDING
+                    )
                 )
             }
         }
@@ -100,18 +102,7 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(), SubmitResult.Success(emptyList()))
 
             coVerify(exactly = 1) {
-                fx.metadataRepository.markTxAsSwap(
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any()
-                )
+                fx.metadataRepository.markTxAsSwap(any())
             }
             coVerify(exactly = 0) { fx.swapRepository.submitDepositTransaction(any(), any()) }
         }
@@ -130,34 +121,7 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(listOf("deposittxid")))
 
             coVerify(exactly = 1) {
-                fx.metadataRepository.markTxAsSwap(
-                    depositAddress = "deposit-address",
-                    provider = "maya",
-                    origin = origin,
-                    destination = destinationAsset,
-                    totalFees = Zatoshi(1000),
-                    totalFeesUsd = BigDecimal("0.5"),
-                    amountOutFormatted = BigDecimal("1.23"),
-                    mode = SwapMode.EXACT_INPUT,
-                    status = SwapStatus.PENDING,
-                    tracking =
-                        SwapTrackingMetadata(
-                            depositTxId = "deposittxid",
-                            chainId = "zcash",
-                            swapId = "swap-id",
-                            slippage = BigDecimal("2"),
-                            deadline = DEADLINE.toJavaInstant(),
-                            affiliateFee = BigDecimal("0.001"),
-                            amountInFormatted = BigDecimal("0.1"),
-                            destinationAddress = "bc1qdestination",
-                            refundAddress = "u1refund",
-                            amountInUsd = BigDecimal("3"),
-                            amountOutUsd = BigDecimal("2.9"),
-                            originAssetId = origin.assetId,
-                            destinationAssetId = destinationAsset.assetId,
-                            quotedAmountOutFormatted = BigDecimal("1.23"),
-                        )
-                )
+                fx.metadataRepository.markTxAsSwap(mayaParams())
             }
         }
 
@@ -170,7 +134,7 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(emptyList()))
 
             coVerify(exactly = 0) {
-                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+                fx.metadataRepository.markTxAsSwap(any())
             }
         }
 
@@ -183,7 +147,7 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Error(IllegalStateException("boom")))
 
             coVerify(exactly = 0) {
-                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+                fx.metadataRepository.markTxAsSwap(any())
             }
         }
 
@@ -207,7 +171,7 @@ class ProcessSwapTransactionUseCaseTest {
             )
 
             coVerify(exactly = 3) {
-                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+                fx.metadataRepository.markTxAsSwap(any())
             }
         }
 
@@ -230,18 +194,7 @@ class ProcessSwapTransactionUseCaseTest {
                 fx.useCase(swapProposal(SwapProvider.MAYA), result)
 
                 coVerify(exactly = 1) {
-                    fx.metadataRepository.markTxAsSwap(
-                        depositAddress = "deposit-address",
-                        provider = "maya",
-                        origin = origin,
-                        destination = destinationAsset,
-                        totalFees = Zatoshi(1000),
-                        totalFeesUsd = BigDecimal("0.5"),
-                        amountOutFormatted = BigDecimal("1.23"),
-                        mode = SwapMode.EXACT_INPUT,
-                        status = SwapStatus.PENDING,
-                        tracking = mayaTracking()
-                    )
+                    fx.metadataRepository.markTxAsSwap(mayaParams())
                 }
             }
         }
@@ -258,7 +211,7 @@ class ProcessSwapTransactionUseCaseTest {
             )
 
             coVerify(exactly = 0) {
-                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+                fx.metadataRepository.markTxAsSwap(any())
             }
         }
 
@@ -271,7 +224,7 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(), SubmitResult.Failure(txIds = listOf("tx1"), code = 18, description = null))
 
             coVerify(exactly = 1) {
-                fx.metadataRepository.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+                fx.metadataRepository.markTxAsSwap(any())
             }
         }
 
@@ -295,8 +248,17 @@ class ProcessSwapTransactionUseCaseTest {
             }
         }
 
-    private fun mayaTracking() =
-        SwapTrackingMetadata(
+    private fun mayaParams() =
+        MarkTxAsSwapParams(
+            depositAddress = "deposit-address",
+            provider = "maya",
+            origin = origin,
+            destination = destinationAsset,
+            totalFees = Zatoshi(1000),
+            totalFeesUsd = BigDecimal("0.5"),
+            amountOutFormatted = BigDecimal("1.23"),
+            mode = SwapMode.EXACT_INPUT,
+            status = SwapStatus.PENDING,
             depositTxId = "deposittxid",
             chainId = "zcash",
             swapId = "swap-id",

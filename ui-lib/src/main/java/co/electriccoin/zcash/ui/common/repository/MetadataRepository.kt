@@ -5,8 +5,8 @@ import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.MetadataDataSource
-import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
@@ -86,19 +86,7 @@ interface MetadataRepository {
      * Returns whether the swap was saved; see [flipTxBookmark]. A record with the same
      * [TransactionSwapMetadata.swapKey] is replaced.
      */
-    @Suppress("LongParameterList")
-    suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SwapAsset,
-        destination: SwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        amountOutFormatted: BigDecimal,
-        mode: SwapMode,
-        status: SwapStatus,
-        tracking: SwapTrackingMetadata = SwapTrackingMetadata(),
-    ): Boolean
+    suspend fun markTxAsSwap(params: MarkTxAsSwapParams): Boolean
 
     /**
      * A background write from swap status polling, to the swap whose [TransactionSwapMetadata.swapKey] is
@@ -203,36 +191,10 @@ class MetadataRepositoryImpl(
             metadataDataSource.markTxMemoAsRead(txId = txId, key = it)
         }
 
-    override suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SwapAsset,
-        destination: SwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        amountOutFormatted: BigDecimal,
-        mode: SwapMode,
-        status: SwapStatus,
-        tracking: SwapTrackingMetadata,
-    ) = updateMetadataAndAwait {
-        metadataDataSource.markTxAsSwap(
-            depositAddress = depositAddress,
-            provider = provider,
-            totalFees = totalFees,
-            totalFeesUsd = totalFeesUsd,
-            amountOutFormatted = amountOutFormatted,
-            key = it,
-            origin =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = origin.tokenTicker, chainTicker = origin.chainTicker),
-            destination =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = destination.tokenTicker, chainTicker = destination.chainTicker),
-            mode = mode,
-            status = status,
-            tracking = tracking,
-        )
-    }
+    override suspend fun markTxAsSwap(params: MarkTxAsSwapParams) =
+        updateMetadataAndAwait {
+            metadataDataSource.markTxAsSwap(params = params, key = it)
+        }
 
     override fun updateSwap(
         swapKey: String,

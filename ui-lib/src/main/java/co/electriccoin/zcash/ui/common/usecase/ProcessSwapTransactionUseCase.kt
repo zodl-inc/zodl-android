@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.spackle.Twig
-import co.electriccoin.zcash.ui.common.datasource.SwapTrackingMetadata
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapStatus
@@ -45,37 +45,39 @@ class ProcessSwapTransactionUseCase(
             Twig.error { "Swap deposit was not created, nothing to track for ${quote.provider}" }
             return
         }
+        val params =
+            MarkTxAsSwapParams(
+                depositAddress = transactionProposal.destination.address,
+                provider = quote.provider.value,
+                origin = quote.originAsset,
+                destination = quote.destinationAsset,
+                totalFees = transactionProposal.totalFees,
+                totalFeesUsd = transactionProposal.totalFeesUsd,
+                amountOutFormatted = quote.amountOutFormatted,
+                mode = quote.mode,
+                status = SwapStatus.PENDING,
+            )
         metadataRepository.markTxAsSwap(
-            depositAddress = transactionProposal.destination.address,
-            provider = transactionProposal.quote.provider.value,
-            totalFees = transactionProposal.totalFees,
-            totalFeesUsd = transactionProposal.totalFeesUsd,
-            amountOutFormatted = transactionProposal.quote.amountOutFormatted,
-            origin = transactionProposal.quote.originAsset,
-            destination = transactionProposal.quote.destinationAsset,
-            mode = transactionProposal.quote.mode,
-            status = SwapStatus.PENDING,
-            tracking =
-                if (quote.provider.isDepositAddressShared) {
-                    SwapTrackingMetadata(
-                        depositTxId = depositTxId,
-                        chainId = quote.trackingChainId,
-                        swapId = quote.swapId,
-                        slippage = quote.slippage,
-                        deadline = quote.deadline.toJavaInstant(),
-                        affiliateFee = quote.affiliateFee,
-                        amountInFormatted = quote.amountInFormatted,
-                        destinationAddress = quote.destinationAddress.address,
-                        refundAddress = quote.refundAddress.address,
-                        amountInUsd = quote.amountInUsd,
-                        amountOutUsd = quote.amountOutUsd,
-                        originAssetId = quote.originAsset.assetId,
-                        destinationAssetId = quote.destinationAsset.assetId,
-                        quotedAmountOutFormatted = quote.amountOutFormatted,
-                    )
-                } else {
-                    SwapTrackingMetadata()
-                }
+            if (quote.provider.isDepositAddressShared) {
+                params.copy(
+                    depositTxId = depositTxId,
+                    chainId = quote.trackingChainId,
+                    swapId = quote.swapId,
+                    slippage = quote.slippage,
+                    deadline = quote.deadline.toJavaInstant(),
+                    affiliateFee = quote.affiliateFee,
+                    amountInFormatted = quote.amountInFormatted,
+                    destinationAddress = quote.destinationAddress.address,
+                    refundAddress = quote.refundAddress.address,
+                    amountInUsd = quote.amountInUsd,
+                    amountOutUsd = quote.amountOutUsd,
+                    originAssetId = quote.originAsset.assetId,
+                    destinationAssetId = quote.destinationAsset.assetId,
+                    quotedAmountOutFormatted = quote.amountOutFormatted,
+                )
+            } else {
+                params
+            }
         )
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapStatus
@@ -46,9 +47,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * The optional tracking details of a swap record. Every field stays null for a provider that does not report
- * it, and on records written before the field existed.
+ * The swap [MetadataDataSource.markTxAsSwap] saves. The fields from [depositTxId] on stay null for a provider that
+ * does not report them, and on records written before the field existed.
  *
+ * @param depositAddress the address the deposit is sent to.
+ * @param provider the [co.electriccoin.zcash.ui.common.model.SwapProvider.value] of the swap's provider.
+ * @param origin the asset sold.
+ * @param destination the asset bought.
+ * @param totalFees the fees of the deposit transaction.
+ * @param totalFeesUsd the USD value of [totalFees].
+ * @param amountOutFormatted the amount received, in units of the destination asset.
+ * @param mode whether the swap was quoted by the amount sent or the amount received.
+ * @param status the status the swap is saved with.
  * @param depositTxId the id of the deposit transaction, in display byte order.
  * @param chainId the chain id the provider tracks [depositTxId] on.
  * @param swapId the provider's id of the swap.
@@ -64,7 +74,16 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param destinationAssetId the provider's identifier of the asset bought.
  * @param quotedAmountOutFormatted the amount the quote expected to receive, which [amountOutUsd] is the value of.
  */
-data class SwapTrackingMetadata(
+data class MarkTxAsSwapParams(
+    val depositAddress: String,
+    val provider: String,
+    val origin: SwapAsset,
+    val destination: SwapAsset,
+    val totalFees: Zatoshi,
+    val totalFeesUsd: BigDecimal,
+    val amountOutFormatted: BigDecimal,
+    val mode: SwapMode,
+    val status: SwapStatus,
     val depositTxId: String? = null,
     val chainId: String? = null,
     val swapId: String? = null,
@@ -104,20 +123,7 @@ interface MetadataDataSource {
      * Adds the swap, or replaces the record with the same [swapMetadataKey]: the deposit transaction id for a
      * provider with a shared deposit address, the deposit address otherwise.
      */
-    @Suppress("LongParameterList")
-    suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SimpleSwapAsset,
-        destination: SimpleSwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        mode: SwapMode,
-        amountOutFormatted: BigDecimal,
-        status: SwapStatus,
-        key: MetadataKey,
-        tracking: SwapTrackingMetadata = SwapTrackingMetadata(),
-    ): Boolean
+    suspend fun markTxAsSwap(params: MarkTxAsSwapParams, key: MetadataKey): Boolean
 
     /**
      * Updates the swap whose [SwapMetadataV3.swapKey] is [swapKey]. A [refundedAmountFormatted] is saved only with
@@ -257,70 +263,63 @@ class MetadataDataSourceImpl(
             )
         }
 
-    override suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SimpleSwapAsset,
-        destination: SimpleSwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        mode: SwapMode,
-        amountOutFormatted: BigDecimal,
-        status: SwapStatus,
-        key: MetadataKey,
-        tracking: SwapTrackingMetadata,
-    ) = mutex.withLock {
-        val swapKey =
-            swapMetadataKey(provider = provider, depositAddress = depositAddress, depositTxId = tracking.depositTxId)
-        updateMetadata(
-            key = key,
-            transform = { metadata ->
-                metadata.copy(
-                    swaps =
-                        metadata.swaps.copy(
-                            swapIds =
-                                metadata.swaps.swapIds
-                                    .replaceOrAdd(predicate = { it.swapKey == swapKey }) {
-                                        SwapMetadataV3(
-                                            depositAddress = depositAddress,
-                                            lastUpdated = Instant.now(),
-                                            totalFees = totalFees,
-                                            totalUSDFeesInternal = totalFeesUsd,
-                                            provider = provider,
-                                            fromAsset =
-                                                MetadataSimpleSwapAssetV3(
-                                                    token = origin.tokenTicker,
-                                                    chain = origin.chainTicker
-                                                ),
-                                            toAsset =
-                                                MetadataSimpleSwapAssetV3(
-                                                    token = destination.tokenTicker,
-                                                    chain = destination.chainTicker
-                                                ),
-                                            exactInput = mode == EXACT_INPUT,
-                                            status = status,
-                                            amountOutFormatted = amountOutFormatted,
-                                            depositTxId = tracking.depositTxId,
-                                            chainId = tracking.chainId,
-                                            swapId = tracking.swapId,
-                                            slippage = tracking.slippage,
-                                            deadline = tracking.deadline,
-                                            affiliateFee = tracking.affiliateFee,
-                                            amountInFormatted = tracking.amountInFormatted,
-                                            destinationAddress = tracking.destinationAddress,
-                                            refundAddress = tracking.refundAddress,
-                                            amountInUsd = tracking.amountInUsd,
-                                            amountOutUsd = tracking.amountOutUsd,
-                                            fromAssetId = tracking.originAssetId,
-                                            toAssetId = tracking.destinationAssetId,
-                                            quotedAmountOutFormatted = tracking.quotedAmountOutFormatted,
-                                        )
-                                    }
-                        ),
+    override suspend fun markTxAsSwap(params: MarkTxAsSwapParams, key: MetadataKey) =
+        mutex.withLock {
+            val swapKey =
+                swapMetadataKey(
+                    provider = params.provider,
+                    depositAddress = params.depositAddress,
+                    depositTxId = params.depositTxId
                 )
-            }
-        )
-    }
+            updateMetadata(
+                key = key,
+                transform = { metadata ->
+                    metadata.copy(
+                        swaps =
+                            metadata.swaps.copy(
+                                swapIds =
+                                    metadata.swaps.swapIds
+                                        .replaceOrAdd(predicate = { it.swapKey == swapKey }) {
+                                            SwapMetadataV3(
+                                                depositAddress = params.depositAddress,
+                                                lastUpdated = Instant.now(),
+                                                totalFees = params.totalFees,
+                                                totalUSDFeesInternal = params.totalFeesUsd,
+                                                provider = params.provider,
+                                                fromAsset =
+                                                    MetadataSimpleSwapAssetV3(
+                                                        token = params.origin.tokenTicker,
+                                                        chain = params.origin.chainTicker
+                                                    ),
+                                                toAsset =
+                                                    MetadataSimpleSwapAssetV3(
+                                                        token = params.destination.tokenTicker,
+                                                        chain = params.destination.chainTicker
+                                                    ),
+                                                exactInput = params.mode == EXACT_INPUT,
+                                                status = params.status,
+                                                amountOutFormatted = params.amountOutFormatted,
+                                                depositTxId = params.depositTxId,
+                                                chainId = params.chainId,
+                                                swapId = params.swapId,
+                                                slippage = params.slippage,
+                                                deadline = params.deadline,
+                                                affiliateFee = params.affiliateFee,
+                                                amountInFormatted = params.amountInFormatted,
+                                                destinationAddress = params.destinationAddress,
+                                                refundAddress = params.refundAddress,
+                                                amountInUsd = params.amountInUsd,
+                                                amountOutUsd = params.amountOutUsd,
+                                                fromAssetId = params.originAssetId,
+                                                toAssetId = params.destinationAssetId,
+                                                quotedAmountOutFormatted = params.quotedAmountOutFormatted,
+                                            )
+                                        }
+                            ),
+                    )
+                }
+            )
+        }
 
     override suspend fun updateSwap(
         swapKey: String,
