@@ -57,9 +57,10 @@ class NavigateToSwapRefundWarningUseCase(
      * The Swap from ZEC gate on the quote sheet's Confirm: suspends until the user resolves the warning for the
      * selected [quote], with the same result as [invoke]. Only a NEAR quote of a swap from ZEC can raise it, on the
      * quote's own USD amount-in, which fails safe like [invoke] when the app cannot price it; every other quote
-     * passes without a sheet. After a Continue it waits [REFUND_WARNING_DISMISS_DELAY_MS] for the sheet to animate
-     * out before the caller navigates on.
+     * passes without a sheet. After a Continue it waits 350 ms for the sheet to animate out before the caller
+     * navigates on.
      */
+    @Suppress("MagicNumber")
     suspend fun forSelectedQuote(quote: SwapQuote): Boolean {
         val mode = quote.mode
         val isWarned =
@@ -68,7 +69,7 @@ class NavigateToSwapRefundWarningUseCase(
                 !isWarningSkipped(quote.amountInUsd, mode)
         if (!isWarned) return true
         val isConfirmed = showWarning(mode)
-        if (isConfirmed) delay(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+        if (isConfirmed) delay(350.milliseconds)
         return isConfirmed
     }
 
@@ -144,6 +145,3 @@ private sealed interface SwapRefundWarningPipelineResult {
 
 /** NEAR only refunds user error - a wrong address or a wrong network - above this USD value. */
 val SWAP_REFUND_WARNING_THRESHOLD_USD = BigDecimal("300")
-
-/** How long the warning sheet takes to animate out after a Continue, before the quote sheet navigates on. */
-internal const val REFUND_WARNING_DISMISS_DELAY_MS = 350L

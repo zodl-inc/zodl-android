@@ -20,7 +20,6 @@ import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
-import co.electriccoin.zcash.ui.common.usecase.REFUND_WARNING_DISMISS_DELAY_MS
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
 import io.mockk.coEvery
@@ -109,7 +108,7 @@ class SwapQuoteVMRefundWarningTest {
             coVerify(exactly = 0) { submitProposal() }
 
             gate.useCase.onContinue(args, false)
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             coVerify(exactly = 1) { submitProposal() }
@@ -136,7 +135,7 @@ class SwapQuoteVMRefundWarningTest {
 
             confirmButton(vm).onClick()
             gate.useCase.onCancel(gate.forwarded.single())
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             coVerify(exactly = 0) { submitProposal() }
@@ -165,7 +164,7 @@ class SwapQuoteVMRefundWarningTest {
             confirmButton(vm).onClick()
 
             gate.useCase.onContinue(gate.forwarded.single(), false)
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             coVerify(exactly = 1) { submitProposal() }
@@ -277,7 +276,7 @@ class SwapQuoteVMRefundWarningTest {
             coVerify(exactly = 1) { cancelSwapQuote() }
 
             gate.useCase.onContinue(args, false)
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             coVerify(exactly = 0) { submitProposal() }
@@ -312,9 +311,9 @@ class SwapQuoteVMRefundWarningTest {
 
             confirmButton(vm).onClick()
             gate.useCase.onContinue(gate.forwarded.single(), false)
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds / 2)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY / 2)
             assertNotNull(vm.state.value).onBack()
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             coVerify(exactly = 1) { cancelSwapQuote() }
@@ -340,9 +339,9 @@ class SwapQuoteVMRefundWarningTest {
 
             confirmButton(vm).onClick()
             gate.useCase.onContinue(gate.forwarded.single(), false)
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds / 2)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY / 2)
             confirmButton(vm).onClick()
-            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY)
             runCurrent()
 
             assertEquals(1, gate.forwarded.size)
@@ -508,3 +507,6 @@ class SwapQuoteVMRefundWarningTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }
     }
 }
+
+/** How long the refund warning takes to animate out after a Continue before the submit runs. */
+private val REFUND_WARNING_DISMISS_DELAY = 350.milliseconds

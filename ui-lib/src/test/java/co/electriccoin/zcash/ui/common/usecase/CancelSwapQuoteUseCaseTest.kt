@@ -20,7 +20,6 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * [CancelSwapQuoteUseCase] tears down a pending swap quote: it clears every proposal repository and
@@ -67,30 +66,37 @@ class CancelSwapQuoteUseCaseTest {
     }
 
     @Test
-    fun popsTheQuoteSheetOrTheOnRampConfirmationOnTop() {
+    fun popsTheOnRampConfirmationOnTop() {
         val block = capturedNavigation()
 
-        assertEquals(NavigationCommand.Back, block(entryOf(SWAP_QUOTE_ROUTE_ID)))
         assertEquals(NavigationCommand.Back, block(entryOf(OR_SWAP_CONFIRMATION_ROUTE_ID)))
     }
 
-    /** A second call after the quote sheet was popped, the swap form now on top, leaves the form in place. */
+    /**
+     * The quote sheet on top, the refund warning or another sheet above it (such as the Ledger sign sheet, whose
+     * route lives in feature-ledger), and no entry at all, all pop the quote sheet with whatever is above it.
+     */
     @Test
-    fun doesNothingOnceTheQuoteHasLeft() {
+    fun popsTheQuoteSheetWithEverySheetAboveIt() {
         val block = capturedNavigation()
 
-        assertNull(block(entryOf(SWAP_FORM_ROUTE_ID)))
-        assertNull(block(null))
+        listOf(
+            entryOf(SWAP_QUOTE_ROUTE_ID),
+            entryOf(REFUND_WARNING_ROUTE_ID),
+            entryOf(OTHER_SHEET_ROUTE_ID),
+            null
+        ).forEach { entry -> assertEquals(POP_QUOTE_SHEET, block(entry)) }
     }
 
+    /**
+     * A second call after the quote sheet was popped, the swap form now on top, sends the same pop of the quote
+     * sheet, which finds no quote sheet on the back stack and leaves the form in place; it never sends a plain Back.
+     */
     @Test
-    fun popsTheRefundWarningTogetherWithTheQuoteSheetUnderIt() {
+    fun aSecondCallOnceTheQuoteHasLeftNeverPopsTheSwapForm() {
         val block = capturedNavigation()
 
-        assertEquals(
-            NavigationCommand.BackTo(SwapQuoteArgs::class, inclusive = true),
-            block(entryOf(REFUND_WARNING_ROUTE_ID))
-        )
+        assertEquals(POP_QUOTE_SHEET, block(entryOf(SWAP_FORM_ROUTE_ID)))
     }
 
     private fun capturedNavigation(): (NavBackStackEntry?) -> NavigationCommand? {
@@ -110,3 +116,7 @@ private val REFUND_WARNING_ROUTE_ID = SwapRefundWarningArgs.serializer().generat
 private val OR_SWAP_CONFIRMATION_ROUTE_ID = ORSwapConfirmationArgs.serializer().generateHashCode()
 
 private val SWAP_FORM_ROUTE_ID = SwapArgs.serializer().generateHashCode()
+
+private val OTHER_SHEET_ROUTE_ID = SWAP_QUOTE_ROUTE_ID + 1
+
+private val POP_QUOTE_SHEET = NavigationCommand.BackTo(SwapQuoteArgs::class, inclusive = true)

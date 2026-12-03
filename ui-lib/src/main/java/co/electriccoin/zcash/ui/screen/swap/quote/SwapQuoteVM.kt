@@ -314,13 +314,11 @@ internal class SwapQuoteVM(
                             EXACT_INPUT, FLEX_INPUT -> stringRes(R.string.swapAndPay_editSwap)
                             EXACT_OUTPUT -> stringRes(R.string.swapAndPay_editPayment)
                         },
-                    onClick = ::onEditPaymentClick
+                    onClick = ::onBack
                 ),
             onBack = ::onBack
         )
     }
-
-    private fun onEditPaymentClick() = onBack()
 
     /**
      * Leaves the quote, also when it expired or failed. The running Confirm is cancelled before the quote is torn

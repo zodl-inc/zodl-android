@@ -10,7 +10,6 @@ import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
-import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
 
 class CancelSwapQuoteUseCase(
     private val swapRepository: SwapRepository,
@@ -21,11 +20,11 @@ class CancelSwapQuoteUseCase(
     private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) {
     /**
-     * Clears the proposals and the quote, then leaves the quote. The step back is decided against the live back
-     * stack: when the refund warning raised by the quote sheet's Confirm is on top, it is popped together with the
-     * quote sheet under it, so an expired quote never leaves the user on a dead quote sheet; the quote sheet or the
-     * on-ramp confirmation on top is popped; anything else means the quote already left, so a second call, such as
-     * the sheet's dismiss reported twice, never pops the swap form under it.
+     * Clears the proposals and the quote, then leaves the quote, decided against the live back stack. The on-ramp
+     * confirmation screen, which already replaced the quote sheet, is popped. In every other case the quote sheet is
+     * popped together with any sheet above it, such as the refund warning or the Ledger sign sheet, so an expired
+     * quote never leaves a dead sheet on screen. Once the quote sheet has left the back stack that pop does nothing,
+     * so a second call, such as the sheet's dismiss reported twice, never pops the swap form under it.
      */
     operator fun invoke() {
         zashiProposalRepository.clear()
@@ -34,24 +33,10 @@ class CancelSwapQuoteUseCase(
         signerCapabilitiesProvider.endFlow()
         swapRepository.clearQuote()
         navigationRouter.custom { current ->
-            val destination = current?.destination
-            when {
-                destination == null -> {
-                    null
-                }
-
-                destination.hasRoute(SwapRefundWarningArgs::class) -> {
-                    NavigationCommand.BackTo(SwapQuoteArgs::class, inclusive = true)
-                }
-
-                destination.hasRoute(SwapQuoteArgs::class) ||
-                    destination.hasRoute(ORSwapConfirmationArgs::class) -> {
-                    NavigationCommand.Back
-                }
-
-                else -> {
-                    null
-                }
+            if (current?.destination?.hasRoute(ORSwapConfirmationArgs::class) == true) {
+                NavigationCommand.Back
+            } else {
+                NavigationCommand.BackTo(SwapQuoteArgs::class, inclusive = true)
             }
         }
     }
