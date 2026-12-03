@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ui.screen.swap.picker
 
 import android.content.Context
-import android.content.res.Configuration
 import co.electriccoin.zcash.di.useCaseModule
 import co.electriccoin.zcash.di.viewModelModule
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -29,7 +28,6 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import java.math.BigDecimal
-import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -130,13 +128,6 @@ class SwapBlockchainPickerWiringTest {
                 )
             }.koin
         return koin.get<SwapBlockchainPickerVM> { parametersOf(SwapBlockchainPickerArgs()) }
-    }
-
-    /** A context whose configuration names a locale, which chain names are resolved in. */
-    @Suppress("DEPRECATION")
-    private fun englishContext(): Context {
-        val configuration = Configuration().apply { locale = Locale.US }
-        return mockk(relaxed = true) { every { resources.configuration } returns configuration }
     }
 
     private fun chainsOf(vm: SwapBlockchainPickerVM): List<Any?> =

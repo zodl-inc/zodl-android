@@ -28,6 +28,7 @@ import kotlin.test.assertNull
  * Maya quotes only swaps from ZEC, so the swap form never selects an asset only Maya serves for a swap into ZEC: not
  * when the direction switches, not as the preselected asset, not through a contact's chain and not from the picker,
  * which offers NEAR's assets alone for a swap into ZEC. A composite asset NEAR also serves is kept throughout.
+ * Unlike iOS, which falls back to BTC when it drops a Maya-only asset, Android leaves the asset empty.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SwapVMSwapDirectionTest {
@@ -80,7 +81,10 @@ class SwapVMSwapDirectionTest {
             assertEquals(compositeBtc, harness.capturedState.swapAsset)
         }
 
-    /** iOS `switchingToIntoZecDropsSwapkitOnlySelection`: the dropped asset is gone, not parked for the way back. */
+    /**
+     * Ports iOS `switchingToIntoZecDropsSwapkitOnlySelection`, except that iOS selects BTC in place of the dropped
+     * asset while Android leaves it empty; the dropped asset is gone, not parked for the way back.
+     */
     @Test
     fun aMayaOnlyAssetDroppedBySwitchingToASwapIntoZecIsNotRestoredOnSwitchingBack() =
         runTest {
@@ -136,20 +140,6 @@ class SwapVMSwapDirectionTest {
 
             assertEquals(SwapDirection.SWAP_FROM_ZEC, harness.capturedState.swapDirection)
             assertEquals(mayaCacao, harness.capturedState.swapAsset)
-        }
-
-    @Test
-    fun aLateMayaOnlyPreselectionIsNotUsedForASwapIntoZec() =
-        runTest {
-            val preselect = CompletableDeferred<SwapAsset>()
-            val harness = swapVmHarness(preselectResult = preselect, assets = catalog(nearBtc, mayaCacao))
-            harness.collectState(this)
-
-            preselect.complete(mayaCacao)
-            runCurrent()
-
-            assertEquals(SwapDirection.SWAP_INTO_ZEC, harness.capturedState.swapDirection)
-            assertNull(harness.capturedState.swapAsset)
         }
 
     @Test

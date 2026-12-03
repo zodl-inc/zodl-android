@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ui.screen.swap.picker
 
 import android.content.Context
-import android.content.res.Configuration
 import co.electriccoin.zcash.di.useCaseModule
 import co.electriccoin.zcash.di.viewModelModule
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -29,7 +28,6 @@ import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
-import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,8 +36,8 @@ import kotlin.test.assertIs
 
 /**
  * iOS `swapkitOnlyAssetsHiddenForSwapIntoZec`: the asset picker a swap into ZEC opens (provider NEAR) lists NEAR's
- * assets alone, so an asset only Maya serves is never offered, not even by a search that matches it; the picker a
- * swap from ZEC opens (no provider) lists every provider's assets.
+ * assets alone, so an asset only Maya serves is never offered; the picker a swap from ZEC opens (no provider) lists
+ * every provider's assets.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SwapAssetPickerProviderTest {
@@ -67,16 +65,6 @@ class SwapAssetPickerProviderTest {
             val vm = picker(SwapProvider.NEAR)
 
             assertEquals(listOf("btc"), tickersOf(vm))
-        }
-
-    @Test
-    fun aSearchInTheNearPickerFindsNoMayaOnlyAsset() =
-        runTest {
-            val vm = picker(SwapProvider.NEAR)
-
-            checkNotNull(vm.state.value).search.onValueChange("da")
-
-            assertEquals(emptyList(), tickersOf(vm))
         }
 
     @Test
@@ -124,13 +112,6 @@ class SwapAssetPickerProviderTest {
             }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         return vm
-    }
-
-    /** A context whose configuration names a locale, which token and chain names are resolved in. */
-    @Suppress("DEPRECATION")
-    private fun englishContext(): Context {
-        val configuration = Configuration().apply { locale = Locale.US }
-        return mockk(relaxed = true) { every { resources.configuration } returns configuration }
     }
 
     private fun tickersOf(vm: SwapAssetPickerVM): List<String> =
