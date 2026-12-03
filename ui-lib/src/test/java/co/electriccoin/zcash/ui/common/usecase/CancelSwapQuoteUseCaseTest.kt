@@ -9,6 +9,8 @@ import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.swap.SwapArgs
+import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
 import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
 import io.mockk.every
@@ -18,6 +20,7 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * [CancelSwapQuoteUseCase] tears down a pending swap quote: it clears every proposal repository and
@@ -64,11 +67,20 @@ class CancelSwapQuoteUseCaseTest {
     }
 
     @Test
-    fun popsTheScreenOnTopWhenNoRefundWarningIsOpen() {
+    fun popsTheQuoteSheetOrTheOnRampConfirmationOnTop() {
         val block = capturedNavigation()
 
         assertEquals(NavigationCommand.Back, block(entryOf(SWAP_QUOTE_ROUTE_ID)))
-        assertEquals(NavigationCommand.Back, block(null))
+        assertEquals(NavigationCommand.Back, block(entryOf(OR_SWAP_CONFIRMATION_ROUTE_ID)))
+    }
+
+    /** A second call after the quote sheet was popped, the swap form now on top, leaves the form in place. */
+    @Test
+    fun doesNothingOnceTheQuoteHasLeft() {
+        val block = capturedNavigation()
+
+        assertNull(block(entryOf(SWAP_FORM_ROUTE_ID)))
+        assertNull(block(null))
     }
 
     @Test
@@ -94,3 +106,7 @@ class CancelSwapQuoteUseCaseTest {
 private val SWAP_QUOTE_ROUTE_ID = SwapQuoteArgs.serializer().generateHashCode()
 
 private val REFUND_WARNING_ROUTE_ID = SwapRefundWarningArgs.serializer().generateHashCode()
+
+private val OR_SWAP_CONFIRMATION_ROUTE_ID = ORSwapConfirmationArgs.serializer().generateHashCode()
+
+private val SWAP_FORM_ROUTE_ID = SwapArgs.serializer().generateHashCode()
