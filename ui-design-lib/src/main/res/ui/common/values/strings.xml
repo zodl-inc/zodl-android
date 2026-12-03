@@ -4,7 +4,7 @@
     <string name="general_back">Back</string>
     <string name="general_max">Max</string>
     <string name="general_maxFeeHint">Max leaves room for a transaction fee.</string>
-    <string name="general_maxFeeSlippageHint">Max leaves room for fees and slippage, and updates with each new quote.</string>
+    <string name="general_maxFeeSlippageHint">Max leaves room for fees and price changes, and updates with each new quote.</string>
     <string name="general_maxUnavailableSend">Max isn\'t available right now. Enter the amount you want to send.</string>
     <string name="general_maxUnavailableSwap">Max isn\'t available right now. Enter the amount you want to swap.</string>
     <string name="general_maxTooManyNotesTitle">Too many notes to send at once</string>
@@ -551,8 +551,8 @@
 
     <!-- ===== pay ===== -->
     <string name="crosspay_help_payWith">CrossPay with</string>
-    <string name="pay_info_subtitle">Make cross-chain payments in any NEAR-supported coin or token.\n\nIf slippage or network conditions result in your recipient receiving less than the promised amount, your payment will be refunded minus network fees.\n\nRefunds only apply to payments of $300 or more. Payments under $300 aren\'t eligible for a refund. Please double-check all details before continuing.</string>
-    <string name="swapAndPay_slippageWarn">Any unused portion of the slippage fee will be refunded if the swap executes with lower slippage than expected.</string>
+    <string name="pay_info_subtitle">Make cross-chain payments in any NEAR-supported coin or token.\n\nIf price changes or network conditions result in your recipient receiving less than the promised amount, your payment will be refunded minus network fees.\n\nRefunds only apply to payments of $300 or more. Payments under $300 aren\'t eligible for a refund. Please double-check all details before continuing.</string>
+    <string name="swapAndPay_slippageWarn">Any unused part of your price tolerance is refunded if the price changes less than expected.</string>
 
     <!-- ===== payment_request ===== -->
     <string name="send_requestPayment_title">Payment Request</string>
@@ -912,16 +912,16 @@
     <string name="coinVote_delegationSigning_memo" tools:ignore="MissingTranslation" translatable="false">Memo</string>
 
     <!-- ===== swap ===== -->
-    <string name="swap_info_message">Swap between %1$s and any NEAR-supported coin or token.\n\nIf swapping TO %2$s, you will send funds from a third-party wallet and provide an address where funds can be refunded.\n\nRefunds only apply to swaps of $300 or more. Swaps under $300 aren\'t eligible for a refund if the wrong asset is sent, or sent on the wrong network.\n\nIf swapping FROM %3$s, you must provide a valid address for the asset you are swapping to.</string>
-    <string name="swap_info_learn_more">Learn more</string>
+    <string name="swap_info_message">Swap into ZEC with any asset NEAR and Maya support.\n\nWhen swapping to ZEC, you send funds from a third-party wallet and provide an address for refunds.\n\nWith NEAR, refunds only apply to swaps of $300 or more. Swaps under $300 aren’t eligible for a refund if the wrong asset is sent, or sent on the wrong network.\n\nWhen swapping from ZEC, enter a valid address for the asset you’re swapping to.</string>
+    <string name="swap_info_learn_more">Learn More</string>
     <string name="swapAndPay_help_swapWith">Swap with</string>
     <string name="swap_select_token">Select Token</string>
     <string name="swapAndPay_search">Search by name or ticker…</string>
-    <string name="swapAndPay_slippage">Slippage</string>
-    <string name="swapAndPay_slippageDesc">This setting determines the maximum allowable difference between the expected price of a swap and the actual price you pay, which is outside of Zodl\'s control.</string>
-    <string name="swap_slippage_max_threshold">Please enter maximum slippage of 30%%.</string>
+    <string name="swapAndPay_slippage">Price tolerance</string>
+    <string name="swapAndPay_slippageDesc">Price tolerance is the most the price can change between your quote and your swap. Price changes are outside Zodl’s control.</string>
+    <string name="swap_slippage_max_threshold">Please enter a maximum price tolerance of 30%%.</string>
     <string name="swap_slippage_info">You may receive up to %s less than quoted.</string>
-    <string name="swap_slippage_low_warning">Slippage %1$s increases the chance your swap will be unsuccessful and refunded. Consider using %2$s, especially for larger amounts.</string>
+    <string name="swap_slippage_low_warning">Price tolerance %1$s increases the chance your swap will be unsuccessful and refunded. Consider using %2$s, especially for larger amounts.</string>
     <string name="swap_slippage_low_warning_1">under %s%%</string>
     <string name="swap_slippage_low_warning_2">%s%% or higher</string>
     <string name="pay_slippage_info">You may pay up to %s more, in addition to transaction fees.</string>
@@ -932,7 +932,7 @@
     <string name="swapAndPay_to">To</string>
     <string name="swapAndPay_rate">Rate</string>
     <string name="swap_zec_exchange_rate">1 %1$s = %2$s</string>
-    <string name="swapAndPay_slippageTolerance">Slippage tolerance</string>
+    <string name="swapAndPay_slippageTolerance">Price tolerance</string>
     <string name="swapAndPay_canceltitle">Are you sure?</string>
     <string name="swapAndPay_cancelMsg">If you leave this screen, all the information you entered will be lost.</string>
     <string name="swapAndPay_cancelSwap">Cancel swap</string>
@@ -941,8 +941,8 @@
     <string name="swap_quote_error_too_low_try_higher">Amount is too low for bridge, try higher amount.</string>
     <string name="swap_error_giftCardLink">Gift card links can\'t be used as swap addresses. Use Redeem Gift Card instead.</string>
     <string name="contact_error_giftCardLink">Gift card links can\'t be saved as contacts. Use Redeem Gift Card instead.</string>
-    <string name="swap_quoteUnavailable">We tried but couldn\’t get a quote for a payment with your parameters. You can try to adjust the slippage or try again later.</string>
-    <string name="swap_quoteUnavailableSwap">We tried but couldn\’t get a quote for a swap with your parameters. You can try to adjust the slippage or try again later.</string>
+    <string name="swap_quoteUnavailable">We tried but couldn\’t get a quote for a payment with your parameters. You can adjust the price tolerance or try again later.</string>
+    <string name="swap_quoteUnavailableSwap">We tried but couldn\’t get a quote for a swap with your parameters. You can adjust the price tolerance or try again later.</string>
     <string name="swapAndPay_quoteUnavailable">Quote Unavailable</string>
     <string name="swapAndPay_cancelPayment">Cancel payment</string>
     <string name="swapAndPay_editPayment">Edit payment</string>
@@ -959,9 +959,9 @@
     <string name="swapAndPay_swapFrom">Swap from</string>
     <string name="swapAndPay_swapTo">Swap to</string>
     <string name="swapAndPay_totalFees">Total fees</string>
-    <string name="swapAndPay_maxSlippage">Max slippage %s</string>
+    <string name="swapAndPay_maxSlippage">Price tolerance %s</string>
     <string name="swapAndPay_totalAmount">Total Amount</string>
-    <string name="swapAndPay_swapQuoteSlippageWarn">You could receive up to %s less based on the %s slippage you set.</string>
+    <string name="swapAndPay_swapQuoteSlippageWarn">You could receive up to %s less based on your %s price tolerance.</string>
     <string name="swapAndPay_getQuote">Get a quote</string>
     <string name="swapAndPay_custom">Custom</string>
     <string name="swapAndPay_payNow">Pay Now</string>
@@ -1061,8 +1061,8 @@
     <string name="annotation_title">Note</string>
     <string name="swapAndPay_refundedAmount">Refunded amount</string>
     <string name="swapAndPay_recipient">Recipient</string>
-    <string name="swapAndPay_executedSlippage">Realized slippage</string>
-    <string name="swapAndPay_maxSlippageTitle">Max slippage</string>
+    <string name="swapAndPay_executedSlippage">Actual price difference</string>
+    <string name="swapAndPay_maxSlippageTitle">Price tolerance</string>
     <string name="transactionHistory_timestamp">Timestamp</string>
     <string name="swapAndPay_refundInfo">Your deposit was detected but the swap could not be completed. Your funds have been returned, minus transaction fees. If you haven\'t received them, contact the Zodl support team.</string>
     <string name="swapAndPay_refundTitle">Funds Returned</string>
@@ -1094,11 +1094,11 @@
     <string name="swap_mismatch_type_originAsset">Origin asset</string>
     <string name="swap_mismatch_type_destinationAsset">Destination asset</string>
     <string name="swap_mismatch_type_swapType">Swap type</string>
-    <string name="swap_mismatch_type_slippageTolerance">Slippage tolerance</string>
+    <string name="swap_mismatch_type_slippageTolerance">Price tolerance</string>
     <string name="swap_mismatch_type_inputAmount">Input amount</string>
     <string name="swap_mismatch_type_outputAmount">Output amount</string>
     <string name="swap_mismatch_type_requestedAmount">Requested amount</string>
-    <string name="swap_mismatch_type_slippageExceeded">Slippage exceeded</string>
+    <string name="swap_mismatch_type_slippageExceeded">Price tolerance exceeded</string>
     <string name="swap_mismatch_type_nonPositiveAmount">Non-positive amount</string>
     <string name="swap_mismatch_provider_near">NEAR</string>
     <string name="swap_mismatch_provider_maya">Maya</string>

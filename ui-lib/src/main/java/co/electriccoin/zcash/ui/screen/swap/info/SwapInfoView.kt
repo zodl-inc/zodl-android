@@ -29,7 +29,6 @@ import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
-import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,8 +64,8 @@ fun SwapInfoView(state: SwapInfoState) {
         }
         Spacer(12.dp)
         Text(
-            text = stringResource(R.string.swap_info_message, CURRENCY_TICKER, CURRENCY_TICKER, CURRENCY_TICKER),
-            style = ZashiTypography.textSm,
+            text = stringResource(R.string.swap_info_message),
+            style = ZashiTypography.textMd,
             color = ZashiColors.Text.textTertiary,
         )
     }

@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
+import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
@@ -71,6 +72,7 @@ internal class SwapQuoteVM(
     private val submitProposal: SubmitProposalUseCase,
     private val selectSwapProvider: SelectSwapProviderUseCase,
     private val createSwapProposal: CreateSwapProposalUseCase,
+    private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     private var selectProviderJob: Job? = null
@@ -307,7 +309,16 @@ internal class SwapQuoteVM(
 
     private fun onBackDuringError() = cancelSwapQuote()
 
-    private fun onSubmitQuoteClick() = confirm { submitProposal() }
+    /**
+     * Submits the selected quote's deposit once the refund warning, raised for a NEAR quote of a swap from ZEC only,
+     * lets it through; a Cancel leaves the user on the quote. A Confirm tap while the warning is still open is
+     * dropped, and the quote's expiry is checked by [SubmitProposalUseCase] after the user continued.
+     */
+    private fun onSubmitQuoteClick() =
+        confirm {
+            val quote = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote
+            if (quote == null || navigateToSwapRefundWarning.forSelectedQuote(quote)) submitProposal()
+        }
 
     private fun onCancelPaymentClick() = cancelSwap()
 

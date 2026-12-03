@@ -404,7 +404,7 @@ class SwapVMTest {
         }
 
     @Test
-    fun refundWarningModeFollowsSwapDirection() =
+    fun refundWarningIsRaisedBeforeTheQuoteIntoZec() =
         runTest {
             val harness = swapVmHarness()
             harness.collectState(this)
@@ -413,11 +413,21 @@ class SwapVMTest {
             coVerify(exactly = 1) {
                 harness.navigateToSwapRefundWarning(fiatAmount = BigDecimal("100"), mode = SwapMode.FLEX_INPUT)
             }
+        }
+
+    /** A swap from ZEC is warned on the quote sheet's Confirm, for a NEAR quote only, never before the quote. */
+    @Test
+    fun swapFromZecRequestsTheQuoteWithoutAPreQuoteRefundWarning() =
+        runTest {
+            val harness = swapVmHarness(refundWarningResult = false)
+            harness.collectState(this)
 
             harness.onChangeButtonClick()
             harness.onRequestSwapQuoteClick(BigDecimal("1"), BigDecimal("50"), "destination-address")
+
+            coVerify(exactly = 0) { harness.navigateToSwapRefundWarning(any(), any()) }
             coVerify(exactly = 1) {
-                harness.navigateToSwapRefundWarning(fiatAmount = BigDecimal("50"), mode = SwapMode.EXACT_INPUT)
+                harness.requestSwapQuote.requestExactInput(any(), any(), any(), any(), any())
             }
         }
 
