@@ -214,5 +214,5 @@ class SwapRepositoryAssetRefreshTest {
     private fun TestScope.repository(
         dataSource: SwapDataSource,
         cache: SwapAssetCacheProvider = mockk(relaxed = true)
-    ) = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = backgroundScope }
+    ) = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache, scope = backgroundScope)
 }

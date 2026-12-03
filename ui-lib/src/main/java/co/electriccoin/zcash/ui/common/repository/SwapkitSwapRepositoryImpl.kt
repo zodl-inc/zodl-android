@@ -62,7 +62,7 @@ class SwapkitSwapRepositoryImpl(
             SwapAssetCatalog(
                 loadTokens = { swapDataSource.getSupportedTokens(provider) },
                 swapAssetCacheProvider = swapAssetCacheProviders.getValue(provider),
-                scope = { scope },
+                scope = scope,
                 refreshInterval = SWAPKIT_ASSET_REFRESH_INTERVAL_SECONDS.seconds
             )
         }

@@ -1,7 +1,5 @@
 package co.electriccoin.zcash.ui.common.repository
 
-import androidx.annotation.RestrictTo
-import androidx.annotation.VisibleForTesting
 import co.electriccoin.zcash.crash.android.GlobalCrashReporter
 import co.electriccoin.zcash.ui.common.datasource.AFFILIATE_ADDRESS
 import co.electriccoin.zcash.ui.common.datasource.AssetNotFoundException
@@ -248,20 +246,17 @@ class SwapRepositoryImpl(
     private val provider: SwapProvider,
     private val swapDataSource: SwapDataSource,
     swapAssetCacheProvider: SwapAssetCacheProvider,
-) : SwapRepository {
     /**
-     * Scope the background refresh/quote jobs run on. A test seam: unit tests replace it with a
-     * test dispatcher before invoking any method, so the fire-and-forget jobs run deterministically.
+     * Runs the background refresh/quote jobs. A constructor parameter so unit tests can inject a test dispatcher,
+     * making the fire-and-forget jobs run deterministically.
      */
-    @set:RestrictTo(RestrictTo.Scope.TESTS)
-    @VisibleForTesting
-    internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-
+    internal val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+) : SwapRepository {
     private val catalog =
         SwapAssetCatalog(
             loadTokens = swapDataSource::getSupportedTokens,
             swapAssetCacheProvider = swapAssetCacheProvider,
-            scope = { scope }
+            scope = scope
         )
 
     override val providers: List<SwapProvider> = listOf(provider)

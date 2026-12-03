@@ -24,15 +24,14 @@ import kotlin.time.Duration.Companion.seconds
  * [refreshInterval] while a periodic refresh is requested, and hydrated from (and persisted to) the provider's
  * own [swapAssetCacheProvider]. A swap repository holds one catalog per provider it quotes.
  *
- * @param scope the scope the refresh jobs run on, read whenever one starts so a repository's test seam replacing its
- * scope after construction also applies here.
+ * @param scope the scope the refresh jobs run on.
  * @param refreshInterval the pause between two periodic refreshes, [ASSET_REFRESH_INTERVAL_SECONDS] unless the
  * provider's API asks for less frequent calls.
  */
 internal class SwapAssetCatalog(
     private val loadTokens: suspend () -> List<SwapAsset>,
     private val swapAssetCacheProvider: SwapAssetCacheProvider,
-    private val scope: () -> CoroutineScope,
+    private val scope: CoroutineScope,
     private val refreshInterval: Duration = ASSET_REFRESH_INTERVAL_SECONDS.seconds,
 ) {
     private val mutableAssets = MutableStateFlow(SwapAssetsData())
@@ -75,7 +74,7 @@ internal class SwapAssetCatalog(
             AssetsRefreshSession(keepRefreshing = shouldKeepRefreshing).also { session ->
                 refreshSession = session
                 val job =
-                    scope()
+                    scope
                         .launch {
                             hydrateFromCache()
                             do {

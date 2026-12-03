@@ -60,7 +60,7 @@ class SwapRepositoryImplTest {
 
     /** Builds the repository with its background scope swapped for the eager test scope. */
     private fun repository(dataSource: SwapDataSource): SwapRepositoryImpl =
-        SwapRepositoryImpl(SwapProvider.NEAR, dataSource, mockk(relaxed = true)).apply { scope = testScope }
+        SwapRepositoryImpl(SwapProvider.NEAR, dataSource, mockk(relaxed = true), scope = testScope)
 
     @Test
     fun refreshDropsZecAndNonPricedAssetsAndExtractsZec() =
@@ -530,7 +530,7 @@ class SwapRepositoryImplTest {
                         )
                 }
             val repository =
-                SwapRepositoryImpl(SwapProvider.MAYA, dataSource, mockk(relaxed = true)).apply { scope = testScope }
+                SwapRepositoryImpl(SwapProvider.MAYA, dataSource, mockk(relaxed = true), scope = testScope)
             repository.requestRefreshAssetsOnce()
 
             repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
@@ -634,7 +634,7 @@ class SwapRepositoryImplTest {
         val failure = RuntimeException("offline")
         val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } throws failure }
         val cache = mockk<SwapAssetCacheProvider> { coEvery { get() } returns listOf(cachedZec, cachedBtc) }
-        val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = testScope }
+        val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache, scope = testScope)
 
         repository.requestRefreshAssets()
 
@@ -649,7 +649,7 @@ class SwapRepositoryImplTest {
         runTest {
             val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } returns listOf(zec, btc) }
             val cache = mockk<SwapAssetCacheProvider>(relaxed = true)
-            val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache).apply { scope = testScope }
+            val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache, scope = testScope)
 
             repository.requestRefreshAssetsOnce()
 
