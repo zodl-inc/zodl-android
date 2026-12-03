@@ -250,7 +250,7 @@ class SwapRepositoryImpl(
      * Runs the background refresh/quote jobs. A constructor parameter so unit tests can inject a test dispatcher,
      * making the fire-and-forget jobs run deterministically.
      */
-    internal val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
 ) : SwapRepository {
     private val catalog =
         SwapAssetCatalog(

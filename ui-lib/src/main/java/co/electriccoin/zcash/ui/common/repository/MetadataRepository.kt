@@ -210,12 +210,8 @@ class MetadataRepositoryImpl(
             amountOutFormatted = amountOutFormatted,
             status = status,
             mode = mode,
-            origin =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = origin.tokenTicker, chainTicker = origin.chainTicker),
-            destination =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = destination.tokenTicker, chainTicker = destination.chainTicker),
+            origin = origin,
+            destination = destination,
             key = it,
             refundedAmountFormatted = refundedAmountFormatted,
         )

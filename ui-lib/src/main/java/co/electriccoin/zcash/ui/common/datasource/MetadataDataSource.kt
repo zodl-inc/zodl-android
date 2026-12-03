@@ -3,7 +3,6 @@ package co.electriccoin.zcash.ui.common.datasource
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.spackle.Twig
-import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
@@ -48,7 +47,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The swap [MetadataDataSource.markTxAsSwap] saves. The fields from [depositTxId] on stay null for a provider that
- * does not report them, and on records written before the field existed.
+ * does not report them.
  *
  * @param depositAddress the address the deposit is sent to.
  * @param provider the [co.electriccoin.zcash.ui.common.model.SwapProvider.value] of the swap's provider.
@@ -137,8 +136,8 @@ interface MetadataDataSource {
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
-        origin: SimpleSwapAsset,
-        destination: SimpleSwapAsset,
+        origin: SwapAsset,
+        destination: SwapAsset,
         key: MetadataKey,
         refundedAmountFormatted: BigDecimal? = null,
     ): Boolean
@@ -326,8 +325,8 @@ class MetadataDataSourceImpl(
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
-        origin: SimpleSwapAsset,
-        destination: SimpleSwapAsset,
+        origin: SwapAsset,
+        destination: SwapAsset,
         key: MetadataKey,
         refundedAmountFormatted: BigDecimal?,
     ): Boolean =

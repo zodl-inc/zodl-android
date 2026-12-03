@@ -66,7 +66,7 @@ class SwapAggregatorRepositoryImpl(
     /**
      * Backs [assets]' `stateIn` sharing. Overridable only so unit tests can inject an eager test dispatcher at
      * *construction* time — the `stateIn` call below runs during property initialization, so mutating this
-     * after construction (the [SwapRepositoryImpl] pattern) would be too late to affect it.
+     * after construction would be too late to affect it.
      */
     internal val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) : SwapAggregatorRepository {

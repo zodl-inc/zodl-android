@@ -59,8 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  * [SwapQuoteData.Loading]. [FakeSwapRepository] stands in for the quote sources (NEAR, SwapKit) so
  * each source's results can be driven independently and deterministically (an
  * [UnconfinedTestDispatcher]-backed scope, injected at construction — see
- * [SwapAggregatorRepositoryImpl]'s `scope` KDoc for why it must be a constructor param here rather
- * than the mutable-var seam [SwapRepositoryImpl] uses).
+ * [SwapAggregatorRepositoryImpl]'s `scope` KDoc for why it must be a constructor param).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SwapAggregatorRepositoryImplTest {

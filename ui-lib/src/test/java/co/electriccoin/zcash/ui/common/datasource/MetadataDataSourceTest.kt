@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui.common.datasource
 
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapStatus
@@ -1330,8 +1329,8 @@ class MetadataDataSourceTest {
             MarkTxAsSwapParams(
                 depositAddress = MAYA_VAULT,
                 provider = "maya",
-                origin = quoteAsset(),
-                destination = quoteAsset(),
+                origin = swapAsset(),
+                destination = swapAsset(),
                 totalFees = Zatoshi(0),
                 totalFeesUsd = BigDecimal.ZERO,
                 mode = SwapMode.EXACT_INPUT,
@@ -1344,12 +1343,6 @@ class MetadataDataSourceTest {
         )
 
     private fun swapAsset() =
-        mockk<SimpleSwapAsset> {
-            every { tokenTicker } returns "zec"
-            every { chainTicker } returns "zec"
-        }
-
-    private fun quoteAsset() =
         mockk<SwapAsset> {
             every { tokenTicker } returns "zec"
             every { chainTicker } returns "zec"

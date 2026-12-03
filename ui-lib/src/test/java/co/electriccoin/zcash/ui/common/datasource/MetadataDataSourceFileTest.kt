@@ -194,8 +194,8 @@ class MetadataDataSourceFileTest {
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_OUTPUT,
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
                 key = key
             )
             dataSource.updateSwap(
@@ -203,8 +203,8 @@ class MetadataDataSourceFileTest {
                 amountOutFormatted = BigDecimal.ONE,
                 status = SwapStatus.FAILED,
                 mode = SwapMode.EXACT_INPUT,
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
                 key = key
             )
 
@@ -235,8 +235,8 @@ class MetadataDataSourceFileTest {
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_INPUT,
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
                 key = key
             )
 
@@ -417,8 +417,8 @@ class MetadataDataSourceFileTest {
             amountOutFormatted = BigDecimal.ONE,
             status = status,
             mode = SwapMode.EXACT_INPUT,
-            origin = swapAsset("zec", "zec"),
-            destination = swapAsset("btc", "btc"),
+            origin = quoteAsset("zec", "zec"),
+            destination = quoteAsset("btc", "btc"),
             key = key,
             refundedAmountFormatted = refundedAmountFormatted,
         )

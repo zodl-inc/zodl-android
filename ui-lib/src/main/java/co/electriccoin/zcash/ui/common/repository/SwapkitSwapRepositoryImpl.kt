@@ -53,7 +53,7 @@ class SwapkitSwapRepositoryImpl(
      * Runs the refresh/quote jobs and backs [assets]' `stateIn` sharing. A constructor parameter so unit tests can
      * inject a test dispatcher before the `stateIn` call during property initialization.
      */
-    internal val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
 ) : SwapRepository {
     override val providers: List<SwapProvider> = swapDataSource.providers
 
