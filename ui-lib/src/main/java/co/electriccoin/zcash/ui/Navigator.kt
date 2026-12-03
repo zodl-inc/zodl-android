@@ -61,7 +61,7 @@ class NavigatorImpl(
     private fun backTo(command: NavigationCommand.BackTo) {
         navController.popBackStack(
             destinationId = command.route.serializer().generateHashCode(),
-            inclusive = false
+            inclusive = command.inclusive
         )
     }
 

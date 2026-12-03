@@ -120,8 +120,12 @@ sealed interface NavigationCommand : BaseNavigationCommand {
 
     data object Back : NavigationCommand
 
+    /**
+     * Pops back to the first [route] found on the backstack, keeping it, or removing it too when [inclusive].
+     */
     data class BackTo(
-        val route: KClass<*>
+        val route: KClass<*>,
+        val inclusive: Boolean = false
     ) : NavigationCommand
 
     data object BackToRoot : NavigationCommand

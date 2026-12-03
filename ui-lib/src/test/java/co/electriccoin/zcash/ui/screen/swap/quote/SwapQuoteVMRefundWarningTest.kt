@@ -27,8 +27,11 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -51,12 +54,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * The quote sheet's Confirm raises the sub-$300 refund warning for a NEAR quote of a swap from ZEC only, through
  * the real [NavigateToSwapRefundWarningUseCase]: Continue submits, Cancel stays on the quote, a Maya quote and a
- * dismissed warning submit straight away.
+ * dismissed warning submit straight away. One Confirm runs at a time, and leaving the quote, by Back or by its
+ * expiry, cancels it.
  *
  * Runs under Robolectric for the same reason as [SwapQuoteVMTest]: the mapper resolves `FiatCurrency.USD.symbol`,
  * which needs real ICU currency data.
@@ -234,6 +241,171 @@ class SwapQuoteVMRefundWarningTest {
         }
 
     /**
+     * A quote that expires while its refund warning is open, the app having been in the background, leaves the
+     * quote: the pending warning resolves as cancelled, so a late Continue submits nothing and the next warning
+     * opens again.
+     */
+    @Test
+    fun anExpiryWhileTheRefundWarningIsOpenCancelsItAndLeavesTheQuote() =
+        runTest {
+            val gate = refundWarningGate()
+            val nearQuote =
+                quote(
+                    provider = SwapProvider.NEAR,
+                    depositAddress = "near-deposit",
+                    timestamp = Clock.System.now() - 4.minutes
+                )
+            val foreground = MutableSharedFlow<Unit>()
+            val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
+            val cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true)
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = nearQuote,
+                    proposal = proposal(nearQuote),
+                    submitProposal = submitProposal,
+                    cancelSwapQuote = cancelSwapQuote,
+                    navigateToSwapRefundWarning = gate.useCase,
+                    foreground = foreground
+                )
+            collect(vm)
+
+            confirmButton(vm).onClick()
+            val args = gate.forwarded.single()
+            foreground.emit(Unit)
+
+            coVerify(exactly = 1) { cancelSwapQuote() }
+
+            gate.useCase.onContinue(args, false)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            runCurrent()
+
+            coVerify(exactly = 0) { submitProposal() }
+
+            backgroundScope.launch { gate.useCase.forSelectedQuote(nearQuote) }
+            runCurrent()
+
+            assertEquals(2, gate.forwarded.size)
+        }
+
+    /**
+     * A Back while the refund warning animates out after its Continue leaves the quote and cancels the submit
+     * waiting for it, so nothing is submitted against the cleared proposals.
+     */
+    @Test
+    fun aBackDuringTheRefundWarningDismissDelayCancelsTheSubmit() =
+        runTest {
+            val gate = refundWarningGate()
+            val nearQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")
+            val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
+            val cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true)
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = nearQuote,
+                    proposal = proposal(nearQuote),
+                    submitProposal = submitProposal,
+                    cancelSwapQuote = cancelSwapQuote,
+                    navigateToSwapRefundWarning = gate.useCase
+                )
+            collect(vm)
+
+            confirmButton(vm).onClick()
+            gate.useCase.onContinue(gate.forwarded.single(), false)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds / 2)
+            assertNotNull(vm.state.value).onBack()
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            runCurrent()
+
+            coVerify(exactly = 1) { cancelSwapQuote() }
+            coVerify(exactly = 0) { submitProposal() }
+        }
+
+    /** A Confirm tap while the refund warning animates out after its Continue starts nothing: one submit only. */
+    @Test
+    fun aConfirmDuringTheRefundWarningDismissDelayIsIgnored() =
+        runTest {
+            val gate = refundWarningGate()
+            val nearQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")
+            val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = nearQuote,
+                    proposal = proposal(nearQuote),
+                    submitProposal = submitProposal,
+                    navigateToSwapRefundWarning = gate.useCase
+                )
+            collect(vm)
+
+            confirmButton(vm).onClick()
+            gate.useCase.onContinue(gate.forwarded.single(), false)
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds / 2)
+            confirmButton(vm).onClick()
+            advanceTimeBy(REFUND_WARNING_DISMISS_DELAY_MS.milliseconds)
+            runCurrent()
+
+            assertEquals(1, gate.forwarded.size)
+            coVerify(exactly = 1) { submitProposal() }
+        }
+
+    /** A Confirm tap while the submit of an earlier one still runs is ignored, so the deposit is submitted once. */
+    @Test
+    fun aConfirmWhileTheSubmitRunsIsIgnored() =
+        runTest {
+            val gate = refundWarningGate()
+            val mayaQuote = quote(provider = SwapProvider.MAYA, depositAddress = "u1maya")
+            val submitted = CompletableDeferred<Unit>()
+            val submitProposal = mockk<SubmitProposalUseCase>()
+            coEvery { submitProposal() } coAnswers { submitted.await() }
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = mayaQuote,
+                    proposal = proposal(mayaQuote),
+                    submitProposal = submitProposal,
+                    navigateToSwapRefundWarning = gate.useCase
+                )
+            collect(vm)
+
+            confirmButton(vm).onClick()
+            confirmButton(vm).onClick()
+            submitted.complete(Unit)
+            runCurrent()
+
+            coVerify(exactly = 1) { submitProposal() }
+
+            confirmButton(vm).onClick()
+
+            coVerify(exactly = 2) { submitProposal() }
+        }
+
+    /** After a Cancel on the refund warning, the next Confirm raises it again. */
+    @Test
+    fun aConfirmAfterACancelledRefundWarningRaisesItAgain() =
+        runTest {
+            val gate = refundWarningGate()
+            val nearQuote = quote(provider = SwapProvider.NEAR, depositAddress = "near-deposit")
+            val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
+            val vm =
+                vm(
+                    account = zashi(),
+                    shownQuote = nearQuote,
+                    proposal = proposal(nearQuote),
+                    submitProposal = submitProposal,
+                    navigateToSwapRefundWarning = gate.useCase
+                )
+            collect(vm)
+
+            confirmButton(vm).onClick()
+            gate.useCase.onCancel(gate.forwarded.single())
+            confirmButton(vm).onClick()
+
+            assertEquals(2, gate.forwarded.size)
+            coVerify(exactly = 0) { submitProposal() }
+        }
+
+    /**
      * The real refund warning gate over a router that records every warning sheet it is asked to show in
      * [forwarded]; the Swap from ZEC "don't show again" flag reads [isDismissed].
      */
@@ -270,6 +442,7 @@ class SwapQuoteVMRefundWarningTest {
         provider: SwapProvider,
         depositAddress: String,
         amountInUsd: BigDecimal? = BigDecimal("100"),
+        timestamp: Instant = Clock.System.now(),
     ) = FakeSwapQuote(
         destinationAsset = destinationAsset,
         mode = SwapMode.EXACT_INPUT,
@@ -277,6 +450,7 @@ class SwapQuoteVMRefundWarningTest {
         depositAddress = DynamicSwapAddress(depositAddress),
         amountIn = BigDecimal("150"),
         amountInUsd = amountInUsd,
+        timestamp = timestamp,
     )
 
     private suspend fun proposal(quote: FakeSwapQuote) =
@@ -296,11 +470,12 @@ class SwapQuoteVMRefundWarningTest {
         submitProposal: SubmitProposalUseCase,
         navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
         cancelSwapQuote: CancelSwapQuoteUseCase = mockk<CancelSwapQuoteUseCase>(relaxed = true),
+        foreground: Flow<Unit> = emptyFlow(),
     ) = SwapQuoteVM(
         observeProposal = mockk { every { observeNullable() } returns flowOf(proposal) },
         observeSelectedWalletAccount = mockk { every { require() } returns flowOf(account) },
         applicationStateProvider =
-            mockk<ApplicationStateProvider> { every { observeOnForeground() } returns emptyFlow() },
+            mockk<ApplicationStateProvider> { every { observeOnForeground() } returns foreground },
         swapRepository =
             mockk<SwapAggregatorRepository>(relaxed = true) {
                 every { quote } returns MutableStateFlow(SwapQuoteData.Success(quote = shownQuote))

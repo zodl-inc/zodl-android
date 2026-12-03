@@ -18,14 +18,14 @@ class SwapInfoVM(
     val state: StateFlow<SwapInfoState> = MutableStateFlow(createState()).asStateFlow()
 
     private fun createState() =
-        SwapInfoState(
-            onBack = ::onBack,
-            onLearnMoreClick = ::onLearnMoreClick,
+        SwapInfoState.create(
             providerIcons =
                 SwapProvider.entries
                     .reversed()
                     .filter { it in swapRepository.providers }
                     .map { it.icon() },
+            onLearnMoreClick = ::onLearnMoreClick,
+            onBack = ::onBack,
         )
 
     private fun onBack() = navigationRouter.back()

@@ -16,18 +16,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.ImageResource
-import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,16 +32,8 @@ import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 fun SwapInfoView(state: SwapInfoState) {
     ZodlInfoBottomSheetView(
         onBack = state.onBack,
-        primaryButton =
-            ButtonState(
-                text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_dismiss),
-                onClick = state.onBack,
-            ),
-        secondaryButton =
-            ButtonState(
-                text = stringRes(R.string.swap_info_learn_more),
-                onClick = state.onLearnMoreClick,
-            ),
+        primaryButton = state.primaryButton,
+        secondaryButton = state.secondaryButton,
     ) {
         Row(
             modifier =
@@ -54,7 +43,7 @@ fun SwapInfoView(state: SwapInfoState) {
             horizontalArrangement = Arrangement.Start,
         ) {
             Text(
-                text = stringResource(R.string.swapAndPay_help_swapWith),
+                text = state.title.getValue(),
                 style = ZashiTypography.textXl,
                 fontWeight = FontWeight.SemiBold,
                 color = ZashiColors.Text.textPrimary,
@@ -64,7 +53,7 @@ fun SwapInfoView(state: SwapInfoState) {
         }
         Spacer(12.dp)
         Text(
-            text = stringResource(R.string.swap_info_message),
+            text = state.message.getValue(),
             style = ZashiTypography.textMd,
             color = ZashiColors.Text.textTertiary,
         )

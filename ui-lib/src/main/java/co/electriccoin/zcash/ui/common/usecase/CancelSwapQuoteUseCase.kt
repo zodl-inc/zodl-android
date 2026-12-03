@@ -1,11 +1,15 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import androidx.navigation.NavDestination.Companion.hasRoute
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
+import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
 
 class CancelSwapQuoteUseCase(
     private val swapRepository: SwapRepository,
@@ -15,12 +19,24 @@ class CancelSwapQuoteUseCase(
     private val navigationRouter: NavigationRouter,
     private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) {
+    /**
+     * Clears the proposals and the quote, then leaves the quote. The step back is decided against the live back
+     * stack: when the refund warning raised by the quote sheet's Confirm is on top, it is popped together with the
+     * quote sheet under it, so an expired quote never leaves the user on a dead quote sheet; otherwise the screen on
+     * top is popped.
+     */
     operator fun invoke() {
         zashiProposalRepository.clear()
         keystoneProposalRepository.clear()
         ledgerProposalPipeline.clear()
         signerCapabilitiesProvider.endFlow()
         swapRepository.clearQuote()
-        navigationRouter.back()
+        navigationRouter.custom { current ->
+            if (current?.destination?.hasRoute(SwapRefundWarningArgs::class) == true) {
+                NavigationCommand.BackTo(SwapQuoteArgs::class, inclusive = true)
+            } else {
+                NavigationCommand.Back
+            }
+        }
     }
 }
