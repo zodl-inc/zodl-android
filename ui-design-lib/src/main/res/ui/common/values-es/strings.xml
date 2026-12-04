@@ -843,7 +843,7 @@
     <string name="keystoneTransactionReject_rejectSig">Rechazar firma</string>
 
     <!-- ===== swap ===== -->
-    <string name="swap_info_message">Haz swap a ZEC con cualquier activo compatible con NEAR y Maya.\n\nAl hacer swap a ZEC, envías fondos desde una wallet de terceros y proporcionas una dirección para reembolsos.\n\nCon NEAR, los reembolsos solo se aplican a swaps de $300 o más. Los swaps de menos de $300 no son elegibles para reembolso si se envía el activo incorrecto o en la red incorrecta.\n\nAl hacer swap desde ZEC, ingresa una dirección válida para el activo al que haces swap.</string>
+    <string name="swap_info_message">Haz swap de ZEC con cualquier activo compatible con NEAR y Maya.\n\nAl hacer swap a ZEC, envías fondos desde una wallet de terceros y proporcionas una dirección para reembolsos.\n\nCon NEAR, los reembolsos solo se aplican a swaps de $300 o más. Los swaps de menos de $300 no son elegibles para reembolso si se envía el activo incorrecto o en la red incorrecta.\n\nAl hacer swap desde ZEC, ingresa una dirección válida para el activo al que haces swap.</string>
     <string name="swap_info_learn_more">Más información</string>
     <string name="swapAndPay_help_swapWith">Swap con</string>
     <string name="swap_select_token">Seleccionar token</string>

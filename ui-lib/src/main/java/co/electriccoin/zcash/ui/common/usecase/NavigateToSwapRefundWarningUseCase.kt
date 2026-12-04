@@ -2,23 +2,18 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.SwapMode
-import co.electriccoin.zcash.ui.common.model.SwapProvider
-import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.provider.IsSwapRefundWarningDismissedStorageProvider
 import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onSubscription
 import java.math.BigDecimal
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Gates a swap or payment behind the sub-$300 "no refunds" warning sheet, which only applies to NEAR. All
- * three surfaces share the sheet: Swap to ZEC and CrossPay, which only NEAR serves, raise it before the quote
- * ([invoke]); Swap from ZEC, where the user picks the provider on the quote sheet, raises it on Confirm and only
- * for a NEAR quote ([forSelectedQuote]). The "Don't show this message again" flag that suppresses it is kept per
- * surface, so silencing the warning on Swap leaves it armed for CrossPay.
+ * Gates the Swap/CrossPay primary CTA behind the sub-$300 "no refunds" warning sheet, which all
+ * three surfaces (Swap to ZEC, Swap from ZEC and CrossPay) share. The
+ * "Don't show this message again" flag that suppresses it is kept per surface, so silencing the
+ * warning on Swap leaves it armed for CrossPay.
  */
 class NavigateToSwapRefundWarningUseCase(
     private val navigationRouter: NavigationRouter,
@@ -40,42 +35,20 @@ class NavigateToSwapRefundWarningUseCase(
      * dismissed for good on this surface.
      *
      * The threshold is evaluated on the app's own pre-quote estimate of the USD value being sent,
-     * which each surface derives differently: [SwapMode.FLEX_INPUT] is the token amount-in times
-     * that token's USD price, and [SwapMode.EXACT_OUTPUT] the destination amount times its USD
-     * price - the best estimate of the amount-in available before a quote exists. A null
-     * [fiatAmount] means the app cannot price the amount at all, which fails safe: the warning is
-     * shown rather than skipped.
+     * which each surface derives differently: [SwapMode.EXACT_INPUT] is the ZEC amount-in times the
+     * ZEC USD price, [SwapMode.FLEX_INPUT] the token amount-in times that token's USD price, and
+     * [SwapMode.EXACT_OUTPUT] the destination amount times its USD price - the best estimate of the
+     * amount-in available before a quote exists. A null [fiatAmount] means the app cannot price the
+     * amount at all, which fails safe: the warning is shown rather than skipped.
      *
      * The suppression flag is persisted here rather than in the sheet, and only once a confirmed
      * result has actually reached the awaiting caller: a sheet restored after process death has
      * nobody left to resolve, and must not silence a warning whose Continue leads nowhere.
      */
-    suspend operator fun invoke(fiatAmount: BigDecimal?, mode: SwapMode): Boolean =
-        isWarningSkipped(fiatAmount, mode) || showWarning(mode)
-
-    /**
-     * The Swap from ZEC gate on the quote sheet's Confirm: suspends until the user resolves the warning for the
-     * selected [quote], with the same result as [invoke]. Only a NEAR quote of a swap from ZEC can raise it, on the
-     * quote's own USD amount-in, which fails safe like [invoke] when the app cannot price it; every other quote
-     * passes without a sheet. After a Continue it waits 350 ms for the sheet to animate out before the caller
-     * navigates on.
-     */
-    @Suppress("MagicNumber")
-    suspend fun forSelectedQuote(quote: SwapQuote): Boolean {
-        val mode = quote.mode
-        val isWarned =
-            mode == SwapMode.EXACT_INPUT &&
-                quote.provider == SwapProvider.NEAR &&
-                !isWarningSkipped(quote.amountInUsd, mode)
-        if (!isWarned) return true
-        val isConfirmed = showWarning(mode)
-        if (isConfirmed) delay(350.milliseconds)
-        return isConfirmed
-    }
-
-    private suspend fun isWarningSkipped(fiatAmount: BigDecimal?, mode: SwapMode): Boolean {
+    suspend operator fun invoke(fiatAmount: BigDecimal?, mode: SwapMode): Boolean {
         val isAboveThreshold = fiatAmount != null && fiatAmount >= SWAP_REFUND_WARNING_THRESHOLD_USD
-        return isAboveThreshold || isSwapRefundWarningDismissed.get(mode)
+        if (isAboveThreshold || isSwapRefundWarningDismissed.get(mode)) return true
+        return showWarning(mode)
     }
 
     /**

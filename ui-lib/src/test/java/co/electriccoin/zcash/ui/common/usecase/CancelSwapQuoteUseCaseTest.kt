@@ -12,7 +12,6 @@ import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationArgs
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteArgs
-import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningArgs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -24,7 +23,7 @@ import kotlin.test.assertEquals
 /**
  * [CancelSwapQuoteUseCase] tears down a pending swap quote: it clears every proposal repository and
  * the cached quote, then pops the quote screen — and must do so in that order (clear state before
- * navigating away). With the refund warning open over the quote sheet, both are popped.
+ * navigating away). With the Ledger sign sheet open over the quote sheet, both are popped.
  */
 class CancelSwapQuoteUseCaseTest {
     private val swapRepository = mockk<SwapRepository>(relaxed = true)
@@ -73,8 +72,8 @@ class CancelSwapQuoteUseCaseTest {
     }
 
     /**
-     * The quote sheet on top, the refund warning or another sheet above it (such as the Ledger sign sheet, whose
-     * route lives in feature-ledger), and no entry at all, all pop the quote sheet with whatever is above it.
+     * The quote sheet on top, another sheet above it (such as the Ledger sign sheet, whose route lives in
+     * feature-ledger), and no entry at all, all pop the quote sheet with whatever is above it.
      */
     @Test
     fun popsTheQuoteSheetWithEverySheetAboveIt() {
@@ -82,7 +81,6 @@ class CancelSwapQuoteUseCaseTest {
 
         listOf(
             entryOf(SWAP_QUOTE_ROUTE_ID),
-            entryOf(REFUND_WARNING_ROUTE_ID),
             entryOf(OTHER_SHEET_ROUTE_ID),
             null
         ).forEach { entry -> assertEquals(POP_QUOTE_SHEET, block(entry)) }
@@ -110,8 +108,6 @@ class CancelSwapQuoteUseCaseTest {
 }
 
 private val SWAP_QUOTE_ROUTE_ID = SwapQuoteArgs.serializer().generateHashCode()
-
-private val REFUND_WARNING_ROUTE_ID = SwapRefundWarningArgs.serializer().generateHashCode()
 
 private val OR_SWAP_CONFIRMATION_ROUTE_ID = ORSwapConfirmationArgs.serializer().generateHashCode()
 

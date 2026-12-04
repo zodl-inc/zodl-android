@@ -651,7 +651,6 @@ class SwapQuoteVMTest {
         submitProposal = submitProposal,
         selectSwapProvider = selectSwapProvider,
         createSwapProposal = createSwapProposal,
-        navigateToSwapRefundWarning = mockk { coEvery { forSelectedQuote(any()) } returns true },
         navigationRouter = mockk<NavigationRouter>(relaxed = true),
     )
 

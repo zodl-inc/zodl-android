@@ -22,7 +22,7 @@ class CancelSwapQuoteUseCase(
     /**
      * Clears the proposals and the quote, then leaves the quote, decided against the live back stack. The on-ramp
      * confirmation screen, which already replaced the quote sheet, is popped. In every other case the quote sheet is
-     * popped together with any sheet above it, such as the refund warning or the Ledger sign sheet, so an expired
+     * popped together with any sheet above it, such as the Ledger sign sheet, so an expired
      * quote never leaves a dead sheet on screen. Once the quote sheet has left the back stack that pop does nothing,
      * so a second call, such as the sheet's dismiss reported twice, never pops the swap form under it.
      */

@@ -27,7 +27,6 @@ import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
-import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
@@ -72,7 +71,6 @@ internal class SwapQuoteVM(
     private val submitProposal: SubmitProposalUseCase,
     private val selectSwapProvider: SelectSwapProviderUseCase,
     private val createSwapProposal: CreateSwapProposalUseCase,
-    private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     private var selectProviderJob: Job? = null
@@ -95,12 +93,6 @@ internal class SwapQuoteVM(
 
     /** Whether a Confirm tap made during a provider selection waits for that selection to finish. */
     private val isConfirmPending = MutableStateFlow(false)
-
-    /**
-     * The running Confirm: the refund warning, its dismiss delay and the deposit submit. Further taps are ignored
-     * while it runs, and leaving the quote cancels it (see [onBack]).
-     */
-    private var submitJob: Job? = null
 
     private val providerSwitch =
         combine(isSelectingProvider, isSelectionSlow, isConfirmPending) { isSelecting, isSlow, isPending ->
@@ -137,7 +129,7 @@ internal class SwapQuoteVM(
                 val quote = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote ?: return@onEach
 
                 if ((Clock.System.now() - quote.timestamp) >= 3.minutes) {
-                    onBack()
+                    cancelSwapQuote()
                 }
             }.launchIn(viewModelScope)
     }
@@ -210,48 +202,37 @@ internal class SwapQuoteVM(
             }
     }
 
-    private fun onNavigateToOnRampSwap() {
-        confirm { navigationRouter.forward(ORSwapConfirmationArgs) }
-    }
+    private fun onNavigateToOnRampSwap() = confirm { navigationRouter.forward(ORSwapConfirmationArgs) }
 
     /**
      * Runs [action] right away when no provider selection is running. A tap during a selection waits for it
      * instead, with Confirm loading, and runs [action] only if no newer selection started meanwhile and the quote
      * then shown is the selected provider's, with its whole deposit proposal built (for Keystone and Ledger, with
      * its PCZT); otherwise the tap is dropped. Further taps while one waits are ignored, so it runs [action] once.
-     *
-     * @return the job that runs [action], or null when the tap is ignored.
      */
-    private fun confirm(action: suspend () -> Unit): Job? {
+    private fun confirm(action: suspend () -> Unit) {
         val selection = selectProviderJob
-        return when {
-            selection?.isActive != true -> {
-                viewModelScope.launch { action() }
-            }
-
-            isConfirmPending.value -> {
-                null
-            }
-
-            else -> {
-                val generation = selectionGeneration
-                val provider = selectingProvider
-                isConfirmPending.update { true }
-                viewModelScope.launch {
-                    val isReady =
-                        try {
-                            selection.join()
-                            val shown = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote
-                            generation == selectionGeneration &&
-                                shown != null &&
-                                shown.provider == provider &&
-                                (shown.destinationAsset.isZCashAsset || createSwapProposal.isBuilt(shown))
-                        } finally {
-                            isConfirmPending.update { false }
-                        }
-                    if (isReady) action()
+        if (selection?.isActive != true) {
+            viewModelScope.launch { action() }
+            return
+        }
+        if (isConfirmPending.value) return
+        val generation = selectionGeneration
+        val provider = selectingProvider
+        isConfirmPending.update { true }
+        viewModelScope.launch {
+            val isReady =
+                try {
+                    selection.join()
+                    val shown = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote
+                    generation == selectionGeneration &&
+                        shown != null &&
+                        shown.provider == provider &&
+                        (shown.destinationAsset.isZCashAsset || createSwapProposal.isBuilt(shown))
+                } finally {
+                    isConfirmPending.update { false }
                 }
-            }
+            if (isReady) action()
         }
     }
 
@@ -320,31 +301,9 @@ internal class SwapQuoteVM(
         )
     }
 
-    /**
-     * Leaves the quote, also when it expired or failed. The running Confirm is cancelled before the quote is torn
-     * down: an open refund warning resolves as cancelled, and a submit waiting for the warning to animate out never
-     * runs against the cleared proposals.
-     */
-    private fun onBack() {
-        submitJob?.cancel()
-        submitJob = null
-        cancelSwapQuote()
-    }
+    private fun onBack() = cancelSwapQuote()
 
-    /**
-     * Submits the selected quote's deposit once the refund warning, raised for a NEAR quote of a swap from ZEC only,
-     * lets it through; a Cancel leaves the user on the quote. A Confirm tap is ignored while an earlier one still
-     * runs, from the open warning through its dismiss delay to the submit, and the quote's expiry is checked by
-     * [SubmitProposalUseCase] after the user continued.
-     */
-    private fun onSubmitQuoteClick() {
-        if (submitJob?.isActive == true) return
-        submitJob =
-            confirm {
-                val quote = (swapRepository.quote.first() as? SwapQuoteData.Success)?.quote
-                if (quote == null || navigateToSwapRefundWarning.forSelectedQuote(quote)) submitProposal()
-            }
-    }
+    private fun onSubmitQuoteClick() = confirm { submitProposal() }
 
     private fun onCancelPaymentClick() = cancelSwap()
 

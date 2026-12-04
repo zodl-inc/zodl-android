@@ -274,7 +274,6 @@ val viewModelModule =
                 submitProposal = get(),
                 selectSwapProvider = get(),
                 createSwapProposal = get(),
-                navigateToSwapRefundWarning = get(),
                 navigationRouter = get(),
             )
         }

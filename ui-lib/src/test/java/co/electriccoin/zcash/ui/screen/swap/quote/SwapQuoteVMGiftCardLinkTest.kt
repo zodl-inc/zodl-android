@@ -79,7 +79,6 @@ class SwapQuoteVMGiftCardLinkTest {
             submitProposal = mockk(relaxed = true),
             selectSwapProvider = mockk(relaxed = true),
             createSwapProposal = mockk(relaxed = true),
-            navigateToSwapRefundWarning = mockk(relaxed = true),
             navigationRouter = mockk(relaxed = true),
         )
     }

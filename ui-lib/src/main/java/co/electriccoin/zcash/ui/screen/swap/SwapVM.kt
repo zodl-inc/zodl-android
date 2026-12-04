@@ -611,11 +611,7 @@ internal class SwapVM(
         internalState.update { it.copy(amountTextState = new) }
     }
 
-    /**
-     * Gates a quote request into ZEC behind the refund warning, on the direction snapshotted at tap time. A swap
-     * from ZEC gets no warning here: the user picks its provider on the quote sheet, which warns on Confirm for a
-     * NEAR quote only (see [NavigateToSwapRefundWarningUseCase.forSelectedQuote]).
-     */
+    /** Gates the quote request behind the refund warning, on the direction snapshotted at tap time. */
     private fun onRequestSwapQuoteClick(amount: BigDecimal, fiatAmount: BigDecimal?, address: String) =
         viewModelScope.launch {
             // Leaving the form must not let a late Max rewrite the amount that is being quoted. A Max still running is
@@ -624,9 +620,7 @@ internal class SwapVM(
             val asset = internalState.value.swapAsset ?: return@launch
             val slippage = internalState.value.slippage
             val direction = internalState.value.swapDirection.coerceFor(isSelectedAccountSpendable.value)
-            if (direction == SWAP_INTO_ZEC &&
-                !navigateToSwapRefundWarning(fiatAmount = fiatAmount, mode = direction.toSwapMode())
-            ) {
+            if (!navigateToSwapRefundWarning(fiatAmount = fiatAmount, mode = direction.toSwapMode())) {
                 return@launch
             }
             internalState.update { it.copy(isRequestingQuote = true) }

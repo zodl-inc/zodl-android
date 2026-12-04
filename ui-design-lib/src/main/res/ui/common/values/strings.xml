@@ -912,7 +912,7 @@
     <string name="coinVote_delegationSigning_memo" tools:ignore="MissingTranslation" translatable="false">Memo</string>
 
     <!-- ===== swap ===== -->
-    <string name="swap_info_message">Swap into ZEC with any asset NEAR and Maya support.\n\nWhen swapping to ZEC, you send funds from a third-party wallet and provide an address for refunds.\n\nWith NEAR, refunds only apply to swaps of $300 or more. Swaps under $300 aren’t eligible for a refund if the wrong asset is sent, or sent on the wrong network.\n\nWhen swapping from ZEC, enter a valid address for the asset you’re swapping to.</string>
+    <string name="swap_info_message">Swap ZEC with any asset NEAR and Maya support.\n\nWhen swapping to ZEC, you send funds from a third-party wallet and provide an address for refunds.\n\nWith NEAR, refunds only apply to swaps of $300 or more. Swaps under $300 aren’t eligible for a refund if the wrong asset is sent, or sent on the wrong network.\n\nWhen swapping from ZEC, enter a valid address for the asset you’re swapping to.</string>
     <string name="swap_info_learn_more">Learn More</string>
     <string name="swapAndPay_help_swapWith">Swap with</string>
     <string name="swap_select_token">Select Token</string>
