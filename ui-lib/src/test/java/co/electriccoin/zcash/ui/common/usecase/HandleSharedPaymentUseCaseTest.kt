@@ -36,9 +36,9 @@ import kotlin.test.assertEquals
 import cash.z.ecc.sdk.model.AddressType as RouteAddressType
 
 /**
- * The validators are mocked: what matters here is which substrings of the shared content reach them, in what order,
- * and what each outcome opens. [tried] records every candidate handed to the ZIP 321 parser, and a test lists the
- * candidates it should accept in [accepted]; everything else is rejected.
+ * The validators are mocked: what matters here is what of the shared content reaches them, and what each outcome
+ * opens. [tried] records everything handed to the ZIP 321 parser, and a test lists what it should accept in
+ * [accepted]; everything else is rejected.
  */
 class HandleSharedPaymentUseCaseTest {
     private val context = mockk<Context>()
@@ -80,36 +80,12 @@ class HandleSharedPaymentUseCaseTest {
         coEvery { rejectIfSelectedAccountCannotSpend(any()) } returns false
     }
 
-    // region candidates
+    // region whole payload
 
     @Test
-    fun bareAddressIsTheOnlyCandidate() =
+    fun bareAddressIsTriedAsIs() =
         runTest {
             useCase(TRANSPARENT_ADDRESS)
-
-            assertEquals(listOf(TRANSPARENT_ADDRESS), tried)
-        }
-
-    @Test
-    fun addressInsideASentenceIsFound() =
-        runTest {
-            useCase("Please pay me at $TRANSPARENT_ADDRESS thanks")
-
-            assertEquals(listOf(TRANSPARENT_ADDRESS), tried)
-        }
-
-    @Test
-    fun quotedAndBracketedAddressIsFoundOnce() =
-        runTest {
-            useCase("""Use "$TRANSPARENT_ADDRESS" or ($TRANSPARENT_ADDRESS)""")
-
-            assertEquals(listOf(TRANSPARENT_ADDRESS), tried)
-        }
-
-    @Test
-    fun addressInMarkdownEmphasisIsFound() =
-        runTest {
-            useCase("Pay _${TRANSPARENT_ADDRESS}_ or *$TRANSPARENT_ADDRESS*")
 
             assertEquals(listOf(TRANSPARENT_ADDRESS), tried)
         }
@@ -123,47 +99,46 @@ class HandleSharedPaymentUseCaseTest {
         }
 
     @Test
-    fun punctuationAfterAUriIsRetriedWithoutIt() =
+    fun surroundingWhitespaceIsIgnored() =
         runTest {
-            useCase("Send it to $ZIP321_URI.")
+            useCase("  $ZIP321_URI_WITH_MEMO\n")
 
-            assertEquals(listOf("$ZIP321_URI.", ZIP321_URI), tried)
+            assertEquals(listOf(ZIP321_URI_WITH_MEMO), tried)
         }
 
     @Test
-    fun zip321UriIsTriedBeforeABareAddressThatComesFirst() =
+    fun punctuationAfterAUriIsKept() =
         runTest {
-            useCase("$TRANSPARENT_ADDRESS or better $ZIP321_URI")
+            useCase("$ZIP321_URI.")
 
-            assertEquals(listOf(ZIP321_URI, TRANSPARENT_ADDRESS), tried)
+            assertEquals(listOf("$ZIP321_URI."), tried)
         }
 
     @Test
-    fun proseWithoutAPaymentIsNotValidated() =
+    fun addressInsideASentenceIsNotUsed() =
         runTest {
-            useCase("Hello world, just checking in about that thing we discussed")
+            useCase("Please pay me at $TRANSPARENT_ADDRESS thanks")
 
-            assertEquals(emptyList(), tried)
-            verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
+            assertInvalidContentWithoutValidation()
         }
 
     @Test
-    fun hashesAndIdsAreNotCandidates() =
+    fun requestWithAnUnencodedLabelIsNotCutShort() =
         runTest {
-            val hashes = (0 until 200).joinToString(" ") { "8f3c2a9b7d1e4f6a0b5c8d2e7f1a3b9c$it" }
+            // Cut at the apostrophe or the space, this would still be a valid request, without the memo.
+            accepted["zcash:$TRANSPARENT_ADDRESS?amount=1&label=Bob"] = zip321Valid(amount = "1", memo = null)
 
-            useCase("$hashes $TRANSPARENT_ADDRESS")
+            useCase("zcash:$TRANSPARENT_ADDRESS?amount=1&label=Bob's shop&memo=aGVsbG8")
 
-            assertEquals(listOf(TRANSPARENT_ADDRESS), tried)
+            assertInvalidContentWithoutValidation()
         }
 
     @Test
-    fun candidatesAreCapped() =
+    fun requestWithNonAsciiTextIsNotUsed() =
         runTest {
-            useCase((0 until 200).joinToString(" ") { "utest1candidate0000000000000000$it" })
+            useCase("zcash:$TRANSPARENT_ADDRESS?amount=1&label=Café")
 
-            assertEquals(64, tried.size)
-            assertEquals(emptyList(), router.commands)
+            assertInvalidContentWithoutValidation()
         }
 
     // endregion
@@ -234,17 +209,6 @@ class HandleSharedPaymentUseCaseTest {
 
             assertEquals(emptyList(), router.commands)
             verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
-        }
-
-    @Test
-    fun stopsAtTheFirstCandidateThatResolves() =
-        runTest {
-            accepted[ZIP321_URI] = zip321Valid(amount = null, memo = null)
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Transparent
-
-            useCase("$ZIP321_URI and also $SHIELDED_ADDRESS")
-
-            assertEquals(listOf(ZIP321_URI), tried)
         }
 
     @Test
@@ -361,6 +325,13 @@ class HandleSharedPaymentUseCaseTest {
 
     // endregion
 
+    private fun assertInvalidContentWithoutValidation() {
+        assertEquals(emptyList(), tried)
+        coVerify(exactly = 0) { validateAddress(any()) }
+        assertEquals(emptyList(), router.commands)
+        verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
+    }
+
     /** A real [PaymentRequest], so that the amount conversion under test is the real one. */
     private fun zip321Valid(
         amount: String?,
@@ -392,9 +363,6 @@ class HandleSharedPaymentUseCaseTest {
     private companion object {
         /** A real testnet transparent address, as used by the QR Scan manual test. */
         const val TRANSPARENT_ADDRESS = "tmEjY6KfCryQhJ1hKSGiA7p8EeVggpvN78r"
-
-        /** Only needs to be long enough and alphanumeric: the validators are mocked. */
-        const val SHIELDED_ADDRESS = "zs1abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01"
 
         const val ZIP321_URI = "zcash:$TRANSPARENT_ADDRESS?amount=1"
         const val ZIP321_URI_WITH_MEMO = "zcash:$TRANSPARENT_ADDRESS?amount=1&memo=aGVsbG8"
