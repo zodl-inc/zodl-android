@@ -564,14 +564,10 @@ class AccountDataSourceImpl(
         suspend fun rotateAddress(): String {
             log("deriving unified address for ${sdkAccount.accountUuid}")
 
-            val addressRequest =
-                if (isOrchardOnlyAccount(sdkAccount)) {
-                    UnifiedAddressRequest.Orchard
-                } else {
-                    UnifiedAddressRequest.shielded
-                }
-
-            val address = synchronizer.getCustomUnifiedAddress(sdkAccount, addressRequest)
+            // Every new address is Orchard-only, for every account type (#236): a payment to an
+            // Orchard receiver lands in the Ironwood pool, and new addresses no longer carry a
+            // Sapling receiver. Addresses handed out before keep their receivers.
+            val address = synchronizer.getCustomUnifiedAddress(sdkAccount, UnifiedAddressRequest.Orchard)
 
             log("derived address $address for ${sdkAccount.accountUuid}")
 

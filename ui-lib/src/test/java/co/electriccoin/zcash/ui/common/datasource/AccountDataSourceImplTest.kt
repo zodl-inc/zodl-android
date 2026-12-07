@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.ledger.LedgerAccountPairing
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountBalance
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.UnifiedAddressRequest
 import cash.z.ecc.android.sdk.model.WalletBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
@@ -70,12 +71,13 @@ class AccountDataSourceImplTest {
         walletBalances: MutableStateFlow<Map<AccountUuid, AccountBalance>?>,
         sdkAccount: Account = account,
         ledgerBinding: LedgerAccountBindingData? = null,
+        addressRequests: MutableList<UnifiedAddressRequest> = mutableListOf(),
     ): AccountDataSourceImpl {
         val synchronizer =
             mockk<Synchronizer> {
                 every { accountsFlow } returns MutableStateFlow(listOf(sdkAccount))
                 every { this@mockk.walletBalances } returns walletBalances
-                coEvery { getCustomUnifiedAddress(any(), any()) } returns "unified-address"
+                coEvery { getCustomUnifiedAddress(any(), capture(addressRequests)) } returns "unified-address"
                 coEvery { getTransparentAddress(any()) } returns "transparent-address"
                 coEvery { getSaplingAddress(any()) } returns "sapling-address"
             }
@@ -104,6 +106,24 @@ class AccountDataSourceImplTest {
             context = mockk(relaxed = true),
         )
     }
+
+    /** #236: the Zodl account's new address is Orchard-only, like every other account type's. */
+    @Test
+    fun aZodlAccountsNewAddressIsRequestedWithAnOrchardReceiverOnly() =
+        runBlocking {
+            val requests = mutableListOf<UnifiedAddressRequest>()
+            val dataSource =
+                dataSource(
+                    walletBalances = MutableStateFlow(accountBalance(available = 1L, unshielded = 0L)),
+                    addressRequests = requests,
+                )
+
+            val accounts = withTimeout(5_000) { dataSource.allAccounts.filterNotNull().first() }
+
+            val zodlAccount = accounts.single() as ZodlAccount
+            assertEquals("unified-address", zodlAccount.unifiedAddress)
+            assertEquals(listOf<UnifiedAddressRequest>(UnifiedAddressRequest.Orchard), requests)
+        }
 
     @Test
     fun nullBalancesMapEmitsAccountWithNullBalancesRatherThanNoEmissionOrZeros() =
