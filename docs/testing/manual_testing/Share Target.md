@@ -11,12 +11,13 @@ The following scenarios validate sharing a payment into the app from another app
 1. Unlock the app if app access authentication is enabled.
 1. The Send screen opens with the recipient, amount and memo from the URI. The transaction Review screen does not open: shared content only fills in the form, unlike a code scanned in the app.
 1. Back returns to the Home screen.
-1. Repeat with the URI inside a sentence that ends in a period, in quotes, and in parentheses. The URI is found each time and the amount is applied.
+1. Share the URI with spaces or new lines around it. The Send screen opens the same way.
+1. Repeat with the URI inside a sentence, in quotes, or followed by a period. The invalid content message is shown: only text that is the payment alone is used.
+1. Repeat with a URI whose label holds an unencoded space or apostrophe, such as `zcash:<address>?amount=1&label=Bob's shop&memo=RXhhbXBsZQ`. The invalid content message is shown; Send never opens without the memo.
 
 # Share an address as text
 1. Share a bare address to **Zodl**. The Send screen opens with the recipient filled in and its type detected; amount and memo stay empty.
-1. Repeat with the address inside a sentence, such as `Please pay me at <address> thanks` and `Send it to <address>.`. Only the address ends up in the recipient field.
-1. Share text that holds an address followed by a ZIP 321 URI. The URI wins: its amount is applied.
+1. Repeat with the address inside a sentence, such as `Please pay me at <address> thanks`. The invalid content message is shown.
 
 # Share text without a payment
 1. Share `Hello world` to **Zodl**.

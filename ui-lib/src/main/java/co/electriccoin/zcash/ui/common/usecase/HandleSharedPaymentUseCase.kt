@@ -26,6 +26,10 @@ import org.zecdev.zip321.model.Payment
  * sheet. Shared content therefore only prefills the form: unlike a code scanned in the app, it never builds a
  * proposal or opens the review screen. As with a link opened from outside the app, a gift card link is never used;
  * it only opens the gift card scanner, see [HandleExternalLinkUseCase].
+ *
+ * The shared text, or the text of the QR code, must be the payment and nothing else apart from surrounding
+ * whitespace. A payment is never cut out of a sentence: an unencoded label ends a `zcash:` URI early, and what is
+ * left can still parse as a request without its memo.
  */
 class HandleSharedPaymentUseCase(
     private val context: Context,
@@ -64,7 +68,8 @@ class HandleSharedPaymentUseCase(
             giftCardLinkStore.requestInAppScan()
             return
         }
-        val send = paymentCandidates(text).firstNotNullOfOrNull { resolve(it) }
+        val payload = text.trim()
+        val send = if (COMPLETE_PAYLOAD.matches(payload)) resolve(payload) else null
         if (send == null) {
             showError(stringRes(R.string.scan_sharedContentInvalid))
         } else if (!rejectIfSelectedAccountCannotSpend()) {
@@ -72,21 +77,6 @@ class HandleSharedPaymentUseCase(
             navigationRouter.replaceAll(send)
         }
     }
-
-    /**
-     * The substrings of [text] that may be a payment, so that an address inside a sentence, in quotes or brackets, or
-     * followed by punctuation is still found. A `zcash:` URI is tried before a bare address, since it also carries
-     * the amount and the memo. At most [MAX_PAYMENT_CANDIDATES] are tried: each one costs an SDK lookup.
-     */
-    private fun paymentCandidates(text: String): Sequence<String> =
-        PAYMENT_CANDIDATE
-            .findAll(text)
-            .take(MAX_PAYMENT_CANDIDATES)
-            .flatMap { match ->
-                // A period after a URI may end the sentence or a query value, so the match is tried both ways.
-                sequenceOf(match.value, match.value.trimEnd('.', ',', '!', '?', ';', ':'))
-            }.distinct()
-            .sortedByDescending { it.startsWith(ZCASH_URI_SCHEME, ignoreCase = true) }
 
     /** The Send route for [candidate], or null when it is not a payment to a valid address. */
     private suspend fun resolve(candidate: String): Send? {
@@ -132,20 +122,8 @@ class HandleSharedPaymentUseCase(
         }
 
     private companion object {
-        const val MAX_PAYMENT_CANDIDATES = 64
-        const val ZCASH_URI_SCHEME = "zcash:"
-
-        /**
-         * A `zcash:` URI up to a character that cannot be in one, or a word that starts like a Zcash address: a
-         * unified, Sapling or TEX prefix and `1`, or a transparent `t1`, `t3`, `tm` or `t2`, then at least 20 more
-         * characters of the address alphabet. The word is bounded by that alphabet rather than `\b`, so that a
-         * Markdown `_` stays out of it, and the prefix keeps hashes and IDs from using up [MAX_PAYMENT_CANDIDATES].
-         */
-        val PAYMENT_CANDIDATE =
-            listOf(
-                """zcash:[^\s"'<>()\[\]]+""",
-                """(?<![a-z0-9])(?:(?:u|utest|zs|ztestsapling|tex|textest)1|t[123m])[a-z0-9]{20,}"""
-            ).joinToString("|").toRegex(RegexOption.IGNORE_CASE)
+        /** Printable ASCII with no spaces: a `zcash:` URI percent-encodes anything else, and an address has none. */
+        val COMPLETE_PAYLOAD = Regex("[!-~]+")
     }
 }
 
