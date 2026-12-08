@@ -7,6 +7,22 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- [MOB-1396] Swap from ZEC now also offers Maya DEX (through SwapKit) next to NEAR Intents. When both return a quote,
+  the one that gives more is selected; the provider can be switched before confirming. Maya swaps are mainnet only.
+
+### Changed:
+
+- [#236] Each new shielded address the wallet gives you (on Receive, in Swap and Pay, and when you request ZEC) now
+  has only an Orchard receiver, so it is shorter. ZEC sent to it lands in the Ironwood pool. A wallet or exchange that
+  can only send to Sapling can no longer pay these new addresses. Addresses you shared before keep working.
+- [MOB-1396] Swap and Pay: "Slippage" is now called "Price tolerance", with an updated explanation sheet.
+
+### Fixed:
+
+- [MOB-1396] An older quote no longer comes back while a new swap or payment quote is loading.
+
 ## [3.22.0 (4021)] - 2026-11-30
 
 ### Fixed:
@@ -16,9 +32,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
-- [#236] Each new shielded address the wallet gives you (on Receive, in Swap and Pay, and when you request ZEC) now
-  has only an Orchard receiver, so it is shorter. ZEC sent to it lands in the Ironwood pool. A wallet or exchange that
-  can only send to Sapling can no longer pay these new addresses. Addresses you shared before keep working.
 - [MOB-2664] The Syncing banner now shows a spinner and the plain title "Syncing" while the sync figure reads 100%,
   instead of "100% Complete". After a long catch-up starts, the figure climbs from 0% as the wallet catches up.
 - OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
