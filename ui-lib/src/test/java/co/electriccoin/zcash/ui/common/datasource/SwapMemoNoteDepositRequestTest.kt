@@ -77,6 +77,24 @@ class SwapMemoNoteDepositRequestTest {
         )
     }
 
+    /**
+     * An amount of more than eight significant digits is written and read back to the zatoshi, so the deposit still
+     * pays the quote: 1.23456789 ZEC, and a Max-style amount of a whole balance, 12.34567891 ZEC. Rendered through
+     * `NonNegativeAmount.toZecValueString` they came out as 1.2345679 and 12.345679 ZEC.
+     */
+    @Test
+    fun anAmountOfMoreThanEightSignificantDigitsStaysExact() {
+        listOf(
+            Zatoshi(123_456_789L) to "1.23456789",
+            Zatoshi(1_234_567_891L) to "12.34567891",
+        ).forEach { (amount, rendered) ->
+            val uri = request(amount = amount)
+
+            assertTrue(uri.contains("&amount.1=$rendered&"), uri)
+            assertEquals(amount, SwapMemoNoteDepositRequest.payments(uri, ParserContext.MAINNET).first().amount)
+        }
+    }
+
     /** A memo of the full 512 UTF-8 bytes, multi-byte characters included, survives the round trip. */
     @Test
     fun aFullLengthMultiByteMemoRoundTrips() {

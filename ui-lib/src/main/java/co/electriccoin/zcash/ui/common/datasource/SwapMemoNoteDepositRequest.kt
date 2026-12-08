@@ -6,16 +6,15 @@ import co.electriccoin.zcash.ui.common.model.NetworkDimension
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import org.zecdev.zip321.ZIP321
 import org.zecdev.zip321.model.MemoBytes
-import org.zecdev.zip321.model.NonNegativeAmount
-import org.zecdev.zip321.model.Payment
-import org.zecdev.zip321.model.PaymentRequest
 import org.zecdev.zip321.model.RecipientAddress
 import org.zecdev.zip321.parser.ParserContext
 
 /**
  * The ZIP-321 payment request of a swap deposit whose memo rides on a note of its own
  * ([co.electriccoin.zcash.ui.common.model.SwapQuote.depositMemoAddress]), as SwapKit requires for Maya: one
- * transaction with two payments, built with the ZIP-321 library rather than by hand.
+ * transaction with two payments. The addresses and the memo are checked with the ZIP-321 library, but the request is
+ * written out here with every amount exact to the zatoshi ([toZip321Amount]): `ZIP321.uriString` would round an
+ * amount of more than eight significant digits, and the deposit would then no longer pay the quote.
  *
  * 1. the value: the exact input to the provider's transparent vault, without a memo;
  * 2. the memo note: zero ZEC to the provider's unified address, carrying the swap memo (at most
@@ -48,21 +47,23 @@ object SwapMemoNoteDepositRequest {
         require(vault.isTransparent()) { "The deposit vault must be a transparent address" }
         val memoRecipient = RecipientAddress(memoAddress, context)
         require(context.isUnified(memoAddress)) { "The memo note address must be a unified address" }
-        val payments =
-            listOf(
-                payment(recipient = vault, amount = NonNegativeAmount(amount.value), memo = null),
-                payment(
-                    recipient = memoRecipient,
-                    amount = NonNegativeAmount(0L),
-                    memo = MemoBytes(memo.encodeToByteArray())
-                ),
-            )
-        return ZIP321.uriString(PaymentRequest(payments), ZIP321.FormattingOptions.EnumerateAllPayments)
+        return buildString {
+            append("zcash:?address.1=")
+            append(vault.value)
+            append("&amount.1=")
+            append(amount.toZip321Amount())
+            append("&address.2=")
+            append(memoRecipient.value)
+            append("&amount.2=")
+            append(Zatoshi(0L).toZip321Amount())
+            append("&memo.2=")
+            append(MemoBytes(memo.encodeToByteArray()).toBase64URL())
+        }
     }
 
     /**
-     * The payments of the ZIP-321 request [zip321Uri] in their order, each with its amount and its memo decoded as
-     * UTF-8. Throws when it is not a valid payment request or a payment has no amount.
+     * The payments of the ZIP-321 request [zip321Uri] in their order, each with its exact amount and its memo decoded
+     * as UTF-8. Throws when it is not a valid payment request or a payment has no amount.
      */
     fun payments(zip321Uri: String, context: ParserContext = zip321ParserContext()): List<SwapDepositPayment> {
         val request =
@@ -73,21 +74,11 @@ object SwapMemoNoteDepositRequest {
             val amount = requireNotNull(payment.nonNegativeAmount) { "A deposit payment has no amount" }
             SwapDepositPayment(
                 address = payment.recipientAddress.value,
-                amount = Zatoshi(NonNegativeAmount.zecToZatoshi(amount.toZecValueString().toBigDecimal())),
+                amount = amount.toZatoshi(),
                 memo = payment.memo?.data?.decodeToString(),
             )
         }
     }
-
-    private fun payment(recipient: RecipientAddress, amount: NonNegativeAmount, memo: MemoBytes?) =
-        Payment(
-            recipientAddress = recipient,
-            nonNegativeAmount = amount,
-            memo = memo,
-            label = null,
-            message = null,
-            otherParams = null
-        )
 }
 
 /**

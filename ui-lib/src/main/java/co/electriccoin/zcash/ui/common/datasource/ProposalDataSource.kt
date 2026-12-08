@@ -480,24 +480,30 @@ class ProposalDataSourceImpl(
  * The exact amount, in zatoshi. [NonNegativeAmount.toString] is its only exact accessor:
  * [NonNegativeAmount.toZecValueString] rounds to eight significant digits.
  */
-private fun NonNegativeAmount.toZatoshi(): Zatoshi = Zatoshi(toString().toLong())
+internal fun NonNegativeAmount.toZatoshi(): Zatoshi = Zatoshi(toString().toLong())
+
+/**
+ * The amount as a ZIP-321 `amount` value in ZEC, exact to the zatoshi and without trailing zeros. `ZIP321.uriString`
+ * renders through [NonNegativeAmount.toZecValueString] instead, which changes any amount of more than eight
+ * significant digits.
+ */
+internal fun Zatoshi.toZip321Amount(): String =
+    BigDecimal
+        .valueOf(value, ZEC_DECIMALS)
+        .stripTrailingZeros()
+        .toPlainString()
 
 /**
  * [payment] as a ZIP-321 URI holding nothing but its recipient, the exact [amount] and its memo bytes, as one
- * unindexed payment. The URI is assembled here rather than by `ZIP321.uriString`, which renders the amount through
- * [NonNegativeAmount.toZecValueString] and would change any amount of more than eight significant digits.
+ * unindexed payment. The URI is assembled here rather than by `ZIP321.uriString`, which would change any amount of
+ * more than eight significant digits ([toZip321Amount]).
  */
 private fun canonicalZip321Uri(payment: Payment, amount: Zatoshi): String =
     buildString {
         append("zcash:")
         append(payment.recipientAddress.value)
         append("?amount=")
-        append(
-            BigDecimal
-                .valueOf(amount.value, ZEC_DECIMALS)
-                .stripTrailingZeros()
-                .toPlainString()
-        )
+        append(amount.toZip321Amount())
         payment.memo?.let {
             append("&memo=")
             append(it.toBase64URL())
