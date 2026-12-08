@@ -204,7 +204,13 @@ jobs:
             CERTS=$("$APKSIGNER" verify --print-certs "$apk")
             echo "$CERTS"
             { echo "### $apk"; echo '```'; echo "$CERTS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            ACTUAL=$(echo "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            # apksigner prints "Signer #1 certificate SHA-256 digest: <hex>" (older build-tools)
+            # or "V3.0 Signer: certificate SHA-256 digest: <hex>" (newer ones, per signature scheme).
+            ACTUAL=$(echo "$CERTS" | sed -nE 's/^(Signer #1|V[0-9.]+ Signer):? certificate SHA-256 digest: //p' | head -n 1)
+            if [ -z "$ACTUAL" ]; then
+              echo "::error::$apk: no SHA-256 certificate digest found in the apksigner output above"
+              exit 1
+            fi
             if [ "$ACTUAL" != "$EXPECTED" ]; then
               echo "::error::$apk is signed with certificate $ACTUAL, expected $EXPECTED (apk-signatures.json)"
               exit 1
