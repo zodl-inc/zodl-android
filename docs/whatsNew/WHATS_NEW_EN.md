@@ -14,6 +14,21 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.23.0 (4116)] - 2026-12-08
+
+### Added:
+
+- We added Maya DEX for swaps from ZEC on Mainnet. When Maya and NEAR Intents both return a quote, we select the one that gives you more. You can switch providers before confirming.
+
+### Changed:
+
+- New shielded addresses no longer include a Sapling receiver, so they are shorter. Addresses you shared before keep working.
+- We clarified price tolerance in Swap and Pay.
+
+### Fixed:
+
+- We fixed an issue that could bring back an older quote while a new swap or payment quote was loading.
+
 ## [3.22.0 (4021)] - 2026-11-30
 
 ### Changed:

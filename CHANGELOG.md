@@ -7,6 +7,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.23.0 (4116)] - 2026-12-08
+
 ### Added:
 
 - [MOB-1396] Swap from ZEC now also offers Maya DEX (through SwapKit) next to NEAR Intents. When both return a quote,

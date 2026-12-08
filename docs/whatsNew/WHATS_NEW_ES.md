@@ -14,6 +14,21 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.23.0 (4116)] - 2026-12-08
+
+### Añadido:
+
+- Añadimos Maya DEX para swaps desde ZEC en Mainnet. Cuando Maya y NEAR Intents ofrecen una cotización, seleccionamos la que te da más. Puedes cambiar de proveedor antes de confirmar.
+
+### Cambiado:
+
+- Las nuevas direcciones protegidas ya no incluyen un receptor Sapling y son más cortas. Las que compartiste antes siguen funcionando.
+- Aclaramos la tolerancia de precio en Swap y Pay.
+
+### Corregido:
+
+- Ya no vuelve una cotización anterior mientras se carga una nueva para un swap o pago.
+
 ## [3.22.0 (4021)] - 2026-11-30
 
 ### Cambiado:
