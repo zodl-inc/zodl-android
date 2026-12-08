@@ -4,7 +4,6 @@ import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SwapProposalStaleException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
@@ -19,8 +18,6 @@ import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
-import co.electriccoin.zcash.ui.screen.pay.PayArgs
-import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -37,17 +34,15 @@ import kotlin.time.Instant
 /**
  * A swap deposit is never signed or broadcast after its quote deadline, nor when it does not pay the quote
  * currently selected: the quote and every proposal are dropped and the user is sent back to the form to quote
- * again.
+ * again. Where the user lands is covered against the real router by [ExpiredSwapQuoteNavigationTest].
  */
 class ExpiredSwapQuoteGuardUseCaseTest {
-    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val navigateToError = mockk<NavigateToErrorUseCase>(relaxed = true)
     private val selectedQuote = MutableStateFlow<SwapQuoteData?>(null)
     private val swapRepository = mockk<SwapRepository>(relaxed = true) { every { quote } returns selectedQuote }
     private val createSwapProposal = mockk<CreateSwapProposalUseCase>(relaxed = true)
     private val guard =
         ExpiredSwapQuoteGuardUseCase(
-            navigationRouter = navigationRouter,
             navigateToErrorUseCase = navigateToError,
             swapRepository = swapRepository,
             createSwapProposal = createSwapProposal,
@@ -66,7 +61,7 @@ class ExpiredSwapQuoteGuardUseCaseTest {
         }
 
     @Test
-    fun aSwapPastItsDeadlineIsStoppedAndSentBackToTheSwapForm() =
+    fun aSwapPastItsDeadlineIsStopped() =
         runTest {
             val quote = quote(deadline = Clock.System.now() - 1.minutes)
             selectedQuote.value = SwapQuoteData.Success(quote)
@@ -75,21 +70,9 @@ class ExpiredSwapQuoteGuardUseCaseTest {
 
             verify(exactly = 1) { swapRepository.clearQuote() }
             verify(exactly = 1) { createSwapProposal.clearProposals() }
-            verify(exactly = 1) { navigationRouter.backTo(SwapArgs::class) }
             verify(exactly = 1) {
                 navigateToError(match { (it as ErrorArgs.General).exception is SwapQuoteExpiredException }, any())
             }
-        }
-
-    @Test
-    fun anExpiredPaymentIsSentBackToThePayForm() =
-        runTest {
-            val quote = quote(deadline = Clock.System.now() - 1.minutes, mode = SwapMode.EXACT_OUTPUT)
-            selectedQuote.value = SwapQuoteData.Success(quote)
-
-            assertTrue(guard(proposal(quote)))
-
-            verify(exactly = 1) { navigationRouter.backTo(PayArgs::class) }
         }
 
     /** The proposal of the provider shown before another was picked is never signed under the new quote. */

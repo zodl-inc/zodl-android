@@ -1,6 +1,6 @@
 package co.electriccoin.zcash.ui.common.usecase
 
-import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.common.datasource.SwapProposalStaleException
 import co.electriccoin.zcash.ui.common.datasource.SwapQuoteExpiredException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
@@ -23,7 +23,6 @@ import kotlin.time.Clock
  * is broadcast.
  */
 class ExpiredSwapQuoteGuardUseCase(
-    private val navigationRouter: NavigationRouter,
     private val navigateToErrorUseCase: NavigateToErrorUseCase,
     private val swapRepository: SwapRepository,
     private val createSwapProposal: CreateSwapProposalUseCase,
@@ -31,7 +30,9 @@ class ExpiredSwapQuoteGuardUseCase(
     /**
      * Returns true when [proposal] is a swap deposit whose quote has expired or which does not pay the selected
      * quote. The quote and every proposal are then dropped, the user is taken back to the swap or pay form, which
-     * keeps what they entered, and told why, so confirming again requests a new quote.
+     * keeps what they entered, and told why, so confirming again requests a new quote. Closing every screen above
+     * the form and showing the error is one navigation command: sent as two, the router drops the second while the
+     * navigator is still busy with the first, and the user lands on the form with no error shown.
      */
     suspend operator fun invoke(proposal: TransactionProposal?): Boolean {
         val swapProposal = proposal as? SwapTransactionProposal ?: return false
@@ -40,8 +41,10 @@ class ExpiredSwapQuoteGuardUseCase(
             val mode = swapProposal.quote.mode
             createSwapProposal.clearProposals()
             swapRepository.clearQuote()
-            navigationRouter.backTo(if (mode == SwapMode.EXACT_OUTPUT) PayArgs::class else SwapArgs::class)
-            navigateToErrorUseCase(ErrorArgs.General(error))
+            val form = if (mode == SwapMode.EXACT_OUTPUT) PayArgs::class else SwapArgs::class
+            navigateToErrorUseCase(ErrorArgs.General(error)) { route ->
+                custom { NavigationCommand.ReplaceFrom(form, listOf(route), inclusive = false) }
+            }
         }
         return error != null
     }
