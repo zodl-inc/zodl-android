@@ -1,14 +1,20 @@
 package co.electriccoin.zcash.ui.screen.swap
 
+import co.electriccoin.zcash.ui.common.model.CompositeSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapAsset
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.imageRes
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -16,6 +22,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -123,6 +130,67 @@ class SwapVMTest {
 
             assertEquals(BigDecimal("3"), harness.capturedState.amountTextState.amount)
             assertEquals(emptyList(), focusRequests)
+        }
+
+    /**
+     * A provider switch whose deposit has too many notes closes the quote screen and hands the sheet to the form,
+     * which handles OK as after its own quote request: the amount is cleared and focused.
+     */
+    @Test
+    fun aTooManyNotesSheetHandedOverAfterAProviderSwitchClearsTheAmountOnOk() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            val focusRequests = mutableListOf<Unit>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                harness.vm.amountFocusRequests.collect { focusRequests += it }
+            }
+            coEvery { harness.navigateToTooManyNotes.replacingQuote(any()) } returns TooManyNotesOutcome.OK
+            harness.onTextFieldChange(NumberTextFieldInnerState(amount = BigDecimal("3")))
+            val args = TooManyNotesArgs()
+
+            harness.swapFormTooManyNotesRequests.emit(args)
+
+            coVerify(exactly = 1) { harness.navigateToTooManyNotes.replacingQuote(args) }
+            coVerify(exactly = 0) { harness.navigateToTooManyNotes() }
+            assertNull(harness.capturedState.amountTextState.amount)
+            assertEquals(listOf(Unit), focusRequests)
+        }
+
+    @Test
+    fun aTooManyNotesSheetHandedOverAndDismissedLeavesTheAmountAlone() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            harness.onTextFieldChange(NumberTextFieldInnerState(amount = BigDecimal("3")))
+            val args = TooManyNotesArgs()
+
+            harness.swapFormTooManyNotesRequests.emit(args)
+
+            coVerify(exactly = 1) { harness.navigateToTooManyNotes.replacingQuote(args) }
+            assertEquals(BigDecimal("3"), harness.capturedState.amountTextState.amount)
+        }
+
+    /**
+     * A handed-over sheet that never shows (its navigation command was dropped) never answers; the next request
+     * replaces the wait for it instead of queueing behind it forever.
+     */
+    @Test
+    fun aHandedOverSheetThatNeverAnswersDoesNotBlockTheNextRequest() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            val lost = TooManyNotesArgs()
+            val next = TooManyNotesArgs()
+            coEvery { harness.navigateToTooManyNotes.replacingQuote(lost) } coAnswers { awaitCancellation() }
+            coEvery { harness.navigateToTooManyNotes.replacingQuote(next) } returns TooManyNotesOutcome.OK
+            harness.onTextFieldChange(NumberTextFieldInnerState(amount = BigDecimal("3")))
+
+            harness.swapFormTooManyNotesRequests.emit(lost)
+            harness.swapFormTooManyNotesRequests.emit(next)
+
+            coVerify(exactly = 1) { harness.navigateToTooManyNotes.replacingQuote(next) }
+            assertNull(harness.capturedState.amountTextState.amount)
         }
 
     @Test
@@ -558,7 +626,43 @@ class SwapVMTest {
 
             harness.onSwapAssetPickerClick()
 
-            coVerify { harness.navigateToSwapAssetPicker(onlyChainTicker = "eth") }
+            coVerify { harness.navigateToSwapAssetPicker(onlyChainTicker = "eth", provider = SwapProvider.NEAR) }
+        }
+
+    /** A selected asset is kept, as the refreshed composite, when its composite gains or loses a provider. */
+    @Test
+    fun theSelectedAssetSurvivesItsCompositeGainingAndLosingAProvider() =
+        runTest {
+            val nearBtc = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
+            val mayaBtc =
+                SwapkitSwapAsset(
+                    provider = SwapProvider.MAYA,
+                    tokenTicker = "btc",
+                    tokenName = stringRes("BTC"),
+                    tokenIcon = imageRes(0),
+                    blockchain = SwapAssetTestFixture.blockchain("btc"),
+                    usdPrice = BigDecimal("100000"),
+                    assetId = "BTC.BTC",
+                    decimals = 8,
+                )
+            val nearOnly = CompositeSwapAsset(listOf(nearBtc))
+            val harness =
+                swapVmHarness(
+                    preselect = nearOnly,
+                    assets = SwapAssetTestFixture.assetsData(data = listOf(nearOnly))
+                )
+            val assets = harness.repositoryAssets
+            harness.collectState(this)
+            harness.onChangeButtonClick()
+            assertEquals(nearOnly, harness.capturedState.swapAsset)
+
+            val gained = CompositeSwapAsset(listOf(nearBtc, mayaBtc))
+            assets.value = SwapAssetTestFixture.assetsData(data = listOf(gained))
+            assertEquals(gained, harness.capturedState.swapAsset)
+
+            val lost = CompositeSwapAsset(listOf(mayaBtc))
+            assets.value = SwapAssetTestFixture.assetsData(data = listOf(lost))
+            assertEquals(lost, harness.capturedState.swapAsset)
         }
 
     @Test

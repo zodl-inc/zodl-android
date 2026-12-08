@@ -12,10 +12,10 @@ import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
-import co.electriccoin.zcash.ui.common.model.floorToScale
 import co.electriccoin.zcash.ui.common.model.spendability
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
@@ -68,7 +68,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
-import java.math.MathContext
 import kotlin.time.Duration.Companion.milliseconds
 
 @Suppress("TooManyFunctions")
@@ -689,7 +688,8 @@ internal class PayVM(
                     onlyChainTicker =
                         internalState.value.selectedABContact
                             ?.blockchain
-                            ?.chainTicker
+                            ?.chainTicker,
+                    provider = SwapProvider.NEAR
                 )
             if (asset != null) {
                 onFillEditedByUser()

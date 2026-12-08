@@ -33,8 +33,7 @@ import co.electriccoin.zcash.ui.design.util.withStyle
 import co.electriccoin.zcash.ui.screen.swap.SwapErrorFooterState
 import co.electriccoin.zcash.ui.screen.swap.convertZecToZatoshi
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
-import co.electriccoin.zcash.ui.util.isServiceUnavailable
-import io.ktor.client.plugins.ResponseException
+import co.electriccoin.zcash.ui.util.isServiceUnavailableError
 import java.math.BigDecimal
 import java.math.MathContext
 
@@ -329,10 +328,7 @@ internal class ExactOutputVMMapper {
     private fun createErrorFooterState(state: ExactOutputInternalState): SwapErrorFooterState? {
         if (state.swapAssets.error == null) return null
 
-        val isServiceUnavailableError =
-            state.swapAssets.error is ResponseException &&
-                state.swapAssets.error.response.status
-                    .isServiceUnavailable()
+        val isServiceUnavailableError = state.swapAssets.error.isServiceUnavailableError()
 
         return SwapErrorFooterState(
             title =
@@ -357,10 +353,7 @@ internal class ExactOutputVMMapper {
         onRequestSwapQuoteClick: (amount: BigDecimal, fiatAmount: BigDecimal?, address: String) -> Unit,
         onTryAgainClick: () -> Unit
     ): ButtonState? {
-        if (state.swapAssets.error is ResponseException &&
-            state.swapAssets.error.response.status
-                .isServiceUnavailable()
-        ) {
+        if (state.swapAssets.error.isServiceUnavailableError()) {
             return null
         }
 

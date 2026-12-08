@@ -104,8 +104,6 @@ interface LedgerProposalRepository : LedgerProposalPipeline {
     fun failSignedSessionWithoutProposal()
 
     suspend fun submit(): SubmitResult
-
-    fun getProposalPCZT(): Pczt?
 }
 
 @Suppress("TooManyFunctions")
@@ -184,6 +182,18 @@ class LedgerProposalRepositoryImpl(
             proposalDataSource.createExactInputProposal(
                 account = accountDataSource.getSelectedAccount(),
                 send = zecSend,
+                quote = quote
+            )
+        }
+
+    override suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        createProposalInternal {
+            proposalDataSource.createExactInputMemoNoteProposal(
+                account = accountDataSource.getSelectedAccount(),
+                zip321Uri = zip321Uri,
                 quote = quote
             )
         }

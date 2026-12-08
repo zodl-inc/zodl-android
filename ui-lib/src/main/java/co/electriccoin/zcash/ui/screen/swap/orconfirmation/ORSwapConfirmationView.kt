@@ -270,13 +270,15 @@ private fun Header(state: ORSwapConfirmationState) {
                 maxLines = 1
             )
         }
-        ZashiAutoSizeText(
-            text = state.amountFiat.getValue(),
-            style = ZashiTypography.textLg,
-            fontWeight = FontWeight.Medium,
-            color = ZashiColors.Text.textTertiary,
-            maxLines = 1
-        )
+        state.amountFiat?.let { amountFiat ->
+            ZashiAutoSizeText(
+                text = amountFiat.getValue(),
+                style = ZashiTypography.textLg,
+                fontWeight = FontWeight.Medium,
+                color = ZashiColors.Text.textTertiary,
+                maxLines = 1
+            )
+        }
     }
 }
 

@@ -2,11 +2,14 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.SubmitResult
-import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
@@ -21,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /**
  * [ProcessSwapTransactionUseCase] records a freshly-submitted swap: it writes the swap metadata
@@ -46,15 +51,17 @@ class ProcessSwapTransactionUseCaseTest {
 
             coVerify(exactly = 1) {
                 fx.metadataRepository.markTxAsSwap(
-                    depositAddress = "deposit-address",
-                    provider = "near",
-                    origin = origin,
-                    destination = destinationAsset,
-                    totalFees = Zatoshi(1000),
-                    totalFeesUsd = BigDecimal("0.5"),
-                    amountOutFormatted = BigDecimal("1.23"),
-                    mode = SwapMode.EXACT_INPUT,
-                    status = SwapStatus.PENDING
+                    MarkTxAsSwapParams(
+                        depositAddress = "deposit-address",
+                        provider = "near",
+                        origin = origin,
+                        destination = destinationAsset,
+                        totalFees = Zatoshi(1000),
+                        totalFeesUsd = BigDecimal("0.5"),
+                        amountOutFormatted = BigDecimal("1.23"),
+                        mode = SwapMode.EXACT_INPUT,
+                        status = SwapStatus.PENDING
+                    )
                 )
             }
         }
@@ -95,19 +102,130 @@ class ProcessSwapTransactionUseCaseTest {
             fx.useCase(swapProposal(), SubmitResult.Success(emptyList()))
 
             coVerify(exactly = 1) {
-                fx.metadataRepository.markTxAsSwap(
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any(),
-                    any()
-                )
+                fx.metadataRepository.markTxAsSwap(any())
             }
             coVerify(exactly = 0) { fx.swapRepository.submitDepositTransaction(any(), any()) }
+        }
+
+    /**
+     * A Maya swap is keyed by its deposit transaction, Maya's vault being shared by every swap, so the record
+     * keeps that transaction id, the quote details `/track` cannot echo, the amount sent, the user's destination
+     * address, the refund address, the quote-time USD values of both amounts, the provider's identifiers of both
+     * assets and the quoted amount received.
+     */
+    @Test
+    fun savesTheDepositTransactionAndTrackingDetailsOfAMayaSwap() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(listOf("deposittxid")))
+
+            coVerify(exactly = 1) {
+                fx.metadataRepository.markTxAsSwap(mayaParams())
+            }
+        }
+
+    /** Without a deposit transaction there is nothing to track a Maya swap by, so nothing is saved. */
+    @Test
+    fun aMayaSwapWithoutATransactionIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Success(emptyList()))
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any())
+            }
+        }
+
+    /** No transaction was created: no funds moved, so a Maya swap leaves no record to poll for a deposit. */
+    @Test
+    fun aMayaDepositThatWasNeverCreatedIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.Error(IllegalStateException("boom")))
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any())
+            }
+        }
+
+    /**
+     * A deposit some server accepted, one still being resubmitted, or one every server rejected, which the SDK's
+     * background resubmission can still broadcast, may arrive, so it is tracked.
+     */
+    @Test
+    fun aMayaDepositThatMayReachTheNetworkIsSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.Partial(txIds = listOf("deposittxid"), statuses = listOf("success"))
+            )
+            fx.useCase(swapProposal(SwapProvider.MAYA), SubmitResult.GrpcFailure(txIds = listOf("deposittxid")))
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.Failure(txIds = listOf("deposittxid"), code = 18, description = "rejected")
+            )
+
+            coVerify(exactly = 3) {
+                fx.metadataRepository.markTxAsSwap(any())
+            }
+        }
+
+    /**
+     * A software Maya deposit whose submission timed out or failed in transport still exists and may still reach the
+     * chain: it is saved with the full Maya record, keyed by the last transaction id, the one paying the vault.
+     */
+    @Test
+    fun aMayaDepositWhoseSubmissionTimedOutIsSavedWithItsRecord() =
+        runTest {
+            listOf(
+                SubmitResult.GrpcFailure(
+                    txIds = listOf("shieldtx", "deposittxid"),
+                    reason = SubmitResult.GrpcFailure.Reason.TIMEOUT
+                ),
+                SubmitResult.GrpcFailure(txIds = listOf("deposittxid", "")),
+            ).forEach { result ->
+                val fx = Fixtures()
+
+                fx.useCase(swapProposal(SwapProvider.MAYA), result)
+
+                coVerify(exactly = 1) {
+                    fx.metadataRepository.markTxAsSwap(mayaParams())
+                }
+            }
+        }
+
+    /** A transport failure that left no transaction id has nothing to track a Maya swap by: nothing is saved. */
+    @Test
+    fun aMayaDepositWithoutATransactionIdAfterATimeoutIsNotSaved() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(
+                swapProposal(SwapProvider.MAYA),
+                SubmitResult.GrpcFailure(txIds = listOf(""), reason = SubmitResult.GrpcFailure.Reason.TIMEOUT)
+            )
+
+            coVerify(exactly = 0) {
+                fx.metadataRepository.markTxAsSwap(any())
+            }
+        }
+
+    /** A NEAR swap keeps main's behaviour: it is saved whatever the submit result. */
+    @Test
+    fun aNearSwapIsSavedEvenWhenItsSubmitFailed() =
+        runTest {
+            val fx = Fixtures()
+
+            fx.useCase(swapProposal(), SubmitResult.Failure(txIds = listOf("tx1"), code = 18, description = null))
+
+            coVerify(exactly = 1) {
+                fx.metadataRepository.markTxAsSwap(any())
+            }
         }
 
     @Test
@@ -130,15 +248,55 @@ class ProcessSwapTransactionUseCaseTest {
             }
         }
 
-    private suspend fun swapProposal(): SwapTransactionProposal {
+    private fun mayaParams() =
+        MarkTxAsSwapParams(
+            depositAddress = "deposit-address",
+            provider = "maya",
+            origin = origin,
+            destination = destinationAsset,
+            totalFees = Zatoshi(1000),
+            totalFeesUsd = BigDecimal("0.5"),
+            amountOutFormatted = BigDecimal("1.23"),
+            mode = SwapMode.EXACT_INPUT,
+            status = SwapStatus.PENDING,
+            depositTxId = "deposittxid",
+            chainId = "zcash",
+            swapId = "swap-id",
+            slippage = BigDecimal("2"),
+            deadline = DEADLINE.toJavaInstant(),
+            affiliateFee = BigDecimal("0.001"),
+            amountInFormatted = BigDecimal("0.1"),
+            destinationAddress = "bc1qdestination",
+            refundAddress = "u1refund",
+            amountInUsd = BigDecimal("3"),
+            amountOutUsd = BigDecimal("2.9"),
+            originAssetId = origin.assetId,
+            destinationAssetId = destinationAsset.assetId,
+            quotedAmountOutFormatted = BigDecimal("1.23"),
+        )
+
+    private suspend fun swapProposal(swapProvider: SwapProvider = SwapProvider.NEAR): SwapTransactionProposal {
         val walletAddress = WalletAddress.Unified.new("deposit-address")
-        val quote =
+        val stubbed =
             mockk<SwapQuote> {
-                every { provider } returns "near"
+                every { provider } returns swapProvider
+                every { swapId } returns "swap-id"
+                every { trackingChainId } returns "zcash"
+                every { slippage } returns BigDecimal("2")
+                every { deadline } returns DEADLINE
+                every { affiliateFee } returns BigDecimal("0.001")
                 every { originAsset } returns origin
                 every { destinationAsset } returns this@ProcessSwapTransactionUseCaseTest.destinationAsset
                 every { amountOutFormatted } returns BigDecimal("1.23")
+                every { amountInFormatted } returns BigDecimal("0.1")
+                every { amountInUsd } returns BigDecimal("3")
+                every { amountOutUsd } returns BigDecimal("2.9")
                 every { mode } returns SwapMode.EXACT_INPUT
+            }
+        val quote =
+            object : SwapQuote by stubbed {
+                override val destinationAddress: SwapAddress = DynamicSwapAddress("bc1qdestination")
+                override val refundAddress: SwapAddress = DynamicSwapAddress("u1refund")
             }
         return mockk {
             every { this@mockk.quote } returns quote
@@ -154,3 +312,5 @@ class ProcessSwapTransactionUseCaseTest {
         val useCase = ProcessSwapTransactionUseCase(metadataRepository, swapRepository)
     }
 }
+
+private val DEADLINE = Instant.fromEpochSeconds(1_800_000_000)

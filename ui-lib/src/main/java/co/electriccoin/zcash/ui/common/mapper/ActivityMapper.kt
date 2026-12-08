@@ -38,20 +38,20 @@ class ActivityMapper {
         data: ActivityData,
         restoreTimestamp: Instant,
         onTransactionClick: (Transaction) -> Unit,
-        onSwapClick: (depositAddress: String) -> Unit,
+        onSwapClick: (swapKey: String) -> Unit,
         onDisplayed: (ActivityData) -> Unit
     ): ActivityState =
         when (data) {
             is ActivityData.BySwap -> {
                 ActivityState(
-                    key = data.swap.depositAddress,
+                    key = data.swap.swapKey,
                     bigIcon = getSwapBigIcon(data),
                     smallIcon = null,
                     title = getSwapTitle(data),
                     subtitle = getSubtitle(data.swap.lastUpdated),
                     isShielded = false,
                     value = getSwapValue(data),
-                    onClick = { onSwapClick(data.swap.depositAddress) },
+                    onClick = { onSwapClick(data.swap.swapKey) },
                     isUnread = false,
                     onDisplayed = { onDisplayed(data) }
                 )

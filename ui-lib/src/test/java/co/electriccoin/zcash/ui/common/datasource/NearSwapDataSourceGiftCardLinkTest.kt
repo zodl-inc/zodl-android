@@ -41,7 +41,7 @@ class NearSwapDataSourceGiftCardLinkTest {
             mockk<TokenIconProvider>(relaxed = true),
             mockk<TokenNameProvider>(relaxed = true),
             mockk<BlockchainProvider>(relaxed = true),
-            synchronizerProvider
+            SwapAddressResolver(synchronizerProvider)
         )
 
     private val origin = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")

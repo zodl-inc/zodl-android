@@ -62,7 +62,7 @@ internal fun payVmHarness(
         }
     val navigateToSwapAssetPicker =
         mockk<NavigateToSwapAssetPickerUseCase> {
-            coEvery { this@mockk.invoke(any()) } returns assetResult
+            coEvery { this@mockk.invoke(any(), any()) } returns assetResult
         }
     val navigateToSelectSwapRecipient =
         mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }

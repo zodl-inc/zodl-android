@@ -113,15 +113,24 @@ sealed interface NavigationCommand : BaseNavigationCommand {
         val routes: List<Any>
     ) : NavigationCommand
 
+    /**
+     * Pops every screen above the first [route] found on the backstack, and that screen too when [inclusive], then
+     * adds [routes] to backstack. Not [inclusive], the routes open on top of [route], which is kept.
+     */
     data class ReplaceFrom(
         val route: KClass<*>,
-        val routes: List<Any>
+        val routes: List<Any>,
+        val inclusive: Boolean = true
     ) : NavigationCommand
 
     data object Back : NavigationCommand
 
+    /**
+     * Pops back to the first [route] found on the backstack, keeping it, or removing it too when [inclusive].
+     */
     data class BackTo(
-        val route: KClass<*>
+        val route: KClass<*>,
+        val inclusive: Boolean = false
     ) : NavigationCommand
 
     data object BackToRoot : NavigationCommand

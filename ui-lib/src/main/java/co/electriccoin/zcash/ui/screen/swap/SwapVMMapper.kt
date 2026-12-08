@@ -42,8 +42,7 @@ import co.electriccoin.zcash.ui.screen.swap.ui.SwapAmountTextFieldState
 import co.electriccoin.zcash.ui.screen.swap.ui.SwapAmountTextState
 import co.electriccoin.zcash.ui.screen.swap.ui.SwapSpendableState
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
-import co.electriccoin.zcash.ui.util.isServiceUnavailable
-import io.ktor.client.plugins.ResponseException
+import co.electriccoin.zcash.ui.util.isServiceUnavailableError
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.absoluteValue
@@ -398,10 +397,7 @@ internal class SwapVMMapper {
     private fun createErrorFooterState(state: SwapInternalState): SwapErrorFooterState? {
         if (state.swapAssets.error == null || state.isEphemeralAddressLocked) return null
 
-        val isServiceUnavailableError =
-            state.swapAssets.error is ResponseException &&
-                state.swapAssets.error.response.status
-                    .isServiceUnavailable()
+        val isServiceUnavailableError = state.swapAssets.error.isServiceUnavailableError()
 
         return SwapErrorFooterState(
             title =
@@ -426,10 +422,7 @@ internal class SwapVMMapper {
         onRequestSwapQuoteClick: (amount: BigDecimal, fiatAmount: BigDecimal?, address: String) -> Unit,
         onTryAgainClick: () -> Unit
     ): ButtonState? {
-        if (state.swapAssets.error is ResponseException &&
-            state.swapAssets.error.response.status
-                .isServiceUnavailable()
-        ) {
+        if (state.swapAssets.error.isServiceUnavailableError()) {
             return null
         }
 

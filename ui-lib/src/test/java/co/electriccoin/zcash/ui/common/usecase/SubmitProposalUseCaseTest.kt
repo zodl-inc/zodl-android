@@ -35,7 +35,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
 /**
- * [SubmitProposalUseCase] is gated by a biometric prompt and then branches on account type:
+ * [SubmitProposalUseCase] checks a swap deposit against the selected quote and its deadline, is gated by a
+ * biometric prompt, checks the deadline again and then branches on account type:
  * - a failed/cancelled biometric does nothing;
  * - Keystone accounts navigate to the PCZT signing flow (no clear, no submit here);
  * - Zashi accounts clear swap state, submit the proposal off-thread, then navigate to progress.
@@ -51,11 +52,12 @@ class SubmitProposalUseCaseTest {
         runTest {
             val fx = useCase()
             coEvery { fx.biometricRepository.requestBiometrics(any()) } throws BiometricsFailureException()
+            fx.givenZashi(mockk<TransactionProposal>())
 
             fx.useCase()
 
-            coVerify(exactly = 0) { fx.accountDataSource.getSelectedAccount() }
             coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
+            verify(exactly = 0) { fx.swapRepository.clear() }
             verify(exactly = 0) { fx.navigationRouter.replace(*anyVararg()) }
         }
 
@@ -64,10 +66,11 @@ class SubmitProposalUseCaseTest {
         runTest {
             val fx = useCase()
             coEvery { fx.biometricRepository.requestBiometrics(any()) } throws BiometricsCancelledException()
+            fx.givenZashi(mockk<TransactionProposal>())
 
             fx.useCase()
 
-            coVerify(exactly = 0) { fx.accountDataSource.getSelectedAccount() }
+            coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
             verify(exactly = 0) { fx.navigationRouter.replace(*anyVararg()) }
         }
 
@@ -88,6 +91,65 @@ class SubmitProposalUseCaseTest {
             coVerify(exactly = 0) { fx.keystoneProposalRepository.submit() }
             coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
             verify(exactly = 0) { fx.prefillSend.clear() }
+        }
+
+    /**
+     * A tap on Confirm right after another provider was picked, before its proposal was rebuilt, carries the
+     * proposal of the previous quote: it is ignored, so nothing is signed, submitted or recorded.
+     */
+    @Test
+    fun aSwapProposalThatDoesNotPayTheSelectedQuoteIsIgnored() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal(tokenTicker = "eth", chainTicker = "eth")
+            fx.givenZashi(proposal)
+            coEvery { fx.expiredSwapQuoteGuard.paysSelectedQuote(proposal) } returns false
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { fx.expiredSwapQuoteGuard(any()) }
+            coVerify(exactly = 0) { fx.biometricRepository.requestBiometrics(any()) }
+            verify(exactly = 0) { fx.metadataRepository.addSwapAssetToHistory(any(), any()) }
+            verify(exactly = 0) { fx.swapRepository.clear() }
+            verify(exactly = 0) { fx.navigationRouter.replace(*anyVararg()) }
+        }
+
+    /** A deposit whose quote already expired is stopped before the user is asked to authenticate it. */
+    @Test
+    fun anExpiredSwapIsStoppedBeforeTheBiometricPrompt() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal(tokenTicker = "eth", chainTicker = "eth")
+            fx.givenZashi(proposal)
+            coEvery { fx.expiredSwapQuoteGuard(proposal) } returns true
+
+            fx.useCase()
+
+            coVerify(exactly = 0) { fx.biometricRepository.requestBiometrics(any()) }
+            coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
+            verify(exactly = 0) { fx.swapRepository.clear() }
+        }
+
+    /** The user can sit on the biometric prompt past the quote deadline, so the guard runs again after it. */
+    @Test
+    fun aSwapExpiringDuringTheBiometricPromptIsStoppedAfterIt() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal(tokenTicker = "eth", chainTicker = "eth")
+            fx.givenZashi(proposal)
+            coEvery { fx.expiredSwapQuoteGuard(proposal) } returnsMany listOf(false, true)
+
+            fx.useCase()
+
+            coVerifyOrder {
+                fx.expiredSwapQuoteGuard(proposal)
+                fx.biometricRepository.requestBiometrics(any())
+                fx.expiredSwapQuoteGuard(proposal)
+            }
+            coVerify(exactly = 0) { fx.zashiProposalRepository.submit() }
+            verify(exactly = 0) { fx.metadataRepository.addSwapAssetToHistory(any(), any()) }
+            verify(exactly = 0) { fx.swapRepository.clear() }
         }
 
     @Test
@@ -226,6 +288,10 @@ class SubmitProposalUseCaseTest {
         val metadataRepository = mockk<MetadataRepository>(relaxed = true)
         val processSwapTransaction = mockk<ProcessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
+        val expiredSwapQuoteGuard =
+            mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true) {
+                coEvery { paysSelectedQuote(any()) } returns true
+            }
         val useCase =
             SubmitProposalUseCase(
                 navigationRouter = navigationRouter,
@@ -240,6 +306,7 @@ class SubmitProposalUseCaseTest {
                 processSwapTransaction = processSwapTransaction,
                 prefillSend = prefillSend,
                 navigateToError = mockk(relaxed = true),
+                expiredSwapQuoteGuard = expiredSwapQuoteGuard
             )
     }
 
