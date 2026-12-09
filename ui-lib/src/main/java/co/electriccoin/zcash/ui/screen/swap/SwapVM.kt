@@ -12,9 +12,12 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_FROM_ZEC
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_INTO_ZEC
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
+import co.electriccoin.zcash.ui.common.model.canSwap
+import co.electriccoin.zcash.ui.common.model.findSameAsset
 import co.electriccoin.zcash.ui.common.model.spendability
 import co.electriccoin.zcash.ui.common.model.toSwapMode
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
@@ -35,6 +38,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
+import co.electriccoin.zcash.ui.common.usecase.NavigateToTooManyNotesUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.common.usecase.resolve
@@ -54,13 +58,12 @@ import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import co.electriccoin.zcash.ui.screen.balances.spendable.SpendableBalanceArgs
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -89,6 +92,7 @@ internal class SwapVM(
     private val navigateToSwapAssetPicker: NavigateToSwapAssetPickerUseCase,
     private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val getMaxSendAmount: GetMaxSendAmountUseCase,
+    private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
 ) : ViewModel() {
     // VM-owned state. The externally-observed `swapAssets`/`account` fields are injected by the
     // `state` combine below, so the VM only ever updates the fields it owns.
@@ -198,6 +202,11 @@ internal class SwapVM(
 
     init {
         viewModelScope.launch {
+            navigateToTooManyNotes.swapFormRequests.collectLatest { args ->
+                if (navigateToTooManyNotes.replacingQuote(args) == TooManyNotesOutcome.OK) onTooManyNotesOk()
+            }
+        }
+        viewModelScope.launch {
             getSelectedWalletAccount
                 .observe()
                 .map { it?.isSpendable }
@@ -211,9 +220,15 @@ internal class SwapVM(
             val asset = getPreselectedSwapAsset()
             val currentAssets = swapRepository.assets.value
             val resolvedAsset =
-                currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
+                currentAssets.data?.findSameAsset(asset)
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
-            internalState.update { if (it.swapAsset == null) it.copy(swapAsset = resolvedAsset) else it }
+            internalState.update {
+                if (it.swapAsset == null) {
+                    it.copy(swapAsset = resolvedAsset?.takeIf { asset -> it.swapDirection.canSwap(asset) })
+                } else {
+                    it
+                }
+            }
         }
         viewModelScope.launch {
             swapRepository.quote
@@ -228,7 +243,7 @@ internal class SwapVM(
                     // The update lambda may run again after a lost race: the flag is set afresh each time
                     delisted = false
                     val selected = state.swapAsset ?: return@update state
-                    val refreshed = catalog.firstOrNull { it.assetId == selected.assetId }
+                    val refreshed = catalog.findSameAsset(selected)
                     when {
                         refreshed == selected -> {
                             state
@@ -400,16 +415,19 @@ internal class SwapVM(
 
     private fun onSpendableClick() = navigationRouter.forward(SpendableBalanceArgs)
 
+    /** Switching to a swap into ZEC drops a selected asset only a sell-ZEC provider quotes. */
     private fun onChangeButtonClick() {
         if (isSelectedAccountSpendable.value != true) return
         endMaxIntent()
         internalState.update {
+            val swapDirection =
+                when (it.swapDirection) {
+                    SWAP_FROM_ZEC -> SWAP_INTO_ZEC
+                    SWAP_INTO_ZEC -> SWAP_FROM_ZEC
+                }
             it.copy(
-                swapDirection =
-                    when (it.swapDirection) {
-                        SWAP_FROM_ZEC -> SWAP_INTO_ZEC
-                        SWAP_INTO_ZEC -> SWAP_FROM_ZEC
-                    }
+                swapDirection = swapDirection,
+                swapAsset = it.swapAsset?.takeIf { asset -> swapDirection.canSwap(asset) }
             )
         }
     }
@@ -446,8 +464,9 @@ internal class SwapVM(
             val matchingAssets =
                 getCuratedSwapAssetsUseCase()
                     .data
-                    ?.filter { asset -> asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) }
-                    .orEmpty()
+                    ?.filter { asset ->
+                        asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) && SWAP_INTO_ZEC.canSwap(asset)
+                    }.orEmpty()
             endMaxIntent()
             internalState.update { it.copy(swapAsset = matchingAssets.singleOrNull()) }
         }
@@ -645,6 +664,10 @@ internal class SwapVM(
     private fun onAddressChange(new: String) =
         internalState.update { it.copy(selectedContact = null, addressText = new) }
 
+    /**
+     * A swap into ZEC picks from NEAR's assets alone, the only provider that buys ZEC; the pick is then matched
+     * to the aggregated asset, so switching the direction back still quotes every provider.
+     */
     private fun onSwapAssetPickerClick() =
         viewModelScope.launch {
             val asset =
@@ -652,11 +675,15 @@ internal class SwapVM(
                     onlyChainTicker =
                         internalState.value.selectedContact
                             ?.blockchain
-                            ?.chainTicker
+                            ?.chainTicker,
+                    provider = SwapProvider.NEAR.takeIf { internalState.value.swapDirection == SWAP_INTO_ZEC }
                 )
             if (asset != null) {
                 endMaxIntent()
-                internalState.update { it.copy(swapAsset = asset) }
+                val aggregated =
+                    swapRepository.assets.value.data
+                        ?.findSameAsset(asset)
+                internalState.update { it.copy(swapAsset = aggregated ?: asset) }
             }
         }
 }

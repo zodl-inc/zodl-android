@@ -49,7 +49,7 @@ class SwapDetailVM(
 ) : ViewModel() {
     val state: StateFlow<SwapDetailState?> =
         getReloadableSwapQuote
-            .observe(args.depositAddress)
+            .observe(args.swapKey)
             .map { swapData ->
                 SwapDetailState(
                     transactionHeader = createTransactionHeaderState(swapData),
@@ -63,16 +63,10 @@ class SwapDetailVM(
                     status =
                         TransactionDetailSwapStatusRowState(
                             title = stringRes(R.string.swapAndPay_status),
-                            status = swapData.status?.status,
+                            status = swapData.swapStatus,
                             mode = SWAP_INTO_ZEC
                         ),
-                    depositTo =
-                        TransactionDetailInfoRowState(
-                            title = stringRes(R.string.swapToZec_depositTo),
-                            message = stringResByAddress(args.depositAddress),
-                            trailingIcon = R.drawable.ic_transaction_detail_info_copy,
-                            onClick = ::onCopyDepositAddressClick
-                        ),
+                    depositTo = createDepositToState(swapData),
                     recipient = createRecipientState(swapData),
                     totalFees = createTotalFeesState(swapData),
                     maxSlippage = createSlippageState(swapData),
@@ -90,11 +84,11 @@ class SwapDetailVM(
                                         )
                                     }?.withStyle(),
                         ),
-                    message = getSwapMessage.getMessage(swapData.status),
+                    message = getSwapMessage.getMessage(swapData.data),
                     errorFooter = mapper.createTransactionDetailErrorFooter(swapData.error),
                     infoFooter =
                         stringRes(R.string.deposits_info)
-                            .takeIf { swapData.status?.status == PENDING },
+                            .takeIf { swapData.swapStatus == PENDING },
                     primaryButton = createPrimaryButtonState(swapData, swapData.error),
                     onBack = ::onBack,
                 )
@@ -104,8 +98,19 @@ class SwapDetailVM(
                 initialValue = null
             )
 
-    private fun onContactSupport(depositAddress: String) {
-        navigationRouter.forward(SwapSupportArgs(depositAddress))
+    private fun onContactSupport(swapKey: String) {
+        navigationRouter.forward(SwapSupportArgs(swapKey))
+    }
+
+    /** The deposit address the swap paid, as saved with the swap or reported by the provider. */
+    private fun createDepositToState(swapData: SwapData): TransactionDetailInfoRowState {
+        val depositAddress = swapData.metadata?.depositAddress ?: swapData.status?.depositAddress?.address
+        return TransactionDetailInfoRowState(
+            title = stringRes(R.string.swapToZec_depositTo),
+            message = depositAddress?.let { stringResByAddress(it) },
+            trailingIcon = R.drawable.ic_transaction_detail_info_copy,
+            onClick = depositAddress?.let { { onCopyDepositAddressClick(it) } }
+        )
     }
 
     private fun createTotalFeesState(swapData: SwapData): TransactionDetailInfoRowState =
@@ -167,7 +172,7 @@ class SwapDetailVM(
         error: Exception?
     ): ButtonState? {
         val supportButton =
-            getSwapMessage.getButton(swapData.status) {
+            getSwapMessage.getButton(swapData.data) {
                 onContactSupport(it)
             }
         return when {
@@ -191,7 +196,7 @@ class SwapDetailVM(
     private fun createTransactionHeaderState(swapData: SwapData): TransactionDetailHeaderState =
         TransactionDetailHeaderState(
             title =
-                when (swapData.status?.status) {
+                when (swapData.swapStatus) {
                     EXPIRED -> stringRes(R.string.swapStatus_swapExpired)
                     PENDING -> stringRes(R.string.swapAndPay_status_pendingDeposit)
                     INCOMPLETE_DEPOSIT -> stringRes(R.string.swapStatus_swapIncomplete)
@@ -217,7 +222,7 @@ class SwapDetailVM(
 
     private fun onBack() = navigationRouter.back()
 
-    private fun onCopyDepositAddressClick() = copyToClipboard(args.depositAddress)
+    private fun onCopyDepositAddressClick(depositAddress: String) = copyToClipboard(depositAddress)
 
     private fun onCopyRecipientAddressClick(recipient: String) = copyToClipboard(recipient)
 }

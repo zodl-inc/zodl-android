@@ -448,7 +448,7 @@ class PayVMMaxTest {
             destinationAsset = SwapAssetTestFixture.asset(),
             mode = SwapMode.EXACT_OUTPUT,
             amountIn = amountIn,
-            amountInUsd = amountInUsd,
+            amountInUsd = checkNotNull(amountInUsd),
             amountOutUsd = amountOutUsd
         )
 

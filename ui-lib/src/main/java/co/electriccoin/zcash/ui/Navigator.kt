@@ -61,7 +61,7 @@ class NavigatorImpl(
     private fun backTo(command: NavigationCommand.BackTo) {
         navController.popBackStack(
             destinationId = command.route.serializer().generateHashCode(),
-            inclusive = false
+            inclusive = command.inclusive
         )
     }
 
@@ -135,7 +135,7 @@ class NavigatorImpl(
             when (route) {
                 co.electriccoin.zcash.ui.screen.flexa.Flexa -> {
                     if (index == 0) {
-                        navController.popBackStack(destinationId = popUpToId, inclusive = true)
+                        navController.popBackStack(destinationId = popUpToId, inclusive = command.inclusive)
                     }
 
                     if (index != command.routes.lastIndex) {
@@ -147,7 +147,7 @@ class NavigatorImpl(
 
                 is ExternalUrl -> {
                     if (index == 0) {
-                        navController.popBackStack(destinationId = popUpToId, inclusive = true)
+                        navController.popBackStack(destinationId = popUpToId, inclusive = command.inclusive)
                     }
 
                     if (index != command.routes.lastIndex) {
@@ -162,7 +162,7 @@ class NavigatorImpl(
                     navController.executeNavigation(route = route) {
                         if (index == 0) {
                             popUpTo(popUpToId) {
-                                inclusive = true
+                                inclusive = command.inclusive
                             }
                         }
                     }

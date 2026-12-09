@@ -19,7 +19,7 @@ env:
 
 jobs:
   validate_artifact_privacy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -215,7 +215,7 @@ jobs:
   e2e-android:
     needs: [build, build-speedrun]
     # The standard private-repo runner (2 vCPU / 7 GB) starves the API 35 emulator.
-    runs-on: ubuntu-24.04-8cores
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04-8cores' }}
     # Cold-cache phase 2 runs (no cached SDK DB yet for the seed)
     # spend most of the budget scanning blocks from birthday height.
     # 45 min leaves headroom for the first run; warm-cache runs
@@ -260,6 +260,11 @@ jobs:
 
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -453,7 +458,7 @@ jobs:
     # plus the Keystone simulator (SDL under xvfb) plus the Maestro JVM.
     # On the standard 2 vCPU runner the emulator starves and the suite
     # fails inside its first two minutes about two runs in three.
-    runs-on: ubuntu-24.04-8cores
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04-8cores' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -481,6 +486,11 @@ jobs:
 
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

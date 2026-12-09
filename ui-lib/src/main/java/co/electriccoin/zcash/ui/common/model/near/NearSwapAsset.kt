@@ -1,7 +1,8 @@
 package co.electriccoin.zcash.ui.common.model.near
 
-import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.common.model.ProviderSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapBlockchain
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import java.math.BigDecimal
@@ -15,4 +16,7 @@ data class NearSwapAsset(
     override val contractAddress: String? = null,
     override val decimals: Int,
     override val blockchain: SwapBlockchain,
-) : SwapAsset
+) : ProviderSwapAsset {
+    override val provider: SwapProvider
+        get() = SwapProvider.NEAR
+}

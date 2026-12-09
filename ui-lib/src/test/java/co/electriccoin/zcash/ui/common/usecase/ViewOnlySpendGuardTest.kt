@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.EphemeralAddressRepository
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
@@ -153,20 +154,26 @@ class ViewOnlySpendGuardTest {
     fun swapQuoteNeverBecomesAProposal() =
         runTest {
             val swapRepository =
-                mockk<SwapRepository>(relaxed = true) {
+                mockk<SwapAggregatorRepository>(relaxed = true) {
                     every { quote } returns MutableStateFlow(SwapQuoteData.Success(mockk(relaxed = true)))
                 }
             val useCase =
                 RequestSwapQuoteUseCase(
                     navigationRouter = navigationRouter,
-                    navigateToErrorUseCase = navigateToError,
                     swapRepository = swapRepository,
-                    zashiProposalRepository = zashiProposalRepository,
-                    keystoneProposalRepository = keystoneProposalRepository,
-                    ledgerProposalPipeline = ledgerProposalPipeline,
                     accountDataSource = accountDataSource,
-                    synchronizerProvider = mockk(),
-                    navigateToTooManyNotes = mockk(),
+                    createSwapProposal =
+                        createSwapProposalUseCase(
+                            swapRepository = swapRepository,
+                            navigationRouter = navigationRouter,
+                            navigateToErrorUseCase = navigateToError,
+                            zashiProposalRepository = zashiProposalRepository,
+                            keystoneProposalRepository = keystoneProposalRepository,
+                            ledgerProposalPipeline = ledgerProposalPipeline,
+                            accountDataSource = accountDataSource,
+                            synchronizerProvider = mockk(),
+                            navigateToTooManyNotes = mockk(),
+                        ),
                 )
 
             useCase.requestExactInput(
@@ -256,6 +263,7 @@ class ViewOnlySpendGuardTest {
                     processSwapTransaction = mockk(relaxed = true),
                     prefillSend = mockk(relaxed = true),
                     navigateToError = navigateToError,
+                    expiredSwapQuoteGuard = mockk(relaxed = true),
                 )
 
             useCase()
@@ -392,6 +400,9 @@ class ViewOnlySpendGuardTest {
             )
             assertViewOnly(
                 assertFailsWith { dataSource.createExactOutputProposal(viewOnly, mockk(relaxed = true), mockk()) }
+            )
+            assertViewOnly(
+                assertFailsWith { dataSource.createExactInputMemoNoteProposal(viewOnly, "zcash:", mockk()) }
             )
             coVerify(exactly = 0) { synchronizerProvider.getSynchronizer() }
         }
