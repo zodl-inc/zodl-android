@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.swap
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
@@ -41,15 +42,19 @@ class SwapVMMaxQuoteRefreshTest {
         Dispatchers.resetMain()
     }
 
-    /** Quotes differ by amount, so the repository's state flow emits each one. */
-    private fun SwapVmHarness.refreshQuote() {
+    /**
+     * Quotes differ by amount, so the repository's state flow emits each one. [provider] is the provider of the
+     * selected quote the aggregated repository emits.
+     */
+    private fun SwapVmHarness.refreshQuote(provider: SwapProvider = SwapProvider.NEAR) {
         quoteCounter++
         quoteFlow.value =
             SwapQuoteData.Success(
                 FakeSwapQuote(
                     destinationAsset = SwapAssetTestFixture.asset(),
                     mode = SwapMode.EXACT_INPUT,
-                    amountInFormatted = BigDecimal(quoteCounter)
+                    amountInFormatted = BigDecimal(quoteCounter),
+                    provider = provider
                 )
             )
     }
@@ -147,6 +152,27 @@ class SwapVMMaxQuoteRefreshTest {
             coVerify(exactly = 0) {
                 harness.requestSwapQuote.requestFlexInputIntoZec(any(), any(), any(), any(), any())
             }
+        }
+
+    /**
+     * The repository emits the selected quote of the round, NEAR's or Maya's, and a provider switch emits the newly
+     * selected one: Max refills from each, whichever provider quoted it.
+     */
+    @Test
+    fun maxFollowsTheSelectedQuoteOfEitherProvider() =
+        runTest {
+            val harness = tappedMax()
+            harness.setSpendable(60_000_000)
+            harness.refreshQuote(provider = SwapProvider.MAYA)
+            assertEquals(0, BigDecimal("0.5998").compareTo(harness.fill()))
+
+            harness.setSpendable(80_000_000)
+            harness.refreshQuote(provider = SwapProvider.NEAR)
+            assertEquals(0, BigDecimal("0.7998").compareTo(harness.fill()))
+
+            harness.setSpendable(500_000_000)
+            harness.refreshQuote(provider = SwapProvider.MAYA)
+            assertEquals(0, BigDecimal("1").compareTo(harness.fill()))
         }
 
     @Test

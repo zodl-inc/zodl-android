@@ -404,6 +404,110 @@ class ProposalDataSourceTest {
     private fun proposalPaying(amount: Zatoshi): Proposal = mockk { every { totalPaymentAmount() } returns amount }
 
     /**
+     * A memo note deposit is proposed from the very ZIP-321 request it was given, within the signer's size bound
+     * like every other swap deposit, and the proposal records what that request pays: the value to the vault as its
+     * destination and amount without a memo, and the zero-valued memo note, so [pays] checks what the SDK proposed.
+     */
+    @Test
+    fun aMemoNoteDepositIsProposedFromItsRequestAndRecordsBothPayments() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val sdkProposal = proposalPaying(Zatoshi(AMOUNT))
+            val uri = memoNoteRequest()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } returns sdkProposal
+
+            val proposal = dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
+
+            assertIs<WalletAddress.Transparent>(proposal.destination)
+            assertEquals(VAULT, proposal.destination.address)
+            assertEquals(Zatoshi(AMOUNT), proposal.amount)
+            assertEquals("", proposal.memo.value)
+            assertSame(sdkProposal, proposal.proposal)
+            assertEquals(SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = MEMO), proposal.memoNote)
+            coVerify(exactly = 1) { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) }
+        }
+
+    /**
+     * A swap flow builds NEAR's single-send deposit or Maya's two-output one, as the fallback picks, and both are held
+     * to the one size bound of the account's signer, so falling back never proposes a deposit the signer cannot take.
+     */
+    @Test
+    fun theNearAndTheMayaDepositOfOneFlowAreHeldToOneBound() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val uri = memoNoteRequest()
+            val nearBound = slot<TransactionSizeBound>()
+            val mayaBound = slot<TransactionSizeBound>()
+            coEvery { synchronizer.proposeTransfer(any(), any(), any(), any(), capture(nearBound)) } returns mockk()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, capture(mayaBound)) } returns
+                proposalPaying(Zatoshi(AMOUNT))
+            val dataSource = dataSource(synchronizer)
+
+            dataSource.createExactInputProposal(account, send(), mockk())
+            dataSource.createExactInputMemoNoteProposal(account, uri, mockk())
+
+            assertEquals(bound, nearBound.captured)
+            assertEquals(nearBound.captured, mayaBound.captured)
+            coVerify(exactly = 2) { signerCapabilities.forAccount(account) }
+        }
+
+    /**
+     * The SDK's proposal must pay exactly what the request asks, the vault's value plus the zero-valued memo note,
+     * or it is refused like a ZIP-321 send that does not pay its shown amount.
+     */
+    @Test
+    fun aMemoNoteProposalThatDoesNotPayTheRequestedAmountIsRefused() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val uri = memoNoteRequest()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery {
+                synchronizer.proposeFulfillingPaymentUri(any(), uri, bound)
+            } returns proposalPaying(Zatoshi(AMOUNT + 1))
+
+            val thrown =
+                assertFailsWith<TransactionProposalNotCreatedException> {
+                    dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
+                }
+
+            assertTrue(thrown.cause is IllegalStateException)
+        }
+
+    /** A memo note deposit over the signer's size bound surfaces the SDK's too-large failure, as a send does. */
+    @Test
+    fun aMemoNoteDepositOverTheBoundSurfacesTheSdkTooLargeFailure() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            val tooLarge = TransactionEncoderException.ProposalTooLargeException(RuntimeException("raw"))
+            val uri = memoNoteRequest()
+            coEvery { synchronizer.validateAddress(VAULT) } returns AddressType.Transparent
+            coEvery { synchronizer.proposeFulfillingPaymentUri(any(), uri, bound) } throws tooLarge
+
+            val thrown =
+                assertFailsWith<TransactionProposalNotCreatedException> {
+                    dataSource(synchronizer).createExactInputMemoNoteProposal(account, uri, mockk())
+                }
+
+            assertTrue(thrown.isProposalTooLarge())
+        }
+
+    /** A request that is not the two payments of a memo note deposit is never proposed. */
+    @Test
+    fun aRequestThatIsNotATwoPaymentDepositIsNeverProposed() =
+        runBlocking {
+            val synchronizer = mockk<Synchronizer>()
+            coEvery { synchronizer.validateAddress(any()) } returns AddressType.Transparent
+            val singlePayment = "zcash:$VAULT?amount=0.001"
+
+            assertFailsWith<TransactionProposalNotCreatedException> {
+                dataSource(synchronizer).createExactInputMemoNoteProposal(account, singlePayment, mockk())
+            }
+            coVerify(exactly = 0) { synchronizer.proposeFulfillingPaymentUri(any(), any(), any()) }
+        }
+
+    /**
      * The exception a coroutine hands back can be a stack-trace-recovered copy rather than the very
      * instance that was thrown, so identity is asserted against the whole cause chain.
      */
@@ -424,9 +528,23 @@ class ProposalDataSourceTest {
             proposal = null
         )
 
+    private fun memoNoteRequest() =
+        SwapMemoNoteDepositRequest.uri(
+            vaultAddress = VAULT,
+            amount = Zatoshi(AMOUNT),
+            memoAddress = MAYA_UA,
+            memo = MEMO,
+            context = ParserContext.MAINNET
+        )
+
     private companion object {
         const val RECIPIENT = "recipient"
         const val AMOUNT = 100_000L
+        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+        const val MAYA_UA =
+            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
+                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+        const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
         const val TRANSPARENT = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"
     }
 }

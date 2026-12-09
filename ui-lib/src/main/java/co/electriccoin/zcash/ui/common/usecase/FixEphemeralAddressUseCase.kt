@@ -50,7 +50,7 @@ class FixEphemeralAddressUseCase(
                             }
 
                             is AddressType.Invalid -> {
-                                getSwapStatus(depositAddress = address)
+                                getSwapStatus(swapKey = address)
                                     .status
                                     ?.destinationAddress
                                     ?.address

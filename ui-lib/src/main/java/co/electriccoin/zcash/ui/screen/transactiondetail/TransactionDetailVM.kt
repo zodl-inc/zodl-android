@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus.EXPIRED
 import co.electriccoin.zcash.ui.common.model.SwapStatus.FAILED
 import co.electriccoin.zcash.ui.common.model.SwapStatus.INCOMPLETE_DEPOSIT
@@ -118,7 +119,7 @@ class TransactionDetailVM(
                     errorFooter = createErrorFooter(transaction),
                     infoFooter =
                         stringRes(R.string.deposits_info)
-                            .takeIf { transaction.swap?.status?.status == PENDING }
+                            .takeIf { transaction.swap?.swapStatus == PENDING }
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -163,6 +164,17 @@ class TransactionDetailVM(
         navigationRouter.forward(TransactionNote(transactionDetailArgs.transactionId))
     }
 
+    /**
+     * The address a swap's deposit paid: for a provider with a shared deposit address, the one saved with the swap,
+     * the vault its value went to, as the transaction's displayed recipient may be the memo note's address of a
+     * two-output deposit; for every other provider the transaction's recipient.
+     */
+    private fun DetailedTransactionData.swapDepositAddress(): String =
+        metadata.swapMetadata
+            ?.takeIf { SwapProvider.from(it.provider).isDepositAddressShared }
+            ?.depositAddress
+            ?: recipient?.address.orEmpty()
+
     @Suppress("CyclomaticComplexMethod")
     private fun createTransactionInfoState(transaction: DetailedTransactionData): TransactionDetailInfoState {
         log("createTransactionInfoState ${transaction.transaction}")
@@ -175,18 +187,15 @@ class TransactionDetailVM(
                                 ?.destinationAddress
                                 ?.address
                         SendSwapState(
-                            status = transaction.swap.status?.status,
-                            message = getSwapMessage.getMessage(transaction.swap.status),
+                            status = transaction.swap.swapStatus,
+                            message = getSwapMessage.getMessage(transaction.swap),
                             quoteHeader =
                                 mapper.createTransactionDetailQuoteHeaderState(
                                     swap = transaction.swap.status,
                                     originAsset = transaction.swap.originAsset,
                                     destinationAsset = transaction.swap.destinationAsset
                                 ),
-                            depositAddress =
-                                stringResByAddress(
-                                    value = transaction.recipient?.address.orEmpty()
-                                ),
+                            depositAddress = stringResByAddress(value = transaction.swapDepositAddress()),
                             totalFees =
                                 transaction.metadata.swapMetadata
                                     ?.totalFees
@@ -198,18 +207,19 @@ class TransactionDetailVM(
                                     abbreviated = true
                                 ),
                             refundedAmount =
-                                transaction.swap.status
-                                    ?.refundedFormatted
-                                    ?.let {
-                                        stringResByCurrencyNumber(amount = it, ticker = CURRENCY_TICKER)
-                                    }?.takeIf {
-                                        transaction.swap.status.status == REFUNDED
-                                    },
+                                (
+                                    transaction.swap.status?.refundedFormatted
+                                        ?: transaction.metadata.swapMetadata?.refundedAmountFormatted
+                                )?.takeIf {
+                                    transaction.swap.swapStatus == REFUNDED
+                                }?.let {
+                                    stringResByCurrencyNumber(amount = it, ticker = CURRENCY_TICKER)
+                                },
                             onTransactionIdClick = {
                                 onCopyToClipboard(transaction.transaction.id.txIdString())
                             },
                             onDepositAddressClick = {
-                                onCopyToClipboard(transaction.recipient?.address.orEmpty())
+                                onCopyToClipboard(transaction.swapDepositAddress())
                             },
                             onRecipientAddressClick =
                                 if (recipient == null) {
@@ -225,6 +235,7 @@ class TransactionDetailVM(
                             isSlippageRealized = transaction.swap.status?.isSlippageRealized == true,
                             isPending = isPending(transaction),
                             completedTimestamp = createTimestampStringRes(transaction),
+                            memo = createMemosState(transaction.memos.orEmpty()),
                         )
                     }
 
@@ -269,15 +280,7 @@ class TransactionDetailVM(
                             },
                             fee = createFeeStringRes(transaction),
                             completedTimestamp = createTimestampStringRes(transaction),
-                            memo =
-                                TransactionDetailMemosState(
-                                    transaction.memos.orEmpty().map { memo ->
-                                        TransactionDetailMemoState(
-                                            content = stringRes(memo),
-                                            onClick = { onCopyToClipboard(memo) }
-                                        )
-                                    }
-                                ),
+                            memo = createMemosState(transaction.memos.orEmpty()),
                             note = transaction.metadata.note?.let { stringRes(it) },
                             isPending = isPending(transaction)
                         )
@@ -345,6 +348,17 @@ class TransactionDetailVM(
         }
     }
 
+    /** One memo row per memo of the transaction; a tap copies that memo. */
+    private fun createMemosState(memos: List<String>): TransactionDetailMemosState =
+        TransactionDetailMemosState(
+            memos.map { memo ->
+                TransactionDetailMemoState(
+                    content = stringRes(memo),
+                    onClick = { onCopyToClipboard(memo) }
+                )
+            }
+        )
+
     private fun createFeeStringRes(data: DetailedTransactionData): StringResource {
         val feePaid =
             data.transaction.fee.takeIf { data.transaction !is ReceiveTransaction }
@@ -369,7 +383,7 @@ class TransactionDetailVM(
 
     private fun createPrimaryButtonState(data: DetailedTransactionData): ButtonState? {
         val supportButton =
-            getSwapMessage.getButton(data.swap?.status) {
+            getSwapMessage.getButton(data.swap) {
                 onContactSupport(it)
             }
         return when {
@@ -412,8 +426,8 @@ class TransactionDetailVM(
         }
     }
 
-    private fun onContactSupport(depositAddress: String) {
-        navigationRouter.forward(SwapSupportArgs(depositAddress))
+    private fun onContactSupport(swapKey: String) {
+        navigationRouter.forward(SwapSupportArgs(swapKey))
     }
 
     private fun createSecondaryButtonState(transaction: DetailedTransactionData): ButtonState? {
@@ -431,7 +445,7 @@ class TransactionDetailVM(
         return when {
             transaction.swap != null &&
                 transaction.swap.error == null &&
-                transaction.swap.status?.status == SUCCESS
+                transaction.swap.swapStatus == SUCCESS
             -> createAddNoteButtonState()
 
             transaction.swap != null -> null

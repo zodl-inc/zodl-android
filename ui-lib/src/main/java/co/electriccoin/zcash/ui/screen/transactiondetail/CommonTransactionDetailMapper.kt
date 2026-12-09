@@ -17,8 +17,7 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDateTime
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.design.util.stringResByNumber
-import co.electriccoin.zcash.ui.util.isServiceUnavailable
-import io.ktor.client.plugins.ResponseException
+import co.electriccoin.zcash.ui.util.isServiceUnavailableError
 import java.time.Instant
 import java.time.ZoneId
 
@@ -36,7 +35,7 @@ class CommonTransactionDetailMapper {
     fun createTransactionDetailErrorFooter(error: Exception?): ErrorFooter? {
         if (error == null) return null
 
-        val isServiceUnavailableError = error is ResponseException && error.response.status.isServiceUnavailable()
+        val isServiceUnavailableError = error.isServiceUnavailableError()
 
         return ErrorFooter(
             title =
@@ -54,10 +53,8 @@ class CommonTransactionDetailMapper {
         )
     }
 
-    fun createTransactionDetailErrorButtonState(error: Exception?, reloadHandle: ReloadHandle): ButtonState? {
-        val isServiceUnavailableError = error is ResponseException && error.response.status.isServiceUnavailable()
-
-        return if (isServiceUnavailableError) {
+    fun createTransactionDetailErrorButtonState(error: Exception?, reloadHandle: ReloadHandle): ButtonState? =
+        if (error.isServiceUnavailableError()) {
             null
         } else {
             ButtonState(
@@ -66,8 +63,8 @@ class CommonTransactionDetailMapper {
                 style = ButtonStyle.DESTRUCTIVE1
             )
         }
-    }
 
+    /** The origin side stays unset, as while loading, when the status knows no amount sent. */
     fun createTransactionDetailQuoteHeaderState(
         swap: SwapQuoteStatus?,
         originAsset: SwapAsset?,
@@ -76,16 +73,22 @@ class CommonTransactionDetailMapper {
         if (swap == null || originAsset == null || destinationAsset == null) {
             return SwapQuoteHeaderState(null, null)
         }
+        val amountIn = swap.amountInFormatted
+        val amountInUsd = swap.amountInUsd
         return SwapQuoteHeaderState(
             from =
-                SwapTokenAmountState(
-                    bigIcon = originAsset.swapQuoteTokenIcon(),
-                    smallIcon = originAsset.swapQuoteChainIcon(isShielded = true),
-                    amount = stringResByNumber(swap.amountInFormatted),
-                    fiatAmount = stringResByDynamicCurrencyNumber(swap.amountInUsd, FiatCurrency.USD.symbol),
-                    token = stringRes(originAsset.tokenTicker),
-                    chain = originAsset.chainName
-                ),
+                if (amountIn != null && amountInUsd != null) {
+                    SwapTokenAmountState(
+                        bigIcon = originAsset.swapQuoteTokenIcon(),
+                        smallIcon = originAsset.swapQuoteChainIcon(isShielded = true),
+                        amount = stringResByNumber(amountIn),
+                        fiatAmount = stringResByDynamicCurrencyNumber(amountInUsd, FiatCurrency.USD.symbol),
+                        token = stringRes(originAsset.tokenTicker),
+                        chain = originAsset.chainName
+                    )
+                } else {
+                    null
+                },
             to =
                 SwapTokenAmountState(
                     bigIcon = destinationAsset.swapQuoteTokenIcon(),

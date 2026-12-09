@@ -1,20 +1,15 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
 import co.electriccoin.lightwallet.client.health.runOhttpOperation
-import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAddress
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
 import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
-import co.electriccoin.zcash.ui.common.model.ZcashShieldedSwapAddress
-import co.electriccoin.zcash.ui.common.model.ZcashSwapAddress
-import co.electriccoin.zcash.ui.common.model.ZcashTransparentSwapAddress
-import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.common.model.near.AppFee
 import co.electriccoin.zcash.ui.common.model.near.ErrorDto
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
@@ -31,10 +26,9 @@ import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.provider.NearApiProvider
 import co.electriccoin.zcash.ui.common.provider.OhttpNearErrorException
 import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
-import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardSecretDetector.mayContainGiftCardSecret
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.util.loggableNot
 import com.zodl.appconfig.AppConfig
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +45,7 @@ class NearSwapDataSource(
     private val tokenIconProvider: TokenIconProvider,
     private val tokenNameProvider: TokenNameProvider,
     private val blockchainProvider: BlockchainProvider,
-    private val synchronizerProvider: SynchronizerProvider,
+    private val addressResolver: SwapAddressResolver,
 ) : SwapDataSource {
     private val log = loggableNot("NearSwapDataSourceImpl")
 
@@ -116,9 +110,7 @@ class NearSwapDataSource(
         slippage: BigDecimal,
         affiliateAddress: String
     ): SwapQuote {
-        if (mayContainGiftCardSecret(destinationAddress) || mayContainGiftCardSecret(refundAddress)) {
-            throw GiftCardAddressNotAllowedException()
-        }
+        addressResolver.requireNoGiftCardSecret(destinationAddress = destinationAddress, refundAddress = refundAddress)
 
         val decimals =
             when (swapMode) {
@@ -228,7 +220,7 @@ class NearSwapDataSource(
         } catch (e: SwapQuoteMismatchException) {
             throw e.withQuoteContext(
                 depositAddress = response.quote.depositAddress,
-                provider = NEAR_SWAP_PROVIDER
+                provider = SwapProvider.NEAR.value
             )
         }
     }
@@ -244,7 +236,11 @@ class NearSwapDataSource(
         }
     }
 
-    override suspend fun checkSwapStatus(depositAddress: String, supportedTokens: List<SwapAsset>): SwapQuoteStatus {
+    override suspend fun checkSwapStatus(
+        swapMetadata: TransactionSwapMetadata,
+        supportedTokens: List<SwapAsset>
+    ): SwapQuoteStatus {
+        val depositAddress = swapMetadata.depositAddress
         val response = this.nearApiProvider.checkSwapStatus(depositAddress)
         val originAsset =
             findAssetByEchoedId(supportedTokens, response.quoteResponse.quoteRequest.originAsset)
@@ -272,37 +268,17 @@ class NearSwapDataSource(
                 supportedTokens.find { it.tokenTicker.equals(ticker, ignoreCase = true) }
             }
 
-    private suspend fun getDepositAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress {
-        val address = response.quote.depositAddress
-        return if (originAsset.isZCashAsset) getZcashSwapAddress(address) else DynamicSwapAddress(address)
-    }
+    private suspend fun getDepositAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress =
+        addressResolver.depositAddress(response.quote.depositAddress, originAsset)
 
-    private suspend fun getDestinationAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress {
-        val address = response.quoteRequest.recipient
-        return if (originAsset.isZCashAsset) DynamicSwapAddress(address) else getZcashSwapAddress(address)
-    }
+    private suspend fun getDestinationAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress =
+        addressResolver.destinationAddress(response.quoteRequest.recipient, originAsset)
 
-    private suspend fun getRefundAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress {
-        val address = response.quoteRequest.refundTo
-        return if (originAsset.isZCashAsset) getZcashSwapAddress(address) else DynamicSwapAddress(address)
-    }
-
-    private suspend fun getZcashSwapAddress(address: String): ZcashSwapAddress =
-        when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
-            AddressType.Unified,
-            AddressType.Shielded -> ZcashShieldedSwapAddress(address)
-
-            AddressType.Tex,
-            AddressType.Transparent -> ZcashTransparentSwapAddress(address)
-
-            is AddressType.Invalid -> throw IllegalArgumentException("Zcash address is invalid")
-        }
+    private suspend fun getRefundAddress(response: QuoteResponseDto, originAsset: SwapAsset): SwapAddress =
+        addressResolver.refundAddress(response.quoteRequest.refundTo, originAsset)
 }
 
 const val AFFILIATE_FEE_BPS = 67
 const val AFFILIATE_ADDRESS = AppConfig.Near.FEE_RECIPIENT
-
-/** The only swap provider the app talks to; the id [NearSwapQuote] reports as its `provider`. */
-internal const val NEAR_SWAP_PROVIDER = "near"
 
 private const val QUOTE_WAITING_TIME = 3000

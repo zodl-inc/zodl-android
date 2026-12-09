@@ -242,7 +242,7 @@ class ActivityHistoryVM(
         navigationRouter.forward(TransactionDetailArgs(transaction.id.txIdString()))
     }
 
-    private fun onSwapClick(depositAddress: String) = navigationRouter.forward(SwapDetailArgs(depositAddress))
+    private fun onSwapClick(swapKey: String) = navigationRouter.forward(SwapDetailArgs(swapKey))
 
     private fun onTransactionFiltersClicked() = navigationRouter.forward(TransactionFiltersArgs)
 }

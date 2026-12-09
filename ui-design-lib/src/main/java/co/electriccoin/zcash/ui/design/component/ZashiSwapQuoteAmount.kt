@@ -9,19 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -103,13 +99,15 @@ private fun Layout(
                 fontWeight = FontWeight.Medium,
                 color = ZashiColors.Text.textPrimary,
             )
-            ShimmerableText(
-                text = state?.let { it.fiatAmount orHiddenString stringRes(R.string.general_hideBalancesMost) },
-                shimmerText = stringResByNumber(BigDecimal(".123")).getValue(),
-                style = ZashiTypography.textXxs,
-                fontWeight = FontWeight.Medium,
-                color = ZashiColors.Text.textTertiary,
-            )
+            if (state == null || state.fiatAmount != null) {
+                ShimmerableText(
+                    text = state?.fiatAmount?.let { it orHiddenString stringRes(R.string.general_hideBalancesMost) },
+                    shimmerText = stringResByNumber(BigDecimal(".123")).getValue(),
+                    style = ZashiTypography.textXxs,
+                    fontWeight = FontWeight.Medium,
+                    color = ZashiColors.Text.textTertiary,
+                )
+            }
         }
     }
 }
@@ -207,9 +205,10 @@ private fun Icon(state: SwapTokenAmountState) {
     }
 }
 
+/** @param fiatAmount the USD value of [amount], or null when its price is unknown, so none is shown. */
 data class SwapTokenAmountState(
     val amount: StringResource,
-    val fiatAmount: StringResource,
+    val fiatAmount: StringResource?,
     val token: StringResource,
     val chain: StringResource,
     val bigIcon: ImageResource,

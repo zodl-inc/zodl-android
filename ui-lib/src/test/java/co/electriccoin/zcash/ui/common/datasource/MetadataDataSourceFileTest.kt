@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.datasource
 import android.content.Context
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.metadata.AccountMetadataV3
@@ -189,21 +190,21 @@ class MetadataDataSourceFileTest {
             markSwap(dataSource, provider = "second", mode = SwapMode.EXACT_INPUT)
             val markedAt = storedSwaps().swapIds.single().lastUpdated
             dataSource.updateSwap(
-                depositAddress = "deposit",
+                swapKey = "deposit",
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_OUTPUT,
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
                 key = key
             )
             dataSource.updateSwap(
-                depositAddress = "unknown",
+                swapKey = "unknown",
                 amountOutFormatted = BigDecimal.ONE,
                 status = SwapStatus.FAILED,
                 mode = SwapMode.EXACT_INPUT,
-                origin = swapAsset("zec", "zec"),
-                destination = swapAsset("btc", "btc"),
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
                 key = key
             )
 
@@ -215,6 +216,100 @@ class MetadataDataSourceFileTest {
             assertEquals(BigDecimal.TEN, swap.amountOutFormatted)
             assertEquals(false, swap.exactInput)
             assertEquals("btc", swap.toAsset.token)
+        }
+
+    /**
+     * Every Maya swap deposits to the same vault address, so Maya swaps are told apart, replaced and updated by
+     * their deposit transaction id; two swaps to the vault never overwrite each other.
+     */
+    @Test
+    fun swapsToASharedDepositAddressAreKeptApartByTheirTransaction() =
+        runTest {
+            val dataSource = dataSource()
+
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            markMayaSwap(dataSource, depositTxId = "tx2")
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            dataSource.updateSwap(
+                swapKey = "tx2",
+                amountOutFormatted = BigDecimal.TEN,
+                status = SwapStatus.SUCCESS,
+                mode = SwapMode.EXACT_INPUT,
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
+                key = key
+            )
+
+            val swaps = storedSwaps().swapIds
+            assertEquals(listOf("tx1", "tx2"), swaps.map { it.depositTxId })
+            assertEquals(listOf(SwapStatus.PENDING, SwapStatus.SUCCESS), swaps.map { it.status })
+            assertEquals(listOf("zcash", "zcash"), swaps.map { it.chainId })
+        }
+
+    /**
+     * A refunded amount is saved with a refunded status, kept by a later update that reports none, and never saved
+     * with another status.
+     */
+    @Test
+    fun aRefundedAmountIsSavedWithARefundAndKeptByLaterUpdates() =
+        runTest {
+            val dataSource = dataSource()
+            markMayaSwap(dataSource, depositTxId = "tx1")
+            markMayaSwap(dataSource, depositTxId = "tx2")
+
+            updateMayaSwap(dataSource, "tx1", SwapStatus.REFUNDED, refundedAmountFormatted = BigDecimal("0.0987"))
+            updateMayaSwap(dataSource, "tx1", SwapStatus.REFUNDED, refundedAmountFormatted = null)
+            updateMayaSwap(dataSource, "tx2", SwapStatus.SUCCESS, refundedAmountFormatted = BigDecimal("0.5"))
+
+            val swaps = storedSwaps().swapIds
+            assertEquals(listOf(BigDecimal("0.0987"), null), swaps.map { it.refundedAmountFormatted })
+        }
+
+    /** A swap saves the refund address and the quote-time USD values with its record, and survives a reload. */
+    @Test
+    fun aSwapKeepsItsRefundAddressAndQuoteUsdValues() =
+        runTest {
+            dataSource().markTxAsSwap(
+                MarkTxAsSwapParams(
+                    depositAddress = "u1mayavault",
+                    provider = "maya",
+                    origin = quoteAsset("zec", "zec"),
+                    destination = quoteAsset("btc", "btc"),
+                    totalFees = Zatoshi(1),
+                    totalFeesUsd = BigDecimal.ONE,
+                    mode = SwapMode.EXACT_INPUT,
+                    amountOutFormatted = BigDecimal.ONE,
+                    status = SwapStatus.PENDING,
+                    depositTxId = "tx1",
+                    refundAddress = "u1refund",
+                    amountInUsd = BigDecimal("3.25"),
+                    amountOutUsd = BigDecimal("3.1"),
+                    originAssetId = "ZEC.ZEC",
+                    destinationAssetId = "BTC.BTC",
+                    quotedAmountOutFormatted = BigDecimal("0.007")
+                ),
+                key = key
+            )
+
+            val swap = storedSwaps().swapIds.single()
+            assertEquals("ZEC.ZEC", swap.fromAssetId)
+            assertEquals("BTC.BTC", swap.toAssetId)
+            assertEquals(BigDecimal("0.007"), swap.quotedAmountOutFormatted)
+            assertEquals("u1refund", swap.refundAddress)
+            assertEquals(BigDecimal("3.25"), swap.amountInUsd)
+            assertEquals(BigDecimal("3.1"), swap.amountOutUsd)
+        }
+
+    /** A swap saved without the refund address and the quote-time USD values leaves them unset. */
+    @Test
+    fun aSwapWithoutRefundAddressAndQuoteUsdValuesLeavesThemUnset() =
+        runTest {
+            markMayaSwap(dataSource(), depositTxId = "tx1")
+
+            val swap = storedSwaps().swapIds.single()
+            assertNull(swap.refundAddress)
+            assertNull(swap.amountInUsd)
+            assertNull(swap.amountOutUsd)
         }
 
     @Test
@@ -279,17 +374,55 @@ class MetadataDataSourceFileTest {
 
     private suspend fun markSwap(dataSource: MetadataDataSourceImpl, provider: String, mode: SwapMode) =
         dataSource.markTxAsSwap(
-            depositAddress = "deposit",
-            provider = provider,
-            origin = swapAsset("zec", "zec"),
-            destination = swapAsset("usdc", "near"),
-            totalFees = Zatoshi(1),
-            totalFeesUsd = BigDecimal.ONE,
-            mode = mode,
-            amountOutFormatted = BigDecimal.ONE,
-            status = SwapStatus.PENDING,
+            MarkTxAsSwapParams(
+                depositAddress = "deposit",
+                provider = provider,
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("usdc", "near"),
+                totalFees = Zatoshi(1),
+                totalFeesUsd = BigDecimal.ONE,
+                mode = mode,
+                amountOutFormatted = BigDecimal.ONE,
+                status = SwapStatus.PENDING
+            ),
             key = key
         )
+
+    private suspend fun markMayaSwap(dataSource: MetadataDataSourceImpl, depositTxId: String) =
+        dataSource.markTxAsSwap(
+            MarkTxAsSwapParams(
+                depositAddress = "u1mayavault",
+                provider = "maya",
+                origin = quoteAsset("zec", "zec"),
+                destination = quoteAsset("btc", "btc"),
+                totalFees = Zatoshi(1),
+                totalFeesUsd = BigDecimal.ONE,
+                mode = SwapMode.EXACT_INPUT,
+                amountOutFormatted = BigDecimal.ONE,
+                status = SwapStatus.PENDING,
+                depositTxId = depositTxId,
+                chainId = "zcash"
+            ),
+            key = key
+        )
+
+    private suspend fun updateMayaSwap(
+        dataSource: MetadataDataSourceImpl,
+        swapKey: String,
+        status: SwapStatus,
+        refundedAmountFormatted: BigDecimal?
+    ) {
+        dataSource.updateSwap(
+            swapKey = swapKey,
+            amountOutFormatted = BigDecimal.ONE,
+            status = status,
+            mode = SwapMode.EXACT_INPUT,
+            origin = quoteAsset("zec", "zec"),
+            destination = quoteAsset("btc", "btc"),
+            key = key,
+            refundedAmountFormatted = refundedAmountFormatted,
+        )
+    }
 
     private fun storedSwaps() = read(canonicalName).accountMetadata.swaps
 
@@ -310,6 +443,12 @@ class MetadataDataSourceFileTest {
                 every { tokenTicker } returns token
                 every { chainTicker } returns chain
             }
+        }
+
+    private fun quoteAsset(token: String, chain: String) =
+        mockk<SwapAsset> {
+            every { tokenTicker } returns token
+            every { chainTicker } returns chain
         }
 
     private fun metadata(

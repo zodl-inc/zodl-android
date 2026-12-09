@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.LedgerProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
 import co.electriccoin.zcash.ui.common.usecase.ProcessSwapTransactionUseCase
@@ -67,6 +68,7 @@ class LedgerKoinGraphSmokeTest {
                 factory { mockk<ObserveProposalUseCase>(relaxed = true) }
                 factory { mockk<ProcessSwapTransactionUseCase>(relaxed = true) }
                 factory { mockk<PrefillSendUseCase>(relaxed = true) }
+                factory { mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true) }
 
                 single<SwapRepository> { mockk(relaxed = true) }
 
