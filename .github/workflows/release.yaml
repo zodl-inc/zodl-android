@@ -221,6 +221,9 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*
+          # On workflow_dispatch (recovery run) github.ref is a branch, not a tag, and the
+          # action fails with "GitHub Releases requires a tag". Name the tag explicitly.
+          tag_name: ${{ inputs.tag || github.ref_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
