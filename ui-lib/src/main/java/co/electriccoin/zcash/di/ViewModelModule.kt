@@ -274,6 +274,7 @@ val viewModelModule =
                 selectSwapProvider = get(),
                 createSwapProposal = get(),
                 navigationRouter = get(),
+                giftResources = get(),
                 tpqSpendWarnings = get(),
             )
         }

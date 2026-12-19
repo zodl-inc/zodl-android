@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.swap
 
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -24,7 +25,7 @@ import kotlin.test.assertNull
  * into ZEC, and while the selected account is still loading the toggle stays hidden rather than flashing in.
  */
 class SwapVMMapperChangeModeTest {
-    private val mapper = SwapVMMapper()
+    private val mapper = SwapVMMapper(FakeGiftResources)
 
     @BeforeTest
     fun setUp() {
