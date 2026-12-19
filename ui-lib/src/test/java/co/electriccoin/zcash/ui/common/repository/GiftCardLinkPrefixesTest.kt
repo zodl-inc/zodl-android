@@ -16,8 +16,6 @@ class GiftCardLinkPrefixesTest {
         assertFalse(GiftCardLinkPrefixes.matches("zcash:u1address"))
         assertFalse(GiftCardLinkPrefixes.matches(""))
     }
-
-    private companion object {
-        const val LINK = "https://gift.zodl.com/#v=1&key=zgift1test&height=3100000"
-    }
 }
+
+private const val LINK = "https://gift.zodl.com/#v=1&key=zgift1test&height=3100000"

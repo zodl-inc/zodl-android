@@ -7,18 +7,13 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Records what ui-lib asks of the gift card flow. Links are recognised by [GiftCardLinkPrefixes], as the
+ * Records the links ui-lib hands to the redeem flow. Links are recognised by [GiftCardLinkPrefixes], as the
  * real navigator does.
  */
 class FakeGiftNavigator : GiftNavigator {
-    var openScannerCount = 0
-        private set
-
     val redeemedLinks = mutableListOf<String>()
 
-    override fun openScanner() {
-        openScannerCount++
-    }
+    override fun openScanner() = Unit
 
     override fun isGiftCardLink(text: String): Boolean = GiftCardLinkPrefixes.matches(text)
 
@@ -27,34 +22,19 @@ class FakeGiftNavigator : GiftNavigator {
     }
 }
 
-/** Records the gift card lifecycle calls ui-lib makes. */
+/** Records whether ui-lib requested the in-app gift card scan; the other lifecycle calls do nothing. */
 class FakeGiftAppHooks : GiftAppHooks {
     override val isInAppScanRequested = MutableStateFlow(false)
-
-    var openRequestedInAppScanCount = 0
-        private set
-
-    var closeAllSessionsCount = 0
-        private set
-
-    var sweepCount = 0
-        private set
 
     override fun requestInAppScan() {
         isInAppScanRequested.value = true
     }
 
-    override fun openRequestedInAppScan() {
-        openRequestedInAppScanCount++
-    }
+    override fun openRequestedInAppScan() = Unit
 
-    override fun closeAllSessions() {
-        closeAllSessionsCount++
-    }
+    override fun closeAllSessions() = Unit
 
-    override suspend fun sweepOrphanedWallets() {
-        sweepCount++
-    }
+    override suspend fun sweepOrphanedWallets() = Unit
 }
 
 /** Plain texts standing in for the gift card resources, which live in the feature-gift module. */

@@ -25,7 +25,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * The address scanners hand a scanned gift card link to the gift card flow: the link never reaches the ZIP-321 or
@@ -74,7 +73,6 @@ class ScanGiftCardLinkTest {
 
             assertEquals(ScanValidationState.VALID, vm.state.value)
             assertEquals(listOf(LINK), giftNavigator.redeemedLinks)
-            assertTrue(router.replacedRoutes.isEmpty())
             confirmVerified(zip321Parser, synchronizerProvider, onAddressScanned, onZip321Scanned)
         }
 

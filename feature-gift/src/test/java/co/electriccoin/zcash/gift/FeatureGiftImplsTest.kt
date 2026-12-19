@@ -91,9 +91,7 @@ class FeatureGiftImplsTest {
             }
         return NavGraphBuilder(provider, START_ROUTE, null).apply(contribute).build()
     }
-
-    private companion object {
-        const val START_ROUTE = "start"
-        const val GIFT_DESTINATION_COUNT = 3
-    }
 }
+
+private const val START_ROUTE = "start"
+private const val GIFT_DESTINATION_COUNT = 3

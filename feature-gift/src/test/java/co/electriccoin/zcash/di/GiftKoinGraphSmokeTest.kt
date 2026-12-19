@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.di
 
 import android.app.Application
-import android.content.Context
 import co.electriccoin.zcash.gift.di.featureGiftModule
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
@@ -40,7 +39,7 @@ import kotlin.test.assertEquals
  * surface on-device when a gift screen opens. Modelled on VotingKoinGraphSmokeTest (feature-voting).
  *
  * The stubs module provides mockk instances only for types other modules own (ui-lib's providers, data sources and
- * use cases, the app's Context); types featureGiftModule itself must provide are deliberately not stubbed, so a missing
+ * use cases, the Application); types featureGiftModule itself must provide are deliberately not stubbed, so a missing
  * registration fails here. The Main dispatcher is a test dispatcher that is never advanced, so the view models'
  * eagerly started collections never run.
  */
@@ -54,7 +53,6 @@ class GiftKoinGraphSmokeTest {
 
         val stubsModule =
             module {
-                single<Context> { mockk(relaxed = true) }
                 single<Application> { mockk(relaxed = true) }
                 single<NavigationRouter> { mockk(relaxed = true) }
 

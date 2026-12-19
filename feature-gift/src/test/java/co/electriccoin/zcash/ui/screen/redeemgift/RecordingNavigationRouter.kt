@@ -10,10 +10,6 @@ import kotlin.reflect.KClass
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/**
- * Records the navigation commands it is given. Twin of ui-lib's
- * `co.electriccoin.zcash.ui.common.gift.RecordingNavigationRouter` test fixture, plus the gift card route checks.
- */
 internal class RecordingNavigationRouter : NavigationRouter {
     var backCount = 0
         private set
