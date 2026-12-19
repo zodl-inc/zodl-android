@@ -6,9 +6,10 @@ import cash.z.ecc.android.sdk.fixture.AccountFixture
 import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.fixture.WalletBalanceFixture
 import cash.z.ecc.android.sdk.model.BlockHeight
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZcashNetwork
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.voting.Proposal
 import co.electriccoin.zcash.ui.common.model.voting.RoundPhase
 import co.electriccoin.zcash.ui.common.model.voting.RoundStateInfo
@@ -131,7 +132,8 @@ class PrepareVotingRoundUseCaseEligibilityTest {
                 votingHotkeySeedProvider = votingHotkeySeedProvider,
                 votingProofPrecomputeRepository = votingProofPrecomputeRepository,
                 synchronizerProvider = synchronizerProvider,
-                getSelectedWalletAccount = getSelectedWalletAccount
+                getSelectedWalletAccount = getSelectedWalletAccount,
+                votingRouteProvider = mockk(relaxed = true)
             )
 
         init {
@@ -145,7 +147,7 @@ class PrepareVotingRoundUseCaseEligibilityTest {
             every { synchronizer.fullyScannedHeight } returns MutableStateFlow(BlockHeight.new(200L))
             every { synchronizer.network } returns ZcashNetwork.Testnet
 
-            coEvery { resolveVotingRoundSession(roundId) } returns
+            coEvery { resolveVotingRoundSession(roundId, any()) } returns
                 VotingRoundSessionContext(session = session, serviceConfig = VotingServiceConfig.EMPTY)
             coEvery { getSelectedWalletAccount() } returns selectedAccount
             coEvery { synchronizerProvider.getSynchronizer() } returns synchronizer
@@ -181,8 +183,8 @@ class PrepareVotingRoundUseCaseEligibilityTest {
 
         suspend fun invoke() = useCase(roundId)
 
-        private fun zashiAccount(): ZashiAccount =
-            ZashiAccount(
+        private fun zashiAccount(): ZodlAccount =
+            ZodlAccount(
                 sdkAccount = AccountFixture.new(),
                 unifiedAddress = WalletAddressFixture.UNIFIED_ADDRESS_STRING,
                 transparentAddress = WalletAddressFixture.TRANSPARENT_ADDRESS_STRING,
@@ -191,7 +193,8 @@ class PrepareVotingRoundUseCaseEligibilityTest {
                 saplingBalance = WalletBalanceFixture.newLong(0, 0, 0),
                 ironwoodBalance = WalletBalanceFixture.newLong(0, 0, 0),
                 transparentBalance = Zatoshi(0),
-                isSelected = true
+                isSelected = true,
+                tpqBalance = TPQBalance.ZERO,
             )
 
         private fun votingSession(

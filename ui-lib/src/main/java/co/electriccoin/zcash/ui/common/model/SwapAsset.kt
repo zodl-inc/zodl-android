@@ -10,6 +10,7 @@ interface SwapAsset {
     val tokenIcon: ImageResource
     val usdPrice: BigDecimal?
     val assetId: String
+    val contractAddress: String?
     val decimals: Int
     val blockchain: SwapBlockchain
 
@@ -21,6 +22,14 @@ interface SwapAsset {
 
     val chainIcon: ImageResource
         get() = blockchain.chainIcon
+}
+
+/**
+ * A [SwapAsset] quoted by exactly one [SwapProvider]. Every provider-specific asset type implements it, so the
+ * aggregation layer routes a sub-asset to its provider without knowing the concrete type.
+ */
+interface ProviderSwapAsset : SwapAsset {
+    val provider: SwapProvider
 }
 
 fun SwapAsset.isSame(

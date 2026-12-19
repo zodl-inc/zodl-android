@@ -10,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cash.z.ecc.android.sdk.model.ZecSend
@@ -26,9 +28,10 @@ import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveClearSendUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendData
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
-import co.electriccoin.zcash.ui.common.usecase.ValidateAddressUseCase
+import co.electriccoin.zcash.ui.common.usecase.ResolveRecipientAddressUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.CircularScreenProgressIndicator
+import co.electriccoin.zcash.ui.design.component.ZashiMaxTooManyNotesSheet
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
@@ -115,7 +118,7 @@ internal fun WrapSend(
 
     val viewModel = koinViewModel<SendViewModel>()
 
-    val validateAddress = koinInject<ValidateAddressUseCase>()
+    val resolveRecipientAddress = koinInject<ResolveRecipientAddressUseCase>()
 
     val sendAddressBookState by viewModel.sendAddressBookState.collectAsStateWithLifecycle()
 
@@ -132,19 +135,33 @@ internal fun WrapSend(
 
     val recipientAddressState by viewModel.recipientAddressState.collectAsStateWithLifecycle()
 
+    val maxChipState by viewModel.maxChipState.collectAsStateWithLifecycle()
+
+    val maxFeedback by viewModel.maxFeedbackState.collectAsStateWithLifecycle()
+    val tooManyNotesSheet by viewModel.tooManyNotesSheet.collectAsStateWithLifecycle()
+    val isCreatingProposal by viewModel.isCreatingProposal.collectAsStateWithLifecycle()
+    val amountFocusRequester = remember { FocusRequester() }
+
     val observeClearSend = koinInject<ObserveClearSendUseCase>()
     val prefillSend = koinInject<PrefillSendUseCase>()
 
     if (sendArguments.recipientAddress != null && sendArguments.recipientAddressType != null) {
         viewModel.onRecipientAddressChanged(
             RecipientAddressState.new(
-                sendArguments.recipientAddress,
-                when (sendArguments.recipientAddressType) {
-                    cash.z.ecc.sdk.model.AddressType.UNIFIED -> AddressType.Unified
-                    cash.z.ecc.sdk.model.AddressType.TRANSPARENT -> AddressType.Transparent
-                    cash.z.ecc.sdk.model.AddressType.SAPLING -> AddressType.Shielded
-                    cash.z.ecc.sdk.model.AddressType.TEX -> AddressType.Tex
-                }
+                address = sendArguments.recipientAddress,
+                type =
+                    when (sendArguments.recipientAddressType) {
+                        cash.z.ecc.sdk.model.AddressType.UNIFIED,
+                        cash.z.ecc.sdk.model.AddressType.TPQ -> AddressType.Unified
+
+                        cash.z.ecc.sdk.model.AddressType.TRANSPARENT -> AddressType.Transparent
+
+                        cash.z.ecc.sdk.model.AddressType.SAPLING -> AddressType.Shielded
+
+                        cash.z.ecc.sdk.model.AddressType.TEX -> AddressType.Tex
+                    },
+                isTPQ =
+                    sendArguments.recipientAddressType == cash.z.ecc.sdk.model.AddressType.TPQ
             )
         )
     }
@@ -157,9 +174,7 @@ internal fun WrapSend(
                 AmountState.newFromZec(
                     value = zecSend?.amount?.toZecString(NUMBER_FORMAT_LOCALE) ?: "",
                     fiatValue = "",
-                    isTransparentOrTextRecipient =
-                        recipientAddressState.type?.let { it == AddressType.Transparent }
-                            ?: false,
+                    isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
                     exchangeRateState = exchangeRateState,
                 )
             )
@@ -174,9 +189,7 @@ internal fun WrapSend(
                 AmountState.newFromZec(
                     value = amountState.value.getString(context),
                     fiatValue = amountState.fiatValue.getString(context),
-                    isTransparentOrTextRecipient =
-                        recipientAddressState.type
-                            ?.let { it == AddressType.Transparent } ?: false,
+                    isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
                     exchangeRateState = exchangeRateState,
                     lastFieldChangedByUser = amountState.lastFieldChangedByUser,
                 )
@@ -184,9 +197,7 @@ internal fun WrapSend(
                 AmountState.newFromFiat(
                     value = amountState.value.getString(context),
                     fiatValue = amountState.fiatValue.getString(context),
-                    isTransparentOrTextRecipient =
-                        recipientAddressState.type
-                            ?.let { it == AddressType.Transparent } ?: false,
+                    isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
                     exchangeRateState = exchangeRateState,
                 )
             }
@@ -199,11 +210,46 @@ internal fun WrapSend(
             mutableStateOf(MemoState.new(zecSend?.memo?.value ?: ""))
         }
 
+    // The view model prices Max with the memo, so it follows every change, including prefill and restore
+    LaunchedEffect(memoState.text) { viewModel.onMemoChanged(memoState.text) }
+
+    // Max amount: applied only while the form is shown, so a late result never changes a reviewed amount.
+    val isFormStage by rememberUpdatedState(sendStage == SendStage.Form)
+    val currentExchangeRateState by rememberUpdatedState(exchangeRateState)
+    val currentRecipientIsTransparentLike by rememberUpdatedState(recipientAddressState.isTransparentLike)
+
+    LaunchedEffect(Unit) {
+        viewModel.maxAmountResolved.collect {
+            if (isFormStage) {
+                setAmountState(
+                    it.toAmountState(
+                        isTransparentOrTextRecipient = currentRecipientIsTransparentLike,
+                        exchangeRateState = currentExchangeRateState
+                    )
+                )
+            }
+        }
+    }
+
+    // The too-many-notes OK: clear the amount; the sheet focuses the field once it is hidden
+    LaunchedEffect(Unit) {
+        viewModel.amountClears.collect {
+            setAmountState(
+                AmountState.newFromZec(
+                    value = "",
+                    fiatValue = "",
+                    isTransparentOrTextRecipient = currentRecipientIsTransparentLike,
+                    exchangeRateState = currentExchangeRateState,
+                )
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
         observeClearSend().collect {
             setSendStage(SendStage.Form)
             setZecSend(null)
-            viewModel.onRecipientAddressChanged(RecipientAddressState.new("", null))
+            viewModel.onRecipientAddressChanged(RecipientAddressState.new("", null), repriceMax = false)
             setAmountState(
                 AmountState.newFromZec(
                     value = "",
@@ -220,14 +266,13 @@ internal fun WrapSend(
         prefillSend().collect {
             when (it) {
                 is PrefillSendData.All -> {
-                    val type = validateAddress(it.address.orEmpty())
+                    val recipient = resolveRecipientAddress(it.address.orEmpty())
                     setSendStage(SendStage.Form)
                     setZecSend(null)
                     viewModel.onRecipientAddressChanged(
-                        RecipientAddressState.new(
-                            address = it.address.orEmpty(),
-                            type = type
-                        )
+                        state = recipient,
+                        // the payment request brings its own amount
+                        repriceMax = false
                     )
 
                     val fee = it.fee
@@ -242,7 +287,7 @@ internal fun WrapSend(
                         AmountState.newFromZec(
                             value = stringRes(value, TickerLocation.HIDDEN).getString(context),
                             fiatValue = amountState.fiatValue.getString(context),
-                            isTransparentOrTextRecipient = type == AddressType.Transparent,
+                            isTransparentOrTextRecipient = recipient.isTransparentLike,
                             exchangeRateState = exchangeRateState,
                         )
                     )
@@ -250,15 +295,10 @@ internal fun WrapSend(
                 }
 
                 is PrefillSendData.FromAddressScan -> {
-                    val type = validateAddress(it.address)
+                    val recipient = resolveRecipientAddress(it.address)
                     setSendStage(SendStage.Form)
                     setZecSend(null)
-                    viewModel.onRecipientAddressChanged(
-                        RecipientAddressState.new(
-                            address = it.address,
-                            type = type
-                        )
-                    )
+                    viewModel.onRecipientAddressChanged(recipient)
                 }
             }
         }
@@ -266,9 +306,18 @@ internal fun WrapSend(
 
     val back =
         when (sendStage) {
-            SendStage.Form -> BackNavigation.PredictiveBack(goBack)
-            SendStage.Proposing -> BackNavigation.BackHandler {}
-            is SendStage.SendFailure -> BackNavigation.BackHandler { setSendStage(SendStage.Form) }
+            SendStage.Form -> {
+                BackNavigation.PredictiveBack(goBack)
+            }
+
+            SendStage.Proposing -> {
+                BackNavigation.BackHandler {}
+            }
+
+            SendStage.TooManyNotes,
+            is SendStage.SendFailure -> {
+                BackNavigation.BackHandler { setSendStage(SendStage.Form) }
+            }
         }
 
     ScreenBack(back)
@@ -299,24 +348,31 @@ internal fun WrapSend(
                 recipientValidationJob.value?.cancel()
                 recipientValidationJob.value =
                     scope.launch {
-                        viewModel.onRecipientAddressChanged(
-                            RecipientAddressState.new(
-                                address = newAddress,
-                                // TODO [#342]: Verify Addresses without Synchronizer
-                                // TODO [#342]: https://github.com/zcash/zcash-android-wallet-sdk/issues/342
-                                type = validateAddress(newAddress)
-                            )
-                        )
+                        viewModel.onRecipientAddressChanged(resolveRecipientAddress(newAddress))
                     }
             },
-            setAmountState = setAmountState,
+            setAmountState = {
+                // Only the user's typing reaches here; Max results and restores write the state directly
+                viewModel.onAmountEdited()
+                setAmountState(it)
+            },
             amountState = amountState,
             setMemoState = setMemoState,
             memoState = memoState,
             selectedAccount = selectedAccount,
             exchangeRateState = exchangeRateState,
             sendAddressBookState = sendAddressBookState,
-            zashiMainTopAppBarState = zashiMainTopAppBarState
+            zashiMainTopAppBarState = zashiMainTopAppBarState,
+            maxChipState = maxChipState,
+            maxFeedback = maxFeedback,
+            amountFocusRequester = amountFocusRequester,
+            onTooManyNotesOk = viewModel::onTooManyNotesOk,
+            isCreatingProposal = isCreatingProposal
+        )
+        ZashiMaxTooManyNotesSheet(
+            state = tooManyNotesSheet,
+            focusRequests = viewModel.amountFocusRequests,
+            focusRequester = amountFocusRequester
         )
     }
 }

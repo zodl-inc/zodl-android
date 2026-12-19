@@ -1,13 +1,21 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
+import co.electriccoin.zcash.ui.common.model.FakeSwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
+import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.swap.mismatch.SwapQuoteMismatchArgs
 import java.io.IOException
+import java.math.BigDecimal
+import java.time.Instant
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -227,6 +235,77 @@ class SendEmailUseCaseTest {
         assertTrue(body.endsWith("Quote ID: unknown"))
     }
 
+    /**
+     * Every Maya swap pays Maya's one unified address, so the support email of a Maya swap names the deposit
+     * transaction and the SwapKit swap id instead.
+     */
+    @Test
+    fun aMayaSupportEmailNamesTheDepositTransactionAndTheSwapId() {
+        val body =
+            swapSupportEmailBody(
+                status =
+                    FakeSwapQuoteStatus(status = SwapStatus.EXPIRED, depositAddress = DynamicSwapAddress("u1maya")),
+                metadata = swapMetadata(provider = "maya", depositTxId = "mayatx", swapId = "swap-id"),
+                assetLabel = { stringRes(it.tokenTicker.uppercase()) }
+            ).render()
+
+        assertEquals(
+            "Please describe your issue here:\n\n\n\nSwap Details:\nSwap Provider: Maya\n" +
+                "Deposit Transaction ID: mayatx\nSwap ID: swap-id\nSource Asset: ZEC\nTarget Asset: BTC",
+            body
+        )
+    }
+
+    @Test
+    fun aMayaSupportEmailWithoutASwapIdReportsItUnknown() {
+        val body =
+            swapSupportEmailBody(
+                status = FakeSwapQuoteStatus(status = SwapStatus.EXPIRED),
+                metadata = swapMetadata(provider = "maya", depositTxId = "mayatx", swapId = null),
+                assetLabel = { stringRes(it.tokenTicker.uppercase()) }
+            ).render()
+
+        assertTrue(body.contains("Deposit Transaction ID: mayatx\nSwap ID: unknown\n"))
+    }
+
+    /** A NEAR swap is still identified by its own deposit address. */
+    @Test
+    fun aNearSupportEmailNamesTheDepositAddress() {
+        val body =
+            swapSupportEmailBody(
+                status =
+                    FakeSwapQuoteStatus(status = SwapStatus.FAILED, depositAddress = DynamicSwapAddress("t1near")),
+                metadata = swapMetadata(provider = "near", depositAddress = "t1near"),
+                assetLabel = { stringRes(it.tokenTicker.uppercase()) }
+            ).render()
+
+        assertEquals(
+            "Please describe your issue here:\n\n\n\nSwap Details:\nDeposit Address: t1near\n" +
+                "Source Asset: ZEC\nTarget Asset: BTC",
+            body
+        )
+    }
+
+    private fun swapMetadata(
+        provider: String,
+        depositAddress: String = "u1maya",
+        depositTxId: String? = null,
+        swapId: String? = null,
+    ) = TransactionSwapMetadata(
+        depositAddress = depositAddress,
+        provider = provider,
+        totalFees = Zatoshi(0),
+        totalFeesUsd = BigDecimal.ZERO,
+        lastUpdated = Instant.ofEpochSecond(1_700_000_000),
+        origin = SwapAssetTestFixture.zecSimpleAsset(),
+        destination = SwapAssetTestFixture.simpleAsset(),
+        mode = SwapMode.EXACT_INPUT,
+        status = SwapStatus.EXPIRED,
+        amountOutFormatted = BigDecimal.ONE,
+        depositTxId = depositTxId,
+        swapId = swapId,
+    )
+
     private fun chainName(chainTicker: String) =
         stringRes(if (chainTicker == "arb") "Arbitrum" else chainTicker)
 
@@ -244,6 +323,14 @@ class SendEmailUseCaseTest {
             R.string.swap_mismatch_type_outputAmount to "Output amount",
             R.string.swap_mismatch_type_recipientAddress to "Recipient address",
             R.string.swap_mismatch_provider_near to "NEAR",
+            R.string.swap_mismatch_provider_maya to "Maya",
+            R.string.transaction_detail_support_email_body to
+                "Please describe your issue here:\n\n\n\nSwap Details:\nDeposit Address: %1\$s\n" +
+                "Source Asset: %2\$s\nTarget Asset: %3\$s",
+            R.string.transaction_detail_support_email_body_sharedDeposit to
+                "Please describe your issue here:\n\n\n\nSwap Details:\nSwap Provider: %1\$s\n" +
+                "Deposit Transaction ID: %2\$s\nSwap ID: %3\$s\nSource Asset: %4\$s\nTarget Asset: %5\$s",
+            R.string.transaction_detail_support_email_unknown to "unknown",
             R.string.swap_mismatch_quoteId_unknown to "unknown",
             R.string.swap_mismatch_swapType_format to "%1\$s - %2\$s > %3\$s",
             R.string.swap_mismatch_asset_format to "%1\$s (%2\$s)",

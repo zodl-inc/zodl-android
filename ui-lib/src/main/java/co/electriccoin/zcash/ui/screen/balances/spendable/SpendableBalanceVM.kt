@@ -10,7 +10,10 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.LoadedAccountBalances
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY
+import co.electriccoin.zcash.ui.common.repository.isHeldFor
 import co.electriccoin.zcash.ui.common.repository.isPending
+import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ListTransactionData
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
@@ -33,15 +36,30 @@ class SpendableBalanceVM(
     getTransactions: GetTransactionsUseCase,
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
+    getIsWalletSyncing: GetIsWalletSyncingUseCase,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
+    /**
+     * The SDK refuses to shield while the wallet is behind the chain tip, so Shield is disabled while it syncs, and
+     * once the sync has kept going for [co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY] the sheet says
+     * why.
+     */
+    private val shieldSync =
+        combine(
+            getIsWalletSyncing.observe(),
+            getIsWalletSyncing.observe().isHeldFor(SYNC_NOTICE_DELAY),
+        ) { isSyncing, isNoticeDue ->
+            ShieldSync(isSyncing = isSyncing, isNoticeDue = isSyncing && isNoticeDue)
+        }
 
     val state =
         combine(
             accountDataSource.selectedAccount,
-            getTransactions.observe()
-        ) { account, transactions ->
-            createState(account, transactions)
+            getTransactions.observe(),
+            shieldSync,
+        ) { account, transactions, sync ->
+            createState(account, transactions, sync)
         }.filterNotNull()
             .stateIn(
                 scope = viewModelScope,
@@ -52,27 +70,35 @@ class SpendableBalanceVM(
                             accountDataSource.allAccounts.value
                                 .orEmpty()
                                 .firstOrNull { it.isSelected },
-                        transactions = null
+                        transactions = null,
+                        sync = ShieldSync(isSyncing = false, isNoticeDue = false)
                     )
             )
 
     @Suppress("ReturnCount")
-    private fun createState(account: WalletAccount?, transactions: List<ListTransactionData>?): SpendableBalanceState? {
+    private fun createState(
+        account: WalletAccount?,
+        transactions: List<ListTransactionData>?,
+        sync: ShieldSync,
+    ): SpendableBalanceState? {
         if (account == null) return null
         val balances = account.loadedBalances ?: return null
+        val canShield = account.isSpendable && balances.isShieldingAvailable
         return SpendableBalanceState(
             title = stringRes(R.string.balances_spendableBalance_title),
-            message = createMessage(balances, transactions),
-            positive = createPositiveButton(balances),
+            message = createMessage(balances, transactions, canShield, sync),
+            positive = createPositiveButton(canShield),
             back = predictiveBack,
             rows = createInfoRows(balances, transactions),
-            shieldButton = createShieldButtonState(balances)
+            shieldButton = createShieldButtonState(balances, canShield, sync)
         )
     }
 
     private fun createMessage(
         balances: LoadedAccountBalances,
-        transactions: List<ListTransactionData>?
+        transactions: List<ListTransactionData>?,
+        canShield: Boolean,
+        sync: ShieldSync,
     ): StringResource {
         val pending =
             when {
@@ -95,12 +121,16 @@ class SpendableBalanceVM(
             }
 
         val shielding =
-            stringRes(
-                R.string.balances_infoShielding,
-                CURRENCY_TICKER,
-                stringRes(Zatoshi.typicalFee, HIDDEN),
-                CURRENCY_TICKER
-            ).takeIf { balances.isShieldingAvailable }
+            if (sync.isNoticeDue) {
+                stringRes(R.string.balances_shieldAfterSync)
+            } else {
+                stringRes(
+                    R.string.balances_infoShielding,
+                    CURRENCY_TICKER,
+                    stringRes(Zatoshi.typicalFee, HIDDEN),
+                    CURRENCY_TICKER
+                )
+            }.takeIf { canShield }
 
         return if (pending != null && shielding != null) {
             pending + stringRes("\n\n") + shielding
@@ -109,10 +139,10 @@ class SpendableBalanceVM(
         }
     }
 
-    private fun createPositiveButton(balances: LoadedAccountBalances) =
+    private fun createPositiveButton(canShield: Boolean) =
         ButtonState(
             text =
-                if (balances.isShieldingAvailable) {
+                if (canShield) {
                     stringRes(co.electriccoin.zcash.ui.design.R.string.balances_dismiss)
                 } else {
                     stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok)
@@ -133,7 +163,7 @@ class SpendableBalanceVM(
                     stringRes(balances.spendableShieldedBalance)
             ),
             when {
-                balances.totalShieldedBalance > balances.spendableShieldedBalance &&
+                balances.totalShieldedBalance > balances.spendableShieldedOnlyBalance &&
                     balances.isShieldedPending &&
                     hasPendingTransaction -> {
                     SpendableBalanceRowState(
@@ -143,12 +173,12 @@ class SpendableBalanceVM(
                     )
                 }
 
-                balances.totalShieldedBalance > balances.spendableShieldedBalance && hasPendingTransaction -> {
+                balances.totalShieldedBalance > balances.spendableShieldedOnlyBalance && hasPendingTransaction -> {
                     SpendableBalanceRowState(
                         title = stringRes(R.string.balances_pending),
                         icon = loadingImageRes(),
                         value =
-                            stringRes(balances.totalShieldedBalance - balances.spendableShieldedBalance)
+                            stringRes(balances.totalShieldedBalance - balances.spendableShieldedOnlyBalance)
                     )
                 }
 
@@ -159,13 +189,24 @@ class SpendableBalanceVM(
         )
     }
 
-    private fun createShieldButtonState(balances: LoadedAccountBalances): SpendableBalanceShieldButtonState? =
+    private fun createShieldButtonState(
+        balances: LoadedAccountBalances,
+        canShield: Boolean,
+        sync: ShieldSync,
+    ): SpendableBalanceShieldButtonState? =
         SpendableBalanceShieldButtonState(
             amount = balances.transparentBalance,
-            onShieldClick = ::onShieldClick
-        ).takeIf { balances.isShieldingAvailable }
+            onShieldClick = ::onShieldClick,
+            isEnabled = !sync.isSyncing
+        ).takeIf { canShield }
 
     private fun onBack() = navigationRouter.back()
 
     private fun onShieldClick() = shieldFunds(closeCurrentScreen = true)
 }
+
+/** [isNoticeDue]: the sync has kept going for the notice delay. */
+private data class ShieldSync(
+    val isSyncing: Boolean,
+    val isNoticeDue: Boolean,
+)

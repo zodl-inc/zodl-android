@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.repository.LedgerRepairTargetRepositoryIm
 import co.electriccoin.zcash.ui.common.repository.LedgerSelectedDeviceRepository
 import co.electriccoin.zcash.ui.common.usecase.ConnectLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveLedgerDevicesUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import io.mockk.coEvery
 import io.mockk.every
@@ -35,6 +36,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -89,7 +91,7 @@ class LedgerDeviceScanVMCancelTest {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
             val vm = connecting(navigationRouter)
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
             bonded.complete(false)
             runCurrent()

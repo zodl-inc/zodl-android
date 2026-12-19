@@ -2,11 +2,23 @@ package co.electriccoin.zcash.ui.screen.send.model
 
 import androidx.compose.runtime.saveable.mapSaver
 import cash.z.ecc.android.sdk.model.Memo
+import co.electriccoin.zcash.ui.common.model.ProposalMemoPolicy
 
 sealed class MemoState(
     open val text: String,
     open val byteSize: Int
 ) {
+    /**
+     * The memo text to send to [recipient]. A transparent-like ([RecipientAddressState.isTransparentLike]) recipient
+     * gets none, even when text was typed while the recipient was still a shielded one and the memo field is now
+     * hidden.
+     */
+    fun textToSend(recipient: RecipientAddressState): String =
+        ProposalMemoPolicy.memoFor(recipient.isTransparentLike, text).orEmpty()
+
+    /** Whether this memo lets the form be sent: it matters only for a recipient that can receive one. */
+    fun allowsSendTo(recipient: RecipientAddressState): Boolean = recipient.isTransparentLike || this is Correct
+
     data class Correct(
         override val text: String,
         override val byteSize: Int

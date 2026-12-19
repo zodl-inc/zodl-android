@@ -78,7 +78,7 @@ class ResetZashiUseCase(
      */
     private suspend fun closeSynchronizer() {
         withTimeoutOrNull(CLOSE_SYNCHRONIZER_TIMEOUT) { synchronizerProvider.getSynchronizer() }
-            ?.let { (it as CloseableSynchronizer).closeQuietly() }
+            ?.let { sync -> (sync as? CloseableSynchronizer)?.closeQuietly() }
     }
 
     private fun deleteLocalFiles(keepFiles: Boolean) {

@@ -45,7 +45,6 @@ import co.electriccoin.zcash.ui.design.component.ZashiBadge
 import co.electriccoin.zcash.ui.design.component.ZashiBadgeColors
 import co.electriccoin.zcash.ui.design.component.ZashiBottomBar
 import co.electriccoin.zcash.ui.design.component.ZashiButton
-import co.electriccoin.zcash.ui.design.component.ZashiButtonDefaults
 import co.electriccoin.zcash.ui.design.component.ZashiQr
 import co.electriccoin.zcash.ui.design.component.ZashiSmallTopAppBar
 import co.electriccoin.zcash.ui.design.component.rememberZashiFrostState
@@ -61,7 +60,6 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.design.util.styleAsAddress
 import kotlinx.coroutines.runBlocking
 
@@ -82,12 +80,12 @@ private fun ZashiPreview() =
         val address = runBlocking { WalletAddressFixture.unified() }
         QrCodeView(
             state =
-                QrCodeState.Prepared(
-                    qrCodeType = QrCodeType.ZASHI,
+                QrCodeState.Prepared.create(
                     walletAddress = address,
-                    formatterAddress = stringResByAddress(address.address),
+                    title = stringRes(R.string.accounts_zashi_shieldedAddress),
+                    onShare = {},
+                    onCopy = {},
                     onAddressCopy = {},
-                    onQrCodeShare = {},
                     back = BackNavigation.PredictiveBack {},
                 ),
             snackbarHostState = SnackbarHostState(),
@@ -101,12 +99,12 @@ private fun KeystonePreview() =
         val address = runBlocking { WalletAddressFixture.unified() }
         QrCodeView(
             state =
-                QrCodeState.Prepared(
-                    qrCodeType = QrCodeType.KEYSTONE,
+                QrCodeState.Prepared.create(
                     walletAddress = address,
-                    formatterAddress = stringResByAddress(address.address),
+                    title = stringRes(R.string.qr_code_wallet_address_shielded_keystone),
+                    onShare = {},
+                    onCopy = {},
                     onAddressCopy = {},
-                    onQrCodeShare = {},
                     back = BackNavigation.PredictiveBack {},
                 ),
             snackbarHostState = SnackbarHostState(),
@@ -217,22 +215,11 @@ private fun QrCodeBottomBar(
         isElevated = false,
         color = Color.Transparent
     ) {
-        ZashiButton(
-            text = stringResource(id = R.string.addressDetails_shareQR),
-            icon = R.drawable.ic_share,
-            onClick = { state.onQrCodeShare(state.walletAddress.address) },
-            modifier = buttonModifier
-        )
+        ZashiButton(state = state.shareButton, modifier = buttonModifier)
 
         Spacer(modifier = Modifier.height(ZcashTheme.dimens.spacingSmall))
 
-        ZashiButton(
-            text = stringResource(id = R.string.addressDetails_copyAddress),
-            icon = R.drawable.ic_qr_copy,
-            onClick = { state.onAddressCopy(state.walletAddress.address) },
-            colors = ZashiButtonDefaults.secondaryColors(),
-            modifier = buttonModifier
-        )
+        ZashiButton(state = state.copyButton, modifier = buttonModifier)
     }
 }
 
@@ -279,44 +266,18 @@ private fun QrCodePanel(
 
         val addressType = state.walletAddress.toAddressType()
 
+        val badgeColors = addressType.badgeColors()
         ZashiBadge(
-            text = stringResource(id = addressType.badgeText),
-            leadingIconVector = painterResource(id = addressType.badgeIcon),
-            colors = addressType.badgeColors()
+            text = state.badgeText,
+            leadingIconVector = painterResource(id = state.badgeIcon?.resource ?: addressType.badgeIcon),
+            leadingIconTint = if (state.badgeIcon != null) badgeColors.text else Color.Unspecified,
+            colors = badgeColors
         )
 
         Spacer(modifier = Modifier.height(ZcashTheme.dimens.spacingDefault))
 
         Text(
-            text =
-                stringResource(
-                    id =
-                        when (state.walletAddress) {
-                            is WalletAddress.Unified -> {
-                                when (state.qrCodeType) {
-                                    QrCodeType.ZASHI -> R.string.accounts_zashi_shieldedAddress
-                                    QrCodeType.KEYSTONE -> R.string.qr_code_wallet_address_shielded_keystone
-                                    QrCodeType.LEDGER -> R.string.accounts_ledger_shieldedAddress
-                                }
-                            }
-
-                            is WalletAddress.Sapling -> {
-                                when (state.qrCodeType) {
-                                    QrCodeType.ZASHI -> R.string.receive_saplingAddress
-                                    QrCodeType.KEYSTONE -> R.string.qr_code_wallet_address_sapling_keystone
-                                    QrCodeType.LEDGER -> R.string.receive_saplingAddress
-                                }
-                            }
-
-                            is WalletAddress.Transparent -> {
-                                R.string.accounts_zashi_transparentAddress
-                            }
-
-                            else -> {
-                                error("Unsupported address type: ${state.walletAddress}")
-                            }
-                        }
-                ),
+            text = state.title.getValue(),
             color = ZashiColors.Text.textPrimary,
             style = ZashiTypography.textXl,
             fontWeight = FontWeight.SemiBold,
@@ -352,6 +313,17 @@ private fun QrCodePanel(
                         onLongClick = { state.onAddressCopy(state.walletAddress.address) }
                     )
         )
+
+        state.warning?.let {
+            Spacer(modifier = Modifier.height(ZcashTheme.dimens.spacingDefault))
+
+            Text(
+                text = it.getValue(),
+                color = ZashiColors.Text.textError,
+                style = ZashiTypography.textXs,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
@@ -375,13 +347,6 @@ private enum class AddressType {
     UNIFIED,
     SAPLING,
     TRANSPARENT;
-
-    val badgeText: Int
-        get() =
-            when (this) {
-                UNIFIED, SAPLING -> R.string.component_maxPrivacy
-                TRANSPARENT -> R.string.component_lowPrivacy
-            }
 
     val badgeIcon: Int
         get() =
@@ -430,6 +395,6 @@ private fun WalletAddress.toAddressType() =
     when (this) {
         is WalletAddress.Unified -> AddressType.UNIFIED
         is WalletAddress.Sapling -> AddressType.SAPLING
-        is WalletAddress.Transparent -> AddressType.TRANSPARENT
+        is WalletAddress.Transparent, is WalletAddress.TPQ -> AddressType.TRANSPARENT
         else -> error("Unsupported address type: $this")
     }

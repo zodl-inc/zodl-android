@@ -14,6 +14,102 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.23.0 (4116)] - 2026-12-08
+
+### Añadido:
+
+- Añadimos Maya DEX para swaps desde ZEC en Mainnet. Cuando Maya y NEAR Intents ofrecen una cotización, seleccionamos la que te da más. Puedes cambiar de proveedor antes de confirmar.
+
+### Cambiado:
+
+- Las nuevas direcciones protegidas ya no incluyen un receptor Sapling y son más cortas. Las que compartiste antes siguen funcionando.
+- Aclaramos la tolerancia de precio en Swap y Pay.
+
+### Corregido:
+
+- Ya no vuelve una cotización anterior mientras se carga una nueva para un swap o pago.
+
+## [3.22.1 (4025)] - 2026-12-16
+
+### Cambiado:
+
+- Actualizamos Zodl para la próxima actualización de la red Zcash (NU8), para que tu billetera siga funcionando después de su activación. Instala esta versión antes de que se active.
+- Esta versión todavía no admite direcciones transparentes poscuánticas (PQ) ni sus fondos. El soporte llegará en la próxima actualización de Zodl.
+
+## [3.22.0 (4021)] - 2026-11-30
+
+### Cambiado:
+
+- Actualizamos la Conexión privada para usar varios relés. Solo aparece activa si todos son independientes.
+
+### Corregido:
+
+- Rechazamos las solicitudes de Zcash con más de un pago y mostramos los montos exactos.
+- Corregimos el progreso al sincronizar bloques pendientes.
+- Verificamos el contenido de las votaciones, solo abrimos enlaces HTTPS y mantenemos la votación disponible si cambian los servidores con Tor desactivado.
+- Mejoramos la privacidad al migrar fondos.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Cambiado:
+
+- Mostramos con más precisión los saldos menores a 0.001 ZEC en Inicio.
+- Ocultamos los montos de las transacciones fallidas en Actividad y facilitamos la identificación de sus íconos.
+
+### Corregido:
+
+- Corregimos el escaneo en CrossPay de códigos QR de pago de Bitcoin con direcciones en mayúsculas, incluidos los de las facturas de BTCPay Server.
+- Corregimos un error de sincronización de Slipstream que podía mostrar transacciones confirmadas como fallidas al volver a la app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+
+## [3.21.0 (3881)] - 2026-11-16
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+## [3.20.0 (3807)] - 2026-11-09
+
+### Añadido:
+
+- Añadimos una conexión privada que usa OHTTP para ocultar tu dirección IP a los servidores de Zcash.
+
+### Cambiado:
+
+- Las billeteras nuevas y las que usaban el cambio automático de servidor ahora usan Privado de forma predeterminada. Tu servidor personalizado no cambia.
+- Elegir servidor ahora ofrece Privado, Público y Manual.
+
+## [3.19.0 (3234)] - 2026-10-29
+
+### Añadido:
+
+- Añadimos compatibilidad con la actualización de red de Zcash (NU7).
+
+### Cambiado:
+
+- La migración privada se pausa hasta la actualización. Si la actualización detiene una migración, te ofrecemos migrar los fondos restantes.
+
+## [3.18.0 (3206)] - 2026-10-23
+
+### Añadido:
+
+- Añadimos las cuentas de solo lectura. Importa una clave de visualización completa pegándola o escaneando un código QR para seguir el saldo y la actividad de una cuenta sin poder gastar desde ella.
+- Añadimos la opción de cambiar el nombre y el color de una cuenta de solo lectura, o de eliminarla de la app.
+
+## [3.17.2 (3157)] - 2026-10-20
+
+### Corregido:
+
+- Actualizamos la forma en que Zodl verifica las conexiones seguras con los servidores, en respuesta a un problema de seguridad que afecta a toda la industria y que se dio a conocer recientemente. Te recomendamos actualizar a la última versión lo antes posible.
+
 ## [3.17.1 (3155)] - 2026-10-14
 
 ### Cambiado:

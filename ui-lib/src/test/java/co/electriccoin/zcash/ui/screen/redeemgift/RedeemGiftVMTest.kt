@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import cash.z.ecc.android.sdk.model.Account
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.R
@@ -11,7 +12,7 @@ import co.electriccoin.zcash.ui.common.model.GiftCardException
 import co.electriccoin.zcash.ui.common.model.GiftCardRedemption
 import co.electriccoin.zcash.ui.common.model.GiftCardStatus
 import co.electriccoin.zcash.ui.common.model.WalletAccount
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.repository.GiftCardRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.GetGiftCardDestinationAddressUseCase
@@ -786,7 +787,7 @@ class RedeemGiftVMTest {
     }
 
     private fun zashiAccount() =
-        ZashiAccount(
+        ZodlAccount(
             sdkAccount = mockk<Account>(relaxed = true),
             unifiedAddress = "unified",
             transparentAddress = "transparent",
@@ -796,6 +797,7 @@ class RedeemGiftVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private companion object {

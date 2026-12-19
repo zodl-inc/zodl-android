@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.screen.pay.PayArgs
 class NavigateToNearPayUseCase(
     private val swapRepository: SwapRepository,
     private val navigationRouter: NavigationRouter,
+    private val rejectIfSelectedAccountCannotSpend: RejectIfSelectedAccountCannotSpendUseCase,
     // private val ephemeralAddressRepository: EphemeralAddressRepository,
     // private val isEphemeralAddressLocked: IsEphemeralAddressLockedUseCase,
     // private val createIncreaseEphemeralGapLimitProposal: CreateIncreaseEphemeralGapLimitProposalUseCase,
@@ -15,8 +16,12 @@ class NavigateToNearPayUseCase(
     /**
      * Starts a swap session and opens the Pay form. The previous session already ended when its form left the back
      * stack, see [ObserveSwapSessionEndUseCase].
+     *
+     * A selected account that cannot spend gets the unsupported-operation error instead of the
+     * flow, whose only outcome is spending from it.
      */
-    operator fun invoke() {
+    suspend operator fun invoke() {
+        if (rejectIfSelectedAccountCannotSpend()) return
         swapRepository.requestRefreshAssets()
         navigationRouter.forward(PayArgs)
         // try {

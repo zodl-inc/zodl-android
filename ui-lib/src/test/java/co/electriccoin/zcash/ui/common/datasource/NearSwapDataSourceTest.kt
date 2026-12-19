@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -42,13 +43,14 @@ class NearSwapDataSourceTest {
     private val tokenNameProvider = mockk<TokenNameProvider>(relaxed = true)
     private val blockchainProvider = mockk<BlockchainProvider>(relaxed = true)
     private val synchronizerProvider = mockk<SynchronizerProvider>(relaxed = true)
+    private val addressResolver = SwapAddressResolver(synchronizerProvider)
     private val dataSource =
         NearSwapDataSource(
             nearApiProvider,
             tokenIconProvider,
             tokenNameProvider,
             blockchainProvider,
-            synchronizerProvider
+            addressResolver
         )
 
     private val origin = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
@@ -77,6 +79,26 @@ class NearSwapDataSourceTest {
             assertEquals("e1", eth.assetId)
             assertEquals(18, eth.decimals)
             assertEquals(0, BigDecimal("3000").compareTo(eth.usdPrice))
+        }
+
+    @Test
+    fun getSupportedTokensKeepsDistinctContractAddressesWithMatchingSymbolChainAndDecimals() =
+        runBlocking {
+            // Regression test: native vs. bridged USDC on the same chain share symbol, blockchain,
+            // and decimals, but are genuinely different tokens once contractAddress is populated --
+            // the dedup key must not collapse them into one (MOB-1751 review finding).
+            coEvery { nearApiProvider.getSupportedTokens() } returns
+                listOf(
+                    token(assetId = "u1", symbol = "usdc", blockchain = "base", decimals = 6, price = "1")
+                        .copy(contractAddress = "0xnative"),
+                    token(assetId = "u2", symbol = "usdc", blockchain = "base", decimals = 6, price = "1")
+                        .copy(contractAddress = "0xbridged"),
+                )
+
+            val result = dataSource.getSupportedTokens()
+
+            assertEquals(2, result.size)
+            assertEquals(setOf("0xnative", "0xbridged"), result.map { it.contractAddress }.toSet())
         }
 
     @Test
@@ -359,7 +381,7 @@ class NearSwapDataSourceTest {
 
             val exception =
                 assertFailsWith<AssetNotFoundException> {
-                    dataSource.checkSwapStatus(depositAddress = "deposit", supportedTokens = listOf(origin))
+                    dataSource.checkSwapStatus(swapMetadata = swapMetadata(), supportedTokens = listOf(origin))
                 }
             assertEquals(true, exception.message?.contains("missing"))
         }
@@ -373,12 +395,14 @@ class NearSwapDataSourceTest {
 
             val exception =
                 assertFailsWith<AssetNotFoundException> {
-                    dataSource.checkSwapStatus(depositAddress = "deposit", supportedTokens = listOf(origin))
+                    dataSource.checkSwapStatus(swapMetadata = swapMetadata(), supportedTokens = listOf(origin))
                 }
             // The origin resolves; the unsupported destination is what's reported missing.
             assertEquals(true, exception.message?.contains("missing"))
         }
     }
+
+    private fun swapMetadata(): TransactionSwapMetadata = mockk { every { depositAddress } returns "deposit" }
 
     private fun statusResponse(
         originAssetId: String,

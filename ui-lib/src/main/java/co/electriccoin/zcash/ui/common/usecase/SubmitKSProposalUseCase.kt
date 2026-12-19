@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,18 +16,24 @@ import kotlinx.coroutines.launch
 class SubmitKSProposalUseCase(
     private val keystoneProposalRepository: KeystoneProposalRepository,
     private val navigationRouter: NavigationRouter,
+    private val swapRepository: SwapRepository,
     private val processSwapTransaction: ProcessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
+    private val expiredSwapQuoteGuard: ExpiredSwapQuoteGuardUseCase,
 ) {
     @set:RestrictTo(RestrictTo.Scope.TESTS)
     @VisibleForTesting
     internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     /**
-     * Submit a prepared Keystone proposal and navigate to Transaction Progress screen.
+     * Submit a prepared Keystone proposal and navigate to Transaction Progress screen, unless it is a swap
+     * deposit whose quote expired while it was being signed or which no longer pays the selected quote (see
+     * [ExpiredSwapQuoteGuardUseCase]).
      */
     suspend operator fun invoke() {
         val proposal = keystoneProposalRepository.getTransactionProposal()
+        if (expiredSwapQuoteGuard(proposal)) return
+        swapRepository.clear()
         submitKSProposal(proposal)
         navigationRouter.replace(TransactionProgressArgs)
     }

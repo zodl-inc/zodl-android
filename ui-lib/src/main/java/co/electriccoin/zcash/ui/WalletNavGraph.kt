@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -10,12 +9,15 @@ import androidx.navigation.navArgument
 import androidx.navigation.toRoute
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavContributor
 import co.electriccoin.zcash.ui.common.migration.MigrationNavContributor
-import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationNavContributor
+import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyNavContributor
 import co.electriccoin.zcash.ui.common.voting.VotingNavContributor
 import co.electriccoin.zcash.ui.screen.about.AboutArgs
 import co.electriccoin.zcash.ui.screen.about.AboutScreen
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListScreen
+import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsArgs
+import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsScreen
 import co.electriccoin.zcash.ui.screen.addressbook.AddressBookArgs
 import co.electriccoin.zcash.ui.screen.addressbook.AddressBookScreen
 import co.electriccoin.zcash.ui.screen.addressbook.SelectABRecipientArgs
@@ -38,6 +40,10 @@ import co.electriccoin.zcash.ui.screen.choosehwwallet.ChooseHWWalletArgs
 import co.electriccoin.zcash.ui.screen.choosehwwallet.ChooseHWWalletScreen
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerScreen
+import co.electriccoin.zcash.ui.screen.chooseserver.ohttpinfo.OhttpInfoArgs
+import co.electriccoin.zcash.ui.screen.chooseserver.ohttpinfo.OhttpInfoScreen
+import co.electriccoin.zcash.ui.screen.colorpicker.ColorPickerArgs
+import co.electriccoin.zcash.ui.screen.colorpicker.ColorPickerScreen
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollmentNavType
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWFirstTransactionScreen
@@ -64,6 +70,8 @@ import co.electriccoin.zcash.ui.screen.deletewallet.ResetZashiArgs
 import co.electriccoin.zcash.ui.screen.deletewallet.ResetZashiScreen
 import co.electriccoin.zcash.ui.screen.disconnect.DisconnectArgs
 import co.electriccoin.zcash.ui.screen.disconnect.DisconnectScreen
+import co.electriccoin.zcash.ui.screen.editaccount.EditAccountArgs
+import co.electriccoin.zcash.ui.screen.editaccount.EditAccountScreen
 import co.electriccoin.zcash.ui.screen.error.AndroidErrorBottomSheet
 import co.electriccoin.zcash.ui.screen.error.AndroidErrorDialog
 import co.electriccoin.zcash.ui.screen.error.ErrorBottomSheet
@@ -117,12 +125,14 @@ import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsScreen
 import co.electriccoin.zcash.ui.screen.integrations.IntegrationsArgs
 import co.electriccoin.zcash.ui.screen.integrations.IntegrationsScreen
-import co.electriccoin.zcash.ui.screen.ironwood.IronwoodAnnouncementArgs
-import co.electriccoin.zcash.ui.screen.ironwood.IronwoodAnnouncementScreen
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenArgs
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenScreen
 import co.electriccoin.zcash.ui.screen.more.MoreArgs
 import co.electriccoin.zcash.ui.screen.more.MoreScreen
+import co.electriccoin.zcash.ui.screen.ohttpoptin.OhttpOptInArgs
+import co.electriccoin.zcash.ui.screen.ohttpoptin.OhttpOptInScreen
+import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
+import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableScreen
 import co.electriccoin.zcash.ui.screen.pay.PayArgs
 import co.electriccoin.zcash.ui.screen.pay.PayScreen
 import co.electriccoin.zcash.ui.screen.pay.info.PayInfoArgs
@@ -211,6 +221,8 @@ import co.electriccoin.zcash.ui.screen.theme.darklook.ThemeDarkLookArgs
 import co.electriccoin.zcash.ui.screen.theme.darklook.ThemeDarkLookScreen
 import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsArgs
 import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsScreen
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesScreen
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInArgs
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInScreen
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsArgs
@@ -233,30 +245,23 @@ import co.electriccoin.zcash.ui.screen.whatsnew.WrapWhatsNew
 
 fun NavGraphBuilder.walletNavGraph(
     storageCheckViewModel: StorageCheckViewModel,
-    walletViewModel: WalletViewModel,
     navigationRouter: NavigationRouter,
 ) {
     navigation<MainAppGraph>(startDestination = HomeArgs) {
         screenComposable<HomeArgs> {
             AndroidHome()
 
-            val showIronwoodAnnouncement by
-                walletViewModel.shouldShowIronwoodAnnouncement.collectAsStateWithLifecycle()
-            LaunchedEffect(showIronwoodAnnouncement) {
-                if (showIronwoodAnnouncement) {
-                    navigationRouter.forward(IronwoodAnnouncementArgs)
-                }
-            }
-
             val isEnoughSpace by storageCheckViewModel.isEnoughSpace.collectAsStateWithLifecycle()
             if (isEnoughSpace == false) {
                 navigationRouter.forward(NavigationTargets.NOT_ENOUGH_SPACE)
             }
         }
-        screenComposable<IronwoodAnnouncementArgs> { IronwoodAnnouncementScreen() }
         screenComposable<MoreArgs> { MoreScreen() }
         screenComposable<AdvancedSettingsArgs> { AdvancedSettingsScreen() }
         screenComposable<ChooseServerArgs> { ChooseServerScreen() }
+        dialogComposable<OhttpInfoArgs> { OhttpInfoScreen() }
+        dialogComposable<OhttpUnavailableArgs> { OhttpUnavailableScreen() }
+        screenComposable<OhttpOptInArgs> { OhttpOptInScreen() }
         screenComposable<WalletBackup> { AndroidWalletBackup(it.toRoute()) }
         screenComposable<FeedbackArgs> { FeedbackScreen() }
         screenComposable<ResetZashiArgs> { ResetZashiScreen() }
@@ -268,7 +273,9 @@ fun NavGraphBuilder.walletNavGraph(
         screenComposable<ScanKeystoneSignInRequest> { WrapScanKeystoneSignInRequest() }
         screenComposable<ScanKeystonePCZTRequest> { WrapScanKeystonePCZTRequest() }
         screenComposable<SignKeystoneTransactionArgs> { SignKeystoneTransactionScreen() }
-        dialogComposable<AccountListArgs> { AccountListScreen() }
+        screenComposable<AccountListArgs> { AccountListScreen() }
+        dialogComposable<WalletOptionsArgs> { WalletOptionsScreen(it.toRoute()) }
+        screenComposable<EditAccountArgs> { EditAccountScreen(it.toRoute()) }
         screenComposable<ScanArgs> { ScanZashiAddressScreen(it.toRoute()) }
         screenComposable(NavigationTargets.EXPORT_PRIVATE_DATA) { WrapExportPrivateData() }
         screenComposable<ExportVKArgs> { ExportVKScreen() }
@@ -322,6 +329,7 @@ fun NavGraphBuilder.walletNavGraph(
         screenComposable<Send> { WrapSend(it.toRoute()) }
         dialogComposable<TEXUnsupportedArgs> { AndroidTEXUnsupported(it.toRoute()) }
         dialogComposable<InsufficientFundsArgs> { InsufficientFundsScreen() }
+        dialogComposable<TooManyNotesArgs> { TooManyNotesScreen(it.toRoute()) }
         dialogComposable<SeedInfo> { AndroidSeedInfo() }
         screenComposable<WalletBackupDetail> { AndroidWalletBackupDetail(it.toRoute()) }
         dialogComposable<SeedBackupInfo> { AndroidWalletBackupInfo() }
@@ -347,6 +355,7 @@ fun NavGraphBuilder.walletNavGraph(
         dialogComposable<CurrencyConversionPickerArgs> { CurrencyConversionPickerScreen(it.toRoute()) }
         screenComposable<SwapArgs> { SwapScreen() }
         dialogComposable<SwapSlippageArgs> { SwapSlippageScreen(it.toRoute()) }
+        dialogComposable<ColorPickerArgs> { ColorPickerScreen(it.toRoute()) }
         dialogComposable<SwapRefundWarningArgs> { SwapRefundWarningScreen(it.toRoute()) }
         dialogComposable<SwapInfoArgs> { SwapInfoScreen() }
         dialogComposable<DepositSwapInfoArgs> { DepositSwapInfoScreen() }
@@ -381,7 +390,7 @@ fun NavGraphBuilder.walletNavGraph(
         screenComposable<ResyncDateArgs> { ResyncDateScreen(it.toRoute()) }
         screenComposable<ResyncEstimationArgs> { ResyncEstimationScreen(it.toRoute()) }
         screenComposable<ResyncHeightArgs> { ResyncHeightScreen() }
-        screenComposable<DisconnectArgs> { DisconnectScreen() }
+        screenComposable<DisconnectArgs> { DisconnectScreen(it.toRoute()) }
         // Migration destinations are contributed by the feature-migration module — see
         // MigrationNavContributor in MigrationContracts.kt (wired via Koin in the app module).
         org.koin.mp.KoinPlatform.getKoin().getAll<MigrationNavContributor>().forEach {
@@ -392,7 +401,13 @@ fun NavGraphBuilder.walletNavGraph(
         org.koin.mp.KoinPlatform.getKoin().getAll<VotingNavContributor>().forEach {
             it.contribute(this)
         }
+        org.koin.mp.KoinPlatform.getKoin().getAll<TPQMigrationNavContributor>().forEach {
+            it.contribute(this)
+        }
         org.koin.mp.KoinPlatform.getKoin().getAll<LedgerNavContributor>().forEach {
+            it.contribute(this)
+        }
+        org.koin.mp.KoinPlatform.getKoin().getAll<ViewOnlyNavContributor>().forEach {
             it.contribute(this)
         }
     }

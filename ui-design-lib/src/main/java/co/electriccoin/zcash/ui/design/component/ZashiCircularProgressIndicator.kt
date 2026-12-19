@@ -33,6 +33,23 @@ fun ZashiCircularProgressIndicator(
     )
 }
 
+/** The indeterminate [ZashiCircularProgressIndicator]: same colors and stroke, the caller sets the size. */
+@Composable
+fun ZashiIndeterminateCircularProgressIndicator(
+    modifier: Modifier = Modifier,
+    colors: ZashiCircularProgressIndicatorColors =
+        LocalZashiCircularProgressIndicatorColors.current
+            ?: ZashiCircularProgressIndicatorDefaults.colors()
+) {
+    CircularProgressIndicator(
+        modifier = modifier,
+        color = colors.progressColor,
+        trackColor = colors.trackColor,
+        gapSize = 0.dp,
+        strokeWidth = 3.dp
+    )
+}
+
 @Composable
 fun ZashiCircularProgressIndicatorByPercent(
     progressPercent: Float,

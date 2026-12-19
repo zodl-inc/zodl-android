@@ -73,6 +73,8 @@ dependencies {
     implementation(projects.configurationImplAndroidLib)
     implementation(projects.featureLedger)
     implementation(projects.featureMigration)
+    implementation(projects.featurePqMigration)
+    implementation(projects.featureViewingKey)
     implementation(projects.featureVoting)
     implementation(projects.sdkExtLib)
     implementation(projects.spackleAndroidLib)

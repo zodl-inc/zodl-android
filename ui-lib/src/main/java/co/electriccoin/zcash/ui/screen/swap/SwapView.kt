@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiHorizontalDivider
 import co.electriccoin.zcash.ui.design.component.ZashiIconButton
 import co.electriccoin.zcash.ui.design.component.ZashiImageButton
 import co.electriccoin.zcash.ui.design.component.ZashiInfoText
+import co.electriccoin.zcash.ui.design.component.ZashiMaxFeedbackSlot
 import co.electriccoin.zcash.ui.design.component.ZashiSmallTopAppBar
 import co.electriccoin.zcash.ui.design.component.ZashiTopAppBarBackNavigation
 import co.electriccoin.zcash.ui.design.component.listitem.SimpleListItemState
@@ -77,6 +79,7 @@ import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
+import co.electriccoin.zcash.ui.design.util.tryRequestFocus
 import co.electriccoin.zcash.ui.fixture.ZashiMainTopAppBarStateFixture
 import co.electriccoin.zcash.ui.screen.swap.SwapState.AddressLocation.BOTTOM
 import co.electriccoin.zcash.ui.screen.swap.SwapState.AddressLocation.TOP
@@ -89,9 +92,9 @@ import co.electriccoin.zcash.ui.screen.swap.ui.SwapAmountTextState
 internal fun SwapView(
     state: SwapState,
     appBarState: ZashiMainTopAppBarState,
+    amountFocusRequester: FocusRequester = remember { FocusRequester() },
     onSideEffect: (amountFocusRequester: FocusRequester) -> Unit = { },
 ) {
-    val amountFocusRequester = remember { FocusRequester() }
     val hazeState = rememberZashiFrostState()
 
     BlankBgScaffold(
@@ -165,9 +168,11 @@ internal fun SwapView(
                         text = state.infoFooter.getValue()
                     )
                     Spacer(28.dp)
-                } else {
+                } else if (state.maxFeedback == null) {
                     Spacer(4.dp)
                 }
+                // The slot owns the 24 dp between its row and the button
+                ZashiMaxFeedbackSlot(feedback = state.maxFeedback)
                 if (state.primaryButton != null) {
                     ZashiButton(
                         modifier =
@@ -245,26 +250,44 @@ private fun SlippageSeparator(
     state: SwapState,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = CenterVertically
-    ) {
-        ZashiHorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = ZashiColors.Utility.Gray.utilityGray100
-        )
+    if (state.changeModeButton == null) {
+        Box(
+            modifier = modifier.heightIn(min = ChangeModeButtonMinSize),
+            contentAlignment = Alignment.Center
+        ) {
+            ZashiHorizontalDivider(
+                modifier = Modifier.fillMaxWidth(),
+                color = ZashiColors.Utility.Gray.utilityGray100
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = CenterVertically
+        ) {
+            ZashiHorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = ZashiColors.Utility.Gray.utilityGray100
+            )
 
-        ZashiImageButton(
-            state = state.changeModeButton,
-            modifier = Modifier.testTag(SwapTag.SWAP_CHANGE_MODE_BUTTON)
-        )
+            ZashiImageButton(
+                state = state.changeModeButton,
+                modifier = Modifier.testTag(SwapTag.SWAP_CHANGE_MODE_BUTTON)
+            )
 
-        ZashiHorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = ZashiColors.Utility.Gray.utilityGray100
-        )
+            ZashiHorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = ZashiColors.Utility.Gray.utilityGray100
+            )
+        }
     }
 }
+
+/**
+ * Minimum touch size of [ZashiImageButton]; the unbroken divider keeps this height so the content below
+ * does not shift when the change-mode button is hidden.
+ */
+private val ChangeModeButtonMinSize = 48.dp
 
 @Composable
 private fun TopAppBar(
@@ -450,10 +473,8 @@ private fun Preview() {
                             textFieldPrefix = imageRes(R.drawable.ic_send_zashi),
                             textField = NumberTextFieldState {},
                             secondaryText = stringResByDynamicCurrencyNumber(100, "USDT"),
-                            max =
-                                ButtonState(
-                                    stringResByDynamicCurrencyNumber(100, "$")
-                                ),
+                            spendable = null,
+                            max = null,
                             onSwapChange = {}
                         ),
                     slippage =
@@ -523,6 +544,17 @@ private fun Preview() {
 
 @PreviewScreens
 @Composable
+private fun ViewOnlyAccountPreview() {
+    ZcashTheme {
+        SwapView(
+            state = SwapState.previewViewOnly,
+            appBarState = ZashiMainTopAppBarStateFixture.new(),
+        )
+    }
+}
+
+@PreviewScreens
+@Composable
 private fun UnexpectedErrorPreview() {
     ZcashTheme {
         SwapView(
@@ -544,10 +576,8 @@ private fun UnexpectedErrorPreview() {
                             textFieldPrefix = imageRes(R.drawable.ic_send_zashi),
                             textField = NumberTextFieldState {},
                             secondaryText = stringResByDynamicCurrencyNumber(100, "USDT"),
-                            max =
-                                ButtonState(
-                                    stringResByDynamicCurrencyNumber(100, "$")
-                                ),
+                            spendable = null,
+                            max = null,
                             onSwapChange = {}
                         ),
                     slippage =
@@ -633,10 +663,8 @@ private fun ServiceUnavailableErrorPreview() {
                             textFieldPrefix = imageRes(R.drawable.ic_send_zashi),
                             textField = NumberTextFieldState {},
                             secondaryText = stringResByDynamicCurrencyNumber(100, "USDT"),
-                            max =
-                                ButtonState(
-                                    stringResByDynamicCurrencyNumber(100, "$")
-                                ),
+                            spendable = null,
+                            max = null,
                             onSwapChange = {}
                         ),
                     slippage =

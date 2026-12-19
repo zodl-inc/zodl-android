@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import co.electriccoin.zcash.ui.common.model.CrossPayParseResult
+import co.electriccoin.zcash.ui.common.model.CrossPayRequestParser
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
@@ -14,6 +16,8 @@ import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
 import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,10 +57,13 @@ class ScanGenericAddressVMBackTest {
     fun setUp() {
         dispatcher = StandardTestDispatcher()
         Dispatchers.setMain(dispatcher)
+        mockkObject(CrossPayRequestParser)
+        coEvery { CrossPayRequestParser.parse(any()) } returns CrossPayParseResult.NotAPaymentRequest
     }
 
     @AfterTest
     fun tearDown() {
+        unmockkObject(CrossPayRequestParser)
         Dispatchers.resetMain()
     }
 

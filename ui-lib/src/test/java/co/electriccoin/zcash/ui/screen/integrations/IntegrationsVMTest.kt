@@ -2,6 +2,8 @@ package co.electriccoin.zcash.ui.screen.integrations
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
+import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
@@ -9,12 +11,15 @@ import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.WalletRestoringState
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMoveState
 import co.electriccoin.zcash.ui.common.usecase.GetFlexaStatusUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetWalletRestoringStateUseCase
 import co.electriccoin.zcash.ui.common.usecase.Status
 import co.electriccoin.zcash.ui.design.util.StringResource
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +39,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * Flexa is unavailable on a hardware wallet, and the explanation names the one the user has.
+ * Flexa is unavailable on a hardware wallet, and the explanation names the one the user has. Without
+ * Flexa (testnet, or switched off remotely) there is no Flexa notice at all.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class IntegrationsVMTest {
@@ -95,7 +101,98 @@ class IntegrationsVMTest {
             assertEquals(R.string.integrations_redeemGift, items[1].title.resourceId())
         }
 
-    private fun vm(selectedAccount: WalletAccount) =
+    @Test
+    fun withoutFlexaAHardwareWalletGetsNoFlexaNotice() =
+        runTest {
+            listOf(keystone(), ledger()).forEach { account ->
+                val vm = vm(account, Status.UNAVAILABLE)
+                collect(vm)
+
+                assertNull(vm.state.value?.disabledInfo)
+            }
+        }
+
+    @Test
+    fun withoutFlexaTheSheetStillListsGiftCardAndMore() =
+        runTest {
+            val vm = vm(keystone(), Status.UNAVAILABLE)
+            collect(vm)
+
+            val items = assertNotNull(vm.state.value).items
+            assertEquals(2, items.size)
+            assertEquals(R.string.integrations_redeemGift, items[0].title.resourceId())
+        }
+
+    @Test
+    fun postQuantumIsTheFirstRowAndOpensTheMigrationWhenThereIsSomethingToMove() =
+        runTest {
+            val entry = tpqEntry(TPQMoveState(Zatoshi(0L), hasMovableFunds = true))
+            val vm = vm(zashi(), tpqMigrationEntry = entry)
+            collect(vm)
+
+            val items = assertNotNull(vm.state.value).items
+            assertEquals(4, items.size)
+            assertEquals(
+                co.electriccoin.zcash.ui.design.R.string.integrations_quantumSafe,
+                items[0].title.resourceId()
+            )
+            assertEquals(true, items[0].isEnabled)
+
+            items[0].onClick?.invoke()
+            coVerify(exactly = 1) { entry.navigateToTPQMigration() }
+        }
+
+    /**
+     * Keystone, Ledger and view-only accounts do not get the PQ migration, so the row is not shown at all; the real
+     * entry reports no move state for these accounts.
+     */
+    @Test
+    fun quantumSafeRowIsHiddenForKeystoneAndLedgerAccounts() =
+        runTest {
+            listOf(keystone(), ledger()).forEach { account ->
+                val vm = vm(account, Status.UNAVAILABLE, tpqEntry(null))
+                collect(vm)
+
+                val items = assertNotNull(vm.state.value).items
+                assertEquals(2, items.size)
+                assertEquals(
+                    false,
+                    items.any {
+                        (it.title as? StringResource.ByResource)?.resource ==
+                            co.electriccoin.zcash.ui.design.R.string.integrations_quantumSafe
+                    }
+                )
+            }
+        }
+
+    @Test
+    fun noPostQuantumRowBeforeNu8() =
+        runTest {
+            val vm = vm(zashi())
+            collect(vm)
+
+            assertEquals(3, assertNotNull(vm.state.value).items.size)
+        }
+
+    @Test
+    fun thePostQuantumRowIsHiddenOnceNothingIsLeftToMove() =
+        runTest {
+            val vm = vm(zashi(), tpqMigrationEntry = tpqEntry(TPQMoveState(Zatoshi(10L), hasMovableFunds = false)))
+            collect(vm)
+
+            assertEquals(3, assertNotNull(vm.state.value).items.size)
+        }
+
+    private fun tpqEntry(moveState: TPQMoveState?) =
+        mockk<TPQMigrationEntry>(relaxed = true) {
+            every { observeMoveState() } returns MutableStateFlow(moveState)
+        }
+
+    private fun vm(
+        selectedAccount: WalletAccount,
+        flexaStatus: Status = Status.DISABLED,
+        tpqMigrationEntry: TPQMigrationEntry = tpqEntry(null),
+    ) =
         IntegrationsVM(
             getWalletRestoringState =
                 mockk<GetWalletRestoringStateUseCase> {
@@ -107,13 +204,15 @@ class IntegrationsVMTest {
                 },
             getFlexaStatus =
                 mockk<GetFlexaStatusUseCase> {
-                    every { observe() } returns MutableStateFlow(Status.DISABLED)
+                    every { observe() } returns MutableStateFlow(flexaStatus)
                 },
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            viewOnlyContent = mockk(relaxed = true),
+            tpqMigrationEntry = tpqMigrationEntry,
         )
 
     private fun zashi() =
-        ZashiAccount(
+        ZodlAccount(
             sdkAccount = sdkAccount,
             unifiedAddress = "u",
             transparentAddress = "t",
@@ -123,6 +222,7 @@ class IntegrationsVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystone() =

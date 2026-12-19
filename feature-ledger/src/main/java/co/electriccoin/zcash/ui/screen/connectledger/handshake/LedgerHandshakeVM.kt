@@ -20,14 +20,13 @@ import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceResult
 import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
-import co.electriccoin.zcash.ui.screen.connecthw.neworactive.HWNewOrActiveArgs
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerErrorSheetState
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerIssueSheetBuilder
 import co.electriccoin.zcash.ui.screen.connectledger.common.ledgerAlreadyAddedSheet
 import co.electriccoin.zcash.ui.screen.connectledger.common.toEnrollmentIssue
-import co.electriccoin.zcash.ui.screen.connectledger.connected.LedgerConnectedArgs
+import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.util.SettingsUtil
@@ -63,6 +62,8 @@ class LedgerHandshakeVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     private val internalState = MutableStateFlow(LedgerHandshakeInternalState())
 
     private var handshakeJob: Job? = null
@@ -96,7 +97,7 @@ class LedgerHandshakeVM(
             errorSheet = if (internal.isSheetShown) createErrorSheet(internal, sheets) else null,
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = backHandler,
         )
     }
 
@@ -247,12 +248,8 @@ class LedgerHandshakeVM(
             val result = pairLedgerDevice(device, zip32AccountIndex)
             currentCoroutineContext().ensureActive()
             when (result) {
-                is PairLedgerDeviceResult.Paired -> {
-                    navigationRouter.replace(HWNewOrActiveArgs(HWWalletEnrollment.Ledger))
-                }
-
-                is PairLedgerDeviceResult.Rebound -> {
-                    navigationRouter.replace(LedgerConnectedArgs)
+                is PairLedgerDeviceResult.NeedsAddressCheck -> {
+                    navigationRouter.replace(LedgerVerifyAddressArgs)
                 }
 
                 is PairLedgerDeviceResult.AlreadyAdded -> {

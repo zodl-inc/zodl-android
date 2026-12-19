@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.common.repository.TransactionMetadata
 import co.electriccoin.zcash.ui.common.usecase.CreateOrUpdateTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeleteTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionMetadataUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.transactionnote.TransactionNote
 import co.electriccoin.zcash.ui.screen.transactionnote.model.TransactionNoteState
 import io.mockk.coEvery
@@ -26,6 +27,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -82,12 +84,12 @@ class TransactionNoteViewModelTest {
 
             requireNotNull(vm.state().secondaryButton).onClick()
             advanceUntilIdle()
-            vm.state().back.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state().back).onBack()
             verify(exactly = 0) { navigationRouter.back() }
 
             saveResult.complete(true)
             advanceUntilIdle()
-            vm.state().back.onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state().back).onBack()
             verify(exactly = 1) { navigationRouter.back() }
         }
 

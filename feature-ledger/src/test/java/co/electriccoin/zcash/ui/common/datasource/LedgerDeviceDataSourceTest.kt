@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.datasource
 
 import cash.z.ecc.android.sdk.exception.LedgerException
+import cash.z.ecc.android.sdk.ledger.LedgerAccountBinding
 import cash.z.ecc.android.sdk.ledger.LedgerAccountPairing
 import cash.z.ecc.android.sdk.ledger.LedgerApduTransport
 import cash.z.ecc.android.sdk.ledger.LedgerBluetoothDevice
@@ -9,8 +10,10 @@ import cash.z.ecc.android.sdk.ledger.LedgerDevice
 import cash.z.ecc.android.sdk.ledger.LedgerDeviceModel
 import cash.z.ecc.android.sdk.ledger.LedgerRunningApp
 import cash.z.ecc.android.sdk.ledger.LedgerZcashApp
+import cash.z.ecc.android.sdk.model.UnifiedFullViewingKey
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.common.model.LedgerPairingTimedOutException
+import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.provider.LedgerScannerProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -357,6 +360,150 @@ class LedgerDeviceDataSourceTest {
             coVerify(exactly = 1) { connected.close() }
             coVerify(exactly = 1) { reconnected.close() }
         }
+
+    /**
+     * The address check (MOB-3000) opens its own connection, brings the device to the Zcash app like
+     * pairing, asks for the pairing's own account at transparent index 0, and closes every transport.
+     */
+    @Test
+    fun theAddressCheckShowsThePairingsAccountAtTransparentIndexZeroAndClosesEveryTransport() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            val reconnected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            val ufvk = UnifiedFullViewingKey("ufvk")
+            val checked = checkedPairing(ufvk, index = 1L)
+            coEvery { ledgerScannerProvider.connect(any()) } returnsMany listOf(connected, reconnected)
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } coAnswers {
+                secondArg<suspend () -> LedgerApduTransport>().invoke()
+            }
+            coEvery { ledgerDevice.displayUnifiedAddress(any(), any(), any()) } returns "u1"
+
+            dataSource.displayAddress(device(), checked)
+
+            coVerifyOrder {
+                ledgerScannerProvider.connect(any())
+                LedgerZcashApp.ensureZcashAppOpen(connected, any())
+                LedgerDevice.new(reconnected, any())
+                ledgerDevice.displayUnifiedAddress(ufvk, Zip32AccountIndex.new(1), 0L)
+            }
+            coVerify(exactly = 1) { connected.close() }
+            coVerify(exactly = 1) { reconnected.close() }
+        }
+
+    @Test
+    fun aFailedAddressCheckSurfacesAsItIsAndClosesTheTransport() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            coEvery { ledgerScannerProvider.connect(any()) } returns connected
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } returns connected
+            coEvery {
+                ledgerDevice.displayUnifiedAddress(any(), any(), any())
+            } throws mockk<LedgerException.DeviceMismatch>(relaxed = true)
+
+            assertFailsWith<LedgerException.DeviceMismatch> {
+                dataSource.displayAddress(device(), checkedPairing(UnifiedFullViewingKey("ufvk"), index = 0L))
+            }
+
+            coVerify(exactly = 1) { connected.close() }
+        }
+
+    /**
+     * Right after pairing, the device can answer "command not accepted" for longer than the SDK's own
+     * resends last (MOB-3000): the address check keeps asking on the same connection.
+     */
+    @Test
+    fun aBusyDeviceIsAskedAgainUntilItShowsTheAddresses() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            coEvery { ledgerScannerProvider.connect(any()) } returns connected
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } returns connected
+            coEvery { ledgerDevice.displayUnifiedAddress(any(), any(), any()) } throws
+                refused(0x6901) andThenThrows refused(0x6901) andThen "u1"
+
+            dataSource.displayAddress(device(), checkedPairing(UnifiedFullViewingKey("ufvk"), index = 0L))
+
+            coVerify(exactly = 3) { ledgerDevice.displayUnifiedAddress(any(), any(), any()) }
+            coVerify(exactly = 1) { ledgerScannerProvider.connect(any()) }
+            coVerify(exactly = 1) { connected.close() }
+        }
+
+    @Test
+    fun aDeviceBusyForFiveMinutesTimesOutAndClosesTheTransport() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            coEvery { ledgerScannerProvider.connect(any()) } returns connected
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } returns connected
+            coEvery { ledgerDevice.displayUnifiedAddress(any(), any(), any()) } throws refused(0x6901)
+
+            assertFailsWith<LedgerPairingTimedOutException> {
+                dataSource.displayAddress(device(), checkedPairing(UnifiedFullViewingKey("ufvk"), index = 0L))
+            }
+
+            assertEquals(5.minutes.inWholeMilliseconds, currentTime)
+            coVerify(exactly = 1) { connected.close() }
+        }
+
+    @Test
+    fun anyOtherRefusalDuringTheAddressCheckSurfacesWithoutAskingAgain() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            val locked = refused(0x5515)
+            coEvery { ledgerScannerProvider.connect(any()) } returns connected
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } returns connected
+            coEvery { ledgerDevice.displayUnifiedAddress(any(), any(), any()) } throws locked
+
+            val thrown =
+                assertFailsWith<LedgerException.DeviceRefused> {
+                    dataSource.displayAddress(device(), checkedPairing(UnifiedFullViewingKey("ufvk"), index = 0L))
+                }
+
+            assertEquals(locked, thrown)
+            coVerify(exactly = 1) { ledgerDevice.displayUnifiedAddress(any(), any(), any()) }
+            coVerify(exactly = 1) { connected.close() }
+        }
+
+    private fun refused(statusWord: Int) =
+        mockk<LedgerException.DeviceRefused>(relaxed = true) {
+            every { this@mockk.statusWord } returns statusWord
+        }
+
+    @Test
+    fun anAddressCheckStillWaitingAfterFiveMinutesTimesOutAndClosesTheTransport() =
+        runTest {
+            val connected = mockk<LedgerBluetoothTransport>(relaxed = true)
+            coEvery { ledgerScannerProvider.connect(any()) } returns connected
+            coEvery { LedgerZcashApp.ensureZcashAppOpen(connected, any()) } returns connected
+            coEvery { ledgerDevice.displayUnifiedAddress(any(), any(), any()) } coAnswers { awaitCancellation() }
+
+            assertFailsWith<LedgerPairingTimedOutException> {
+                dataSource.displayAddress(device(), checkedPairing(UnifiedFullViewingKey("ufvk"), index = 0L))
+            }
+
+            assertEquals(5.minutes.inWholeMilliseconds, currentTime)
+            coVerify(exactly = 1) { connected.close() }
+        }
+
+    @Test
+    fun theAddressesToCompareAreTheOnesTheSdkDerivesForTheAppsNetwork() =
+        runTest {
+            val ufvk = UnifiedFullViewingKey("ufvk")
+            coEvery { LedgerDevice.expectedUnifiedAddress(ufvk, VersionInfo.NETWORK) } returns "u1shielded"
+            coEvery { LedgerDevice.expectedTransparentAddress(ufvk, VersionInfo.NETWORK) } returns "t1transparent"
+
+            assertEquals("u1shielded", dataSource.expectedAddress(ufvk))
+            assertEquals("t1transparent", dataSource.expectedTransparentAddress(ufvk))
+        }
+
+    private fun checkedPairing(
+        ufvk: UnifiedFullViewingKey,
+        index: Long,
+    ) = mockk<LedgerAccountPairing> {
+        every { this@mockk.ufvk } returns ufvk
+        every { binding } returns
+            mockk<LedgerAccountBinding> {
+                every { zip32AccountIndex } returns Zip32AccountIndex.new(index)
+            }
+    }
 
     private fun runningApp(isZcash: Boolean) =
         mockk<LedgerRunningApp> {

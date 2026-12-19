@@ -14,9 +14,9 @@ import cash.z.ecc.android.sdk.model.TransactionState.Pending
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip318Kind
-import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.model.walletAddressOf
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -96,27 +96,29 @@ class TransactionRepositoryImpl(
                                 val normalizedTransactions =
                                     combine(
                                         synchronizer.getTransactions(uuid),
-                                        synchronizer.status
-                                    ) { transactions, status ->
+                                        synchronizer.status,
+                                        synchronizer.rejectedTransactionIds
+                                    ) { transactions, status, rejected ->
                                         transactions.map {
                                             if (it.isSentTransaction) {
-                                                it.copy(
-                                                    transactionState =
-                                                        createTransactionState(
-                                                            minedHeight = it.minedHeight,
-                                                            transactionState = it.transactionState,
-                                                            isSyncing = status == Synchronizer.Status.SYNCING
-                                                        ) ?: it.transactionState
-                                                )
+                                                it
+                                                    .copy(
+                                                        transactionState =
+                                                            createTransactionState(
+                                                                minedHeight = it.minedHeight,
+                                                                transactionState = it.transactionState,
+                                                                isSyncing = status == Synchronizer.Status.SYNCING
+                                                            ) ?: it.transactionState
+                                                    ).asRejectedIfIn(rejected)
                                             } else {
                                                 it
                                             }
-                                        }
+                                        } to rejected
                                     }.distinctUntilChanged()
 
                                 normalizedTransactions
                                     .conflate()
-                                    .map { transactions ->
+                                    .map { (transactions, rejected) ->
                                         val now = Instant.now()
 
                                         // Refresh via batched queries whenever any tx is not yet cached,
@@ -180,7 +182,11 @@ class TransactionRepositoryImpl(
                                                     freshDetails[key]
                                                         ?: enhancedTxCache[key]
                                                         ?: TxDetails(outputs = emptyList(), recipient = null)
-                                                createTransaction(transaction, details)
+                                                createTransaction(
+                                                    transaction = transaction,
+                                                    details = details,
+                                                    isRejected = transaction.txId in rejected
+                                                )
                                             }.sortedByDescending { transaction ->
                                                 transaction.timestamp ?: now
                                             }
@@ -203,7 +209,11 @@ class TransactionRepositoryImpl(
                 initialValue = null
             )
 
-    private fun createTransaction(transaction: TransactionOverview, details: TxDetails): Transaction =
+    internal fun createTransaction(
+        transaction: TransactionOverview,
+        details: TxDetails,
+        isRejected: Boolean = false
+    ): Transaction =
         when (transaction.transactionState) {
             Expired -> {
                 when {
@@ -229,7 +239,8 @@ class TransactionRepositoryImpl(
                             memoCount = transaction.memoCount,
                             fee = transaction.feePaid,
                             overview = transaction,
-                            recipient = details.recipient
+                            recipient = details.recipient,
+                            isRejected = isRejected
                         )
                     }
 
@@ -376,13 +387,7 @@ class TransactionRepositoryImpl(
     override suspend fun getTransactions(): List<Transaction> = transactions.filterNotNull().first()
 
     override suspend fun resolveWalletAddress(address: String): WalletAddress? =
-        when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
-            AddressType.Shielded -> WalletAddress.Sapling.new(address)
-            AddressType.Tex -> WalletAddress.Tex.new(address)
-            AddressType.Transparent -> WalletAddress.Transparent.new(address)
-            AddressType.Unified -> WalletAddress.Unified.new(address)
-            else -> null
-        }
+        synchronizerProvider.getSynchronizer().walletAddressOf(address)
 
     /**
      * Resolves the wallet's own unified address for [uuid] — the display recipient of a
@@ -409,6 +414,18 @@ class TransactionRepositoryImpl(
         }
 }
 
+/**
+ * A transaction the SDK recorded as rejected (see [Synchronizer.rejectedTransactionIds]: every endpoint it was
+ * submitted to answered, none accepted it and one refused it for good) is shown as failed, not pending, from that
+ * verdict rather than when its expiry height passes. A transaction that was mined anyway stays as it is.
+ */
+internal fun TransactionOverview.asRejectedIfIn(rejected: Set<TransactionId>): TransactionOverview =
+    if (minedHeight == null && transactionState != Confirmed && txId in rejected) {
+        copy(transactionState = Expired)
+    } else {
+        this
+    }
+
 sealed interface Transaction {
     val id: TransactionId
     val amount: Zatoshi
@@ -418,6 +435,10 @@ sealed interface Transaction {
     val overview: TransactionOverview
     val fee: Zatoshi?
     val recipient: String?
+
+    /** Whether a server refused the transaction for good: it is shown as failed before its expiry height passes. */
+    val isRejected: Boolean
+        get() = false
 }
 
 sealed interface SendTransaction : Transaction {
@@ -452,6 +473,7 @@ sealed interface SendTransaction : Transaction {
         override val transactionOutputs: List<TransactionOutput>,
         override val overview: TransactionOverview,
         override val recipient: String?,
+        override val isRejected: Boolean = false,
     ) : SendTransaction
 }
 
@@ -528,7 +550,19 @@ sealed interface ShieldTransaction : Transaction {
 val Transaction.isPending: Boolean
     get() = this is SendTransaction.Pending || this is ShieldTransaction.Pending || this is ReceiveTransaction.Pending
 
-private data class TxDetails(
+/**
+ * The amount a move of funds to our own PQ transparent address (MOB-2979) put there, or null when this transaction is
+ * not such a move. The SDK reads it from librustzcash's `v_transactions.pq_received`
+ * ([TransactionOverview.tpqReceived]). Only a send that is not a swap counts, so a payment someone else made
+ * to our PQ address stays a receive.
+ */
+fun Transaction.tpqMoveAmount(metadata: TransactionMetadata): Zatoshi? =
+    (this as? SendTransaction)?.overview?.tpqReceived?.takeIf { metadata.swapMetadata == null }
+
+/** Whether this transaction is a move of funds to our own PQ transparent address; see [tpqMoveAmount]. */
+fun Transaction.isTPQMove(metadata: TransactionMetadata): Boolean = tpqMoveAmount(metadata) != null
+
+internal data class TxDetails(
     val outputs: List<TransactionOutput>,
     val recipient: String?,
 )

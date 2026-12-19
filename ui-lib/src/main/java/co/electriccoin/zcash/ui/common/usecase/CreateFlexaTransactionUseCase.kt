@@ -6,10 +6,10 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.android.sdk.model.fromZecString
-import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.walletAddressOf
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.BiometricRequest
@@ -18,7 +18,6 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.design.util.getPreferredLocale
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.screen.send.model.RecipientAddressState
 import com.flexa.core.Flexa
 import com.flexa.core.shared.Transaction
 import com.flexa.spend.buildSpend
@@ -61,24 +60,10 @@ class CreateFlexaTransactionUseCase(
         requireNotNull(transaction)
         val locale = context.resources.configuration.getPreferredLocale()
         val address = transaction.destinationAddress.split(":").last()
-        val recipientAddressState =
-            RecipientAddressState.new(
-                address = address,
-                // TODO [#342]: Verify Addresses without Synchronizer
-                // TODO [#342]: https://github.com/zcash/zcash-android-wallet-sdk/issues/342
-                type = synchronizerProvider.getSynchronizer().validateAddress(address)
-            )
-
         return ZecSend(
             destination =
-                when (recipientAddressState.type) {
-                    is AddressType.Invalid -> WalletAddress.Unified.new(recipientAddressState.address)
-                    AddressType.Shielded -> WalletAddress.Unified.new(recipientAddressState.address)
-                    AddressType.Tex -> WalletAddress.Tex.new(recipientAddressState.address)
-                    AddressType.Transparent -> WalletAddress.Transparent.new(recipientAddressState.address)
-                    AddressType.Unified -> WalletAddress.Unified.new(recipientAddressState.address)
-                    null -> WalletAddress.Unified.new(recipientAddressState.address)
-                },
+                synchronizerProvider.getSynchronizer().walletAddressOf(address)
+                    ?: WalletAddress.Unified.new(address),
             amount =
                 Zatoshi.fromZecString(transaction.amount, locale)
                     ?: throw NullPointerException("TX amount is null"),

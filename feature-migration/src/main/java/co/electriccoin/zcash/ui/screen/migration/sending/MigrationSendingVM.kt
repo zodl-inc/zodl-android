@@ -87,7 +87,7 @@ class MigrationSendingVM(
     }
 
     val state: StateFlow<LceState<MigrationSendingState>> =
-        combine(sendLce.state, failure) { _, f ->
+        combine(sendLce.state, failure) { lce, f ->
             MigrationSendingState(
                 failureSheet =
                     f?.let {
@@ -103,8 +103,7 @@ class MigrationSendingVM(
                             },
                         )
                     },
-                back =
-                    blockableBack.blockedWhile(f == null),
+                back = blockableBack.blockedWhile(lce.loading),
             )
         }.withLce(sendLce, errorStateMapper::mapToState)
             .stateIn(this)

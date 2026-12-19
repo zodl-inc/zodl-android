@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.model.voting
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class ChainDtoTest {
     @Test
@@ -147,6 +148,51 @@ class ChainDtoTest {
         }
     }
 
+    @Test
+    fun linksKeepAnAbsoluteHttpsUrlWithAHost() {
+        val url = "https://forum.zcashcommunity.com/t/topic/123?x=1#frag"
+        val round = makeRound(listOf(makeProposal(forumUrl = url))).copy(discussionUrl = url)
+
+        assertEquals(url, round.toVotingRound().discussionUrl)
+        assertEquals(url, round.toVotingSession().discussionUrl)
+        assertEquals(
+            url,
+            round.proposals
+                .single()
+                .toProposal()
+                .forumUrl
+        )
+    }
+
+    @Test
+    fun linksDropEverythingExceptPlainHttps() {
+        listOf(
+            "http://example.com/topic",
+            "javascript:alert(1)",
+            "intent://scan/#Intent;scheme=zxing;end",
+            "file:///sdcard/secret",
+            "https:///path-without-host",
+            "https://user:pass@example.com/topic",
+            "https://example.com@evil.example/topic",
+            "//example.com/topic",
+            "example.com/topic",
+            "https://exa mple.com/",
+            "",
+        ).forEach { link ->
+            val round = makeRound(listOf(makeProposal(forumUrl = link))).copy(discussionUrl = link)
+
+            assertNull(round.toVotingRound().discussionUrl, link)
+            assertNull(round.toVotingSession().discussionUrl, link)
+            assertNull(
+                round.proposals
+                    .single()
+                    .toProposal()
+                    .forumUrl,
+                link
+            )
+        }
+    }
+
     private fun makeRound(
         proposals: List<ChainProposalDto>
     ): ChainRoundDto =
@@ -164,11 +210,13 @@ class ChainDtoTest {
             listOf(
                 ChainVoteOptionDto(label = "No", index = 0),
                 ChainVoteOptionDto(label = "Yes", index = 1)
-            )
+            ),
+        forumUrl: String? = null
     ): ChainProposalDto =
         ChainProposalDto(
             id = id,
             title = "Proposal $id",
-            options = options
+            options = options,
+            forumUrl = forumUrl
         )
 }

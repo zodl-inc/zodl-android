@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.LedgerPairingTimedOutException
 import co.electriccoin.zcash.ui.common.usecase.OpenLedgerZcashAppResult
 import co.electriccoin.zcash.ui.common.usecase.OpenLedgerZcashAppUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.connectledger.handshake.LedgerHandshakeArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
@@ -34,6 +35,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -336,7 +338,7 @@ class LedgerOpenAppVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
 
             assertTrue(isCancelled)
@@ -363,7 +365,7 @@ class LedgerOpenAppVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
             pending.complete(OpenLedgerZcashAppResult.Opened)
             runCurrent()

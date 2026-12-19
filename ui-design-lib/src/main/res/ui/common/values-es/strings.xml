@@ -1,6 +1,13 @@
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="amount_with_fiat_currency_symbol" formatted="true"><xliff:g example="$" id="fiat_currency_symbol">%1$s</xliff:g><xliff:g example="123" id="amount">%2$s</xliff:g></string>
     <string name="general_hideBalancesMost">-----</string>
+    <string name="general_max">Máx.</string>
+    <string name="general_maxFeeHint">Máx. deja margen para la comisión de la transacción.</string>
+    <string name="general_maxFeeSlippageHint">Máx. deja margen para comisiones y cambios de precio, y se actualiza con cada nueva cotización.</string>
+    <string name="general_maxUnavailableSend">Máx. no está disponible ahora. Ingresa el monto que quieres enviar.</string>
+    <string name="general_maxUnavailableSwap">Máx. no está disponible ahora. Ingresa el monto que quieres intercambiar.</string>
+    <string name="general_maxTooManyNotesTitle">Demasiadas notas para enviar a la vez</string>
+    <string name="general_maxTooManyNotesBody">Tu saldo está dividido en muchas partes pequeñas, así que no se puede enviar todo en una sola transacción. Intenta enviar un monto menor.</string>
     <string name="triple_dots">…</string>
     <string name="seed_recovery_reveal">Mostrar frase de recuperación</string>
     <string name="general_masked_seed_word">•••••</string>
@@ -89,6 +96,18 @@
     <!-- ===== account_list ===== -->
     <string name="hwWallet_drawer_title">Billeteras y Dispositivos</string>
     <string name="hwWallet_connect">Conectar Billetera de Hardware</string>
+    <string name="hwWallet_section_zodl">Billetera Zodl</string>
+    <string name="hwWallet_section_keystone">Billetera Keystone</string>
+    <string name="hwWallet_section_keystone_plural">Billeteras Keystone</string>
+    <string name="hwWallet_section_ledger">Billetera Ledger</string>
+    <string name="hwWallet_section_ledger_plural">Billeteras Ledger</string>
+    <string name="hwWallet_walletOptions_contentDescription">Opciones de %1$s</string>
+    <string name="hwWallet_promo_title">Billetera de hardware Keystone</string>
+    <string name="hwWallet_promo_message">Obtén un 5%% de descuento en una billetera de hardware aislada. Código promocional “Zodl”.</string>
+    <string name="hwWallet_options_title">Opciones de billetera</string>
+    <string name="hwWallet_options_disconnect_title">Desconectar billetera de hardware</string>
+    <string name="hwWallet_options_disconnect_keystone">Desvincula tu dispositivo Keystone.</string>
+    <string name="hwWallet_options_disconnect_ledger">Desvincula tu dispositivo Ledger.</string>
 
     <!-- ===== add_contact ===== -->
     <string name="addressBook_addNewContact">Agregar nuevo contacto</string>
@@ -116,7 +135,6 @@
     <string name="settings_deleteZashi">Restablecer Zodl</string>
     <string name="taxExport_taxFile">Exportar archivo fiscal</string>
     <string name="resyncWallet_title">Resincronizar Billetera</string>
-    <string name="disconnectHWWallet_cta">Desconectar Hardware</string>
     <string name="disconnect_hardware_wallet_biometric_message">Confirma para desconectar tu hardware wallet</string>
     <string name="deleteKeystoneTitle">Desconectar Keystone</string>
     <string name="deleteKeystoneDesc">Desconectar tu hardware wallet eliminará permanentemente algunos datos locales que no pueden recuperarse de la blockchain.</string>
@@ -129,6 +147,7 @@
     <string name="connectedHWInfo">Si desconectas ahora, tu Keystone dejará de estar vinculado con tu billetera Zodl.</string>
     <string name="connectedHWInfo_ledger">Si desconectas ahora, tu Ledger dejará de estar vinculado con tu billetera Zodl.</string>
     <string name="disconnectHWWallet_title">Desconectar</string>
+    <string name="disconnectHWWallet_button">Desconectar</string>
     <string name="disconnectHWWallet_sheetDesc">Desconectar el hardware wallet no se puede deshacer.</string>
     <string name="disconnectHWWallet_failureTitle">Error al Desconectar</string>
     <string name="disconnect_hardware_wallet_error_message">No se pudo finalizar la desconexión del hardware wallet. Por favor, inténtalo de nuevo o informa del problema.</string>
@@ -144,6 +163,7 @@
     <string name="authentication_use_case_export_data">Función de Exportar Datos Privados</string>
     <string name="authentication_use_case_seed_recovery">Función de Recuperación de Frase Semilla</string>
     <string name="authentication_use_case_send_funds">Función de Enviar Fondos</string>
+    <string name="authentication_use_case_move_funds">Función de Mover Fondos</string>
     <string name="authentication_use_case_vote_submission">Envío de voto</string>
     <string name="authentication_use_case_adress_book">Función de Libreta de Direcciones</string>
     <string name="authentication_use_case_tax_export">Exportación de Impuestos</string>
@@ -176,7 +196,6 @@
     <string name="balance_breakdown_pool_sapling">Sapling</string>
     <string name="balance_breakdown_pool_transparent">Transparente</string>
     <string name="balance_breakdown_pool_ironwood">Ironwood</string>
-    <string name="balance_breakdown_got_it">Entendido</string>
 
     <!-- ===== choose_server ===== -->
     <string name="serverSetup_title">Servidor</string>
@@ -202,7 +221,28 @@
     <string name="serverSetup_performingTest">Realizando prueba de servidor…</string>
     <string name="serverSetup_couldTakeTime">Esto puede tardar un momento…</string>
     <string name="serverSetup_connectionMode">Modo de conexión</string>
-    <string name="serverSetup_automatic">Automático</string>
+    <string name="serverSetup_private">Privado</string>
+    <string name="serverSetup_privateSubtitle">Servidores de ZODL</string>
+    <string name="serverSetup_public">Público</string>
+    <string name="serverSetup_unavailable">No disponible</string>
+    <string name="serverSetup_notPrivate">No privado</string>
+    <string name="serverSetup_privateInfo">Más información sobre la conexión privada</string>
+    <string name="ohttpInfo_title">Conexión privada</string>
+    <string name="ohttpInfo_body">Zodl envía sus solicitudes a los servidores de la billetera a través de un relé privado mediante Oblivious HTTP (OHTTP), en lugar de conectarse directamente a ellos.</string>
+    <string name="ohttpInfo_item1Title">Tu IP sigue siendo tuya</string>
+    <string name="ohttpInfo_item1Body">Los servidores de la billetera que responden a las solicitudes de Zodl no pueden ver de dónde provienen. Esto no incluye las páginas e imágenes de Flexa, los servidores personalizados ni los enlaces que abras.</string>
+    <string name="ohttpInfo_item2Title">Tus solicitudes permanecen selladas</string>
+    <string name="ohttpInfo_item2Body">El relé intermedio las transmite sin leerlas.</string>
+    <string name="ohttpInfo_item3Title">Siempre se te pregunta primero</string>
+    <string name="ohttpInfo_item3Body">Si el relé privado deja de funcionar, Zodl no cambiará a servidores públicos sin tu consentimiento.</string>
+    <string name="ohttpInfo_gotIt">Entendido</string>
+    <string name="ohttpOptIn_widgetTitle">Conexión privada disponible</string>
+    <string name="ohttpOptIn_widgetSubtitle">Oculta tu dirección IP</string>
+    <string name="ohttpOptIn_widgetView">Ver</string>
+    <string name="ohttpOptIn_title">Oculta tu dirección IP</string>
+    <string name="ohttpOptIn_body">Zodl puede enviar sus solicitudes a través de un relé privado mediante Oblivious HTTP (OHTTP) en lugar de conectarse directamente a los servidores.</string>
+    <string name="ohttpOptIn_notNow">Ahora no</string>
+    <string name="ohttpOptIn_turnOn">Activar la conexión privada</string>
     <string name="serverSetup_manual">Manual</string>
     <string name="serverSetup_fastestServers">Servidores más rápidos</string>
     <string name="serverSetup_otherServers">Otros servidores</string>
@@ -210,8 +250,19 @@
     <string name="serverSetup_refresh">Actualizar</string>
     <string name="serverSetup_active">Activo</string>
     <string name="serverSetup_testing">Probando</string>
-    <string name="serverSetup_default">Predeterminado</string>
+    <string name="serverSetup_clearnetNotPrivate">Clearnet · no privado</string>
+    <string name="serverSetup_customNotPrivate">Personalizado · no privado</string>
+    <string name="serverSetup_ohttpTestRelayNotPrivate">OHTTP · relay de prueba, no privado</string>
+    <string name="coinVote_pollsList_customServerNotPrivate">Servidor personalizado · no privado</string>
+    <string name="choose_server_ohttp_gateway_mainnet">Servidor privado de Zodl</string>
+    <string name="choose_server_ohttp_gateway_testnet">Servidor privado de Zodl (OHTTP, Testnet)</string>
     <string name="choose_server_multi_server_info">Podemos usar varios servidores para optimizar el rendimiento. Para reducir la exposición de metadatos, selecciona el modo de conexión Manual para elegir un único servidor de tu preferencia y asegúrate de que Tor esté habilitado en Configuración Avanzada.</string>
+    <string name="ohttpUnavailableSheet_title">Conexión privada no disponible</string>
+    <string name="ohttpUnavailableSheet_body">Zodl no puede conectar con su relé privado en este momento. Puedes seguir esperando o cambiar a servidores públicos, que pueden ver tu dirección IP a menos que actives Tor abajo o uses una VPN. Zodl te devolverá automáticamente a la conexión privada cuando el relé vuelva a estar disponible. Los swaps y los precios de las divisas se quedan en pausa hasta que vuelva la conexión privada.</string>
+    <string name="ohttpUnavailableSheet_torTitle">Activar la protección Tor</string>
+    <string name="ohttpUnavailableSheet_torBody">Oculta tu dirección IP enviando el tráfico a través de la red Tor.</string>
+    <string name="ohttpUnavailableSheet_keepWaiting">Seguir esperando</string>
+    <string name="ohttpUnavailableSheet_switchToPublic">Cambiar a servidores públicos</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Escanea el código QR de tu dispositivo para conectarte.</string>
@@ -280,6 +331,7 @@
 
     <!-- ===== error ===== -->
     <string name="error_general_title">Ocurrió un error</string>
+    <string name="error_syncRequired_message">Tu wallet aún se está sincronizando. Por favor, espera a que la sincronización termine e intenta de nuevo.</string>
     <string name="error_general_message">Causa desconocida. Por favor, contacta a nuestro equipo de soporte si el problema persiste.\n\n%s</string>
     <string name="smartBanner_help_syncError_title">Error de sincronización</string>
     <string name="shieldFunds_error_title">Error de protección</string>
@@ -295,7 +347,7 @@
     <!-- ===== exchange_rate ===== -->
     <string name="currencyConversion_ipTitle">Protección de dirección IP</string>
     <string name="currencyConversion_ipDesc">La función de conversión de moneda de Zodl no compromete tu dirección IP.</string>
-    <string name="exchange_rate_info_subtitle_1_no_cmc">Las tasas de cambio son obtenidas a travez de Tor para proteger tu dirección IP. Verifica si el uso de Tor esta permitido en tu region.</string>
+    <string name="exchange_rate_info_subtitle_1_no_cmc">Las tasas de cambio son obtenidas de forma privada vía OHTTP para proteger tu dirección IP.</string>
     <string name="currencyConversion_refresh">Actualización de tasa</string>
     <string name="currencyConversion_refreshDesc">La tasa se actualiza automáticamente y también se puede actualizar manualmente.</string>
     <string name="tooltip_exchangeRate_title">Tasa de cambio no disponible</string>
@@ -353,6 +405,9 @@
     <string name="smartBanner_content_backup_info">Evita la posible pérdida de fondos</string>
     <string name="smartBanner_content_backup_button">Iniciar</string>
     <string name="smartBanner_content_disconnected_info">Revisa tu conexión y recarga Zodl</string>
+    <!-- MOB-3042: needs translation review -->
+    <string name="smartBanner_content_serverUnreachable_title">No se puede conectar con el servidor</string>
+    <string name="smartBanner_content_serverUnreachable_info">Reconectando…</string>
     <string name="home_message_transparent_balance_subtitle">%1$s %2$s</string>
     <string name="smartBanner_content_shield_title">Saldo No Protegido</string>
     <string name="smartBanner_content_currencyConversion_info">Activa para mostrar valores fiat</string>
@@ -365,6 +420,7 @@
     <string name="smartBannerContentResyncing">Resincronizando</string>
     <string name="home_message_resyncing_subtitle">Mantén Zodl abierto en la pantalla activa del teléfono</string>
     <string name="home_message_syncing_title">Sincronizando • %1$.1f%% Completado</string>
+    <string name="home_message_syncing_title_plain">Sincronizando</string>
     <string name="smartBanner_content_sync_info">Tu wallet se está actualizando</string>
     <string name="smartBanner_content_syncingError_title">Error al sincronizar</string>
     <string name="smartBanner_content_syncingError_info">Intentando resolver</string>
@@ -384,7 +440,11 @@
     <string name="smartBanner_help_shield_info1">Para proteger la privacidad del usuario, Zodl no permite gastar %s transparentes. Toca el botón "Proteger" abajo para hacer que tus fondos transparentes sean utilizables y tu balance total en Zodl sea privado.</string>
     <string name="smartBanner_help_shield_info2">Esto creará una transacción de protección dentro de la wallet, consolidando tus fondos transparentes y protegidos. (Comisión típica: %1$s %2$s)</string>
     <string name="smartBanner_content_disconnected_title">Wallet Desconectada</string>
-    <string name="smartBanner_help_diconnected_info">Parece que estás sin conexión. Restaura tu conexión a internet para usar la wallet Zodl.</string>
+    <!-- MOB-3042: needs translation review -->
+    <string name="smartBanner_help_diconnected_info">Tu teléfono no está conectado a internet. Tu billetera retomará la sincronización cuando vuelvas a estar en línea.</string>
+    <string name="smartBanner_help_serverUnreachable_info">Tu billetera sigue intentando reconectarse y retomará la sincronización cuando el servidor responda. Si esto continúa, revisa tu conexión a internet o cambia a otro servidor.</string>
+    <string name="smartBanner_help_serverUnreachable_tor">Tor no se está conectando de forma estable en este momento. Desactivarlo puede solucionarlo.</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Desactivar Tor</string>
     <string name="smartBanner_help_restore_title">Restauración de Wallet en Progreso</string>
     <string name="smartBanner_help_restore_info">Zodl está escaneando la blockchain para recuperar tus transacciones. Restaurar wallets antiguas puede tardar horas. Sigue estos pasos para evitar interrupciones:</string>
     <string name="home_info_restoring_bullet_1">Mantén la app de Zodl abierta en la pantalla activa del teléfono.</string>
@@ -411,6 +471,8 @@
     <string name="balances_infoPending">Pendiente de recibir el cambio de una transacción previa.</string>
     <string name="balances_infoSyncing">Zodl está escaneando la blockchain para asegurar que tus balances se muestren correctamente.</string>
     <string name="balances_infoShielding">Protege tu %1$s transparente para hacerlo utilizable y privado. Esto creará una transacción de protección dentro de la wallet, consolidando tus fondos transparentes y protegidos. (Comisión típica: %2$s %3$s)</string>
+    <!-- MOB-3042: needs translation review -->
+    <string name="balances_shieldAfterSync">Podrás proteger cuando tu billetera termine de sincronizarse.</string>
     <string name="balances_spendableBalance">Protegido (Disponible)</string>
     <string name="balances_pending">Pendiente</string>
     <string name="crosspay_pay">Pagar</string>
@@ -429,6 +491,7 @@
     <string name="integrations_disabled_info">Durante el proceso de restauración no es posible usar integraciones de pago.</string>
     <string name="settings_flexa">Pagar con Flexa</string>
     <string name="settings_flexaDesc">Gasta ZEC en miles de establecimientos comerciales.</string>
+    <string name="settings_flexaIpDesc">Flexa puede ver tu dirección IP al mostrar comercios y sus páginas. Zodl no la ve.</string>
     <string name="integrations_flexa_biometric_message">Autentícate para pagar con Flexa</string>
     <string name="integrations_disabled_info_flexa">Cambia de Keystone a Zodl para usar Flexa.</string>
     <string name="integrations_dialog_more_options">Más opciones</string>
@@ -463,8 +526,8 @@
 
     <!-- ===== pay ===== -->
     <string name="crosspay_help_payWith">CrossPay con</string>
-    <string name="pay_info_subtitle">Haz pagos entre cadenas en cualquier moneda o token compatible con NEAR.\n\nSi el deslizamiento o las condiciones de la red resultan en que tu destinatario reciba menos de la cantidad prometida, tu pago será reembolsado menos las comisiones de red.\n\nLos reembolsos solo se aplican a pagos de $300 o más. Los pagos de menos de $300 no son elegibles para reembolso. Verifica todos los detalles antes de continuar.</string>
-    <string name="swapAndPay_slippageWarn">Cualquier parte no utilizada de la comisión por deslizamiento será reembolsada si el intercambio se ejecuta con un deslizamiento menor al esperado.</string>
+    <string name="pay_info_subtitle">Haz pagos entre cadenas en cualquier moneda o token compatible con NEAR.\n\nSi los cambios de precio o las condiciones de la red resultan en que tu destinatario reciba menos de la cantidad prometida, tu pago será reembolsado menos las comisiones de red.\n\nLos reembolsos solo se aplican a pagos de $300 o más. Los pagos de menos de $300 no son elegibles para reembolso. Verifica todos los detalles antes de continuar.</string>
+    <string name="swapAndPay_slippageWarn">Cualquier parte no utilizada de tu tolerancia de precio se reembolsa si el precio cambia menos de lo esperado.</string>
 
     <!-- ===== payment_request ===== -->
     <string name="send_requestPayment_title">Solicitud de Pago</string>
@@ -625,6 +688,7 @@
     <string name="scan_invalidQR">Este código QR no contiene una dirección Zcash válida.</string>
     <string name="scan_invalidImage">Esta imagen no contiene una dirección Zcash válida.</string>
     <string name="scan_severalCodesFound">Esta imagen contiene varias direcciones Zcash válidas.</string>
+    <string name="scan_multiRecipientRequest">Las solicitudes de pago con varios destinatarios no son compatibles.</string>
     <string name="scan_torch_content_description">Alternar linterna de la cámara</string>
     <string name="scan_pasteLink">Pegar enlace</string>
     <string name="gallery_content_description">Galería</string>
@@ -681,6 +745,12 @@
     <string name="send_amount">Monto</string>
     <string name="send_amount_hint"><xliff:g id="currency" example="ZEC">%1$s</xliff:g></string>
     <string name="send_error_invalidAmount">Monto no válido</string>
+    <string name="send_error_ledgerZeroAmount">Tu Ledger no puede enviar 0 ZEC. Ingresa un monto mayor que 0.</string>
+    <string name="send_error_ledgerTexAddress">Tu Ledger no puede enviar a direcciones TEX.</string>
+    <string name="send_error_keystoneTexAddress">Tu Keystone no puede enviar a direcciones TEX.</string>
+    <string name="send_error_ledgerPqAddress">Tu Ledger no puede enviar a direcciones transparentes PQ.</string>
+    <string name="send_error_keystonePqAddress">Tu Keystone no puede enviar a direcciones transparentes PQ.</string>
+    <string name="send_error_pqMinimumAmount">Envía al menos %1$s a una dirección transparente PQ.</string>
     <string name="send_memoPlaceholder">Escribe un mensaje cifrado aquí…</string>
     <string name="send_memo_bytes_counter">
         <xliff:g id="typed_bytes" example="12">%1$s</xliff:g>/<xliff:g id="max_bytes" example="512">%2$s</xliff:g>
@@ -699,6 +769,17 @@
     <string name="send_orchardWarning_message">Recomendamos migrar tus fondos primero para evitar filtrar el monto de la transacción en la cadena.</string>
     <string name="send_orchardWarning_continue">Continuar de todos modos</string>
     <string name="send_orchardWarning_cancel">Cancelar</string>
+    <string name="pqSpend_warning_title_send">Este envío usa fondos transparentes PQ</string>
+    <string name="pqSpend_warning_title_payment">Este pago usa fondos transparentes PQ</string>
+    <string name="pqSpend_warning_title_swap">Este swap usa fondos transparentes PQ</string>
+    <string name="pqSpend_warning_message_send">Tu saldo protegido no es suficiente, así que este envío usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_message_send_part">Tu saldo protegido no es suficiente, así que parte de este envío usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_message_payment">Tu saldo protegido no es suficiente, así que este pago usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_message_payment_part">Tu saldo protegido no es suficiente, así que parte de este pago usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_message_swap">Tu saldo protegido no es suficiente, así que este swap usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_message_swap_part">Tu saldo protegido no es suficiente, así que parte de este swap usa tus fondos transparentes PQ. El monto y tu dirección transparente PQ serán públicos en la cadena de bloques.</string>
+    <string name="pqSpend_warning_continue">Continuar de todos modos</string>
+    <string name="pqSpend_warning_cancel">Cancelar</string>
     <string name="send_amountSummary">Monto Total</string>
     <string name="accounts_sendingFrom">Enviar desde</string>
     <string name="send_message">Mensaje</string>
@@ -787,18 +868,21 @@
     <string name="sign_keystone_transaction_bottom_sheet_subtitle">Rechazar la firma cancelará la transacción y tendrás que empezar de nuevo si deseas continuar. Esta acción no se puede deshacer.</string>
     <string name="keystoneTransactionReject_goBack">Volver</string>
     <string name="keystoneTransactionReject_rejectSig">Rechazar firma</string>
+    <string name="keystone_unsupported_title">Todavía no disponible</string>
+    <string name="keystone_unsupported_message">Esta acción todavía no está disponible para Keystone.</string>
 
     <!-- ===== swap ===== -->
-    <string name="swap_info_message">Haz swap entre %1$s y cualquier moneda o token compatible con NEAR.\n\nSi haces swap HACIA %2$s, enviarás fondos desde una wallet de terceros y deberás proporcionar una dirección donde se puedan reembolsar los fondos.\n\nLos reembolsos solo se aplican a swaps de $300 o más. Los swaps de menos de $300 no son elegibles para reembolso si se envía el activo incorrecto o se envía por la red incorrecta.\n\nSi haces swap DESDE %3$s, debes proporcionar una dirección válida para el activo al que haces swap.</string>
+    <string name="swap_info_message">Haz swap de ZEC con cualquier activo compatible con NEAR y Maya.\n\nAl hacer swap a ZEC, envías fondos desde una wallet de terceros y proporcionas una dirección para reembolsos.\n\nCon NEAR, los reembolsos solo se aplican a swaps de $300 o más. Los swaps de menos de $300 no son elegibles para reembolso si se envía el activo incorrecto o en la red incorrecta.\n\nAl hacer swap desde ZEC, ingresa una dirección válida para el activo al que haces swap.</string>
+    <string name="swap_info_message_near">Haz swap entre %1$s y cualquier moneda o token compatible con NEAR.\n\nSi haces swap HACIA %2$s, enviarás fondos desde una wallet de terceros y deberás proporcionar una dirección donde se puedan reembolsar los fondos.\n\nLos reembolsos solo se aplican a swaps de $300 o más. Los swaps de menos de $300 no son elegibles para reembolso si se envía el activo incorrecto o se envía por la red incorrecta.\n\nSi haces swap DESDE %3$s, debes proporcionar una dirección válida para el activo al que haces swap.</string>
     <string name="swap_info_learn_more">Más información</string>
     <string name="swapAndPay_help_swapWith">Swap con</string>
     <string name="swap_select_token">Seleccionar token</string>
     <string name="swapAndPay_search">Buscar por nombre o ticker…</string>
-    <string name="swapAndPay_slippage">Slippage</string>
-    <string name="swapAndPay_slippageDesc">Esta configuración determina la diferencia máxima permitida entre el precio esperado de un swap y el precio real que pagas, lo cual está fuera del control de Zodl.</string>
-    <string name="swap_slippage_max_threshold">Por favor, ingresa un slippage máximo de 30%%.</string>
+    <string name="swapAndPay_slippage">Tolerancia de precio</string>
+    <string name="swapAndPay_slippageDesc">La tolerancia de precio es lo máximo que puede cambiar el precio entre tu cotización y tu swap. Los cambios de precio están fuera del control de Zodl.</string>
+    <string name="swap_slippage_max_threshold">Por favor ingresa una tolerancia de precio máxima de 30%%.</string>
     <string name="swap_slippage_info">Podrías recibir hasta %s menos de lo cotizado.</string>
-    <string name="swap_slippage_low_warning">El slippage %1$s aumenta la probabilidad de que tu swap no se complete y sea reembolsado. Considera usar %2$s, especialmente para montos mayores.</string>
+    <string name="swap_slippage_low_warning">Una tolerancia de precio %1$s aumenta la probabilidad de que tu swap no se complete y sea reembolsado. Considera usar %2$s, especialmente para montos mayores.</string>
     <string name="swap_slippage_low_warning_1">menor al %s%%</string>
     <string name="swap_slippage_low_warning_2">%s%% o más</string>
     <string name="pay_slippage_info">Podrías pagar hasta %s más, además de las comisiones de transacción.</string>
@@ -809,7 +893,7 @@
     <string name="swapAndPay_to">A</string>
     <string name="swapAndPay_rate">Tasa</string>
     <string name="swap_zec_exchange_rate">1 %1$s = %2$s</string>
-    <string name="swapAndPay_slippageTolerance">Tolerancia de slippage</string>
+    <string name="swapAndPay_slippageTolerance">Tolerancia de precio</string>
     <string name="swapAndPay_canceltitle">¿Estás seguro?</string>
     <string name="swapAndPay_cancelMsg">Si sales de esta pantalla, toda la información ingresada se perderá.</string>
     <string name="swapAndPay_cancelSwap">Cancelar swap</string>
@@ -818,20 +902,29 @@
     <string name="swap_quote_error_too_low_try_higher">El monto es muy bajo para el puente, intenta con un monto mayor.</string>
     <string name="swap_error_giftCardLink">Los enlaces de tarjetas de regalo no se pueden usar como direcciones de intercambio. Usa Canjear tarjeta de regalo.</string>
     <string name="contact_error_giftCardLink">Los enlaces de tarjetas de regalo no se pueden guardar como contactos. Usa Canjear tarjeta de regalo.</string>
-    <string name="swap_quoteUnavailable">Intentamos, pero no pudimos obtener una cotización para un pago con tus parámetros. Puedes ajustar el slippage o intentarlo más tarde.</string>
-    <string name="swap_quoteUnavailableSwap">Intentamos, pero no pudimos obtener una cotización para un swap con tus parámetros. Puedes ajustar el slippage o intentarlo más tarde.</string>
+    <string name="swap_quoteUnavailable">Intentamos, pero no pudimos obtener una cotización para un pago con tus parámetros. Puedes ajustar la tolerancia de precio o intentar más tarde.</string>
+    <string name="swap_quoteUnavailableSwap">Intentamos, pero no pudimos obtener una cotización para un swap con tus parámetros. Puedes ajustar la tolerancia de precio o intentar más tarde.</string>
     <string name="swapAndPay_quoteUnavailable">Cotización no disponible</string>
+    <!-- MOB-2984: needs translation review -->
+    <string name="swap_error_ledgerMemoNoteDeposit">La única cotización para este swap es de un proveedor que tu Ledger no puede firmar de forma segura. Prueba con otro monto u otro activo, o inténtalo más tarde.</string>
     <string name="swapAndPay_cancelPayment">Cancelar pago</string>
     <string name="swapAndPay_editPayment">Editar pago</string>
     <string name="swapAndPay_editSwap">Editar swap</string>
-    <string name="swapAndPay_swapNow">Hacer swap ahora</string>
+    <string name="swapAndPay_swapNow">Swap</string>
+    <string name="swapAndPay_breakdown">Desglose</string>
+    <string name="swapAndPay_comparison">Comparación</string>
+    <string name="swapAndPay_provider">Proveedor</string>
+    <string name="swapAndPay_youGet">Recibes</string>
+    <string name="swapAndPay_providerNear">Near Intents</string>
+    <string name="swapAndPay_providerMaya">Maya DEX</string>
+    <string name="swapAndPay_providerFlashnet">Flashnet</string>
     <string name="swapToZec_review">Revisar cotización</string>
     <string name="swapAndPay_swapFrom">Swap de</string>
     <string name="swapAndPay_swapTo">Swap a</string>
     <string name="swapAndPay_totalFees">Comisiones totales</string>
-    <string name="swapAndPay_maxSlippage">Slippage máximo %s</string>
+    <string name="swapAndPay_maxSlippage">Tolerancia de precio %s</string>
     <string name="swapAndPay_totalAmount">Monto total</string>
-    <string name="swapAndPay_swapQuoteSlippageWarn">Podrías recibir hasta %s menos según el deslizamiento %s que configuraste.</string>
+    <string name="swapAndPay_swapQuoteSlippageWarn">Podrías recibir hasta %s menos según tu tolerancia de precio de %s.</string>
     <string name="swapAndPay_getQuote">Obtener cotización</string>
     <string name="swapAndPay_custom">Otro</string>
     <string name="swapAndPay_payNow">Pagar ahora</string>
@@ -874,8 +967,8 @@
 
     <!-- ===== tex_unsupported ===== -->
     <string name="texKeystone_title">Tipo de dirección no compatible</string>
-    <string name="texKeystone_warn1">Actualmente, Keystone no es compatible con transferencias a direcciones Binance TEX.</string>
-    <string name="texLedger_warn1">Actualmente, Ledger no es compatible con transferencias a direcciones Binance TEX.</string>
+    <string name="texKeystone_warn1">Actualmente, Keystone no es compatible con transferencias a direcciones TEX.</string>
+    <string name="texLedger_warn1">Actualmente, Ledger no es compatible con transferencias a direcciones TEX.</string>
     <string name="texKeystone_warn2">Por favor, utiliza los pasos a continuación para completar tu transacción.</string>
     <string name="texKeystone_workaround">Pasos alternativos</string>
     <string name="tex_unsupported_step_1_badge">Paso 1</string>
@@ -919,6 +1012,8 @@
     <string name="transaction_migrated">Migrado</string>
     <string name="transaction_migrating">Migrando</string>
     <string name="transaction_migrationFailed">Error al migrar</string>
+    <string name="transaction_movedToPq">Movido a Transparente PQ</string>
+    <string name="transaction_movingToPqFailed">Movimiento a Transparente PQ fallido</string>
     <string name="transaction_received">Recibido</string>
     <string name="transaction_receiving">Recibiendo</string>
     <string name="transaction_failedReceive">Error al recibir</string>
@@ -930,8 +1025,8 @@
     <string name="annotation_title">Nota</string>
     <string name="swapAndPay_refundedAmount">Monto reembolsado</string>
     <string name="swapAndPay_recipient">Destinatario</string>
-    <string name="swapAndPay_executedSlippage">Slippage realizado</string>
-    <string name="swapAndPay_maxSlippageTitle">Slippage máximo</string>
+    <string name="swapAndPay_executedSlippage">Diferencia de precio real</string>
+    <string name="swapAndPay_maxSlippageTitle">Tolerancia de precio</string>
     <string name="transactionHistory_timestamp">Marca de tiempo</string>
     <string name="swapAndPay_refundInfo">Tu depósito fue detectado pero el swap no pudo completarse. Tus fondos han sido devueltos, descontando las comisiones de transacción. Si aún no los recibiste, contacta al equipo de soporte de Zodl.</string>
     <string name="swapAndPay_refundTitle">Fondos devueltos</string>
@@ -939,12 +1034,15 @@
     <string name="swapAndPay_failedMsg">Este swap no pudo completarse. Si depositaste fondos y no recibiste tu swap, contacta a soporte para que podamos resolverlo.</string>
     <string name="swapAndPay_failedTitle">Swap fallido</string>
     <string name="swapAndPay_expiredMsg">Este swap venció tras su ventana de validez de 24 horas. Si no enviaste fondos, no es necesario hacer nada. Si enviaste fondos, contacta a soporte para que podamos ayudarte.</string>
+    <string name="swapAndPay_expiredMsg_unseenDeposit">No vimos este depósito antes de que venciera la cotización. Si enviaste fondos, contacta a soporte.</string>
     <string name="swapAndPay_expiredTitle">Swap expirado</string>
     <string name="reportSwap_report">Reportar problema</string>
     <string name="reportSwap_title">Reportar problema con swap</string>
     <string name="reportSwap_msg">Al tocar el botón de abajo, se enviarán detalles de este swap (como la dirección de depósito y el activo destino) al equipo de soporte de Zodl para que puedan ayudarte a resolver tu problema. La información de la transacción se incluye automáticamente.</string>
     <string name="transaction_detail_support_email_subject">Problema con transacción de swap</string>
     <string name="transaction_detail_support_email_body">Por favor describe tu problema aquí:\n\n\n\nDetalles del swap:\nDirección de depósito: %1$s\nActivo de origen: %2$s\nActivo destino: %3$s</string>
+    <string name="transaction_detail_support_email_body_sharedDeposit">Por favor describe tu problema aquí:\n\n\n\nDetalles del swap:\nProveedor del swap: %1$s\nID de la transacción de depósito: %2$s\nID del swap: %3$s\nActivo de origen: %4$s\nActivo destino: %5$s</string>
+    <string name="transaction_detail_support_email_unknown">desconocido</string>
     <string name="swap_mismatch_title">Los detalles del swap no coincidieron</string>
     <string name="swap_mismatch_msg_1">Recibimos una cotización del proveedor de swap, pero no coincidió con algunos de los detalles que proporcionaste. Hacemos esta comprobación para asegurarnos de que tu swap sea el que esperas.</string>
     <string name="swap_mismatch_msg_2">Te agradeceríamos que nos lo reportaras para que podamos investigarlo con el proveedor de swap.</string>
@@ -960,13 +1058,15 @@
     <string name="swap_mismatch_type_originAsset">Activo de origen</string>
     <string name="swap_mismatch_type_destinationAsset">Activo destino</string>
     <string name="swap_mismatch_type_swapType">Tipo de swap</string>
-    <string name="swap_mismatch_type_slippageTolerance">Tolerancia de slippage</string>
+    <string name="swap_mismatch_type_slippageTolerance">Tolerancia de precio</string>
     <string name="swap_mismatch_type_inputAmount">Monto de entrada</string>
     <string name="swap_mismatch_type_outputAmount">Monto de salida</string>
     <string name="swap_mismatch_type_requestedAmount">Monto solicitado</string>
-    <string name="swap_mismatch_type_slippageExceeded">Slippage excedido</string>
+    <string name="swap_mismatch_type_slippageExceeded">Tolerancia de precio excedida</string>
     <string name="swap_mismatch_type_nonPositiveAmount">Monto no positivo</string>
     <string name="swap_mismatch_provider_near">NEAR</string>
+    <string name="swap_mismatch_provider_maya">Maya</string>
+    <string name="swap_mismatch_provider_flashnet">Flashnet</string>
     <string name="swap_mismatch_quoteId_unknown">desconocido</string>
     <string name="swap_mismatch_swapType_format">%1$s - %2$s &gt; %3$s</string>
     <string name="swap_mismatch_asset_format">%1$s (%2$s)</string>
@@ -1018,6 +1118,7 @@
     <string name="transaction_history_noteSplitting">Dividiendo saldo…</string>
     <string name="transaction_history_noteSplitFailed">Error al dividir</string>
     <string name="transaction_history_migrating">Migrando…</string>
+    <string name="transaction_history_movingToPq">Moviendo a Transparente PQ</string>
     <string name="transaction_history_receiving">Recibiendo…</string>
     <string name="transaction_history_receiving_failed">Error al recibir</string>
     <string name="transaction_history_shielding">Protegiendo…</string>
@@ -1049,7 +1150,7 @@
 
     <!-- ===== update_contact ===== -->
     <string name="update_contact_title">Contacto</string>
-    <string name="deleteWallet_sheet_title">Are you sure?</string>
+    <string name="deleteWallet_sheet_title">¿Estás seguro?</string>
     <string name="addressBook_alert_message">You are about to delete this contact. This cannot be undone.</string>
 
     <!-- ===== warning ===== -->
@@ -1293,4 +1394,126 @@
     <string name="migrationHome_residueSubtitle">Toca para decidir qué hacer con él</string>
     <string name="coinVote_confirmSubmission_detailExcludedWeight">Excluido de esta votación</string>
 
+    <string name="migrationSetup_automaticPausedSubtitle">Disponible después de la actualización de la red, alrededor del %1$s</string>
+    <string name="migrationSetup_automaticPausedSubtitleNoDate">Disponible después de la actualización de la red</string>
+    <string name="migrationUpgradePaused_title">La migración está en pausa</string>
+    <string name="migrationUpgradePaused_message">Una migración programada no puede iniciarse antes de la actualización de la red. Inténtalo de nuevo después.</string>
+    <string name="migrationTipUnavailable_title">Zodl sigue sincronizando</string>
+    <string name="migrationTipUnavailable_message">Zodl debe terminar de sincronizar antes de planificar una migración. Inténtalo de nuevo en un momento.</string>
+    <string name="migrationHome_upgradeStoppedTitle">Migración detenida</string>
+    <string name="migrationHome_upgradeStoppedSubtitle">La actualización de la red de Zcash detuvo tu migración antes de que terminara. Las transferencias confirmadas no se ven afectadas. Los fondos de las transferencias sin confirmar pueden seguir sin estar disponibles hasta que esas transacciones caduquen y tu billetera se sincronice. Toca para migrar lo que queda.</string>
+    <string name="colorPicker_title">Colores</string>
+    <string name="colorPicker_grid">Cuadrícula</string>
+    <string name="colorPicker_spectrum">Espectro</string>
+    <string name="colorPicker_sliders">Controles</string>
+    <string name="colorPicker_red">Rojo</string>
+    <string name="colorPicker_green">Verde</string>
+    <string name="colorPicker_blue">Azul</string>
+    <string name="colorPicker_hex">Color hex #</string>
+    <string name="colorPicker_done">Listo</string>
+    <string name="colorPicker_edit">Cambiar color</string>
+    <string name="colorPicker_gridDescription">Cuadrícula de colores</string>
+    <string name="colorPicker_spectrumDescription">Espectro de colores</string>
+    <string name="colorPicker_selectedHex">Color seleccionado #%1$s</string>
+    <string name="editAccount_title">Editar cuenta</string>
+    <string name="accountName_heading">Personalizar cuenta</string>
+    <string name="accountName_message">Elige un nombre para distinguirla de tus otras cuentas.</string>
+    <string name="accountName_label">Nombre de la cuenta</string>
+    <string name="accountName_placeholder">Ingresa...</string>
+    <string name="accountName_counter">%1$d/%2$d</string>
+    <string name="accountName_duplicate">Ya existe una cuenta con este nombre</string>
+    <string name="editAccount_save">Guardar cambios</string>
+
+    <!-- Post Quantum (PQ transparent) migration -->
+    <string name="home_message_pqMigration_button">Ver</string>
+    <string name="home_message_pqMigration_subtitle">Un nuevo hogar para los fondos transparentes.</string>
+    <string name="home_message_pqMigration_title">Nuevas direcciones poscuánticas</string>
+    <string name="integrations_quantumSafe">Poscuántica</string>
+    <string name="integrations_quantumSafeSubtitle">Mueve fondos a tu dirección transparente poscuántica (PQ).</string>
+    <string name="pqMigration_addressInfo_body">Una dirección transparente en tu billetera, creada para la era cuántica.</string>
+    <string name="pqMigration_addressInfo_title">Dirección Transparente Poscuántica (PQ) de Zcash</string>
+    <string name="pqMigration_addressInfo_point1_text">Usa la criptografía más reciente, diseñada pensando en las futuras computadoras cuánticas.</string>
+    <string name="pqMigration_addressInfo_point1_title">Creada para la era cuántica</string>
+    <string name="pqMigration_addressInfo_point2_text">Cualquiera puede ver el saldo y los pagos aquí. Para mayor privacidad, usa tu dirección protegida.</string>
+    <string name="pqMigration_addressInfo_point2_title">Pública en la cadena de bloques</string>
+    <string name="pqMigration_addressInfo_point3_text">No necesitas protegerlos. Es una excepción temporal hasta que llegue el pool protegido poscuántico.</string>
+    <string name="pqMigration_addressInfo_point3_title">Se pueden gastar directamente</string>
+    <string name="pqMigration_addressInfo_point4_text">Muchos exchanges y billeteras aún no pueden enviar a esta dirección.</string>
+    <string name="pqMigration_addressInfo_point4_title">Compatibilidad limitada</string>
+    <string name="pqMigration_announcement_body">Tu billetera ahora tiene una nueva dirección transparente, diseñada pensando en las futuras computadoras cuánticas.</string>
+    <string name="pqMigration_announcement_moveFunds">Mover fondos</string>
+    <string name="pqMigration_announcement_notNow">Ahora no</string>
+    <string name="pqMigration_announcement_point1_text">Usa Bonsai, un nuevo esquema de firma poscuántico diseñado para resistir ataques cuánticos.</string>
+    <string name="pqMigration_announcement_point1_title">Dirección Transparente Poscuántica</string>
+    <string name="pqMigration_announcement_point2_text">Mueve fondos transparentes o protegidos. Devuélvelos a tu saldo protegido cuando quieras.</string>
+    <string name="pqMigration_announcement_point2_title">Elige qué fondos mover</string>
+    <string name="pqMigration_announcement_point3_text">Los fondos protegidos que muevas a tu dirección PQ se vuelven transparentes y públicos.</string>
+    <string name="pqMigration_announcement_point3_title">Mover ZEC protegidos los hace públicos</string>
+    <string name="pqMigration_announcement_point4_text">Los fondos transparentes poscuánticos se pueden gastar hasta que llegue un pool protegido PQ.</string>
+    <string name="pqMigration_announcement_point4_title">Los fondos se pueden gastar</string>
+    <string name="pqMigration_announcement_title">Te presentamos Poscuántica</string>
+    <string name="pqMigration_balances_moveHere">Mover fondos</string>
+    <string name="pqMigration_balances_pool">Transparente PQ</string>
+    <string name="pqMigration_editAmount_amount">Monto</string>
+    <string name="pqMigration_editAmount_done">Listo</string>
+    <string name="pqMigration_editAmount_minimum">El mínimo para mover es %1$s</string>
+    <string name="pqMigration_editAmount_tooLarge">Este monto es demasiado grande para moverlo en una sola transacción. Ingresa un monto menor.</string>
+    <string name="pqMigration_editAmount_ironwoodNote">Los fondos de Ironwood están protegidos y diseñados para ser recuperables ante computadoras cuánticas, sin necesidad de moverlos. Moverlos a una dirección PQ los hace transparentes y públicos.</string>
+    <string name="pqMigration_editAmount_moving">Moviendo %1$s de %2$s</string>
+    <string name="pqMigration_editAmount_spendable">%1$s disponibles</string>
+    <string name="pqMigration_editAmount_spendableIn">%1$s disponibles · %2$s</string>
+    <string name="pqMigration_editAmount_orchardWarning">Los fondos de Orchard no son recuperables ante computadoras cuánticas. Moverlos a una dirección PQ los hace públicos. Mejor migra de forma privada a Ironwood.</string>
+    <string name="pqMigration_editAmount_saplingWarning">Los fondos de Sapling no son recuperables ante computadoras cuánticas. Moverlos a una dirección PQ los hace públicos. Más adelante llegará una migración privada a Ironwood.</string>
+    <string name="pqMigration_editAmount_moveToIronwood">Migrar a Ironwood</string>
+    <string name="pqMigration_editAmount_subtitle">Elige cuánto mover de cada pool.</string>
+    <string name="pqMigration_editAmount_subtitleSingle">Elige cuánto de tu saldo protegido quieres mover.</string>
+    <string name="pqMigration_editAmount_title">Monto protegido</string>
+    <string name="pqMigration_editAmount_useFullBalance">Usar todo el saldo</string>
+    <string name="pqMigration_help_body">Elige qué saldos mover y cuánto.</string>
+    <string name="pqMigration_help_gotIt">Entendido</string>
+    <string name="pqMigration_help_point1_text">Selecciona un saldo para moverlo completo, o edita el monto para mover menos.</string>
+    <string name="pqMigration_help_point1_title">Mueve todo o una parte</string>
+    <string name="pqMigration_help_point2_text">Una vez movidos, el monto y los pagos futuros son visibles en la cadena de bloques.</string>
+    <string name="pqMigration_help_point2_title">Los fondos protegidos se vuelven públicos</string>
+    <string name="pqMigration_help_point3_text">Devuelve los fondos a tu saldo protegido cuando quieras. Las comisiones son bastante más altas.</string>
+    <string name="pqMigration_help_point3_title">Puedes moverlos de vuelta después</string>
+    <string name="pqMigration_help_point4_text">Muchos exchanges y billeteras aún no pueden enviar a direcciones transparentes poscuánticas.</string>
+    <string name="pqMigration_help_point4_title">Compatibilidad limitada por ahora</string>
+    <string name="pqMigration_help_title">Mover fondos a una dirección transparente poscuántica</string>
+    <string name="pqMigration_progress_done">Listo</string>
+    <string name="pqMigration_progress_subtitleWithAmount">Moviendo %1$s a tu dirección transparente PQ.</string>
+    <string name="pqMigration_progress_title">Moviendo tus fondos...</string>
+    <string name="pqMigration_receive_title">Dirección Transparente PQ de Zcash</string>
+    <string name="pqMigration_qr_limitedSupport">Muchos exchanges y billeteras aún no pueden enviar a direcciones transparentes poscuánticas (PQ).</string>
+    <string name="pqMigration_review_acknowledge">Entiendo que al mover estos fondos a una dirección transparente poscuántica (PQ), el monto, el saldo de la dirección y sus pagos futuros se hacen públicos en la cadena de bloques.</string>
+    <string name="pqMigration_review_fee">Comisión de red</string>
+    <string name="pqMigration_review_fromShielded">Desde protegido</string>
+    <string name="pqMigration_review_fromTransparent">Desde transparente</string>
+    <string name="pqMigration_review_move">Mover %1$s</string>
+    <string name="pqMigration_review_receive">Recibirás</string>
+    <string name="pqMigration_review_subtitle">Revisa los detalles antes de mover tus fondos.</string>
+    <string name="pqMigration_review_title">Revisar</string>
+    <string name="pqMigration_review_yourAddress">Dirección Transparente PQ</string>
+    <string name="pqMigration_selectFunds_appBarTitle">POSCUÁNTICA</string>
+    <string name="pqMigration_selectFunds_editAmount">Editar monto</string>
+    <string name="pqMigration_selectFunds_inPool">en %1$s</string>
+    <string name="pqMigration_selectFunds_inTwoPools">en %1$s y %2$s</string>
+    <string name="pqMigration_selectFunds_ofTotal">de %1$s</string>
+    <string name="pqMigration_selectFunds_zeroTotal">0 ZEC</string>
+    <string name="pqMigration_selectFunds_inPools">en %1$d pools</string>
+    <string name="pqMigration_selectFunds_infoNote">Enviar desde una dirección transparente poscuántica (PQ), incluso de vuelta a protegido, cuesta un poco más que una transacción normal. Muchos exchanges aún no admiten direcciones PQ.</string>
+    <string name="pqMigration_selectFunds_tooLarge">Estos fondos están repartidos en demasiados pagos pequeños para moverlos en una sola transacción. Mueve primero un monto menor.</string>
+    <string name="pqMigration_selectFunds_quantumSafeAddress">Dirección Transparente PQ</string>
+    <string name="pqMigration_selectFunds_review">Revisar</string>
+    <string name="pqMigration_selectFunds_sendTo">Enviar a</string>
+    <string name="pqMigration_selectFunds_shielded">Protegido</string>
+    <string name="pqMigration_selectFunds_shieldedDisclaimer">Los fondos protegidos se vuelven públicos en la cadena de bloques una vez movidos.</string>
+    <string name="pqMigration_selectFunds_subtitle">Cada saldo que selecciones se mueve completo. Edita el monto para mover menos.</string>
+    <string name="pqMigration_selectFunds_title">Selecciona los fondos a mover</string>
+    <string name="pqMigration_selectFunds_total">Monto total</string>
+    <string name="pqMigration_selectFunds_transparent">Transparente</string>
+    <string name="pqMigration_success_time">Hora</string>
+    <string name="pqMigration_success_title">Movido con éxito</string>
+    <string name="pqMigration_success_to">Para</string>
+    <string name="pqMigration_success_viewBalances">Ver saldos</string>
 </resources>

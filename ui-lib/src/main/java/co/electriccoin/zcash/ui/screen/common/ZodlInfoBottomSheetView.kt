@@ -43,6 +43,7 @@ import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
  *
  * [state] null keeps the sheet hidden, otherwise [content] receives the non-null state, and the wrapper wires
  * [ModalBottomSheetState.back] to back press, scrim tap and drag.
+ * [hero] is an optional full-width illustration above the padded content (e.g. the Quantum Safe announcement).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +53,7 @@ fun <T : ModalBottomSheetState> ZodlInfoBottomSheetView(
     secondaryButton: ButtonState? = null,
     sheetState: SheetState = rememberScreenModalBottomSheetState(),
     contentPadding: PaddingValues = ZodlInfoBottomSheetDefaults.contentPadding,
+    hero: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(state: T) -> Unit,
 ) {
     ZashiScreenModalBottomSheet(
@@ -73,6 +75,7 @@ fun <T : ModalBottomSheetState> ZodlInfoBottomSheetView(
                             bottom = sheetPadding.calculateBottomPadding(),
                         ),
             ) {
+                hero?.invoke()
                 Column(modifier = Modifier.padding(contentPadding)) {
                     content(innerState)
                 }

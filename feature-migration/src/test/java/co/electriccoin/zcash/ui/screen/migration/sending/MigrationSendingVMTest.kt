@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -212,6 +213,38 @@ class MigrationSendingVMTest {
             assertEquals(1, router.backCount)
             collectJob.cancel()
         }
+
+    @Test
+    fun backIsAPlainPopOnceTheSendSucceeded() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.Success(TransactionId.new("txid".toByteArray())))
+            assertBackIsAPlainPopWithoutFailureSheet(sdk)
+        }
+
+    @Test
+    fun backIsAPlainPopAfterATorFailureOpenedItsOwnSheet() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.NetworkError(retryable = false, isTorFailure = true))
+            assertBackIsAPlainPopWithoutFailureSheet(sdk)
+        }
+
+    private fun TestScope.assertBackIsAPlainPopWithoutFailureSheet(sdk: OrchardMigrationSdk) {
+        val router = FakeNavigationRouter()
+        val vm = vm(sdk = sdk, router = router)
+        val collectJob = launch { vm.state.collect {} }
+
+        advanceUntilIdle()
+
+        val content = requireNotNull(vm.state.value.content)
+        assertEquals(null, content.failureSheet)
+        assertIs<BackNavigation.PredictiveBack>(content.back).onBack()
+        assertEquals(1, router.backCount)
+        collectJob.cancel()
+    }
 
     @Test
     fun pendingTorDecisionAtConstructionTimeIsUsedInsteadOfADuplicateDefaultSend() =

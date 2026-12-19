@@ -1,0 +1,866 @@
+{
+  "vote_round_id": "Fu7368d+DgT7HHMpq/zDkPSgwAKWRnHrs2CRSj5aPxE=",
+  "snapshot_height": 3459350,
+  "snapshot_blockhash": "AAAAAAB58VGwF7UV0AhHE9Gb1Zanbs/XX4L9Mr9D2Wg=",
+  "proposals_hash": "dpnHKaGX6tJ7MnxWml+npLmBMqZwgbPLa5uuo6XvLQI=",
+  "vote_end_time": 1789412400,
+  "nullifier_imt_root": "Ni6vFMWV1N90kyu8wYS1zV0YllkmaMLbp9zXusaF2gk=",
+  "nc_root": "BgoT1255jEYLGlFJfmIfYankgrrh3vPKBu7LDYWl1B0=",
+  "creator": "sv1wyf8tuys2ussdqwc6ugnvq0x273j8wq8fm3jrj",
+  "status": 3,
+  "ea_pk": "wRS3/XKonR3xOxttb2zir4omb1zGmYuRWZzl+cHbIBs=",
+  "proposals": [
+    {
+      "id": 1,
+      "title": "NSM Issuance Smoothing",
+      "description": "The component of the Network Sustainability Mechanism that removes ZEC from circulation is already approved. How that ZEC is recycled into future block rewards remains unresolved. In no case will the total supply of ZEC be affected.\n\nWhich approach do you support?",
+      "options": [
+        {
+          "label": "Smooth issuance curve.",
+          "description": "Replace halvings with a gradual issuance curve. ZEC removed from circulation by the NSM is recycled into future block rewards along the same curve."
+        },
+        {
+          "index": 1,
+          "label": "Preserve halvings.",
+          "description": "Keep the existing halving schedule for new ZEC. ZEC removed from circulation by the NSM is eventually recycled into future block rewards."
+        },
+        {
+          "index": 2,
+          "label": "Do not include issuance smoothing in NU7.",
+          "description": "How ZEC removed from circulation by the NSM is recycled into future block rewards is left to future governance."
+        },
+        {
+          "index": 3,
+          "label": "Abstain."
+        }
+      ],
+      "zip_number": "ZIP 233, ZIP 234"
+    },
+    {
+      "id": 2,
+      "title": "NSM Reissuance Start Date",
+      "description": "NSM has prior coinholder approval. This question concerns the start of reissuance of funds removed from circulation (which includes at least 60% of total fees).\n\nWhen should NSM reissuance of funds removed from circulation begin?",
+      "options": [
+        {
+          "label": "As soon as possible.",
+          "description": "If the outcome of Q1 is smoothed issuance, this will be February 2027; otherwise it may be sooner."
+        },
+        {
+          "index": 1,
+          "label": "February 2027, regardless of the outcome of Q1."
+        },
+        {
+          "index": 2,
+          "label": "February 2031, regardless of the outcome of Q1."
+        },
+        {
+          "index": 3,
+          "label": "Abstain."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Sprout Deprecation",
+      "description": "The Sprout pool was deprecated in 2018. Deposits are disabled, it holds less than 23,000 ZEC, and it accounts for under 0.1% of transaction volume. Disabling v4 transactions is now broadly accepted; only timing is open.\n\nThe disposition of the affected funds is out of scope for this poll and is not specified here.\n\nWhen should v4 transactions be disabled?",
+      "options": [
+        {
+          "label": "Immediately at NU7 activation."
+        },
+        {
+          "index": 1,
+          "label": "One year after this poll concludes."
+        },
+        {
+          "index": 2,
+          "label": "Do not set a date to disable v4 transactions."
+        },
+        {
+          "index": 3,
+          "label": "Abstain."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Faster Block Times",
+      "description": "Should we reduce the block target spacing from 75s to 25s, and introduce per-pool action limits, per ZIP-218?",
+      "options": [
+        {
+          "label": "Yes."
+        },
+        {
+          "index": 1,
+          "label": "No."
+        },
+        {
+          "index": 2,
+          "label": "Abstain."
+        }
+      ],
+      "zip_number": "ZIP-218"
+    },
+    {
+      "id": 5,
+      "title": "NU7 Scope and Readiness",
+      "description": "NU7 will be consistent with the results of this poll, assuming each applicable feature is implemented by September 30th.\n\nHow should features that are not ready by the deadline be handled?",
+      "options": [
+        {
+          "label": "Ship NU7 as soon as possible, removing any feature that is not implemented by the September 30th deadline."
+        },
+        {
+          "index": 1,
+          "label": "Delay NU7 until every applicable feature approved in this poll is deemed complete."
+        },
+        {
+          "index": 2,
+          "label": "I do not support this NU7 plan."
+        },
+        {
+          "index": 3,
+          "label": "Abstain."
+        }
+      ]
+    }
+  ],
+  "description": "This vote concerns the scope of NU7. It is one component of governance, but it represents the coinholders’ view about NSM, supply schedule, block times, and Sprout deprecation.",
+  "created_at_height": 5717157,
+  "title": "NU7 Scope",
+  "ceremony_status": 3,
+  "ceremony_validators": [
+    {
+      "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+      "pallas_pk": "AZykGBcBInXlSciB3OdgRlngPsylb+hDy7swgvV/pJA=",
+      "shamir_index": 1
+    },
+    {
+      "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+      "pallas_pk": "HqDwgUuI+8VmjL0QN7yzsuWuvEVYFbPiyqUOKzUjtJU=",
+      "shamir_index": 2
+    },
+    {
+      "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+      "pallas_pk": "78g4KO/KUt4AQFGHp7QOfaHOM7ZeRSbxalHtgXazRZ4=",
+      "shamir_index": 3
+    },
+    {
+      "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+      "pallas_pk": "xTuHXdIrd0gcnipsY0toiXycpXnIDFlnO/pbvCeAfaY=",
+      "shamir_index": 4
+    },
+    {
+      "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+      "pallas_pk": "Wk72r1wYrmzqJkU9rzKH3Pw/r10tQI/u3CqBbHcHIpU=",
+      "shamir_index": 5
+    },
+    {
+      "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+      "pallas_pk": "EDs8VVAX+AtgDMo1IPjzQfqhKFGCNI3I8oB21fS8QxQ=",
+      "shamir_index": 6
+    },
+    {
+      "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+      "pallas_pk": "ZFjf02dVLVXdbsITiuCbFKqzHTolYWUcgz9k9XTps6A=",
+      "shamir_index": 7
+    },
+    {
+      "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+      "pallas_pk": "TdWcIP5B0vAAzWIXQ7xJM3DHxFSngEvDS2MlGO7k7IQ=",
+      "shamir_index": 8
+    },
+    {
+      "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+      "pallas_pk": "YX4pU3yI+DJt5wdeRkGsjLgyzaI2fY972FOyM8ib5BQ=",
+      "shamir_index": 9
+    },
+    {
+      "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+      "pallas_pk": "C/Q1Et9fwnjTjiWTSwZHrcH1rD8Q3yBgqrKEAr0iR5Q=",
+      "shamir_index": 10
+    }
+  ],
+  "ceremony_acks": [
+    {
+      "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+      "ack_signature": "f+U7YNtl3DtdPg0Ti3n3W9ZMBRhPqJJ6NgYxYrI4iHc=",
+      "ack_height": 5717168
+    },
+    {
+      "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+      "ack_signature": "8536Anlcy1epy9bj0evHt//Ltk7+P7YROBgCjtfa32A=",
+      "ack_height": 5717169
+    },
+    {
+      "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+      "ack_signature": "cAbV6ycDFNYfmwikO0JEK9FoJ//5ow72PLUd/E7eAw8=",
+      "ack_height": 5717170
+    },
+    {
+      "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+      "ack_signature": "vduX+2pnLHAc4U3R5sPGVDmAo/foLY70gvWwN5xLkFg=",
+      "ack_height": 5717171
+    },
+    {
+      "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+      "ack_signature": "IXZkknYhmwUFLc8tpXQ7kIhO40iz6kPGNJqwkmfm4As=",
+      "ack_height": 5717172
+    },
+    {
+      "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+      "ack_signature": "UBHavQhk52kHWAczQoYFNBVCLV/NPJY3Z+gqSBS0xLc=",
+      "ack_height": 5717173
+    },
+    {
+      "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+      "ack_signature": "CWe+g6iQDpy7B87s83KfRmF8m1qOoHUYwifI2/wTt3c=",
+      "ack_height": 5717174
+    },
+    {
+      "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+      "ack_signature": "kYKSrOlmXI7hOaDoPxmYul1UnIzhApjThb+t+0c4/xQ=",
+      "ack_height": 5717175
+    },
+    {
+      "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+      "ack_signature": "bYCIQsyt6qyzFG2b9gRdexftmsSrJGTfici4DmZEufE=",
+      "ack_height": 5717176
+    },
+    {
+      "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+      "ack_signature": "gAVfHyZoC0oXlISc36gTdjg1y6EJmCwdsVN+VKO7WGU=",
+      "ack_height": 5717177
+    }
+  ],
+  "ceremony_phase_start": 1787609767,
+  "ceremony_phase_timeout": 600,
+  "ceremony_log": [
+    "[height=5717157] round created with 10 ceremony validators",
+    "[height=5717158] DKG contribution from svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj (1/10)",
+    "[height=5717159] DKG contribution from svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3 (2/10)",
+    "[height=5717160] DKG contribution from svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4 (3/10)",
+    "[height=5717161] DKG contribution from svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70 (4/10)",
+    "[height=5717162] DKG contribution from svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq (5/10)",
+    "[height=5717163] DKG contribution from svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe (6/10)",
+    "[height=5717164] DKG contribution from svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2 (7/10)",
+    "[height=5717165] DKG contribution from svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs (8/10)",
+    "[height=5717166] DKG contribution from svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63 (9/10)",
+    "[height=5717167] DKG complete (10/10 contributions), ea_pk=c114b7fd72a89d1d",
+    "[height=5717168] ack from svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj (1/10 acked)",
+    "[height=5717169] ack from svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3 (2/10 acked)",
+    "[height=5717170] ack from svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4 (3/10 acked)",
+    "[height=5717171] ack from svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70 (4/10 acked)",
+    "[height=5717172] ack from svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq (5/10 acked)",
+    "[height=5717173] ack from svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe (6/10 acked)",
+    "[height=5717174] ack from svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2 (7/10 acked)",
+    "[height=5717175] ack from svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs (8/10 acked)",
+    "[height=5717176] ack from svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63 (9/10 acked)",
+    "[height=5717177] ack from svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l (10/10 acked)",
+    "[height=5717177] ceremony confirmed (10/10 acked), round ACTIVE"
+  ],
+  "threshold": 7,
+  "feldman_commitments": [
+    "wRS3/XKonR3xOxttb2zir4omb1zGmYuRWZzl+cHbIBs=",
+    "DrN/U4jB+VuSQP8yYiVFeS5kHzox7XKqZ4oiP85OPJw=",
+    "Lj+kJRyNshzqRSsa5WQX7dFGMGeKjYNUldCJOxq2ULQ=",
+    "Ewq5cdfXzehUFV4n3nGmHFCKHwKr4JKqatP8W7GF+7c=",
+    "IwreFX9RSeyI7v6wClBwa04rtGTk0qpo2IvNPc35Xgo=",
+    "IKV1n/5TU9Hb+PZHnRwEMdOwToquXIF92R9p7Fq0r5o=",
+    "TDo6g0r6ZvYE319mqYBimjCz/fgYW0EDqVtrku0omIQ="
+  ],
+  "tally_phase_start": 1789412400,
+  "tally_phase_timeout": 21600,
+  "dkg_contributions": [
+    {
+      "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+      "feldman_commitments": [
+        "NvMlwhB0LbGMXAEEuKqdo3iQpkeG2rzD4BrPqR1PrLk=",
+        "yTU0KmUXyIUwSfpVu05OezkCRXPvpcRynQrsY6yBmwI=",
+        "06zfHy993OwaOmtwH4Mjq0waFpnkpzUmoQPzTnwr0YM=",
+        "v44w3RoAiPsJr5AOgrxpCh4AB+re1i9UXMO3yhA2KyQ=",
+        "f0Dtozw7G3MAP466CyUV0JvPvZH9zphNNSZf3U4bjxM=",
+        "/9xR8RW+defluBVdNpdZXtslJaE0Dkf+y1MZ/6hoU7U=",
+        "iy9AhAOyA1vWiNPN9diVtAtIeVNzGOzZz9pbbFNQlL4="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "XWJIqxl6QUr9ijWQNnGIdGc7NR0LbiCqGouVvVdoNI4=",
+          "ciphertext": "JpXNuu4Yu6EjntWfVptXpKvuommnczrYnxnTp5nEHXbK06Bvt/d6PPVqKnzLNnWY"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "+mwLNNbGyex1weoN+dWoB4h76W4v5+CLqbmgmHeIVbQ=",
+          "ciphertext": "JZTcqd1xafT5Z9LSVm/3Z/IkpFxNhqveOQuftuK9sKOzpajD1bVKfBdXVLSZ9AY6"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "gB3qPEYUJFtFPAiqo73hvDb5gNX8bVGGeBPyFVet/xc=",
+          "ciphertext": "AcceVWmGPlIvE/As+7ov/uvioppBxa9K1dbRhWzjnPJSP/7PqUlHDguctuggOvyS"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "iN8ctoCp1ovbSlPkHzUyUM8PxCYW29gs3OJCRoCz4TE=",
+          "ciphertext": "EHXDajEXbDYJIgMeHLplhKFHzo2WP8ZUdKu+J4jHp3k5eOlQAEDNxDA4havZ20lS"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "4DZbAc87wV45wNH3jLsmFbHSY+LJ3BIgAVdjb8mCZiI=",
+          "ciphertext": "ZGGzyI1xD9zgOit55tDPILHYqzEHNFQGBPhsTHswnwEjsTCwyZRF1IndLyfTOvqr"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "+SsNk8rTjreUvZ94Dv51m3ecUy56Za78dyBRYrgemLQ=",
+          "ciphertext": "4SNi9sHKVcowkGKEUWgk9Q05alvrdques9ASCb4lygdAkFSuGJp3mTGdwGyJoYcA"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "Xp8nc0q88a6Y2AlAu27kmlm6kMy3Wj8uENFtY5Yu/bw=",
+          "ciphertext": "7qVRe8udrTR9wfFW27crZjyzNZsHO5PBqiuG42QV3NY1z/KipMQITWGqGxWyAMAM"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "cGbl3sE01/odpHipGeJU28Cqo/E7U0H27Fr/n8nZDZ4=",
+          "ciphertext": "xW6clQliz9lJkkKRcts7RHPHiFVbLe15kLgkESWBgnS9fd/jqZ5rS2vVbfhOWH2f"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "OkXjts+I34ftfPaTCZF+aQoaZ1HU0TgVw4XBGEFYWKM=",
+          "ciphertext": "jcpaNKa6pv03zKVgRpxZ+wKsuLmG+qjIM1Rx1rtBYyBZCtHsrk4EnpLMTSEYqBMK"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+      "feldman_commitments": [
+        "zorarOO1nIqbYn6KtNXsrJjwxrDU+llpymz//5lRZQM=",
+        "vJcqkHBFj5WmlkWnNlUcxU85dQnMYCCjd5LJFCsphi0=",
+        "6f23l1pIJA7UAiybDrRNbRY9ZjF+19JEJrDScwc2OB0=",
+        "nwMxBUWRohCLiF0GzE7PDlZ7j+mI9Z3/RVJlddxcCgI=",
+        "NN/Z1t/GMjYjX05579SVGWs0vcTGPXJRjH5f+V+xjrc=",
+        "l6T/au+dOn7ivdgyZtsw9k4YJkXpKVGLrZrMhVGLea8=",
+        "Gb634StnQd8HiI9/8xc1pcxzS5ojxsrU7ucBxORizAQ="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "krXhi8QCHZhsov3PR/HNYvlT1blZD/eBrYqiPoa9ZrQ=",
+          "ciphertext": "EbhfCgnxFkH/zPFkYdAI096PUeruKOQNuW161OjwruWlLFQn/7kKRf0eEHiPp88Z"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "m3HpsD9E/LQZfrlQ/+/IlvkIh0XYCaFlnKE4CRbiXyA=",
+          "ciphertext": "sV2S8nan6uGw2555u4GosqQhoMNIYACDPLNQ9dJffOtXSZ29J/Nt4OBjlGIdmA0T"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "Jzg5Q2G1S+LR8A9mzi1eE2BQF2wgYgInhzZaQnFHNR8=",
+          "ciphertext": "fIJ4xdRB4/qxbEbv/nuidFv1Wz1KVu9N3URG3TgdQM77mH/p588kDzc/Sc9KZrz9"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "t5okb6lsdRrZp60zJ3BC3w9edToNqBN5inOjI2nPlz0=",
+          "ciphertext": "WFUoZdsUTPbKl+dtGiFJM+ASYTw1Czml+4iRSuqMsLBrF3hbO3PekNziDcBFzpFD"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "4T/cpTkXXzU5vjN6wCfI2NbF8SfwlrSIcr07ItKv5Kk=",
+          "ciphertext": "ujjWNo4jQIL/7Z7ClwlG6WfSIyZzMZlpXqQGtXSH4jxO1kg7b2zbS7WlQANsWtPP"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "70CJ0bzgn8xKY8KP3Ciisafua5y9/vI2ymKwfiMxEw0=",
+          "ciphertext": "PZyo+ikkKIcjUzZ2eHFAQsvlDGgOwiFvikqF21me3SwjF6LKnkDNq9iriXamjvZQ"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "KcLryYBEQBB1UBAm6lNWth6ew3fVZQWMt/XsWpmGVS0=",
+          "ciphertext": "MyIl66BZuEQaFwk/Jzt7t50VEcAzroAp8Osl2Gh8Gz78KVWdqjtUnc+gSmdTKeyo"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "TMIdfyTIPmr8iDiO/jnkfE6/9DtDxDnIa5oQeUHTqwg=",
+          "ciphertext": "vqv9vQ4KyEJ/fX6973gD07RcpHZm0kxW51j0WecnPVa0V/Yb2iP0WOhEgExkCWXz"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "z/+MyAdvH7UsEPkEP/WNcL63+e/4fRh26k/MM+/vLAY=",
+          "ciphertext": "tASkofhuY93AZ3q2WL6bq6bvsT6CdYpxx2bRFNZdgwFmdfAncBjFX9J4jDfQfZmO"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+      "feldman_commitments": [
+        "xirxuaNCBh4oZnXF+Eya3TtBFXViBhM/qOIbgmzhzyg=",
+        "/S4U8Ek9NtVCexi/uWA9hp7xL7Mj7kOddZhU2KZbTzE=",
+        "cmayhZqr7db4g7XAjSXvX0Y7D140pDW5IeFkf5qH85s=",
+        "n0WdQFKDslYNhj3v0ZUxHnQJ63LnB2Ux5+436JL/lQ0=",
+        "bH5QXc3yOXEPoKa1vaf86nX9ONaeph1vRqZOJ0fbcjs=",
+        "BjpPvy4xh1uJ5NwvffijeLTp1wlA6sDkJD5NETOAORk=",
+        "q+tHMfBTJtMv28G13O3OADpWjPCgbwdNdk7pSxNwLYk="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "qb+A9NECmfid9ngLRwpPYfQdPLX+UZwx5+zZ1u6uUC4=",
+          "ciphertext": "ZoZ5z+68GDeEcciFz+QaMsAIwO3NIUIyIuQgzSFIki2RxWZB8eDNrPnd15uwTMgP"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "vSKaS6Ah9afkdPKAyT4WuIh0K837b6IWm5op6aM7zwY=",
+          "ciphertext": "aJQrahCxqeKiD4icXwR6fhr6/vcH0JRTq1oc66Z8gSeHG0vY8hbQjcrO76Did9+y"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "sBD+oi8pOb0bL0POJk9xL4ELNORcQoSUd1Ir2yXaEzo=",
+          "ciphertext": "FB11B1Y4FsIg3PjmJh92pBy6zoftQHkO2OFNNIeR9fL/XxnagZl3Pql1P5iJVJ/a"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "ahFAiaWLOZ1/cmNCsewVHUKv/wGVyZMQVt92V8ldDTc=",
+          "ciphertext": "AfyYldFh3Qoe0BNG/bNwCkGNbcj3ZsGEB50aidca/O5YxKjI/iN6YdME84XMcUYh"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "Js+ozjhiinq8HpCQr6VPYpKOf9e/VBvQB5cdlFVpuoo=",
+          "ciphertext": "W3jhqKuzcxNEESRenysbp89+ZrygiDzJE+3ohgos4YORhNIgkWiXikinnnFs0mnt"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "oNdd5MNy6HnzFlqu5QmaFjHDQ/IbyX/dN8kfALf2T6o=",
+          "ciphertext": "ri2qRUQxTaLm0Wj53CQABz3Pr/RppTn0Tq1hyiG/3knL+3TlCyN6TZA3+7YshA2t"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "xfR1xj2djZrW9jk131cNDZm08W3TeA4Kr1SsCLHrKaI=",
+          "ciphertext": "JUwACuncCYl07Q0go9paiic3XerxtGj9+IzjIaALXFyGQaz31BFMoNIn37buNJLK"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "IxPfZBi6Yg+aaCgpxE7Yd7riGjRIKJijMSkVL048hrw=",
+          "ciphertext": "pRtvRm0/hmPETED9wG9Idgf2Oq9ssNPi8TDxhKNCBjwb3mWIpB5bf1tNl8r44dJo"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "Q09l4ibEG7ZFEu8EtqyLoqrGKKUdLQQqQZhpbhIMaDk=",
+          "ciphertext": "lDYmdGsJpNP5MdovSNtVNLtP6o6lWbxIEfSb66ti9godlnKdjyGusp2/hkWISNuF"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+      "feldman_commitments": [
+        "viVrjiBYpl4hQwLiIFRfim4xZ2oZvz8nrsIztkZbMo4=",
+        "GD4tOb0izkpy9WpZk/fd6nnxvUEyarIDPo1HX0GbvJo=",
+        "Vxvh4+f1KsTZ91T2iyXS5IYDQXwu/vM0GAOBbfDLQTY=",
+        "AT3yCiyf7wqHnKz+NP2n3DAHmAvQ2MIhbgLJKovvWT0=",
+        "IsyCtvtD21tCTxn2lVDJLC3sXm+8FcRmOqTVmBnF0Dc=",
+        "gnUYBhfo7bloH2N1zTbJE22h9h2bkp8kJHwKMdhd2ig=",
+        "d8Ig0HHKPXwdiN5EMkQC+7kF1u06t20VsDz4RAUeADE="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "RYJp+98wLHjbEyGz7xCTs/RlNyny1dJUzrjTeV0fRJg=",
+          "ciphertext": "v0NkgjMiWsDGcwyNuCafFSB04O9jDFOMfFZ5DEAOETdGuI0mDL15HkM6193J0ZMa"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "+Ws6VzDjU8MqhKw8ZtxcSCZOt7JSM+Ph7I2ldehqGLk=",
+          "ciphertext": "Jd0JgGa/B3MhX+UXljvSIExfM4cQNLSeUQSNYzFuYHEDfHDYU22nyd0iM/hK37w4"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "D6TZCRlj5e3phKaBVXgv8KW4qZpkc1vMYxNO//Rrww4=",
+          "ciphertext": "nWY1KDKm0gn3XUIsDxWRbB9f/tG5RkrwIb/dr3nDM09WnyKqYWuZawV6TN5xFB55"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "FMtmybbU2ThuyocBnCLIl9cogGMxy5SgoKs3N5fszSM=",
+          "ciphertext": "iKD0vLhFf+qasjzoLTD/H/wS9+6l7Ba7VYBSKfy/ZqW8y3rSBfwysyjScPHBK3Rs"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "xkBrgE6NoU6475iV4tqDtxeuAvYySMd/FC8yv1cPPZ4=",
+          "ciphertext": "ID0v7AftCgA5nqNfX4PicLv53gVZquRuCoWWUWX0BL0bSkXsU51IrxK0zPO6G101"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "H7rdFQKalLlqhRK494nZTe+NxkiZnyj2lToqIGo11yE=",
+          "ciphertext": "XgaGe577lxtSCujgmeRyAeqa4cimsnrNGpayO8C/Is/ul8KduV9aMbWtSR8zDTyL"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "N0vNgltAI9CIwOTSnW0ExaVnTzOjPTUQ5yKRZlX1exM=",
+          "ciphertext": "jVnJVEmSnu6hjym/8b/biPbL+rQvRl1sOPyJsp1Xmq/hrKICN14V+yWKyDan4V2X"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "J5FKk6opuf9FHUsSigSHVED+QhjvgV56RrgaSmPjjrw=",
+          "ciphertext": "FgP4mOsBojVwLPZuOew+71dA/Rw7EmHin8j+py9v6JAUP3FH2QA2Ma96sFcDLXfF"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "vBCjZhCnuVbhTO/hyth+fzCQA2RyZAR7E9ahfVu2/RQ=",
+          "ciphertext": "CzgQW/bKbprRzRc4q2t7eVKo2ZUQgB5POB02xraAYIOzy8mWkdhTWkVjejAnLygE"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+      "feldman_commitments": [
+        "i8nnOiFlysLRNx4NuTBj+zOZjF7PY/PPGUNjt7NFChU=",
+        "bHmy4+xiaNIlxGN+tkwb9hi7flpVOgMq7ojrf7hIepY=",
+        "tSiheDlHQ+qagEs59+0v3s1oBh9KblUJgDakx/DDwo8=",
+        "BFF0lK4YGqxqBsfa3MR3ftYiaqr9ue1PrRQKvmwawwY=",
+        "V919NIo0/FGp3zkSoxzVtkHVnqzmNKJFVbWJSmKpaKY=",
+        "+T066wt61xQQHmH7LH6mDlJZWvsLlNF+SnCMAp27v5g=",
+        "/XhZIJe2kV1oofsuuNAf2UkNc03+N5DVoSn/sqmg6wo="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "orsiR36UKNOR4MHasiF5aii3Qcq7NFbHdRHTr5pQ1SM=",
+          "ciphertext": "FxhMCC2+A18ZhSKZhSeh1KxiW/B8bb7z4Cv2CIJIrsY3MMfD6wcUvKJT4v1SiORw"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "wp0uY9UvZEvgY66ADlX/Or3CRF6WgQY9BSoh1DnBGr4=",
+          "ciphertext": "qNyremrFgjCAJyHasuC47pgNy20nF+4k6IBKvvJCdC1AGkHAo1ZixRxm4zJF/TqV"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "T4kI09wn6SqP3sUs+Nco+wV49x6Pzapjr9g8OHprWY4=",
+          "ciphertext": "M2ui4afepTCyfnuQkyDtfq69KDyJo/p06WLuttJxTLf7jsDNH86UUyuyi+P0i6Vy"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "BbTUzbXte6juiJSFvz+wNiXWVAS7hmIqJSR4KC5c2Rk=",
+          "ciphertext": "pzKMzu/A1arLIYOuP/bWTUGFkn6Feh+nitSfAXyGXMECm87dx8ihOs2ekVfIZbhc"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "StloxUibVSGnHel+wtJ+sZ9fGesbXcmuNcQSdHUKD6A=",
+          "ciphertext": "ieR2LiWTxtG+cNLUa1kJRopRHwM5sU/AUQ4ncn3o8IIPZEJk7x64/oitp42BXifx"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "4LZZcDqKh+afrU6bnGPDQh7MchnxG1LrDCD77Qi3eRQ=",
+          "ciphertext": "agN1cTu7CQ6P11kOji0w1eAwflerbWedvpAAwKmuuqed+MerPHt8waDCN1lQudTm"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "bumx323Q/S82qajYIhW42H3LOs7dIk+ehfa5fV3jsBQ=",
+          "ciphertext": "Joj5uv9N97f5wI2MLgab/rAyEvyY5axV2Hb9gMIp77AokG5DNY3X8ZGanF5RgTC6"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "Sz/J47fvmOGxBsGSz1TJsIrS0XCxDLGtBNyn2JuG2aM=",
+          "ciphertext": "eGNr/5rr1pnM4ZREC79rtHzTw5hnOby6OibXBZb5TvjO7vYAzN2IXrUAUnZEeXBd"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "2lXTMirySatcJSswWOgsQLST8L5oxeG0I/K63QrvXZU=",
+          "ciphertext": "bhvb9BZXtFUfQ00cMA1j4sAwmAL0UmFv/9DTvBi+RwdnKdeTb+nVNw2LFYVUMHZV"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+      "feldman_commitments": [
+        "wT5Ai0kvxrPc91wXfWgJFqInGbNCyK0AnWridTFaeT8=",
+        "v8VrCWzttb4Q80g45K7vM1tbIoRTopSMT783f6fJ7og=",
+        "3SKf67FjQh5s9s9aeuBQPv9bCSPhjlQBPcdP1UsYsxs=",
+        "0vFuXW605lln5fIvhRHyLaj3ku2yJnK7MEweUBO9CIU=",
+        "j6+fKPLXX6fptAZcFdVot/RRv1/06GxhH7wmbe3vyrw=",
+        "kb/1kX+3QiCXynbFdG7qSvlG62zZBBWNEuMoTwJnWIQ=",
+        "bN+J0nKMvMB7qe6evGxeCcXdD3J35u9gIIlRcGMQsr0="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "+hXooHaIbM3LyezV4AoJgr9l1e2ExVX5nTgcr7d21ZQ=",
+          "ciphertext": "bf7B2XJEFcg5cg6B2/FFOsh6ZG8Jrho1ax+jRr4LWoYTV4sEusgWwhI5opT6a6i2"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "NzWusdKi1rEPUPwdgaejLZHpOc/YLRSwodcYi9V3Y4o=",
+          "ciphertext": "qXY7YyWnW3bZM9Bs395MliemxH509SzGCIwvGBrHToSEVvdYQU7IFltSjZ9qOKku"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "IHtfpiYDp15MjutpZ49ZUdbWrskXhdqAbv/ksBBIXYk=",
+          "ciphertext": "++ol5oRLqAo2eK2SMyHBunSgSDAn7bYa5iyYRv+quFub5uJ62y6GbvTwvhq4U+9U"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "66zoy2ei7KxyBievjP5/PNvSp4RKD7kZ7cTsninJXYo=",
+          "ciphertext": "vLvd3cMX8Fli5jgpCUjesdhzGR+etbKl/AoIAB85oRlpi2g+HXs8pydB1R2uBPbD"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "Rhsebc7rj/WhyimhfZUt4d6ahDo8DkoViKxt4kXRESY=",
+          "ciphertext": "8Wse1Pm4NX7XZj/8zntVwkLZfkcaNYIcY93J+AT2avsggxgjYaDeUQ6nVLqTXHls"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "0wvL7x4t/X/JcfyBC+tczDZ7tv1EOkFP1OjHORqvu58=",
+          "ciphertext": "KHukvN4roE0k/b0m8vdjDQ7FX163SS/+Xq0uqcdeDSIPLT+BFam4HeAY9zdjaoMd"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "QBxdvSGNU/6q6khwiJ+DWVZtMmf/q47hwQVZ76T0Nyw=",
+          "ciphertext": "oU0EaSBuDgG3/8JQQI+l9ICYJbjZlXpGuOufoAqop/IDcRBSL9TH08E5trLNy+3q"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "2WgguW6WX1zYZZV83NC9NMasJMId7HDUdezQfdgXPbo=",
+          "ciphertext": "Oz5eeWLXM1194AuvFUCIMzo6c0UQxcN7AyptX3aCzxmr48hzT65FXPBD1F1DuCq8"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "LhPVVC983U2R31/vSzifeIVgK022UELtwJyh/i+gspE=",
+          "ciphertext": "sKeTwVG0HaM+RUZV1Z3W+kZJGqy9tSMy024IYiI99McqXPIHIIrRgZoFABlcZw9g"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+      "feldman_commitments": [
+        "Q2NYE9TFamVXLqzpTQP6a7U+hvZ6JRiXhjhDh8H4LrY=",
+        "udMEqSJj9k7C7HmdRcwRmoYQdzwkgNppRs2s6t6VQSI=",
+        "ZQdUrpu60lq/i6fwCc0GWbjicNBZ8z33KrJZRS1g1qU=",
+        "KRGWtVqVyYIhhxHUAUoSVAVFD3/ZB2NwgvgDKyh6Qoo=",
+        "7VbHsiZWVvq5850xU14lNBFLJ21kSHiQfHqyD/h6ZSA=",
+        "Y7W1bciIyh08P6AodUhzKYMaTVxINIICSf7+dEHCxbU=",
+        "6E1kGp2XscCNpQ6lG6MeJOE/z9N1RBcCxebYWDblAYM="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "+NGYHzR4fuUIm76cC9FKsRTpJnnB7MSOWqGQ6x1RJjQ=",
+          "ciphertext": "51VeV461rGzQRcmn36sc89AnASTBu6jewCcS7kHrHBIYKQS0OEpgf2iPNTWkxHeR"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "19UMnok0HAy5eUjg3rHdNLTPL8HQmPH7A2Z1kjsuoBE=",
+          "ciphertext": "numzNRlpdtNyIg9+AYbMXq8Qrlg1bEOsVqrSTjJX6mxsfwyZt3Q+TM7NtnH4dboR"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "2d0SfiFpgY7fCqbQrNGK36/12hHf15E/oZl4AgQUjTA=",
+          "ciphertext": "XoFIwCDzMkHp1PdJx0JCZHPO0AcF5B0R0l2dBt37vqQ/gfGgE9zRw5W5h/x/6bh9"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "UWB0K1HEj/ptSQJ3pXdgIHRE8FNVJaoU8ul7oQejWIk=",
+          "ciphertext": "IBz0FIJyFH4JK2IHhJVmr5JggB0KDpSPravoLC+rJ/mS7HZSpL2n1GX/Okbw8ypn"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "LdHb8xdDCtK3Aq3YvFl2V3QiEcdPwR4PdRzI/IMmzw4=",
+          "ciphertext": "PwUyoeMdF+k9pxf4IUqHgsqNOVnX9GqqjOrSV37mLDiXPCdQB5I4AYmfLi1AbFGk"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "gSzhhfF1OVOaW8YTG6+M0Zk2UdbkPsH0dpa7IFcM1KY=",
+          "ciphertext": "VzclknkayO+ky+HKlIS07WTLEhWpRtMgiMk75FZs+GZfppGKf+mh/oc0lufrfX0x"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "vNEIYmp+Q97wm0MwVelZMVBQHwPoxFm3Uxj7fYJ3Nbw=",
+          "ciphertext": "BuWgANqahbzcv9YszSYGjp2KX2x3ztHMEIP6IPLtYJZ7MBA0oYxptBEFUvmzyx1/"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "0RzqOWNypOSJew+0PYw+iUOZoEC9L5SlvpZuOBs0FLA=",
+          "ciphertext": "YV+9AHYqfZcGHdR+SeQTcRwMLZ1zmV2JkUALAJIeh8fmkTllVm6ZHCqodP4IHHN7"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "42qb0aNGohj9ef1bHZ6NNs5BnafkJzP/Z1iY9hBUQLI=",
+          "ciphertext": "eU+CNmxNd1YVp+STV9ZbD+ELRRze17fEulGsWabEitqvHLXj5MVbERZg5tsdBJue"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+      "feldman_commitments": [
+        "aalzOCuiYlFZv6/Mjefhu8Twprvy4leciLyENTzqiBs=",
+        "BGCzMIChe5YDkmV/J5jitndo+35DxfSW99JI4o0U5ww=",
+        "JlJND8gxK19S7Wq2uaLSTV8FYfcAoFEGAZx4pTQfxTI=",
+        "41mlLQfki2jfrezl0k8d1R05yeQCHeWWqfv2eatT9rs=",
+        "Gk+msVoXejd71u78SiOaFXsGL1voNXrMrj1rQ+fu+hM=",
+        "EBUz8tojpF1rDoyFS5afmDBjaJcvMjJmETJtR1pgWAE=",
+        "same86SZzu29lP8fgAUSrmvth1mzXlF64QQZQPuzXpc="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "YShZySpJpN72DMd0vgN6rtKL7cCJDjsTSKOcGYklxBY=",
+          "ciphertext": "7hb3k0ncWrIboeyMkvAwhhQBDsqnvpC31iuhcloai8FjrV0JT0jFPIJuj+f2B1pJ"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "EajZBKxSOr7fqvzBZktYHHJPeVZWiAmEIR63rV/U/Tk=",
+          "ciphertext": "WcyuFV5v0GMiDgUjtsdzATzpKBy+gcdCqqikQ3AEn1BJs6twUY58F+aWcQP072W8"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "zzKXUkvSJDNAz9x8he5j27fj35pHwNN6nDuvlgefvho=",
+          "ciphertext": "CcNOiAx17bB9LAYc0tvJfBLRzkqC8RhF7N5JSV/5p02/xxX9kvLGxNMAdfes2TY2"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "Dd3Ga1GDHNL7aD1e+Xvtn6TGvDdWHvYsKih+TYBdKp8=",
+          "ciphertext": "4YCHjzelqVRD2QdIyjCRnJIy34rj4TWhVCAFoWwjO+oEQivGuC1g0Tlov0rfLALs"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "DwtA1JvaxOlcqWA9tIjkGeZbgT8xSvBv8/pu/vXTqz4=",
+          "ciphertext": "bu2yLAwMiJnoYugsO51+8x0ICymCbwDyuR5Ai4l58gKUEmDvSMOsoxHwAhCTGIrZ"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "Bg72sjS7oM0YQT7eY2gXJLs3b+TW+qMP58HVvRRBY7o=",
+          "ciphertext": "czLgmmvSHFqz3Eh7mMe8EQj57Ud7JY5DAbc98jpoiUNKgl2eZ9qzuwz1LkyDiNl8"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "yGAI0bAX8X8ySFuP464gd3ResMMvx8qe53uR8aWXi44=",
+          "ciphertext": "VpbViDS9eXkXl1xqIhScnyGURBhulnqeQVNR3fQBC8u8TWBnQ/Z4hY3zS0vxR8t4"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "j22IaimDsY4QWD01pcRliUHwC/2Hg1NX/DrEJGwwSjg=",
+          "ciphertext": "uGLw0JtEJ2TTVgrzfHmbbHX4futBvf/JNwVhN5iiM2CBrhARaVGIvE8AgzELDwfX"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "7Lm7fxeSHuavUKyBC/vRP9YM8M3XBL6gx/E8aIPkb7k=",
+          "ciphertext": "0fFk4oqNGOJSIwQO4B0bvdt2OyWJDjxwvEMNMjAdQ8VWh75a5xNUivbvRus7TTU8"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+      "feldman_commitments": [
+        "WW081VRbMAsdLZC7GnuHq/rgjER0RUyH209KRmzcm48=",
+        "+gRSKPcuM0RLZSU3DZDO6jRkAAS6tqQ8cnFakRCENpM=",
+        "vfC4DZQ+n3t0cxDXa0Q8TROz/bKLMM9xwK5J1qsqDB8=",
+        "4xmxrZoHg7kDuW743AMkWbPeZIJlkvEMRnFgaM3a1jc=",
+        "xHGy8j4pygyQYKp49Dm/m/yacQWy8vNgxQw6/StrWh4=",
+        "BmPHBXoe+IKykZ0CuxhOXdhPjYlNlRCi0LcsSo0qzQY=",
+        "A6YUY1UN93VQ0t7u0GbymZ8OUOoh8ux+ik7BUbdmv6U="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "n7hgaaXwNxOetQhIPpp85n4yItM2XH1oq91vxxL4axs=",
+          "ciphertext": "bojstQg8FQ3/Z2RB4EC+IuliTgtjr3j3jkXMUC61u0Jgb1R56roQSJ6QjqYztJMt"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "nk/L3b0+nEMUOm1YNo9fwdFER2skVNU0Bdl3EOoULjo=",
+          "ciphertext": "Uo5C0GuHMV8E57AcfKsSYgAvUtpzDHnBEJPrlHAOY4W+gQAJBXH8orMI/riOO5od"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "9f9aBRPv61ZJqc4MoU+WNC/JmCBcOwXwTSEKLGjl+zg=",
+          "ciphertext": "SSXud5RtED94FVIC5CLl1sjzg148XftBPpDpJIGfhGzPLTQ198+J+WTTJPn8umfw"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "EiItFMXA1qsNtOcJs1ABmVz1z4E/DzqMouHmB/ffLjg=",
+          "ciphertext": "0GGujOehlaBnHXOn40WDyet/Ev1ECEewSaRfcZnM5aB3kIco4sW61K2RUaD1GN+o"
+        },
+        {
+          "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+          "ephemeral_pk": "g2qQT+gBEcAMJQjTaQT6wuJVbSY3CpLc80zvFJO8FaU=",
+          "ciphertext": "MjV/R2xLiQ/rFm3qpQjkIvFpt+OY2wDVnQQ8SNtvJeb77jhU2g6yiq9XfuWx6nfh"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "VLtK7+RtwbefehqnotMSxArLNCxXMljXL8kSGjQsmjQ=",
+          "ciphertext": "/ragqW650QFJYl+Gqq93haV0cAzSwza+9wfI+NCJhmGzLZ1VhwCw7M4IgnJnsQKc"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "YpP8wx5lNo0nrZFokz6x5cOat4gbyOA784lzlV0mKzQ=",
+          "ciphertext": "aaUbxWE8LpdDpZQhZqec8/nisT5AmfopiJyca7JmOGnKjH0fkmdYDG1Y42rDuQvn"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "hDQl4vzWoQQSIBgcKKTWADsadpLd80etj2B9h6+B97Q=",
+          "ciphertext": "wPTscqDN0yuJeuXhNQyL3Q2wehFYLETHe/mjgZFfYYWgdn1x1mOov1F7pDwHkBdL"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "fdUK3/Q/S8ylEO2WCe6cxo+5S7li/laEhHFFh0M45rg=",
+          "ciphertext": "dcw3ZytQurSDmFCkDg+/GNkAv/yhgVWQ9M6xPRFeRvN863dTAI3hnzqVIxqqTqx/"
+        }
+      ]
+    },
+    {
+      "validator_address": "svvaloper1d26ja0whns352wk9c88a09nsnzz5ktm40p4d7l",
+      "feldman_commitments": [
+        "e19L7VIRLn855vIOTHlA1Pp4qUeFDjMW+xNEBOHS4BU=",
+        "Y29Mn27OGGbJitOI0PpymILc0Gwt4cCHePcDs7iCyIE=",
+        "HTFKHSwa7rgtSXr5KRWJEtTPnhkkBY0ZhriiPcKm7wg=",
+        "yd4ZcijPJe4U6BXNfUyIYFAzw79GraWSKfjbv2ApEhU=",
+        "bgIjPzvBMcPjiuwxyM+jwnpZpqcim3srQvbug48GYSE=",
+        "ZczdzyCyxNRfITypjersp5Zqaqr3S5I/FAMI3qIs2wo=",
+        "4XsH9Ix66Rk5KiCVOnrNxldMXFWEZrOPkTl57i5dOy8="
+      ],
+      "payloads": [
+        {
+          "validator_address": "svvaloper16zpq2tfdhywq639rr3vzr5fwhuwukfh0lpsmq3",
+          "ephemeral_pk": "QF5XiFvvx1CBTM8n07GuNYhVXne2BFbYOvbn9WZqC4w=",
+          "ciphertext": "RWedAzbPJ0AOPnCxIIxcsdNAGewMnBp/70rpL9z4Y6aGISRVsQLyhR4D4yw4obz/"
+        },
+        {
+          "validator_address": "svvaloper178rahr8gr3cxa88qfz4jf2gc5j7hvh4xwfhmnq",
+          "ephemeral_pk": "gtHW9VWTiSjwRumv5zFAwYmiMtR0rMzqk6GO+o7nha8=",
+          "ciphertext": "ROmeYD3a3t/8lOtYMZV8zX0V/kaoBgjxNxPW5cG6NVpeY/t9DshawQvCSb4igXp8"
+        },
+        {
+          "validator_address": "svvaloper1av5nqalepy2hjqkrnnmgc7z2fm9pu0c56lsx70",
+          "ephemeral_pk": "hzxZ/61l/8Ao65zbkgNzMRQNGbsPS0p+K9eB5Ayvq6Q=",
+          "ciphertext": "fNTEkXvIOJ37oZrRnvMYwn6j61HuiGJ56D5tM5dWimc6/NV8QJF3NFTImzjz/tNM"
+        },
+        {
+          "validator_address": "svvaloper1ch5u47ezywn4s458mnxa8ze62jkuww4fy99hhe",
+          "ephemeral_pk": "l6qSJXQs9RF2+/250Jf4XV9tFywNcs/z0xC3U3plo5U=",
+          "ciphertext": "hxqX7qEjotVh/2qpzQU8Cuf9Nc68nncvVV6rUIybt4H0QKCQkH9o9EQaXk2VXs6I"
+        },
+        {
+          "validator_address": "svvaloper1fjeqf0hrxkpuzrg6457tlup88d3hl3ardge2nj",
+          "ephemeral_pk": "8cKyVRWw1WpQCyTcSx8/iwjZ+hjpBEbP1p8tCnoj7BQ=",
+          "ciphertext": "EuAKmsF1H5a9CXyzVt03b2MbJvpJj4uxh37bfojaWTPS6eEVY89aXIfKfSbEdmwc"
+        },
+        {
+          "validator_address": "svvaloper1l2cjz8fqw0kwwpj5tvh585xj5yldspzc8nac63",
+          "ephemeral_pk": "Iumme4XGHDWJMealh8vwaIACZS7+p6UgF7nxzgSiszo=",
+          "ciphertext": "rmjuYU3+z4rjvxgHvPCxqyNlPWZPjfxGRFHubDehfmNgldyvHmzFjdwspVWWHqlC"
+        },
+        {
+          "validator_address": "svvaloper1qfg05zuqa3cspkvk6qkju4kzhxvk3u9m0nyfw4",
+          "ephemeral_pk": "/YY7Gv3/JHKfFD339A1tgbRtIy7wxSRrVtLlRAn47a4=",
+          "ciphertext": "aHgYe+QirjOjv6Fz0DAAgJrRUp6ox/CiSAJpETalhujFPwbvQ4rb35Lsg04fB5x0"
+        },
+        {
+          "validator_address": "svvaloper1uw49wxvrs7gutvav4qh6mpk5ypkps9lp82jhh2",
+          "ephemeral_pk": "O7JE8ACeOfkLD72GwXi17KkxhUXgFQS6x8l64ALMIBQ=",
+          "ciphertext": "O/T8dGfaqWc1okMb9QRgOaZZjObMgWj7kVCSbLNy28rYQ9XBmYxKBC/7FVFYZApQ"
+        },
+        {
+          "validator_address": "svvaloper1v3uyp565p3qxt65rqm3kklpteu4ftpp5meprfs",
+          "ephemeral_pk": "qISwbErJ+jqvVnycS00S/E7soBRBg78XMjrTKInASRM=",
+          "ciphertext": "CjeEVXA4+GvH5QKkmLBOQfKwBtPONZA3V+FyGEIyiDMtdoK7+g0iNe0q6sETGMx8"
+        }
+      ]
+    }
+  ],
+  "discussion_url": "https://forum.zcashcommunity.com/t/nu7-coinholder-vote/56912",
+  "created_at_time": 1787609753
+}

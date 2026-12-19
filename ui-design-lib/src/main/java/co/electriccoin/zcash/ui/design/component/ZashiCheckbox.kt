@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -71,7 +72,8 @@ fun ZashiCheckbox(
     spacing: Dp = ZashiDimensions.Spacing.spacingMd,
     textSpacing: Dp = 2.dp,
     contentPadding: PaddingValues = ZashiCheckboxDefaults.contentPadding,
-    textStyles: CheckboxTextStyles = ZashiCheckboxDefaults.textStyles()
+    textStyles: CheckboxTextStyles = ZashiCheckboxDefaults.textStyles(),
+    indicatorSize: Dp = ZashiCheckboxDefaults.indicatorSize,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -86,7 +88,7 @@ fun ZashiCheckbox(
                     onClick = state.onClick
                 ).padding(contentPadding)
     ) {
-        ZashiCheckboxIndicator(state.isChecked)
+        ZashiCheckboxIndicator(state.isChecked, size = indicatorSize)
 
         Spacer(spacing)
 
@@ -106,12 +108,17 @@ fun ZashiCheckbox(
     }
 }
 
+/** The box of a checkbox, ticked while [isChecked], drawn at [size]. */
 @Composable
-fun ZashiCheckboxIndicator(isChecked: Boolean) {
+fun ZashiCheckboxIndicator(
+    isChecked: Boolean,
+    size: Dp = ZashiCheckboxDefaults.indicatorSize,
+) {
     Box {
         Image(
             painter = painterResource(R.drawable.ic_zashi_checkbox),
-            contentDescription = null
+            contentDescription = null,
+            modifier = Modifier.size(size)
         )
 
         AnimatedVisibility(
@@ -133,7 +140,8 @@ fun ZashiCheckboxIndicator(isChecked: Boolean) {
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_zashi_checkbox_checked),
-                contentDescription = null
+                contentDescription = null,
+                modifier = Modifier.size(size)
             )
         }
     }
@@ -146,6 +154,9 @@ data class CheckboxTextStyles(
 
 object ZashiCheckboxDefaults {
     val spacing = ZashiDimensions.Spacing.spacingMd
+
+    /** The size the checkbox drawables are drawn at. */
+    val indicatorSize = 16.dp
 
     val contentPadding = PaddingValues(vertical = 12.dp)
 

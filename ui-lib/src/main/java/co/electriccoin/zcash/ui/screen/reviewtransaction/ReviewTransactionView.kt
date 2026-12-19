@@ -3,8 +3,10 @@
 package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,9 +49,11 @@ import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.ZashiBottomBar
 import co.electriccoin.zcash.ui.design.component.ZashiButton
+import co.electriccoin.zcash.ui.design.component.ZashiCheckbox
 import co.electriccoin.zcash.ui.design.component.ZashiChipButton
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationBottomSheet
 import co.electriccoin.zcash.ui.design.component.ZashiHorizontalDivider
+import co.electriccoin.zcash.ui.design.component.ZashiIconButton
 import co.electriccoin.zcash.ui.design.component.ZashiSmallTopAppBar
 import co.electriccoin.zcash.ui.design.component.ZashiSwapQuoteHeader
 import co.electriccoin.zcash.ui.design.component.ZashiTextField
@@ -63,6 +69,8 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.Compose
+import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.TickerLocation
@@ -78,13 +86,14 @@ import co.electriccoin.zcash.ui.screen.common.PrivacyDisclaimerCard
 import co.electriccoin.zcash.ui.screen.exchangerate.widget.StyledExchangeLabel
 import kotlin.time.Clock
 
+@Suppress("CyclomaticComplexMethod")
 @Composable
 fun ReviewTransactionView(state: ReviewTransactionState) {
     val hazeState = rememberZashiFrostState()
     BlankBgScaffold(
         topBar = {
             ZashiSmallTopAppBar(
-                title = state.title.getValue(),
+                title = (state.header?.appBarTitle ?: state.title).getValue(),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -98,7 +107,14 @@ fun ReviewTransactionView(state: ReviewTransactionState) {
                         onBack = state.back.onBack,
                         modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
                     )
-                }
+                },
+                regularActions =
+                    state.header?.let { header ->
+                        {
+                            ZashiIconButton(header.helpButton)
+                            Spacer(20.dp)
+                        }
+                    }
             )
         },
         bottomBar = {
@@ -124,8 +140,28 @@ fun ReviewTransactionView(state: ReviewTransactionState) {
                         .verticalScroll(rememberScrollState())
                         .scaffoldPadding(it)
             ) {
+                state.header?.let { header ->
+                    Text(
+                        text = header.heading.getValue(),
+                        style = ZashiTypography.header6,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZashiColors.Text.textPrimary,
+                    )
+                    Spacer(4.dp)
+                    Text(
+                        text = header.subheading.getValue(),
+                        style = ZashiTypography.textSm,
+                        color = ZashiColors.Text.textPrimary,
+                    )
+                    Spacer(8.dp)
+                }
                 state.items.forEach { item ->
                     when (item) {
+                        is SummaryRowState -> {
+                            Spacer(16.dp)
+                            SummaryRowWidget(item)
+                        }
+
                         is AmountState -> {
                             AmountWidget(item)
                         }
@@ -174,6 +210,11 @@ fun ReviewTransactionView(state: ReviewTransactionState) {
                         is SimpleListItemState -> {
                             Spacer(12.dp)
                             ListItemWidget(item)
+                        }
+
+                        is AcknowledgementState -> {
+                            Spacer(24.dp)
+                            AcknowledgementCard(item)
                         }
 
                         DividerState -> {
@@ -253,11 +294,7 @@ private fun SenderWidget(state: SenderState) {
         Row(
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                modifier = Modifier.size(32.dp),
-                painter = painterResource(id = state.icon),
-                contentDescription = null
-            )
+            state.icon.Compose(modifier = Modifier.size(32.dp))
             Spacer(Modifier.width(16.dp))
             Text(
                 text = state.name.getValue(),
@@ -467,6 +504,57 @@ private fun SimpleAmountWidget(state: ExactOutputQuoteState) {
 }
 
 @Composable
+private fun SummaryRowWidget(state: SummaryRowState) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = state.label.getValue(),
+            style = ZashiTypography.textSm,
+            color = ZashiColors.Text.textTertiary,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            state.icon?.let {
+                it.Compose(
+                    colorFilter = ColorFilter.tint(ZashiColors.Text.textPrimary),
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(8.dp)
+            }
+            Text(
+                text = state.value.getValue(),
+                style = ZashiTypography.textSm,
+                fontWeight = FontWeight.Medium,
+                color = ZashiColors.Text.textPrimary,
+            )
+        }
+    }
+}
+
+/** A grey card whose whole surface toggles its checkbox (the acknowledgement of the PQ migration review). */
+@Composable
+private fun AcknowledgementCard(state: AcknowledgementState) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = ZashiColors.Surfaces.bgSecondary,
+    ) {
+        ZashiCheckbox(
+            state = state.checkbox,
+            modifier = Modifier.fillMaxWidth(),
+            spacing = 12.dp,
+            contentPadding = PaddingValues(16.dp),
+            indicatorSize = ACKNOWLEDGEMENT_CHECKBOX_SIZE,
+        )
+    }
+}
+
+/** The acknowledgement checkbox is larger than the default one, as in Figma and on iOS. */
+private val ACKNOWLEDGEMENT_CHECKBOX_SIZE = 20.dp
+
+@Composable
 private fun BottomBar(
     state: ReviewTransactionState,
     modifier: Modifier = Modifier
@@ -476,6 +564,12 @@ private fun BottomBar(
         isElevated = false,
         color = Color.Transparent
     ) {
+        state.pinnedItems.forEach { item ->
+            if (item is AcknowledgementState) {
+                Box(modifier = Modifier.padding(horizontal = 24.dp)) { AcknowledgementCard(item) }
+                Spacer(24.dp)
+            }
+        }
         ZashiButton(
             state = state.primaryButton,
             modifier =
@@ -520,7 +614,7 @@ private fun Preview() =
                             ),
                             SenderState(
                                 title = stringRes("Sending from"),
-                                icon = R.drawable.ic_item_keystone,
+                                icon = imageRes(R.drawable.ic_item_keystone),
                                 name = stringRes("Keystone wallet"),
                             ),
                             FinancialInfoState(
@@ -540,6 +634,36 @@ private fun Preview() =
                         ButtonState(
                             stringRes("Confirm with Keystone")
                         ),
+                    back = BackNavigation.BackHandler {},
+                )
+        )
+    }
+
+@PreviewScreens
+@Composable
+private fun ColoredSenderPreview() =
+    ZcashTheme {
+        ReviewTransactionView(
+            state =
+                ReviewTransactionState(
+                    title = stringRes("Review"),
+                    items =
+                        listOf(
+                            SenderState(
+                                title = stringRes("Sending from"),
+                                icon =
+                                    ImageResource.Layered(
+                                        background = Color(PREVIEW_COLOR),
+                                        foreground = ImageResource.ByDrawable(R.drawable.ic_item_zodl_glyph)
+                                    ),
+                                name = stringRes("Zodl"),
+                            ),
+                            FinancialInfoState(
+                                title = stringRes("Fee"),
+                                amount = ZatoshiFixture.new()
+                            ),
+                        ),
+                    primaryButton = ButtonState(stringRes("Send")),
                     back = BackNavigation.BackHandler {},
                 )
         )
@@ -578,7 +702,7 @@ private fun TransparentPreview() =
                             ),
                             SenderState(
                                 title = stringRes("Sending from"),
-                                icon = R.drawable.ic_item_keystone,
+                                icon = imageRes(R.drawable.ic_item_keystone),
                                 name = stringRes("Keystone wallet"),
                             ),
                             FinancialInfoState(
@@ -632,7 +756,7 @@ private fun Zip321Preview() =
                             ),
                             SenderState(
                                 title = stringRes(co.electriccoin.zcash.ui.R.string.accounts_sendingFrom),
-                                icon = R.drawable.ic_item_keystone,
+                                icon = imageRes(R.drawable.ic_item_keystone),
                                 name = stringRes("Keystone wallet"),
                             ),
                             ReceiverExpandedState(
@@ -723,7 +847,7 @@ private fun PayPreview() =
                             ),
                             SenderState(
                                 title = stringRes("Sending from"),
-                                icon = R.drawable.ic_item_keystone,
+                                icon = imageRes(R.drawable.ic_item_keystone),
                                 name = stringRes("Keystone wallet"),
                             ),
                             SimpleListItemState(
@@ -764,4 +888,13 @@ private fun PayPreview() =
                     back = BackNavigation.BackHandler {},
                 )
         )
+    }
+
+private const val PREVIEW_COLOR = 0xFFBE38F3
+
+@PreviewScreens
+@Composable
+private fun TPQMigrationPreview() =
+    ZcashTheme {
+        ReviewTransactionView(state = ReviewTransactionState.previewTPQMigration)
     }
