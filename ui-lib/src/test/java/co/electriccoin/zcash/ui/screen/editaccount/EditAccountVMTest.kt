@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.editaccount
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import cash.z.ecc.android.sdk.model.AccountUuid
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.AccountNameLimit
@@ -22,8 +23,11 @@ import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.recordCustomCommands
+import co.electriccoin.zcash.ui.screen.addressbook.AddressBookArgs
 import co.electriccoin.zcash.ui.screen.colorpicker.ColorPickerArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import io.mockk.MockKMatcherScope
 import io.mockk.coEvery
@@ -46,6 +50,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.reflect.KClass
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -75,6 +80,10 @@ import co.electriccoin.zcash.ui.R as UiR
 @Suppress("LargeClass")
 class EditAccountVMTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+
+    private var screenOnTop: KClass<*> = EditAccountArgs::class
+
+    private val commands = navigationRouter.recordCustomCommands { screenOnTop }
 
     private val accountDataSource = mockk<AccountDataSource>(relaxed = true)
 
@@ -205,7 +214,7 @@ class EditAccountVMTest {
             runCurrent()
 
             coVerify(exactly = 1) { accountDataSource.renameAccount(viewOnlyAccount(), "Savings") }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -241,7 +250,7 @@ class EditAccountVMTest {
             runCurrent()
             coVerify(exactly = 0) { accountDataSource.renameAccount(any(), any()) }
             coVerify(exactly = 0) { metadataRepository.setAccountColor(any(), any()) }
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
 
             type(vm, "Keystone 2")
             assertNull(assertNotNull(vm.state.value).field.error)
@@ -282,7 +291,7 @@ class EditAccountVMTest {
             runCurrent()
 
             coVerify(exactly = 0) { accountDataSource.renameAccount(any(), any()) }
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
         }
 
     @Test
@@ -296,7 +305,7 @@ class EditAccountVMTest {
             runCurrent()
 
             coVerify(exactly = 1) { accountDataSource.renameAccount(viewOnlyAccount(), "Savings") }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -340,7 +349,7 @@ class EditAccountVMTest {
             runCurrent()
 
             verify(exactly = 1) { navigateToError(ErrorArgs.General(failure), any()) }
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
             val state = assertNotNull(vm.state.value)
             assertEquals("Savings", state.field.value.text())
             assertTrue(state.saveButton.isEnabled)
@@ -365,7 +374,7 @@ class EditAccountVMTest {
             runCurrent()
 
             coVerify(exactly = 1) { accountDataSource.renameAccount(any(), any()) }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -431,7 +440,7 @@ class EditAccountVMTest {
             val vm = vm()
             collect(vm)
 
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
             assertNull(vm.state.value)
         }
 
@@ -443,7 +452,7 @@ class EditAccountVMTest {
             val vm = vm(accountKeyId = EditAccountFixtures.hardwareUuid.toStorageKeyId())
             collect(vm)
 
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
             assertNull(vm.state.value)
         }
 
@@ -467,7 +476,7 @@ class EditAccountVMTest {
             coVerify(exactly = 1) { metadataRepository.setAccountColor(capture(saved), Color(PICKED)) }
             assertEquals(EditAccountFixtures.viewOnlyUuid, saved.captured.sdkAccount.accountUuid)
             coVerify(exactly = 0) { accountDataSource.renameAccount(any(), any()) }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -497,7 +506,7 @@ class EditAccountVMTest {
             runCurrent()
 
             verifyColorNotSavedError()
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
             val state = assertNotNull(vm.state.value)
             assertEquals(Color(PICKED), state.avatarColor())
             assertTrue(state.saveButton.isEnabled)
@@ -640,7 +649,7 @@ class EditAccountVMTest {
             coVerify(exactly = 1) { metadataRepository.setAccountColor(capture(saved), Color(PICKED)) }
             assertEquals(EditAccountFixtures.zodlUuid, saved.captured.sdkAccount.accountUuid)
             coVerify(exactly = 0) { accountDataSource.renameAccount(any(), any()) }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -669,7 +678,7 @@ class EditAccountVMTest {
             runCurrent()
 
             verifyColorNotSavedError()
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
             val state = assertNotNull(vm.state.value)
             assertEquals(zodlIcon(Color(PICKED)), state.avatar.image)
             assertTrue(state.saveButton.isEnabled)
@@ -690,7 +699,7 @@ class EditAccountVMTest {
 
             verify(exactly = 1) { navigateToError(ErrorArgs.General(failure), any()) }
             coVerify(exactly = 0) { metadataRepository.setAccountColor(any(), any()) }
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
             assertEquals(Color(PICKED), assertNotNull(vm.state.value).avatarColor())
         }
 
@@ -716,7 +725,7 @@ class EditAccountVMTest {
 
             coVerify(exactly = 1) { accountDataSource.renameAccount(any(), any()) }
             coVerify(exactly = 2) { metadataRepository.setAccountColor(any(), Color(PICKED)) }
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -767,10 +776,82 @@ class EditAccountVMTest {
             save.onClick()
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
             coVerify(exactly = 0) { accountDataSource.renameAccount(any(), any()) }
             coVerify(exactly = 0) { metadataRepository.setAccountColor(any(), any()) }
             verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aSaveThatEndsAfterTheBackGestureNavigatesNowhere() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, "Savings")
+            screenOnTop = AddressBookArgs::class
+
+            assertNotNull(vm.state.value).saveButton.onClick()
+            runCurrent()
+
+            coVerify(exactly = 1) { accountDataSource.renameAccount(viewOnlyAccount(), "Savings") }
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { navigationRouter.back() }
+        }
+
+    @Test
+    fun aMissingAccountAfterTheBackGesturePopsNothingElse() =
+        runTest {
+            accounts.value = listOf(EditAccountFixtures.zodl())
+            screenOnTop = AddressBookArgs::class
+
+            collect(vm())
+
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { navigationRouter.back() }
+        }
+
+    @Test
+    fun aFailedSaveOpensTheErrorOnlyWhileTheScreenIsOnTop() =
+        runTest {
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
+            every { navigateToError(any(), capture(navigate)) } answers {
+                navigate.captured(navigationRouter, ErrorDialog)
+            }
+            coEvery { accountDataSource.renameAccount(any(), any()) } throws IllegalStateException("prefs")
+            val vm = vm()
+            collect(vm)
+            type(vm, "Savings")
+
+            assertNotNull(vm.state.value).saveButton.onClick()
+            runCurrent()
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Forward(listOf(ErrorDialog))), commands)
+
+            screenOnTop = AddressBookArgs::class
+            assertNotNull(vm.state.value).saveButton.onClick()
+            runCurrent()
+            verify(exactly = 2) { navigateToError(any(), any()) }
+            assertEquals(1, commands.size)
+        }
+
+    @Test
+    fun backIsHandledFromTheTapOnSaveAndAPlainPopAgainOnceTheNameTurnsOutTaken() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, "Savings")
+            val save = assertNotNull(vm.state.value).saveButton
+            accounts.value = null
+            runCurrent()
+
+            save.onClick()
+            runCurrent()
+            assertIs<BackNavigation.BackHandler>(assertNotNull(vm.state.value).back)
+
+            accounts.value =
+                listOf(EditAccountFixtures.viewOnly(), EditAccountFixtures.zodl(), EditAccountFixtures.keystone())
+            runCurrent()
+            assertIs<BackNavigation.PredictiveBack>(assertNotNull(vm.state.value).back)
         }
 
     /** Opens the picker, picks [color] and closes it. */

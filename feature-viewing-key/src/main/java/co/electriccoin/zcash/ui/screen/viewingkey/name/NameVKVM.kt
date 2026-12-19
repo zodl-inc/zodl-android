@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -33,8 +34,10 @@ import kotlinx.coroutines.launch
  * the picks live and keeps the last one however the picker closes. A name another account already
  * shows, by [IsAccountNameTakenUseCase], disables Continue and says so under the field.
  *
- * While the import runs, Continue shows its progress and the name, the colour and back are ignored;
- * a failed import shows the error, from which it can be tried again.
+ * From the tap on Continue until the import ends, Continue shows its progress and the name, the colour
+ * and back are ignored; a failed import shows the error, from which it can be tried again. The back
+ * gesture is a plain pop that does not tell this view model, so it watches the back stack: no import
+ * starts once the screen has left it.
  */
 internal class NameVKVM(
     private val pendingImportRepository: ViewOnlyPendingImportRepository,
@@ -52,6 +55,11 @@ internal class NameVKVM(
 
     private val importLce = mutableLce<Unit>()
 
+    /** True from the tap on Continue until the import has started or turned out not to. */
+    private val isStartingImport = MutableStateFlow(false)
+
+    private var hasLeftBackStack = false
+
     private var colorPickerJob: Job? = null
 
     private var continueJob: Job? = null
@@ -61,8 +69,13 @@ internal class NameVKVM(
      * repeat; until the accounts load, the name shows without the error.
      */
     val state: StateFlow<LceState<NameVKState>> =
-        combine(isAccountNameTaken.observe(name), color, importLce.state) { check, color, lce ->
-            createState(check.name, color, isDuplicate = check.isTaken, isImporting = lce.loading)
+        combine(
+            isAccountNameTaken.observe(name),
+            color,
+            importLce.state,
+            isStartingImport
+        ) { check, color, lce, isStarting ->
+            createState(check.name, color, isDuplicate = check.isTaken, isImporting = isStarting || lce.loading)
         }.withLce(importLce, errorStateMapper::mapToState)
             .stateIn(
                 viewModel = this,
@@ -75,6 +88,12 @@ internal class NameVKVM(
     init {
         if (pendingImportRepository.get() == null) {
             navigationRouter.backToRoot()
+        }
+        viewModelScope.launch {
+            navigationRouter
+                .observeRoutesLeftBackStack()
+                .filter { NameVKArgs::class.qualifiedName in it }
+                .collect { hasLeftBackStack = true }
         }
     }
 
@@ -119,22 +138,30 @@ internal class NameVKVM(
             if (normalized.isEmpty()) return@guardLoading
             continueJob =
                 viewModelScope.launch {
-                    if (isAccountNameTaken(normalized)) return@launch
-                    val pending = pendingImportRepository.get()
-                    if (pending?.birthday == null) {
-                        navigationRouter.backToRoot()
-                        return@launch
-                    }
-                    pendingImportRepository.set(pending.copy(name = normalized, color = color.value))
-                    importLce.execute {
-                        try {
-                            importViewOnlyAccount()
-                        } catch (_: ViewOnlyPendingImportMissingException) {
-                            navigationRouter.backToRoot()
-                        }
+                    isStartingImport.update { true }
+                    try {
+                        if (!isAccountNameTaken(normalized) && !hasLeftBackStack) startImport(normalized)
+                    } finally {
+                        isStartingImport.update { false }
                     }
                 }
         }
+
+    private fun startImport(name: String) {
+        val pending = pendingImportRepository.get()
+        if (pending?.birthday == null) {
+            navigationRouter.backToRoot()
+            return
+        }
+        pendingImportRepository.set(pending.copy(name = name, color = color.value))
+        importLce.execute {
+            try {
+                importViewOnlyAccount()
+            } catch (_: ViewOnlyPendingImportMissingException) {
+                navigationRouter.backToRoot()
+            }
+        }
+    }
 
     /**
      * Returns to the birthday screen underneath, which still needs the pending key and birthday, so

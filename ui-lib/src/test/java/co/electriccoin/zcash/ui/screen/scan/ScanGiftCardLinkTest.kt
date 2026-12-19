@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.reflect.KClass
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -73,6 +74,7 @@ class ScanGiftCardLinkTest {
 
             assertEquals(ScanValidationState.VALID, vm.state.value)
             assertEquals(listOf(LINK), giftNavigator.redeemedLinks)
+            assertEquals(listOf<KClass<*>>(ScanArgs::class), giftNavigator.replacedScanners)
             confirmVerified(zip321Parser, synchronizerProvider, onAddressScanned, onZip321Scanned)
         }
 
@@ -98,6 +100,7 @@ class ScanGiftCardLinkTest {
             assertNull(scan.await())
             assertEquals(ScanValidationState.VALID, vm.state.value)
             assertEquals(listOf(LINK), giftNavigator.redeemedLinks)
+            assertEquals(listOf<KClass<*>>(ScanGenericAddressArgs::class), giftNavigator.replacedScanners)
             assertEquals(0, router.backCount)
             confirmVerified(zip321Parser)
         }

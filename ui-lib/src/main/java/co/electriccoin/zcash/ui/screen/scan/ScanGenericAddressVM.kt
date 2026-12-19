@@ -65,7 +65,7 @@ internal class ScanGenericAddressVM(
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
         navigateToScanAddress.onScanCancelled(args)
-        giftNavigator.replaceWithRedeem(link.trim())
+        giftNavigator.replaceWithRedeem(ScanGenericAddressArgs::class, link.trim())
     }
 
     private suspend fun onAddressScanned(result: String) {

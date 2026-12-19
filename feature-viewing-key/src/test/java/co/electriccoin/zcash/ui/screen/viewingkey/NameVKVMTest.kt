@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.colorpicker.ColorPickerArgs
+import co.electriccoin.zcash.ui.screen.viewingkey.name.NameVKArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.name.NameVKState
 import co.electriccoin.zcash.ui.screen.viewingkey.name.NameVKVM
 import io.mockk.coEvery
@@ -30,6 +31,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -63,8 +65,14 @@ import kotlin.test.assertTrue
  * The keyboard's Done key continues only while Continue is enabled.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class NameVKVMTest {
-    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+    private val routesLeftBackStack = MutableSharedFlow<Set<String>>()
+
+    private val navigationRouter =
+        mockk<NavigationRouter>(relaxed = true) {
+            every { observeRoutesLeftBackStack() } returns routesLeftBackStack
+        }
 
     private val pickerRequests = mutableListOf<ColorPickerArgs>()
 
@@ -494,6 +502,73 @@ class NameVKVMTest {
             )
             assertTrue(pickerRequests.isEmpty())
             importing.complete(Unit)
+        }
+
+    @Test
+    fun backIsBlockedFromTheTapOnContinueWhileTheNameIsChecked() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, "Vault")
+            accounts.value = null
+
+            vm
+                .content()
+                .continueButton
+                .onClick()
+            runCurrent()
+
+            assertIs<BackNavigation.BackHandler>(vm.content().back).onBack()
+            assertTrue(vm.content().continueButton.isLoading)
+            verify(exactly = 0) { navigationRouter.back() }
+            coVerify(exactly = 0) { importViewOnlyAccount.invoke() }
+
+            accounts.value = listOf(ViewOnlyAccountFixtures.viewOnly(customName = "Vault"))
+            runCurrent()
+
+            assertIs<BackNavigation.PredictiveBack>(vm.content().back)
+            assertFalse(vm.content().continueButton.isLoading)
+            coVerify(exactly = 0) { importViewOnlyAccount.invoke() }
+        }
+
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun noImportStartsOnceTheScreenLeftTheBackStackWhileTheNameIsChecked() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, "Vault")
+            accounts.value = null
+            vm
+                .content()
+                .continueButton
+                .onClick()
+            runCurrent()
+
+            routesLeftBackStack.emit(setOfNotNull(NameVKArgs::class.qualifiedName))
+            accounts.value = listOf(ViewOnlyAccountFixtures.zodl())
+            runCurrent()
+
+            coVerify(exactly = 0) { importViewOnlyAccount.invoke() }
+            assertEquals(pending(), repository.get())
+            verify(exactly = 0) { navigationRouter.backToRoot() }
+        }
+
+    @Test
+    fun anotherScreenLeavingTheBackStackDoesNotStopTheImport() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, "Vault")
+            routesLeftBackStack.emit(setOfNotNull(ColorPickerArgs::class.qualifiedName))
+
+            vm
+                .content()
+                .continueButton
+                .onClick()
+            runCurrent()
+
+            coVerify(exactly = 1) { importViewOnlyAccount.invoke() }
         }
 
     @Test

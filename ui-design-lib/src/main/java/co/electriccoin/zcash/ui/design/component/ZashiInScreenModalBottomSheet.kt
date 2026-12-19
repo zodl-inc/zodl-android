@@ -24,13 +24,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import kotlinx.coroutines.isActive
 
 /**
  * A bottom sheet that is part of the current screen's state: a non-null [state] shows it, null hides it with
  * the hide animation. Its [ModalBottomSheetState.back] handles system back, a tap outside and drag-to-dismiss.
  * After a completed predictive back the sheet stays off screen until it leaves the composition, so the hide that
  * follows the state turning null only resets the sheet state for the next show. A new non-null state arriving
- * instead brings the sheet back up, and so does the same state still being shown a moment later.
+ * instead brings the sheet back up, and so does the same state still being shown a moment later. A new non-null
+ * state arriving while the sheet is still hiding shows its content at once and opens the sheet fully again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +45,7 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
     content: @Composable ColumnScope.(T) -> Unit = {},
 ) {
     var normalizedState: T? by remember { mutableStateOf(state) }
+    var isHideUnfinished by remember { mutableStateOf(false) }
     val scrimMaxAmount = currentSheetScrimMaxAmount()
     val predictiveBack = rememberSheetPredictiveBackState(normalizedState != null)
 
@@ -86,14 +89,23 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
 
     LaunchedEffect(state) {
         if (state == null) {
+            isHideUnfinished = true
             sheetState.hide()
         } else if (predictiveBack.isDismissed) {
             sheetState.hide()
             predictiveBack.reset()
             sheetState.show()
+        } else if (isHideUnfinished) {
+            normalizedState = state
+            try {
+                sheetState.show()
+            } finally {
+                if (isActive) isHideUnfinished = false
+            }
         }
 
         normalizedState = state
+        isHideUnfinished = false
     }
 }
 

@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs
 import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkScreen
 import co.electriccoin.zcash.ui.screenComposable
 import kotlinx.coroutines.flow.Flow
+import kotlin.reflect.KClass
 
 class GiftNavigatorImpl(
     private val navigationRouter: NavigationRouter,
@@ -32,7 +33,8 @@ class GiftNavigatorImpl(
 
     override fun isGiftCardLink(text: String): Boolean = navigateToRedeemGiftCard.isGiftCardLink(text)
 
-    override fun replaceWithRedeem(link: String) = navigateToRedeemGiftCard.replaceWithRedeem(link)
+    override fun replaceWithRedeem(scanner: KClass<*>, link: String) =
+        navigateToRedeemGiftCard.replaceWithRedeem(scanner, link)
 }
 
 class GiftAppHooksImpl(

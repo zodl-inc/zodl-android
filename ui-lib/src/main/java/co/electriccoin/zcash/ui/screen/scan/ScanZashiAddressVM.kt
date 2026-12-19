@@ -74,7 +74,7 @@ internal class ScanZashiAddressVM(
     private fun onGiftCardScanned(link: String) {
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
-        giftNavigator.replaceWithRedeem(link.trim())
+        giftNavigator.replaceWithRedeem(ScanArgs::class, link.trim())
     }
 
     private fun onInvalidScan() {

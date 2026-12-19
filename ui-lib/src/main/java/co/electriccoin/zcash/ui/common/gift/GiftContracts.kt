@@ -4,6 +4,7 @@ import androidx.navigation.NavGraphBuilder
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import kotlinx.coroutines.flow.Flow
+import kotlin.reflect.KClass
 
 /**
  * Routes from the shared scanners and the Integrations screen into the gift card screens.
@@ -24,10 +25,10 @@ interface GiftNavigator {
     fun isGiftCardLink(text: String): Boolean
 
     /**
-     * Replaces the current screen (an address scanner that was handed a gift card link) with the
-     * redeem screen for [link].
+     * Replaces the address [scanner] that was handed a gift card link with the redeem screen for
+     * [link]. Does nothing, and keeps no link, once the scanner is no longer on top.
      */
-    fun replaceWithRedeem(link: String)
+    fun replaceWithRedeem(scanner: KClass<*>, link: String)
 }
 
 /** The gift card part of the app's lifecycle: external links, wallet reset and startup cleanup. */

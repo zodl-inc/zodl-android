@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.viewingkey.alreadyimported.AlreadyImportedVKArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKArgs
@@ -24,7 +25,9 @@ import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKVM
 import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -114,7 +117,7 @@ class ImportVKVMTest {
             runCurrent()
 
             coVerify(exactly = 1) { submit.invoke(TYPED, any()) }
-            verify(exactly = 1) { navigationRouter.forward(HWDateArgs(HWWalletEnrollment.ViewOnly)) }
+            assertEquals(listOf(forwardTo(HWDateArgs(HWWalletEnrollment.ViewOnly))), commands)
             assertNull(vm.invalidKeySheet.value)
         }
 
@@ -130,7 +133,7 @@ class ImportVKVMTest {
                 .onClick()
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.forward(AlreadyImportedVKArgs) }
+            assertEquals(listOf(forwardTo(AlreadyImportedVKArgs)), commands)
         }
 
     @Test
@@ -147,6 +150,7 @@ class ImportVKVMTest {
 
             val sheet = assertNotNull(vm.invalidKeySheet.value)
             verify(exactly = 0) { navigationRouter.forward(any()) }
+            assertTrue(commands.isEmpty())
             sheet.primaryAction.onClick()
             runCurrent()
             assertNull(vm.invalidKeySheet.value)
@@ -168,6 +172,7 @@ class ImportVKVMTest {
                 navigateToError(match { assertIs<ErrorArgs.General>(it).exception is ViewOnlyKeyCheckException }, any())
             }
             verify(exactly = 0) { navigationRouter.forward(any()) }
+            assertTrue(commands.isEmpty())
             assertNull(repository.get())
             assertTrue(vm.state.value.continueButton.isEnabled)
             assertFalse(vm.state.value.continueButton.isLoading)
@@ -272,6 +277,7 @@ class ImportVKVMTest {
 
             verify(exactly = 1) { navigationRouter.back() }
             verify(exactly = 0) { navigationRouter.forward(any()) }
+            assertTrue(commands.isEmpty())
             assertNull(repository.get())
         }
 
@@ -390,6 +396,92 @@ class ImportVKVMTest {
 
             verify(exactly = 1) { navigationRouter.forward(ScanVKArgs) }
         }
+
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aCheckThatEndsAfterTheBackGestureNavigatesNowhere() =
+        runTest {
+            listOf(SubmitViewOnlyKeyResult.Accepted, SubmitViewOnlyKeyResult.AlreadyImported).forEach {
+                result = it
+                screenOnTop = ImportVKArgs::class
+                val vm = vm()
+                collect(vm)
+                type(vm, TYPED)
+                screenOnTop = HWDateArgs::class
+
+                vm.state.value.continueButton
+                    .onClick()
+                runCurrent()
+
+                assertTrue(commands.isEmpty(), it.name)
+            }
+            coVerify(exactly = 2) { submit.invoke(any(), any()) }
+            verify(exactly = 0) { navigationRouter.forward(any()) }
+        }
+
+    @Test
+    fun aFailedCheckOpensTheErrorOnlyWhileTheScreenIsOnTop() =
+        runTest {
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
+            every { navigateToError(any(), capture(navigate)) } answers {
+                navigate.captured(navigationRouter, ErrorDialog)
+            }
+            coEvery { submit.invoke(any(), any()) } throws ViewOnlyKeyCheckException()
+            val vm = vm()
+            collect(vm)
+            type(vm, TYPED)
+
+            vm.state.value.continueButton
+                .onClick()
+            runCurrent()
+            assertEquals(listOf(forwardTo(ErrorDialog)), commands)
+
+            screenOnTop = HWDateArgs::class
+            vm.state.value.continueButton
+                .onClick()
+            runCurrent()
+            verify(exactly = 2) { navigateToError(any(), any()) }
+            assertEquals(1, commands.size)
+        }
+
+    @Test
+    fun scanInsteadAfterAPasteWipesTheClipboardOnceWhenTheScannerOpens() =
+        runTest {
+            result = SubmitViewOnlyKeyResult.Invalid
+            val vm = vm()
+            collect(vm)
+            type(vm, TYPED)
+            vm.state.value.continueButton
+                .onClick()
+            runCurrent()
+            verify(exactly = 0) { clearClipboard.invoke() }
+
+            assertNotNull(assertNotNull(vm.invalidKeySheet.value).secondaryAction).onClick()
+            advanceTimeBy(HIDE_DELAY_MS)
+            runCurrent()
+            assertEquals(listOf(forwardTo(ScanVKArgs)), commands)
+            verify(exactly = 1) { clearClipboard.invoke() }
+
+            vm.triggerOnCleared()
+            verify(exactly = 1) { clearClipboard.invoke() }
+        }
+
+    @Test
+    fun theQrButtonAfterAPasteWipesTheClipboardOnce() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, TYPED)
+
+            vm.state.value.scanButton
+                .onClick()
+            verify(exactly = 1) { clearClipboard.invoke() }
+
+            vm.triggerOnCleared()
+            verify(exactly = 1) { clearClipboard.invoke() }
+        }
+
+    private fun forwardTo(route: Any): NavigationCommand = NavigationCommand.Forward(listOf(route))
 
     private fun TestScope.type(
         vm: ImportVKVM,
