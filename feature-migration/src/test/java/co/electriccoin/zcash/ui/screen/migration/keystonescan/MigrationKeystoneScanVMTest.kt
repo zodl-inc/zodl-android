@@ -11,6 +11,7 @@ import cash.z.ecc.android.sdk.model.Pczt
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.entryOf
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
@@ -99,6 +100,28 @@ class MigrationKeystoneScanVMTest {
                 ?.invoke()
             assertNull(vm.failureSheet.value)
             assertEquals(1, router.backCount)
+        }
+
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aMissingScheduleClosesOnlyTheScanner() =
+        runTest {
+            val expectedBacks = mapOf(MigrationKeystoneScanArgs::class to 1, MigrationScheduledArgs::class to 0)
+            expectedBacks.forEach { (route, backs) ->
+                val router = FakeNavigationRouter(routeOnTop = route)
+                val vm =
+                    vm(
+                        fakeSdk(firmwareVersion = null),
+                        PendingMigrationScheduleRepositoryImpl(),
+                        PendingKeystoneMigrationPcztsRepositoryImpl(),
+                        router
+                    )
+
+                vm.onScanned("frame")
+                advanceUntilIdle()
+
+                assertEquals(backs, router.backCount)
+            }
         }
 
     @Test
@@ -273,7 +296,9 @@ class MigrationKeystoneScanVMTest {
             roundIndex = roundIndex,
         )
 
-    private class FakeNavigationRouter : NavigationRouter {
+    private class FakeNavigationRouter(
+        private val routeOnTop: KClass<*> = MigrationKeystoneScanArgs::class
+    ) : NavigationRouter {
         var backCount = 0
             private set
         val forwardedRoutes = mutableListOf<Any>()
@@ -296,7 +321,9 @@ class MigrationKeystoneScanVMTest {
 
         override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
 
-        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
+        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) {
+            if (block(entryOf(routeOnTop)) == NavigationCommand.Back) back()
+        }
 
         override fun backToRoot() = Unit
 

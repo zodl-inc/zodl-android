@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +32,12 @@ internal class ScanGenericAddressVM(
     private val mutex = Mutex()
 
     private var hasBeenScannedSuccessfully = false
+
+    init {
+        viewModelScope.launch {
+            navigationRouter.observeRoutesLeftBackStack().collect { navigateToScanAddress.retryDroppedNavigation() }
+        }
+    }
 
     /**
      * A gift card link opens the redeem flow and resolves the pending scan as cancelled: a link carries a spending
@@ -65,7 +72,17 @@ internal class ScanGenericAddressVM(
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
         navigateToScanAddress.onScanCancelled(args)
-        giftNavigator.replaceWithRedeem(ScanGenericAddressArgs::class, link.trim())
+        replaceWithRedeem(link.trim())
+    }
+
+    /** The scan is already resolved as cancelled, so a navigation dropped under a prompt is repeated once it closes. */
+    private fun replaceWithRedeem(link: String) {
+        giftNavigator.replaceWithRedeem(ScanGenericAddressArgs::class, link) {
+            viewModelScope.launch {
+                navigationRouter.observeRoutesLeftBackStack().first()
+                replaceWithRedeem(link)
+            }
+        }
     }
 
     private suspend fun onAddressScanned(result: String) {

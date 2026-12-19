@@ -15,8 +15,12 @@ class NavigateToScanGenericAddressUseCase(
 ) {
     private val pipeline = MutableSharedFlow<ScanAddressPipelineResult>(extraBufferCapacity = 1)
 
+    /** The navigation after a result that a prompt over the scanner dropped, see [retryDroppedNavigation]. */
+    private var droppedNavigation: NavigationCommand? = null
+
     suspend operator fun invoke(): ScanResult? {
         val args = ScanGenericAddressArgs()
+        droppedNavigation = null
         navigationRouter.forward(args)
         val result = pipeline.first { it.args.requestId == args.requestId }
         return when (result) {
@@ -31,11 +35,27 @@ class NavigateToScanGenericAddressUseCase(
     }
 
     /** Pops the scanner after its result. Does nothing once the scanner has left. */
-    fun closeScanner() = navigationRouter.ifOnTop(ScanGenericAddressArgs::class, NavigationCommand.Back)
+    fun closeScanner() = leaveScanner(NavigationCommand.Back)
 
     /** Opens [route] in place of the scanner after its result. Does nothing once the scanner has left. */
-    fun replaceScanner(route: Any) =
-        navigationRouter.ifOnTop(ScanGenericAddressArgs::class, NavigationCommand.Replace(listOf(route)))
+    fun replaceScanner(route: Any) = leaveScanner(NavigationCommand.Replace(listOf(route)))
+
+    /**
+     * Repeats a [closeScanner] or [replaceScanner] that a prompt over the scanner dropped. The caller already has the
+     * result by then, so the scanner must leave instead of scanning again.
+     */
+    fun retryDroppedNavigation() {
+        val command = droppedNavigation ?: return
+        droppedNavigation = null
+        leaveScanner(command)
+    }
+
+    private fun leaveScanner(command: NavigationCommand) =
+        navigationRouter.ifOnTop(
+            route = ScanGenericAddressArgs::class,
+            command = command,
+            onDropped = { droppedNavigation = command }
+        )
 
     /**
      * Resolves the pending scan as cancelled without navigating, for a scanner that closes without a result or

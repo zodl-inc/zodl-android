@@ -748,6 +748,31 @@ class EditAccountVMTest {
             verify(exactly = 0) { viewOnlyNavigator.forwardToRemoveAccount(any()) }
         }
 
+    /** The picker would cover this screen, and a save that fails under it could not show its error. */
+    @Test
+    fun theAvatarPencilIsIgnoredWhileSaving() =
+        runTest {
+            val saved = CompletableDeferred<Unit>()
+            coEvery { accountDataSource.renameAccount(any(), any()) } coAnswers { saved.await() }
+            val vm = vm()
+            collect(vm)
+            type(vm, "Savings")
+            val edit = assertNotNull(assertNotNull(vm.state.value).avatar.editButton)
+
+            assertNotNull(vm.state.value).saveButton.onClick()
+            runCurrent()
+            edit.onClick()
+            runCurrent()
+            assertTrue(pickerRequests.isEmpty())
+            saved.completeExceptionally(IllegalStateException("prefs"))
+            runCurrent()
+
+            verify(exactly = 1) { navigateToError(any(), any()) }
+            edit.onClick()
+            runCurrent()
+            assertEquals(1, pickerRequests.size)
+        }
+
     @Test
     fun aSecondAvatarTapWhileThePickerIsOpenOpensNothing() =
         runTest {

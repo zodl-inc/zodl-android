@@ -112,7 +112,7 @@ class OnZip321ScannedMultiPaymentTest {
                                     .also { ledgerProposal.value = it }
                             }
                         }
-                    val router = RecordingNavigationRouter()
+                    val router = RecordingNavigationRouter().apply { routeOnTop = ScanArgs::class }
                     val prefill = mockk<PrefillSendUseCase>(relaxed = true)
 
                     OnZip321ScannedUseCase(

@@ -134,16 +134,26 @@ class NavigationRouterImpl : NavigationRouter {
     }
 }
 
-/** Runs [command] only while [route] is the screen on top, so a late result never pops another screen. */
-fun NavigationRouter.ifOnTop(route: KClass<*>, command: NavigationCommand) =
-    ifOnTop(route) { command }
+/**
+ * Runs [command] only while [route] is the screen on top, so a late result never pops another screen. Otherwise it
+ * calls [onDropped], also while a dialog or sheet covers [route].
+ */
+fun NavigationRouter.ifOnTop(route: KClass<*>, command: NavigationCommand, onDropped: () -> Unit = {}) =
+    ifOnTop(route, onDropped) { command }
 
 /**
  * Like [ifOnTop] with a ready command, for a [command] that must prepare something first, such as storing what the
  * opened screen reads: it is built only when it also runs, so a dropped navigation leaves nothing behind.
  */
-fun NavigationRouter.ifOnTop(route: KClass<*>, command: () -> NavigationCommand) =
-    custom { current -> if (current?.destination?.hasRoute(route) == true) command() else null }
+fun NavigationRouter.ifOnTop(route: KClass<*>, onDropped: () -> Unit = {}, command: () -> NavigationCommand) =
+    custom { current ->
+        if (current?.destination?.hasRoute(route) == true) {
+            command()
+        } else {
+            onDropped()
+            null
+        }
+    }
 
 /**
  * The routes of [previous] that are no longer on [current]. A route still on the back stack, such as a form under a

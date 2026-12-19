@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.voting.howtovote
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -14,6 +15,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIconsState
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,7 +41,7 @@ class VoteHowToVoteVM(
         viewModelScope.launch {
             val account = getSelectedWalletAccount()
             if (!account.isSpendable) {
-                navigationRouter.back()
+                navigationRouter.ifOnTop(VoteHowToVoteArgs::class, NavigationCommand.Back)
                 return@launch
             }
             val isKeystone = account is KeystoneAccount

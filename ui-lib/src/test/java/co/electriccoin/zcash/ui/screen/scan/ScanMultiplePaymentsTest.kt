@@ -73,6 +73,7 @@ class ScanMultiplePaymentsTest {
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
                     giftNavigator = giftNavigator,
+                    navigationRouter = mockk(relaxed = true),
                 )
 
             for (uri in MULTI_PAYMENT_URIS) {
@@ -80,13 +81,13 @@ class ScanMultiplePaymentsTest {
 
                 assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.state.value, uri)
             }
-            coVerify(exactly = 0) { onZip321Scanned(any(), any()) }
-            coVerify(exactly = 0) { onAddressScanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onZip321Scanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onAddressScanned(any(), any(), any(), any()) }
 
             vm.onScanned(SINGLE_PAYMENT_URI).join()
 
             assertEquals(ScanValidationState.VALID, vm.state.value)
-            coVerify(exactly = 1) { onZip321Scanned(any(), any()) }
+            coVerify(exactly = 1) { onZip321Scanned(any(), any(), any()) }
         }
 
     @Test
@@ -102,13 +103,14 @@ class ScanMultiplePaymentsTest {
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
                     giftNavigator = giftNavigator,
+                    navigationRouter = mockk(relaxed = true),
                 )
 
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(MULTI_PAYMENT_URIS.first()))
 
             assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.awaitValidation())
-            coVerify(exactly = 0) { onZip321Scanned(any(), any()) }
-            coVerify(exactly = 0) { onAddressScanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onZip321Scanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onAddressScanned(any(), any(), any(), any()) }
         }
 
     @Test

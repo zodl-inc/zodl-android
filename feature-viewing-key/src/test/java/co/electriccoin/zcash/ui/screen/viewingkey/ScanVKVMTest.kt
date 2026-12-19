@@ -26,6 +26,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -53,7 +54,10 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScanVKVMTest {
-    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+    private val routesLeft = MutableSharedFlow<Set<String>>()
+
+    private val navigationRouter =
+        mockk<NavigationRouter>(relaxed = true) { every { observeRoutesLeftBackStack() } returns routesLeft }
 
     private var screenOnTop: KClass<*> = ScanVKArgs::class
 
@@ -269,6 +273,37 @@ class ScanVKVMTest {
 
             assertTrue(navigate.isCaptured)
             assertTrue(commands.isEmpty())
+        }
+
+    /** The frames under the prompt start no second check. */
+    @Test
+    fun aResultDroppedUnderAPromptIsTakenAgainOnceThePromptCloses() =
+        runTest {
+            every { navigateToError(any(), any()) } answers {
+                secondArg<NavigationRouter.(Any) -> Unit>()(navigationRouter, ErrorDialog)
+            }
+            listOf(KEY, HELD_KEY, UNREADABLE).forEachIndexed { index, key ->
+                val vm = vm()
+                collect(vm)
+                screenOnTop = ImportVKArgs::class
+                repeat(3) {
+                    vm.onScanned(key)
+                    runCurrent()
+                }
+                coVerify(exactly = 1) { submit.invoke(key, any()) }
+                assertEquals(index, commands.size, key)
+
+                screenOnTop = ScanVKArgs::class
+                routesLeft.emit(setOf("prompt"))
+                runCurrent()
+                repeat(2) {
+                    vm.onScanned(key)
+                    runCurrent()
+                }
+
+                coVerify(exactly = 2) { submit.invoke(key, any()) }
+                assertEquals(index + 1, commands.size, key)
+            }
         }
 
     @Test

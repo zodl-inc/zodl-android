@@ -5,8 +5,10 @@ import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -18,6 +20,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
+import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.reviewtransaction.ReviewTransactionArgs
 import co.electriccoin.zcash.ui.screen.scan.ScanArgs
@@ -31,6 +34,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.zecdev.zip321.ZIP321
 import org.zecdev.zip321.model.PaymentRequest
@@ -342,10 +346,20 @@ class Zip321ParseUriValidationUseCaseTest {
             for (account in wallets) {
                 for (flow in listOf(ScanFlow.SEND, ScanFlow.HOMEPAGE)) {
                     val accounts = mockk<AccountDataSource>()
-                    val software = mockk<ZashiProposalRepository>(relaxed = true)
-                    val keystone = mockk<KeystoneProposalRepository>(relaxed = true)
-                    val ledger = mockk<LedgerProposalPipeline>(relaxed = true)
+                    val software =
+                        mockk<ZashiProposalRepository>(relaxed = true) {
+                            every { transactionProposal } returns noProposal
+                        }
+                    val keystone =
+                        mockk<KeystoneProposalRepository>(relaxed = true) {
+                            every { transactionProposal } returns noProposal
+                        }
+                    val ledger =
+                        mockk<LedgerProposalPipeline>(relaxed = true) {
+                            every { transactionProposal } returns noProposal
+                        }
                     val router = mockk<NavigationRouter>(relaxed = true)
+                    val commands = router.recordCustomCommands { ScanArgs::class }
                     val prefill = mockk<PrefillSendUseCase>(relaxed = true)
                     val proposal = mockk<Zip321TransactionProposal>()
                     every { proposal.amount } returns Zatoshi(300_000_000)
@@ -381,13 +395,13 @@ class Zip321ParseUriValidationUseCaseTest {
                             )
                         )
                     }
-                    coVerify(exactly = 1) {
+                    val opened =
                         if (flow == ScanFlow.HOMEPAGE) {
-                            router.replace(Send(), ReviewTransactionArgs)
+                            listOf(Send(), ReviewTransactionArgs)
                         } else {
-                            router.replace(ReviewTransactionArgs)
+                            listOf(ReviewTransactionArgs)
                         }
-                    }
+                    assertEquals(listOf<NavigationCommand>(NavigationCommand.Replace(opened)), commands)
                 }
             }
         }
@@ -397,9 +411,18 @@ class Zip321ParseUriValidationUseCaseTest {
         runTest {
             val parsed = assertIs<Zip321ParseUriValidation.Valid>(parser()("zcash:$address?amount=1"))
             val accounts = mockk<AccountDataSource>()
-            val software = mockk<ZashiProposalRepository>(relaxed = true)
-            val keystone = mockk<KeystoneProposalRepository>(relaxed = true)
-            val ledger = mockk<LedgerProposalPipeline>(relaxed = true)
+            val software =
+                mockk<ZashiProposalRepository>(relaxed = true) {
+                    every { transactionProposal } returns noProposal
+                }
+            val keystone =
+                mockk<KeystoneProposalRepository>(relaxed = true) {
+                    every { transactionProposal } returns noProposal
+                }
+            val ledger =
+                mockk<LedgerProposalPipeline>(relaxed = true) {
+                    every { transactionProposal } returns noProposal
+                }
             val router = mockk<NavigationRouter>(relaxed = true)
             val prefill = mockk<PrefillSendUseCase>(relaxed = true)
             val navigateToError = mockk<NavigateToErrorUseCase>(relaxed = true)
@@ -415,6 +438,8 @@ class Zip321ParseUriValidationUseCaseTest {
             verify { prefill wasNot Called }
             verify { router wasNot Called }
         }
+
+    private val noProposal = MutableStateFlow<TransactionProposal?>(null)
 
     private companion object {
         const val TRANSPARENT = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,13 +29,15 @@ import co.electriccoin.zcash.ui.design.R as DesignR
  * Shared across migration screens (Progress, Sending, NoteSplit) so Retry/Dismiss failure
  * handling stays visually and behaviorally consistent everywhere a broadcast can fail.
  *
- * While the sheet animates away after [state] turned null, its buttons do nothing, so a second tap on Retry never
- * starts the retry twice.
+ * While the sheet animates away after [state] turned null, its buttons and back do nothing, so a second tap on
+ * Retry never starts the retry twice and back never leaves the screen that is retrying.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
-    ZashiInScreenModalBottomSheet(state) { shown ->
+    val isShown by rememberUpdatedState(state != null)
+    val guarded = remember(state) { state?.copy(onDismiss = { if (isShown) state.onDismiss() }) }
+    ZashiInScreenModalBottomSheet(guarded) { shown ->
         Column(modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
             Text(
                 text = stringRes(DesignR.string.migrationFailureSheet_title).getValue(),
@@ -63,7 +68,7 @@ fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
                 state =
                     ButtonState(
                         text = stringRes(DesignR.string.migration_common_dismiss),
-                        onClick = { if (state != null) shown.onDismiss() }
+                        onClick = shown.onDismiss
                     ),
                 modifier = Modifier.fillMaxWidth(),
                 defaultPrimaryColors = ZashiButtonDefaults.secondaryColors(),

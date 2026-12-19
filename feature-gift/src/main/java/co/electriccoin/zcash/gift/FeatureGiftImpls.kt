@@ -33,8 +33,8 @@ class GiftNavigatorImpl(
 
     override fun isGiftCardLink(text: String): Boolean = navigateToRedeemGiftCard.isGiftCardLink(text)
 
-    override fun replaceWithRedeem(scanner: KClass<*>, link: String) =
-        navigateToRedeemGiftCard.replaceWithRedeem(scanner, link)
+    override fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) =
+        navigateToRedeemGiftCard.replaceWithRedeem(scanner, link, onDropped)
 }
 
 class GiftAppHooksImpl(

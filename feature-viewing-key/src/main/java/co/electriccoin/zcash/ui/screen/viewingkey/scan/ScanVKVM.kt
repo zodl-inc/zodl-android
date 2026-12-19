@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -141,7 +142,25 @@ internal class ScanVKVM(
     }
 
     private fun replaceScanner(route: Any) =
-        navigationRouter.ifOnTop(ScanVKArgs::class, NavigationCommand.Replace(listOf(route)))
+        navigationRouter.ifOnTop(
+            route = ScanVKArgs::class,
+            command = NavigationCommand.Replace(listOf(route)),
+            onDropped = ::onNavigationDropped
+        )
+
+    /**
+     * A prompt covers the scanner, so the result opened nothing. Scanning works again once a screen leaves the back
+     * stack, not on the next frame, which would only repeat the check under the same prompt.
+     */
+    private fun onNavigationDropped() {
+        viewModelScope.launch(checkJob) {
+            navigationRouter.observeRoutesLeftBackStack().first()
+            mutex.withLock {
+                hasBeenScannedSuccessfully = false
+                hasCheckFailed = false
+            }
+        }
+    }
 
     /**
      * Leaves the scanner: the running check is cancelled first, so it cannot navigate afterwards.

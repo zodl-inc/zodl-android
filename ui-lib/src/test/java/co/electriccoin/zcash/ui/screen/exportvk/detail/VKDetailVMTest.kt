@@ -17,6 +17,8 @@ import co.electriccoin.zcash.ui.common.usecase.DeleteSharedQRImagesUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetVKUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.entryOf
+import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -316,6 +318,16 @@ class VKDetailVMTest {
             assertEquals(1, router.backCount)
         }
 
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aKeyFoundMissingAfterTheScreenLeftPopsNothingElse() =
+        runTest(dispatcher) {
+            val router = FakeNavigationRouter(routeOnTop = HomeArgs::class)
+            startedVm(key = null, router = router)
+
+            assertEquals(0, router.backCount)
+        }
+
     private fun TestScope.reveal(vm: VKDetailVM) {
         requireNotNull(vm.state.value).primaryButton.onClick()
         advanceUntilIdle()
@@ -366,7 +378,9 @@ private const val KEY = "uview1testviewingkeypayload"
 
 private const val LONGER_KEY_PADDING = 40
 
-private class FakeNavigationRouter : NavigationRouter {
+private class FakeNavigationRouter(
+    private val routeOnTop: KClass<*> = VKDetailArgs::class
+) : NavigationRouter {
     var backCount = 0
         private set
     val forwardedRoutes = mutableListOf<Any>()
@@ -389,7 +403,9 @@ private class FakeNavigationRouter : NavigationRouter {
 
     override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
 
-    override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
+    override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) {
+        if (block(entryOf(routeOnTop)) == NavigationCommand.Back) back()
+    }
 
     override fun backToRoot() = Unit
 

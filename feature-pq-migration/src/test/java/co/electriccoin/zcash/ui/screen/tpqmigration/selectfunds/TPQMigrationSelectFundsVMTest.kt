@@ -22,6 +22,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -189,6 +190,26 @@ class TPQMigrationSelectFundsVMTest {
 
             assertTrue(isCancelled)
             verify(exactly = 1) { router.back() }
+        }
+
+    /** A sheet opened meanwhile would cover this screen, and the finished review would open nothing. */
+    @Test
+    fun helpAndEditAmountAreIgnoredWhileTheProposalIsBuilt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val isBuilt = CompletableDeferred<Unit>()
+            coEvery { createProposal() } coAnswers { isBuilt.await() }
+            val vm = vm()
+            backgroundScope.launch { vm.state.collect() }
+            repository.onShieldedToggled()
+            assertNotNull(vm.state.value).reviewButton.onClick()
+
+            assertNotNull(vm.state.value).helpButton.onClick()
+            assertNotNull(assertNotNull(vm.state.value).shielded().editAmountButton).onClick()
+            verify(exactly = 0) { router.forward(*anyVararg()) }
+
+            isBuilt.complete(Unit)
+            assertNotNull(vm.state.value).helpButton.onClick()
+            verify(exactly = 1) { router.forward(TPQMigrationHelpArgs) }
         }
 
     @Test

@@ -67,6 +67,7 @@ class ScanGiftCardLinkTest {
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
                     giftNavigator = giftNavigator,
+                    navigationRouter = router,
                 )
 
             vm.onScanned(" $LINK\n")

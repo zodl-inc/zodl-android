@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.scan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.gift.GiftNavigator
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
@@ -10,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +24,7 @@ internal class ScanZashiAddressVM(
     private val onAddressScanned: OnAddressScannedUseCase,
     private val zip321Scanned: OnZip321ScannedUseCase,
     private val giftNavigator: GiftNavigator,
+    private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
 
@@ -74,7 +77,18 @@ internal class ScanZashiAddressVM(
     private fun onGiftCardScanned(link: String) {
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
-        giftNavigator.replaceWithRedeem(ScanArgs::class, link.trim())
+        giftNavigator.replaceWithRedeem(ScanArgs::class, link.trim(), ::onNavigationDropped)
+    }
+
+    /**
+     * A prompt covers the scanner, so the result opened nothing. Scanning works again once a screen leaves the back
+     * stack, not on the next frame, which would only repeat the work under the same prompt.
+     */
+    private fun onNavigationDropped() {
+        viewModelScope.launch {
+            navigationRouter.observeRoutesLeftBackStack().first()
+            mutex.withLock { hasBeenScannedSuccessfully = false }
+        }
     }
 
     private fun onInvalidScan() {
@@ -92,7 +106,7 @@ internal class ScanZashiAddressVM(
         addressValidationResult: AddressType
     ) {
         state.update { ScanValidationState.VALID }
-        onAddressScanned(result, addressValidationResult, args)
+        onAddressScanned(result, addressValidationResult, args, ::onNavigationDropped)
         hasBeenScannedSuccessfully = true
     }
 
@@ -105,14 +119,14 @@ internal class ScanZashiAddressVM(
             state.update { ScanValidationState.INVALID }
         } else {
             state.update { ScanValidationState.VALID }
-            onAddressScanned(zip321ValidationResult.address, singleAddressValidation, args)
+            onAddressScanned(zip321ValidationResult.address, singleAddressValidation, args, ::onNavigationDropped)
         }
         hasBeenScannedSuccessfully = true
     }
 
     private suspend fun onZip321Scanned(zip321ValidationResult: Zip321ParseUriValidation.Valid) {
         state.update { ScanValidationState.VALID }
-        zip321Scanned(zip321ValidationResult, args)
+        zip321Scanned(zip321ValidationResult, args, ::onNavigationDropped)
         hasBeenScannedSuccessfully = true
     }
 

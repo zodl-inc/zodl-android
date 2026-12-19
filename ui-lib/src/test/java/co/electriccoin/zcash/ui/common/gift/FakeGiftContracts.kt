@@ -17,11 +17,18 @@ class FakeGiftNavigator : GiftNavigator {
     /** The scanner each of [redeemedLinks] was to replace. */
     val replacedScanners = mutableListOf<KClass<*>>()
 
+    /** Makes the navigation behave as under a prompt: no link is taken and the scanner is told so. */
+    var isNavigationDropped = false
+
     override fun openScanner() = Unit
 
     override fun isGiftCardLink(text: String): Boolean = GiftCardLinkPrefixes.matches(text)
 
-    override fun replaceWithRedeem(scanner: KClass<*>, link: String) {
+    override fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) {
+        if (isNavigationDropped) {
+            onDropped()
+            return
+        }
         replacedScanners += scanner
         redeemedLinks += link
     }

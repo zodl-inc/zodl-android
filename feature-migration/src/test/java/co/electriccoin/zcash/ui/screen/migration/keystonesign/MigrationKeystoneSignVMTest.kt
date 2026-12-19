@@ -9,6 +9,7 @@ import cash.z.ecc.android.sdk.model.Pczt
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.entryOf
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
@@ -397,6 +398,26 @@ class MigrationKeystoneSignVMTest {
             collectJob.cancel()
         }
 
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aMissingScheduleFoundAfterTheScreenLeftPopsNothingElse() =
+        runTest {
+            val router = FakeNavigationRouter(routeOnTop = MigrationKeystoneScanArgs::class)
+            val vm =
+                vm(
+                    fakeSdk(),
+                    PendingMigrationScheduleRepositoryImpl(),
+                    PendingKeystoneMigrationPcztsRepositoryImpl(),
+                    router
+                )
+            val collectJob = launch { vm.state.collect {} }
+
+            advanceUntilIdle()
+
+            assertEquals(0, router.backCount)
+            collectJob.cancel()
+        }
+
     // -------------------------------------------------------------------------
     // onGetSignature (positive button / "Get Signature")
     // -------------------------------------------------------------------------
@@ -700,7 +721,9 @@ class MigrationKeystoneSignVMTest {
         navigationRouter = router,
     )
 
-    private class FakeNavigationRouter : NavigationRouter {
+    private class FakeNavigationRouter(
+        private val routeOnTop: KClass<*> = MigrationKeystoneSignArgs::class
+    ) : NavigationRouter {
         val forwardedRoutes = mutableListOf<Any>()
         var backCount = 0
             private set
@@ -723,7 +746,9 @@ class MigrationKeystoneSignVMTest {
 
         override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
 
-        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
+        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) {
+            if (block(entryOf(routeOnTop)) == NavigationCommand.Back) back()
+        }
 
         override fun backToRoot() = Unit
 

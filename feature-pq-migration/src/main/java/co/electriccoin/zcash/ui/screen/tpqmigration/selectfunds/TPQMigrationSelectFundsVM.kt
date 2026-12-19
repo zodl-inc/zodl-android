@@ -158,9 +158,15 @@ class TPQMigrationSelectFundsVM(
             }
     }
 
-    private fun onHelpClick() = navigationRouter.forward(TPQMigrationHelpArgs)
+    private fun onHelpClick() = forwardUnlessReviewing(TPQMigrationHelpArgs)
 
-    private fun onEditAmountClick() = navigationRouter.forward(TPQMigrationEditAmountArgs)
+    private fun onEditAmountClick() = forwardUnlessReviewing(TPQMigrationEditAmountArgs)
+
+    /** A sheet opened while the proposal is built would cover this screen, and the review would be dropped. */
+    private fun forwardUnlessReviewing(route: Any) {
+        if (reviewJob?.isActive == true) return
+        navigationRouter.forward(route)
+    }
 
     /** The selection is left as it is: every entry into the flow starts by clearing it. */
     private fun onBack() {

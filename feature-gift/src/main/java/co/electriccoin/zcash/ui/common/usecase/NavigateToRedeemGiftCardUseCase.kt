@@ -27,11 +27,11 @@ class NavigateToRedeemGiftCardUseCase(
     fun isGiftCardLinkStart(value: String): Boolean = giftCardRepository.isGiftCardLinkStart(value)
 
     /**
-     * Replaces the address [scanner] that was handed a gift card link with the redeem screen for [link]. Once the
-     * scanner is no longer on top it does nothing, and the link is not stashed either.
+     * Replaces the address [scanner] that was handed a gift card link with the redeem screen for [link]. While the
+     * scanner is not on top it calls [onDropped] instead, and the link is not stashed either.
      */
-    fun replaceWithRedeem(scanner: KClass<*>, link: String) =
-        navigationRouter.ifOnTop(scanner) { NavigationCommand.Replace(listOf(redeemArgs(link))) }
+    fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) =
+        navigationRouter.ifOnTop(scanner, onDropped) { NavigationCommand.Replace(listOf(redeemArgs(link))) }
 
     /**
      * Replaces the gift card flow's own screens, the gift card scanner and the paste link screen above it, with the

@@ -171,7 +171,7 @@ class EditAccountVM(
     }
 
     private fun onAvatarEditClick() {
-        if (colorPickerJob?.isActive == true) return
+        if (saveJob?.isActive == true || colorPickerJob?.isActive == true) return
         colorPickerJob =
             viewModelScope.launch {
                 navigateToColorPicker(pickedColor.value ?: storedColor.value).collect { color ->

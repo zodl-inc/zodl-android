@@ -26,9 +26,9 @@ interface GiftNavigator {
 
     /**
      * Replaces the address [scanner] that was handed a gift card link with the redeem screen for
-     * [link]. Does nothing, and keeps no link, once the scanner is no longer on top.
+     * [link]. While the scanner is not on top it keeps no link and calls [onDropped] instead.
      */
-    fun replaceWithRedeem(scanner: KClass<*>, link: String)
+    fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit = {})
 }
 
 /** The gift card part of the app's lifecycle: external links, wallet reset and startup cleanup. */

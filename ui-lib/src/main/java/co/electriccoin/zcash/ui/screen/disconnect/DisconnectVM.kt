@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.disconnect
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.component.destructive
@@ -23,6 +24,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +66,9 @@ class DisconnectVM(
                 } else {
                     getWalletAccounts.require().first().findByKeyId(accountKeyId)
                 }
-            if (account !is HWWalletAccount) navigationRouter.back()
+            if (account !is HWWalletAccount) {
+                navigationRouter.ifOnTop(DisconnectArgs::class, NavigationCommand.Back)
+            }
         }
     }
 
