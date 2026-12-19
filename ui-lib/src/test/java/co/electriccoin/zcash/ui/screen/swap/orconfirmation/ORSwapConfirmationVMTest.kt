@@ -9,12 +9,14 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaveORSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByNumber
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
@@ -43,6 +45,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * The swap deposit confirmation screen: sharing the deposit QR hands the share use case the deposit address
@@ -109,31 +114,38 @@ class ORSwapConfirmationVMTest {
             verify(exactly = 1) { copyToClipboard(AMOUNT_IN.toPlainString()) }
         }
 
+    /** After process death, or for a quote that is not from NEAR, the state never comes: back still leaves. */
+    @Test
+    fun backWithoutAShownQuoteStillLeadsOutThroughTheCancelDialog() =
+        runTest(dispatcher) {
+            listOf(null, SwapQuoteData.Success(quote(SwapProvider.MAYA))).forEach { quoteData ->
+                val cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true)
+                val vm = startedVm(quoteData = quoteData, cancelSwapQuote = cancelSwapQuote)
+
+                assertNull(vm.state.value)
+                assertIs<BackNavigation.BackHandler>(vm.back).onBack()
+                assertNotNull(vm.dialogState.value).negative.onClick()
+
+                assertNull(vm.dialogState.value)
+                verify(exactly = 1) { cancelSwapQuote() }
+            }
+        }
+
     private fun TestScope.startedVm(
         copyToClipboard: CopyToClipboardUseCase = mockk(relaxed = true),
         shareQR: ShareQRUseCase = mockk(relaxed = true),
         router: FakeNavigationRouter = FakeNavigationRouter(),
+        quoteData: SwapQuoteData? = SwapQuoteData.Success(quote()),
+        cancelSwapQuote: CancelSwapQuoteUseCase = mockk(relaxed = true),
     ): ORSwapConfirmationVM {
-        val quote =
-            FakeSwapQuote(
-                originAsset = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc"),
-                destinationAsset = SwapAssetTestFixture.zecAsset(),
-                mode = SwapMode.EXACT_INPUT,
-                amountIn = AMOUNT_IN,
-                amountInFormatted = AMOUNT_IN,
-                amountOutFormatted = BigDecimal.ONE,
-                depositAddress = DEPOSIT_ADDRESS,
-                destinationAddress = "u1destination",
-                refundAddress = "bc1refund"
-            )
         val swapRepository =
             mockk<SwapRepository> {
-                every { this@mockk.quote } returns MutableStateFlow(SwapQuoteData.Success(quote))
+                every { this@mockk.quote } returns MutableStateFlow(quoteData)
             }
         val vm =
             ORSwapConfirmationVM(
                 swapRepository = swapRepository,
-                cancelSwapQuote = mockk<CancelSwapQuoteUseCase>(relaxed = true),
+                cancelSwapQuote = cancelSwapQuote,
                 copyToClipboard = copyToClipboard,
                 navigationRouter = router,
                 saveORSwap = mockk<SaveORSwapUseCase>(relaxed = true),
@@ -143,6 +155,20 @@ class ORSwapConfirmationVMTest {
         advanceUntilIdle()
         return vm
     }
+
+    private fun quote(provider: SwapProvider = SwapProvider.NEAR) =
+        FakeSwapQuote(
+            originAsset = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc"),
+            destinationAsset = SwapAssetTestFixture.zecAsset(),
+            mode = SwapMode.EXACT_INPUT,
+            amountIn = AMOUNT_IN,
+            amountInFormatted = AMOUNT_IN,
+            amountOutFormatted = BigDecimal.ONE,
+            depositAddress = DEPOSIT_ADDRESS,
+            destinationAddress = "u1destination",
+            refundAddress = "bc1refund",
+            provider = provider
+        )
 }
 
 private const val DEPOSIT_ADDRESS = "bc1depositaddress"

@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.sending
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +44,7 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 fun MigrationSendingScreen() {
     val vm = koinViewModel<MigrationSendingVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    ScreenBack(state.content?.back)
+    ScreenBack(state.content?.back ?: vm.loadingBack)
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },

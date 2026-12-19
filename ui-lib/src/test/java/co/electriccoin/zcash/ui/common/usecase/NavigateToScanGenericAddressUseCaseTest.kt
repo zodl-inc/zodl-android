@@ -1,9 +1,14 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.serialization.generateHashCode
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.screen.scan.ScanGenericAddressArgs
+import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -70,6 +75,32 @@ class NavigateToScanGenericAddressUseCaseTest {
         }
 
     @Test
+    fun closeScannerPopsOnlyTheScannerOnTop() {
+        val block = slot<(NavBackStackEntry?) -> NavigationCommand?>()
+        every { router.custom(capture(block)) } returns Unit
+
+        useCase.closeScanner()
+
+        assertEquals(NavigationCommand.Back, block.captured(entryOf(SCANNER_ROUTE_ID)))
+        assertNull(block.captured(entryOf(SWAP_FORM_ROUTE_ID)))
+        assertNull(block.captured(null))
+        verify(exactly = 0) { router.back() }
+    }
+
+    @Test
+    fun replaceScannerReplacesOnlyTheScannerOnTop() {
+        val block = slot<(NavBackStackEntry?) -> NavigationCommand?>()
+        every { router.custom(capture(block)) } returns Unit
+
+        useCase.replaceScanner(SwapArgs)
+
+        assertEquals(NavigationCommand.Replace(listOf(SwapArgs)), block.captured(entryOf(SCANNER_ROUTE_ID)))
+        assertNull(block.captured(entryOf(SWAP_FORM_ROUTE_ID)))
+        assertNull(block.captured(null))
+        verify(exactly = 0) { router.replace(*anyVararg()) }
+    }
+
+    @Test
     fun ignoresResultFromADifferentRequest() =
         runTest(UnconfinedTestDispatcher()) {
             val result = async { useCase() }
@@ -81,4 +112,10 @@ class NavigateToScanGenericAddressUseCaseTest {
             useCase.onScanned(address = "fresh", amount = null, args = args)
             assertEquals("fresh", result.await()?.address)
         }
+
+    private fun entryOf(routeId: Int) = mockk<NavBackStackEntry> { every { destination.id } returns routeId }
 }
+
+private val SCANNER_ROUTE_ID = ScanGenericAddressArgs.serializer().generateHashCode()
+
+private val SWAP_FORM_ROUTE_ID = SwapArgs.serializer().generateHashCode()

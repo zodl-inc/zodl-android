@@ -573,7 +573,7 @@ internal class PayVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // Computed once, outside the update {} CAS-retry loop: this re-runs the curated-
                 // assets filter (an O(n*m) scan) on every retry otherwise, duplicating a
                 // computation the VM already produces reactively elsewhere via

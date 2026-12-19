@@ -34,6 +34,7 @@ import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,7 +72,10 @@ internal fun payVmHarness(
     val navigateToSelectSwapRecipient =
         mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }
     val navigateToScanAddress =
-        mockk<NavigateToScanGenericAddressUseCase> { coEvery { this@mockk.invoke() } returns scanResult }
+        mockk<NavigateToScanGenericAddressUseCase> {
+            coEvery { this@mockk.invoke() } returns scanResult
+            justRun { closeScanner() }
+        }
     val preselectSwapAsset =
         mockk<GetPreselectedSwapAssetUseCase> {
             if (preselect != null) {
@@ -125,6 +129,7 @@ internal fun payVmHarness(
             cancelSwap = cancelSwap,
             navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
             navigationRouter = navigationRouter,
+            navigateToScanAddress = navigateToScanAddress,
             repositoryAssets = repositoryAssets,
             curatedAssets = curatedAssets,
             account = accountFlow,
@@ -183,6 +188,7 @@ internal class PayVmHarness(
     val cancelSwap: CancelSwapUseCase,
     val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
     val navigationRouter: NavigationRouter,
+    val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
     val repositoryAssets: MutableStateFlow<SwapAssetsData>,
     val curatedAssets: MutableStateFlow<SwapAssetsData>,
     val account: MutableStateFlow<WalletAccount?>,

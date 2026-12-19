@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.disconnect
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle

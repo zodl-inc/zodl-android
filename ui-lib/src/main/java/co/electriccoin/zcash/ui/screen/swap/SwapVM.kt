@@ -511,7 +511,7 @@ internal class SwapVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // In SWAP_INTO_ZEC, the address field being scanned is the refund address for the
                 // *source* asset, not a payment recipient -- it has no bearing on which asset is
                 // being swapped. Skip resolution entirely in that direction rather than computing

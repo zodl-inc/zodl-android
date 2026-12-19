@@ -74,6 +74,7 @@ fun MigrationProgressView(state: MigrationProgressState) {
     // Hoisted here (a real @Composable), matching MigrationReviewScreen's identical pattern —
     // purely a "is the sheet open" UI toggle, not VM-owned state.
     var isShowingPreparationDetails by remember { mutableStateOf(false) }
+    val preparationDetailsBack = remember { BackNavigation.PredictiveBack { isShowingPreparationDetails = false } }
     BlankBgScaffold(
         topBar = {
             ZashiSmallTopAppBar(
@@ -197,7 +198,7 @@ fun MigrationProgressView(state: MigrationProgressState) {
         details =
             state.preparationDetails
                 ?.takeIf { isShowingPreparationDetails }
-                ?.copy(back = BackNavigation.PredictiveBack { isShowingPreparationDetails = false }),
+                ?.copy(back = preparationDetailsBack),
     )
 }
 

@@ -624,7 +624,8 @@ class SwapVMTest {
             assertEquals("scanned-address", harness.capturedState.addressText)
             assertEquals(0, BigDecimal("2.5").compareTo(harness.capturedState.amountTextState.amount))
             assertNull(harness.capturedState.selectedContact)
-            verify { harness.navigationRouter.back() }
+            verify(exactly = 1) { harness.navigateToScanAddress.closeScanner() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test

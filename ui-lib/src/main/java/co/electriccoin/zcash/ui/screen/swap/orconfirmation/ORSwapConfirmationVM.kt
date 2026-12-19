@@ -52,7 +52,11 @@ class ORSwapConfirmationVM(
     private val saveORSwap: SaveORSwapUseCase,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /**
+     * Asks before it cancels the swap. It also serves the moment before [state] has a value, which never ends
+     * without a NEAR quote.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
 
     private val _dialogState = MutableStateFlow<ErrorState?>(null)
     val dialogState = _dialogState.asStateFlow()
@@ -64,7 +68,7 @@ class ORSwapConfirmationVM(
             .filter { it.provider == SwapProvider.NEAR }
             .map { quote ->
                 ORSwapConfirmationState(
-                    back = backHandler,
+                    back = back,
                     info =
                         IconButtonState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_info,

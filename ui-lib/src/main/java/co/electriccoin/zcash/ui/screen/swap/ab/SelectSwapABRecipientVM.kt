@@ -117,7 +117,7 @@ class SelectSwapABRecipientVM(
         viewModelScope.launch {
             val contact = navigateToScanAddress()
             if (contact != null) {
-                navigationRouter.replace(AddSwapABContactArgs(address = contact.address))
+                navigateToScanAddress.replaceScanner(AddSwapABContactArgs(address = contact.address))
             }
         }
 }

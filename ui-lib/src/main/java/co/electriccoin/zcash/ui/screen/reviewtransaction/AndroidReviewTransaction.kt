@@ -10,6 +10,6 @@ import org.koin.androidx.compose.koinViewModel
 fun AndroidReviewTransaction() {
     val vm = koinViewModel<ReviewTransactionVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    ScreenBack(state?.back)
+    ScreenBack(vm.back)
     state?.let { ReviewTransactionView(it) }
 }

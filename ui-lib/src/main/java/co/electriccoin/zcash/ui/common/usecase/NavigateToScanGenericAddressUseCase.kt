@@ -1,5 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import androidx.navigation.NavDestination.Companion.hasRoute
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.CrossPayRequest
 import co.electriccoin.zcash.ui.common.model.SwapAsset
@@ -27,6 +29,21 @@ class NavigateToScanGenericAddressUseCase(
             }
         }
     }
+
+    /** Pops the scanner after its result. Does nothing once the scanner has left, see [leaveScanner]. */
+    fun closeScanner() = leaveScanner(NavigationCommand.Back)
+
+    /** Opens [route] in place of the scanner after its result. Does nothing once the scanner has left. */
+    fun replaceScanner(route: Any) = leaveScanner(NavigationCommand.Replace(listOf(route)))
+
+    /**
+     * Runs [command] only while the scanner is still on top: a result can arrive after the user already left the
+     * scanner, and the command would then remove the screen that asked for the scan.
+     */
+    private fun leaveScanner(command: NavigationCommand) =
+        navigationRouter.custom { current ->
+            command.takeIf { current?.destination?.hasRoute(ScanGenericAddressArgs::class) == true }
+        }
 
     /**
      * Resolves the pending scan as cancelled without navigating, for a scanner that closes without a result. It

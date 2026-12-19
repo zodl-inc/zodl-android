@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,7 +55,7 @@ import java.time.ZonedDateTime
 import co.electriccoin.zcash.ui.design.R as DesignR
 
 class TransactionProgressVM(
-    observeTransactionProposal: ObserveProposalUseCase,
+    private val observeTransactionProposal: ObserveProposalUseCase,
     observeTransactionSubmitState: ObserveTransactionSubmitStateUseCase,
     private val getTransactionProposal: GetProposalUseCase,
     private val viewTransactionsAfterSuccessfulProposal: ViewTransactionsAfterSuccessfulProposalUseCase,
@@ -63,6 +64,13 @@ class TransactionProgressVM(
     private val copyToClipboard: CopyToClipboardUseCase
 ) : ViewModel() {
     private val backHandler = BackNavigation.BackHandler(::onCloseClick)
+
+    /**
+     * Back before [state] has a value. With a proposal its submit can be running and [state] is about to follow, so
+     * back is blocked. Without one (e.g. after process death) nothing is being sent and [state] never comes, so back
+     * closes the screen.
+     */
+    val loadingBack: BackNavigation = BackNavigation.BackHandler(::onLoadingBack)
 
     private val isTooLargeSheetDismissed = MutableStateFlow(false)
 
@@ -504,6 +512,11 @@ class TransactionProgressVM(
         val address = (getTransactionProposal() as? SendTransactionProposal)?.destination?.address
         return address?.let { stringResByAddress(it) } ?: stringRes("").withStyle()
     }
+
+    private fun onLoadingBack() =
+        viewModelScope.launch {
+            if (observeTransactionProposal.observeNullable().first() == null) onCloseClick()
+        }
 
     private fun onCloseClick() = viewTransactionsAfterSuccessfulProposal()
 

@@ -426,7 +426,8 @@ class PayVMTest {
             assertEquals(0, BigDecimal("2.5").compareTo(harness.capturedState.amount.amount))
             assertEquals(baseUsdc, harness.capturedState.asset)
             assertNull(harness.capturedState.selectedABContact)
-            verify { harness.navigationRouter.back() }
+            verify(exactly = 1) { harness.navigateToScanAddress.closeScanner() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test

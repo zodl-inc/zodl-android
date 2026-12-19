@@ -101,7 +101,7 @@ class AddressBookVM(
         viewModelScope.launch {
             val contact = navigateToScanGenericAddressUseCase()
             if (contact != null) {
-                navigationRouter.replace(AddGenericABContactArgs(address = contact.address))
+                navigateToScanGenericAddressUseCase.replaceScanner(AddGenericABContactArgs(address = contact.address))
             }
         }
 }

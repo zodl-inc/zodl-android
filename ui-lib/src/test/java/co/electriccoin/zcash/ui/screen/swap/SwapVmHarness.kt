@@ -43,6 +43,7 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -81,7 +82,10 @@ internal fun swapVmHarness(
     val navigateToSelectSwapRecipient =
         mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }
     val navigateToScanAddress =
-        mockk<NavigateToScanGenericAddressUseCase> { coEvery { this@mockk.invoke() } returns scanResult }
+        mockk<NavigateToScanGenericAddressUseCase> {
+            coEvery { this@mockk.invoke() } returns scanResult
+            justRun { closeScanner() }
+        }
     val getPreselectedSwapAsset =
         mockk<GetPreselectedSwapAssetUseCase> {
             if (preselectResult != null) {
@@ -145,6 +149,7 @@ internal fun swapVmHarness(
             cancelSwap = cancelSwap,
             navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
             navigationRouter = navigationRouter,
+            navigateToScanAddress = navigateToScanAddress,
         )
 
     // The VM exposes its callbacks only through SwapVMMapper.createState; capture the callbacks
@@ -210,6 +215,7 @@ internal class SwapVmHarness(
     val cancelSwap: CancelSwapUseCase,
     val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
     val navigationRouter: NavigationRouter,
+    val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
 ) {
     lateinit var vm: SwapVM
     lateinit var capturedState: InternalState

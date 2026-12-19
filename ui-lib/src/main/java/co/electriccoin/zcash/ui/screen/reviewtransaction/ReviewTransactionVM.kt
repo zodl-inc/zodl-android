@@ -2,9 +2,11 @@ package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavDestination.Companion.hasRoute
 import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
@@ -59,7 +61,7 @@ class ReviewTransactionVM(
     getWalletAccounts: GetWalletAccountsUseCase,
     observeContactByAddress: ObserveContactByAddressUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
-    observeProposal: ObserveProposalUseCase,
+    private val observeProposal: ObserveProposalUseCase,
     observeAccountIcon: ObserveAccountIconUseCase,
     private val cancelProposalFlow: CancelProposalFlowUseCase,
     private val getExchangeRate: GetExchangeRateUseCase,
@@ -67,7 +69,11 @@ class ReviewTransactionVM(
     private val submitProposal: SubmitProposalUseCase,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /**
+     * Cancels the proposal. It also serves the moment before [state] has a value, which never ends without a
+     * proposal.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
 
     private val isReceiverExpanded = MutableStateFlow(false)
 
@@ -238,7 +244,7 @@ class ReviewTransactionVM(
                 style = orchardPrivacyWarningButtonStyle(transactionProposal.proposal.usesOrchardInputs()),
                 onClick = ::onConfirmClick
             ),
-        back = backHandler,
+        back = back,
     )
 
     private fun createZip321State(
@@ -312,7 +318,7 @@ class ReviewTransactionVM(
                     },
                 onClick = ::onConfirmClick
             ),
-        back = backHandler,
+        back = back,
     )
 
     /**
@@ -332,12 +338,28 @@ class ReviewTransactionVM(
         onHelp = tpqMigrationEntry::navigateToHelp,
         onAcknowledge = { isTPQAcknowledged.update { !it } },
         onConfirm = ::onConfirmClick,
-        back = backHandler,
+        back = back,
     )
 
     private fun onExpandReceiverClick() = isReceiverExpanded.update { !it }
 
-    private fun onBack() = viewModelScope.launch { cancelProposalFlow(clearSendForm = false) }
+    /**
+     * Without a proposal (e.g. after process death) there is nothing to cancel and [cancelProposalFlow] would wait for
+     * one forever, so the screen is only popped, and only while it is on top: the proposal is also gone on a second
+     * back that comes before the cancellation has popped the screen.
+     */
+    private fun onBack() =
+        viewModelScope.launch {
+            if (observeProposal.observeNullable().first() != null) {
+                cancelProposalFlow(clearSendForm = false)
+            } else {
+                navigationRouter.custom { current ->
+                    NavigationCommand.Back.takeIf {
+                        current?.destination?.hasRoute(ReviewTransactionArgs::class) == true
+                    }
+                }
+            }
+        }
 
     // "Continue anyway": dismiss the sheet and stay on the review screen; the user still has to tap
     // the primary button to broadcast, exactly as without the warning.

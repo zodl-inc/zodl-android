@@ -45,6 +45,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import co.electriccoin.zcash.ui.design.R as DesignR
 
@@ -187,6 +188,25 @@ class MigrationSendingVMTest {
 
             assertEquals(0, router.backCount)
             collectJob.cancel()
+        }
+
+    /** Nothing collects the state here, so it keeps its initial value without content while the send runs. */
+    @Test
+    fun backBeforeTheFirstContentIsBlockedOnlyWhileSending() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.InvalidNote)
+            val router = FakeNavigationRouter()
+            val vm = vm(sdk = sdk, router = router)
+
+            assertNull(vm.state.value.content)
+            assertIs<BackNavigation.BackHandler>(vm.loadingBack).onBack()
+            assertEquals(0, router.backCount)
+
+            advanceUntilIdle()
+            vm.loadingBack.onBack()
+            assertEquals(1, router.backCount)
         }
 
     @Test

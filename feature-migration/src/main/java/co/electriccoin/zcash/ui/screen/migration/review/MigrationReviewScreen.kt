@@ -95,6 +95,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
     // Purely a "is the details sheet open" UI toggle — mirrors MigrationProgressScreen's identical
     // hoisted local state for the same shared sheet.
     var isShowingPreparationDetails by remember { mutableStateOf(false) }
+    val preparationDetailsBack = remember { BackNavigation.PredictiveBack { isShowingPreparationDetails = false } }
     val hazeState = rememberZashiFrostState()
     BlankBgScaffold(
         topBar = {
@@ -147,7 +148,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
         details =
             state.preparationDetails
                 ?.takeIf { isShowingPreparationDetails }
-                ?.copy(back = BackNavigation.PredictiveBack { isShowingPreparationDetails = false }),
+                ?.copy(back = preparationDetailsBack),
     )
 }
 

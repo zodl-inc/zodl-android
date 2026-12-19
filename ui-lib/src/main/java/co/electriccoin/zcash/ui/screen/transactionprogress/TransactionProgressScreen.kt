@@ -12,7 +12,7 @@ import org.koin.core.parameter.parametersOf
 fun TransactionProgressScreen(args: TransactionProgressArgs) {
     val vm = koinViewModel<TransactionProgressVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
-    ScreenBack(state?.back)
+    ScreenBack(state?.back ?: vm.loadingBack)
     state?.let { TransactionProgressView(it) }
 }
 
