@@ -6,6 +6,7 @@ import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.ledger.LedgerBluetoothDevice
 import cash.z.ecc.android.sdk.ledger.LedgerSigningProgress
 import cash.z.ecc.android.sdk.model.Pczt
+import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.ZecSend
 import co.electriccoin.zcash.spackle.Twig
@@ -18,7 +19,9 @@ import co.electriccoin.zcash.ui.common.datasource.LedgerDeviceDataSource
 import co.electriccoin.zcash.ui.common.datasource.LedgerLinkMissingException
 import co.electriccoin.zcash.ui.common.datasource.LedgerSigningDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
+import co.electriccoin.zcash.ui.common.datasource.SdkTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
@@ -31,8 +34,10 @@ import co.electriccoin.zcash.ui.common.model.LedgerSigningDevice
 import co.electriccoin.zcash.ui.common.model.LedgerSigningState
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.siblingAccountsOf
 import co.electriccoin.zcash.ui.common.model.toLedgerIssue
 import co.electriccoin.zcash.ui.common.provider.LEDGER_SCAN_TIMEOUT
+import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -102,8 +107,6 @@ interface LedgerProposalRepository : LedgerProposalPipeline {
     fun failSignedSessionWithoutProposal()
 
     suspend fun submit(): SubmitResult
-
-    fun getProposalPCZT(): Pczt?
 }
 
 @Suppress("TooManyFunctions")
@@ -112,6 +115,7 @@ class LedgerProposalRepositoryImpl(
     private val proposalDataSource: ProposalDataSource,
     private val ledgerDeviceDataSource: LedgerDeviceDataSource,
     private val ledgerSigningDataSource: LedgerSigningDataSource,
+    private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) : LedgerProposalRepository {
     @VisibleForTesting
     internal var scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -215,11 +219,18 @@ class LedgerProposalRepositoryImpl(
 
     override suspend fun createPCZTFromProposal() {
         val transactionProposal = getTransactionProposal()
+        val isTPQMigration = transactionProposal is TPQMigrationTransactionProposal
+        check(transactionProposal is SdkTransactionProposal && !isTPQMigration) {
+            "The PQ migration cannot be signed with Ledger"
+        }
         val result =
             try {
                 proposalDataSource.createPcztFromProposal(
                     account = accountDataSource.getSelectedAccount(),
-                    proposal = transactionProposal.proposal
+                    proposal = transactionProposal.proposal,
+                    // Decided: the hardware-signer PCZT path stays at the consensus bound; its own bound is tracked
+                    // in the Ledger epic
+                    sizeBound = TransactionSizeBound.CONSENSUS
                 )
             } catch (e: PcztException.MultiStepProposalUnsupportedException) {
                 if (transactionProposal.paysTexAddress()) throw TexUnsupportedOnKSException() else throw e
@@ -502,8 +513,9 @@ class LedgerProposalRepositoryImpl(
     ) {
         Twig.info { "Ledger signing: stage Preparing" }
         publish(session, LedgerSigningState.Preparing)
+        val siblingAccounts = siblingAccountsOf(signing = account, wallet = accountDataSource.getAllAccounts())
         val signed =
-            ledgerSigningDataSource.sign(pczt.clonePczt(), account) { progress ->
+            ledgerSigningDataSource.sign(pczt.clonePczt(), account, siblingAccounts) { progress ->
                 publish(session, progress.toSigningState())
             }
         synchronized(lock) {
@@ -585,6 +597,7 @@ class LedgerProposalRepositoryImpl(
                                     pcztWithSignatures = pcztWithSignatures
                                 )
                             submitState.update { SubmitProposalState.Result(result) }
+                            if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
                             result
                         } catch (e: Exception) {
                             val result = SubmitResult.Error(e)

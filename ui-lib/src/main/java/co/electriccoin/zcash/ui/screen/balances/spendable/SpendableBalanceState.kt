@@ -24,4 +24,6 @@ data class SpendableBalanceRowState(
 data class SpendableBalanceShieldButtonState(
     val amount: Zatoshi,
     val onShieldClick: () -> Unit,
+    /** `false` while the wallet syncs: the SDK can't shield until the wallet reaches the chain tip. */
+    val isEnabled: Boolean = true,
 )

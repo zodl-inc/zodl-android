@@ -22,12 +22,16 @@ class FakeSwapQuote(
     override val amountOutFormatted: BigDecimal,
     depositAddress: String,
     destinationAddress: String,
-    refundAddress: String
+    refundAddress: String,
+    override val provider: SwapProvider = SwapProvider.NEAR,
+    override val depositMemo: String? = null,
+    override val deadline: Instant = Instant.DISTANT_FUTURE,
+    depositMemoAddress: String? = null,
 ) : SwapQuote {
     override val depositAddress: SwapAddress = DynamicSwapAddress(depositAddress)
+    override val depositMemoAddress: SwapAddress? = depositMemoAddress?.let { DynamicSwapAddress(it) }
     override val destinationAddress: SwapAddress = DynamicSwapAddress(destinationAddress)
     override val refundAddress: SwapAddress = DynamicSwapAddress(refundAddress)
-    override val provider: String = "test"
     override val zecExchangeRate: BigDecimal = BigDecimal.ONE
     override val amountInUsd: BigDecimal = BigDecimal.ONE
     override val amountOut: BigDecimal = BigDecimal.ONE
@@ -36,7 +40,6 @@ class FakeSwapQuote(
     override val affiliateFeeZatoshi: Zatoshi = Zatoshi(0)
     override val affiliateFeeUsd: BigDecimal = BigDecimal.ZERO
     override val timestamp: Instant = Instant.fromEpochMilliseconds(0)
-    override val deadline: Instant = Instant.fromEpochMilliseconds(0)
     override val slippage: BigDecimal = BigDecimal("2")
 
     override fun getTotal(proposal: Proposal?): BigDecimal = BigDecimal.ZERO

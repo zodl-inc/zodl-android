@@ -24,6 +24,8 @@ import co.electriccoin.zcash.ui.screen.connectledger.scan.LedgerDeviceScanArgs
 import co.electriccoin.zcash.ui.screen.connectledger.scan.LedgerDeviceScanScreen
 import co.electriccoin.zcash.ui.screen.connectledger.turnon.LedgerTurnOnArgs
 import co.electriccoin.zcash.ui.screen.connectledger.turnon.LedgerTurnOnScreen
+import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressArgs
+import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressScreen
 import co.electriccoin.zcash.ui.screen.signledgertransaction.LedgerSignArgs
 import co.electriccoin.zcash.ui.screen.signledgertransaction.LedgerSignScreen
 
@@ -62,6 +64,7 @@ class LedgerNavContributorImpl : LedgerNavContributor {
             composable<LedgerDeviceScanArgs> { LedgerDeviceScanScreen() }
             composable<LedgerOpenAppArgs> { LedgerOpenAppScreen(it.toRoute()) }
             composable<LedgerHandshakeArgs> { LedgerHandshakeScreen() }
+            composable<LedgerVerifyAddressArgs> { LedgerVerifyAddressScreen() }
             composable<LedgerConnectedArgs> { LedgerConnectedScreen() }
         }
     }

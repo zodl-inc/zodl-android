@@ -1,11 +1,14 @@
 package co.electriccoin.zcash.di
 
 import co.electriccoin.zcash.ui.common.appbar.ZashiTopAppBarVM
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.OldHomeViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.screen.ScreenTimeoutVM
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListVM
+import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsVM
 import co.electriccoin.zcash.ui.screen.addressbook.AddressBookVM
 import co.electriccoin.zcash.ui.screen.addressbook.SelectABRecipientVM
 import co.electriccoin.zcash.ui.screen.advancedsettings.AdvancedSettingsVM
@@ -17,6 +20,8 @@ import co.electriccoin.zcash.ui.screen.balances.breakdown.BalanceBreakdownVM
 import co.electriccoin.zcash.ui.screen.balances.spendable.SpendableBalanceVM
 import co.electriccoin.zcash.ui.screen.choosehwwallet.ChooseHWWalletVM
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerVM
+import co.electriccoin.zcash.ui.screen.chooseserver.ohttpinfo.OhttpInfoVM
+import co.electriccoin.zcash.ui.screen.colorpicker.ColorPickerVM
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateVM
 import co.electriccoin.zcash.ui.screen.connecthw.estimation.HWEstimationVM
 import co.electriccoin.zcash.ui.screen.connecthw.height.HWHeightVM
@@ -28,6 +33,7 @@ import co.electriccoin.zcash.ui.screen.contact.UpdateGenericABContactVM
 import co.electriccoin.zcash.ui.screen.crashreporting.viewmodel.CrashReportingViewModel
 import co.electriccoin.zcash.ui.screen.deletewallet.ResetZashiVM
 import co.electriccoin.zcash.ui.screen.disconnect.DisconnectVM
+import co.electriccoin.zcash.ui.screen.editaccount.EditAccountVM
 import co.electriccoin.zcash.ui.screen.error.ErrorVM
 import co.electriccoin.zcash.ui.screen.error.SyncErrorVM
 import co.electriccoin.zcash.ui.screen.exchangerate.optin.ExchangeRateOptInVM
@@ -42,6 +48,7 @@ import co.electriccoin.zcash.ui.screen.flexa.FlexaViewModel
 import co.electriccoin.zcash.ui.screen.home.HomeVM
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupDetailViewModel
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupInfoViewModel
+import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfoVM
 import co.electriccoin.zcash.ui.screen.home.reporting.CrashReportOptInViewModel
 import co.electriccoin.zcash.ui.screen.home.restoring.WalletRestoringInfoViewModel
 import co.electriccoin.zcash.ui.screen.home.shieldfunds.ShieldFundsInfoVM
@@ -49,9 +56,10 @@ import co.electriccoin.zcash.ui.screen.hotfix.enhancement.EnhancementHotfixVM
 import co.electriccoin.zcash.ui.screen.hotfix.ephemeral.EphemeralHotfixVM
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsVM
 import co.electriccoin.zcash.ui.screen.integrations.IntegrationsVM
-import co.electriccoin.zcash.ui.screen.ironwood.IronwoodAnnouncementVM
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenVM
 import co.electriccoin.zcash.ui.screen.more.MoreVM
+import co.electriccoin.zcash.ui.screen.ohttpoptin.OhttpOptInVM
+import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableVM
 import co.electriccoin.zcash.ui.screen.pay.PayVM
 import co.electriccoin.zcash.ui.screen.qrcode.QrCodeVM
 import co.electriccoin.zcash.ui.screen.receive.ReceiveVM
@@ -80,11 +88,14 @@ import co.electriccoin.zcash.ui.screen.swap.ab.AddSwapABContactVM
 import co.electriccoin.zcash.ui.screen.swap.ab.SelectSwapABRecipientVM
 import co.electriccoin.zcash.ui.screen.swap.detail.SwapDetailVM
 import co.electriccoin.zcash.ui.screen.swap.detail.support.SwapSupportVM
+import co.electriccoin.zcash.ui.screen.swap.info.SwapInfoVM
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoVM
 import co.electriccoin.zcash.ui.screen.swap.lock.EphemeralLockVM
 import co.electriccoin.zcash.ui.screen.swap.mismatch.SwapQuoteMismatchVM
 import co.electriccoin.zcash.ui.screen.swap.orconfirmation.ORSwapConfirmationVM
+import co.electriccoin.zcash.ui.screen.swap.picker.SwapAssetPickerArgs
 import co.electriccoin.zcash.ui.screen.swap.picker.SwapAssetPickerVM
+import co.electriccoin.zcash.ui.screen.swap.picker.SwapBlockchainPickerArgs
 import co.electriccoin.zcash.ui.screen.swap.picker.SwapBlockchainPickerVM
 import co.electriccoin.zcash.ui.screen.swap.quote.SwapQuoteVM
 import co.electriccoin.zcash.ui.screen.swap.refundwarning.SwapRefundWarningVM
@@ -94,6 +105,7 @@ import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedVM
 import co.electriccoin.zcash.ui.screen.theme.ThemeVM
 import co.electriccoin.zcash.ui.screen.theme.darklook.ThemeDarkLookVM
 import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsVM
+import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesVM
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInVM
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsVM
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailVM
@@ -105,13 +117,15 @@ import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressVM
 import co.electriccoin.zcash.ui.screen.walletbackup.WalletBackupViewModel
 import co.electriccoin.zcash.ui.screen.warning.viewmodel.StorageCheckViewModel
 import co.electriccoin.zcash.ui.screen.whatsnew.viewmodel.WhatsNewViewModel
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 val viewModelModule =
     module {
         viewModelOf(::WalletViewModel)
-        viewModelOf(::IronwoodAnnouncementVM)
         viewModelOf(::AuthenticationViewModel)
         viewModelOf(::OldHomeViewModel)
         viewModelOf(::StorageCheckViewModel)
@@ -121,6 +135,9 @@ val viewModelModule =
         viewModelOf(::SupportViewModel)
         viewModelOf(::WhatsNewViewModel)
         viewModelOf(::ChooseServerVM)
+        viewModelOf(::OhttpInfoVM)
+        viewModelOf(::OhttpUnavailableVM)
+        viewModelOf(::OhttpOptInVM)
         viewModelOf(::ReceiveVM)
         viewModelOf(::QrCodeVM)
         viewModelOf(::RequestVM)
@@ -135,6 +152,8 @@ val viewModelModule =
         viewModelOf(::FeedbackVM)
         viewModelOf(::SignKeystoneTransactionVM)
         viewModelOf(::AccountListVM)
+        viewModelOf(::WalletOptionsVM)
+        viewModelOf(::EditAccountVM)
         viewModelOf(::ZashiTopAppBarVM)
         viewModelOf(::SelectKeystoneAccountViewModel)
         viewModelOf(::ReviewTransactionVM)
@@ -163,6 +182,7 @@ val viewModelModule =
         viewModelOf(::WalletBackupDetailViewModel)
         viewModelOf(::ErrorVM)
         viewModelOf(::SyncErrorVM)
+        viewModelOf(::WalletDisconnectedInfoVM)
         viewModelOf(::SpendableBalanceVM)
         viewModelOf(::BalanceBreakdownVM)
         viewModelOf(::CrashReportOptInViewModel)
@@ -177,15 +197,99 @@ val viewModelModule =
         viewModelOf(::VKDetailVM)
         viewModelOf(::TorOptInVM)
         viewModelOf(::ExchangeRateOptInVM)
-        viewModelOf(::SwapAssetPickerVM)
+        viewModel { (args: SwapAssetPickerArgs) ->
+            val swapRepository =
+                if (args.provider != null) {
+                    get<SwapRepository>(named(args.provider))
+                } else {
+                    get<SwapRepository>()
+                }
+            SwapAssetPickerVM(
+                args = args,
+                getSwapAssets = get { parametersOf(swapRepository) },
+                metadataRepository = get(),
+                navigateToSwapAssetPicker = get(),
+                filterSwapAssets = get(),
+                swapRepository = swapRepository,
+            )
+        }
         viewModelOf(::SwapSlippageVM)
+        viewModelOf(::ColorPickerVM)
         viewModelOf(::SwapRefundWarningVM)
-        viewModelOf(::SwapVM)
-        viewModelOf(::PayVM)
-        viewModelOf(::SwapQuoteVM)
+        viewModel {
+            val swapRepository = get<SwapRepository>()
+            SwapVM(
+                getCuratedSwapAssetsUseCase = get { parametersOf(swapRepository) },
+                getSelectedWalletAccount = get(),
+                getPreselectedSwapAsset = get { parametersOf(swapRepository) },
+                swapRepository = swapRepository,
+                navigateToSwapInfo = get(),
+                cancelSwap = get(),
+                navigationRouter = get(),
+                requestSwapQuote = get(),
+                navigateToSwapQuoteIfAvailable = get(),
+                swapVMMapper = get(),
+                navigateToScanAddress = get(),
+                navigateToSelectSwapRecipient = get(),
+                navigateToSlippage = get(),
+                navigateToSwapAssetPicker = get(),
+                navigateToSwapRefundWarning = get(),
+                getMaxSendAmount = get(),
+                navigateToTooManyNotes = get(),
+                tpqSpendWarnings = get(),
+            )
+        }
+        viewModel {
+            val nearRepository = get<SwapRepository>(named(SwapProvider.NEAR))
+            PayVM(
+                getCuratedSwapAssetsUseCase = get { parametersOf(nearRepository) },
+                getSelectedWalletAccount = get(),
+                swapRepository = nearRepository,
+                cancelSwap = get(),
+                navigationRouter = get(),
+                requestSwapQuote = get(),
+                navigateToSwapQuoteIfAvailable = get(),
+                exactOutputVMMapper = get(),
+                navigateToScanAddress = get(),
+                navigateToSelectSwapRecipient = get(),
+                isABContactHintVisible = get(),
+                getPreselectedSwapAsset = get { parametersOf(nearRepository) },
+                navigateToSlippage = get(),
+                navigateToSwapAssetPicker = get(),
+                navigateToSwapRefundWarning = get(),
+                getMaxSendAmount = get(),
+                tpqSpendWarnings = get(),
+            )
+        }
+        viewModel {
+            SwapQuoteVM(
+                observeProposal = get(),
+                observeSelectedWalletAccount = get(),
+                applicationStateProvider = get(),
+                swapRepository = get(),
+                cancelSwapQuote = get(),
+                cancelSwap = get(),
+                swapQuoteSuccessMapper = get(),
+                submitProposal = get(),
+                selectSwapProvider = get(),
+                createSwapProposal = get(),
+                navigationRouter = get(),
+                tpqSpendWarnings = get(),
+            )
+        }
         viewModelOf(::ScanGenericAddressVM)
         viewModelOf(::SelectSwapABRecipientVM)
-        viewModelOf(::SwapBlockchainPickerVM)
+        viewModel { (args: SwapBlockchainPickerArgs) ->
+            val nearRepository = get<SwapRepository>(named(SwapProvider.NEAR))
+            SwapBlockchainPickerVM(
+                getCuratedSwapAssets = get { parametersOf(nearRepository) },
+                args = args,
+                navigateToSelectSwapBlockchain = get(),
+                filterSwapBlockchains = get(),
+                swapRepository = nearRepository,
+                ensureSwapAssetsLoaded = get(),
+            )
+        }
         viewModelOf(::CurrencyConversionPickerVM)
         viewModelOf(::AddZashiABContactVM)
         viewModelOf(::AddSwapABContactVM)
@@ -196,6 +300,7 @@ val viewModelModule =
         viewModelOf(::SwapSupportVM)
         viewModelOf(::SwapQuoteMismatchVM)
         viewModelOf(::SwapRefundAddressInfoVM)
+        viewModelOf(::SwapInfoVM)
         viewModelOf(::ScreenTimeoutVM)
         viewModelOf(::EphemeralHotfixVM)
         viewModelOf(::EnhancementHotfixVM)
@@ -205,6 +310,7 @@ val viewModelModule =
         viewModelOf(::DebugOrchardBalanceVM)
         viewModelOf(::TEXUnsupportedVM)
         viewModelOf(::InsufficientFundsVM)
+        viewModelOf(::TooManyNotesVM)
         viewModelOf(::RestoreTorVM)
         viewModelOf(::ResetZashiVM)
         viewModelOf(::DisconnectVM)

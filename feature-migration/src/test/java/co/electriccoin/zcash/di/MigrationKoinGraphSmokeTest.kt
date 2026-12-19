@@ -30,8 +30,11 @@ package co.electriccoin.zcash.di
 import android.content.Context
 import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
+import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
+import co.electriccoin.zcash.ui.common.migration.MigrationNavigator
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.HasLockedOrchardDustStorageProvider
@@ -39,6 +42,7 @@ import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageP
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.LastNetworkActivityStorageProvider
+import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PendingMigrationTorFailureStorageProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
@@ -87,6 +91,11 @@ import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessVM
 import co.electriccoin.zcash.ui.screen.migration.torfailure.MigrationTorFailureVM
 import co.electriccoin.zcash.work.MigrationScheduler
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.koin.core.KoinApplication
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -104,12 +113,19 @@ import kotlin.test.Test
  *   MigrationSuccessVM, MigrationScheduledVM, MigrationCompleteVM, MigrationBatteryVM,
  *   MigrationNotificationVM, MigrationPrivacyVM, MigrationLockExplainerVM,
  *   MigrationCustomServerTorVM, MigrationTorFailureVM, MigrationTransferInvalidVM
+ *
+ * The main dispatcher is a standard test dispatcher, as in LedgerKoinGraphSmokeTest, so work the
+ * view models launch at construction never runs: without it viewModelScope falls back to the
+ * default dispatcher, and MigrationCompleteVM's notification cleanup would run against the real
+ * MigrationNotifier and fail a later test with an uncaught exception.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MigrationKoinGraphSmokeTest {
     private lateinit var koin: KoinApplication
 
     @BeforeTest
     fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
         // The stubs module provides mockk instances for every type the migration VMs inject.
         // Concrete arg data-classes (MigrationReviewArgs, etc.) are provided as real instances
         // since data classes cannot be created lazily by Koin without additional factory setup.
@@ -149,6 +165,8 @@ class MigrationKoinGraphSmokeTest {
                 // DataSources
                 single<ZashiSpendingKeyDataSource> { mockk(relaxed = true) }
                 single<ProposalDataSource> { mockk(relaxed = true) }
+                single<AccountDataSource> { mockk(relaxed = true) }
+                single<WalletSnapshotDataSource> { mockk(relaxed = true) }
 
                 // Providers
                 single<SynchronizerProvider> { mockk(relaxed = true) }
@@ -156,6 +174,7 @@ class MigrationKoinGraphSmokeTest {
                 single<IsMigrationTorEnabledStorageProvider> { mockk(relaxed = true) }
                 single<PendingMigrationTorFailureStorageProvider> { mockk(relaxed = true) }
                 single<HasSeenMigrationCompleteStorageProvider> { mockk(relaxed = true) }
+                single<MigrationUpgradeNoticeStorageProvider> { mockk(relaxed = true) }
                 single<HasLockedOrchardDustStorageProvider> { mockk(relaxed = true) }
                 single<IsBackgroundExecutionAvailableProvider> { mockk(relaxed = true) }
                 single<ApplicationStateProvider> { mockk(relaxed = true) }
@@ -184,6 +203,7 @@ class MigrationKoinGraphSmokeTest {
     @AfterTest
     fun tearDown() {
         koin.close()
+        Dispatchers.resetMain()
     }
 
     // ── individual VM resolution tests ────────────────────────────────────────
@@ -280,5 +300,15 @@ class MigrationKoinGraphSmokeTest {
     @Test
     fun migrationTransferInvalidVM_resolvesFromKoin() {
         koin.koin.get<MigrationTransferInvalidVM>()
+    }
+
+    /**
+     * MigrationNavigatorImpl injects the concrete MigrationHomeMessageSourceImpl, which resolves only
+     * because [featureMigrationModule] registers the implementation class itself. Re-registering it
+     * interface-only would break the navigator when the PQ Edit Amount drawer opens.
+     */
+    @Test
+    fun migrationNavigator_resolvesFromKoin() {
+        koin.koin.get<MigrationNavigator>()
     }
 }

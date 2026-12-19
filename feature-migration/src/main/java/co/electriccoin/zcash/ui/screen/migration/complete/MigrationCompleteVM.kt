@@ -3,22 +3,25 @@ package co.electriccoin.zcash.ui.screen.migration.complete
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
+import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LceState
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
-import co.electriccoin.zcash.ui.common.model.LedgerOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.groupLce
 import co.electriccoin.zcash.ui.common.model.guardLoading
 import co.electriccoin.zcash.ui.common.model.migration.MIGRATION_RESIDUAL_MIN_ZATOSHI
 import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState
 import co.electriccoin.zcash.ui.common.model.migration.formatMigrationDuration
 import co.electriccoin.zcash.ui.common.model.mutableLce
+import co.electriccoin.zcash.ui.common.model.requireSpendable
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.model.withLce
@@ -324,10 +327,12 @@ class MigrationCompleteVM(
     }
 
     private suspend fun submitMigrateAnyway(proposal: Proposal, amountZatoshi: Zatoshi) {
-        if (getSelectedWalletAccount() is LedgerAccount) {
-            throw LedgerOperationUnsupportedException()
+        val account = getSelectedWalletAccount()
+        if (account is LedgerAccount) {
+            throw AccountOperationUnsupportedException.ledger()
         }
-        if (getSelectedWalletAccount() is KeystoneAccount) {
+        account.requireSpendable()
+        if (account is KeystoneAccount) {
             // Keystone can't sign in-process — adopt the already-built send-max proposal into the
             // app's existing generic external-signer pipeline exactly as an ordinary Keystone send
             // does (no migration-specific PCZT/QR machinery — one ordinary PCZT, same as any
@@ -340,10 +345,12 @@ class MigrationCompleteVM(
             navigationRouter.forward(SignKeystoneTransactionArgs)
             return
         }
-        val usk = zashiSpendingKeyDataSource.getZashiSpendingKey()
+        check(account is ZodlAccount) { "Only the Zodl account signs with the wallet seed" }
         val result =
-            withContext(NonCancellable) {
-                proposalDataSource.submitTransaction(proposal, usk)
+            zashiSpendingKeyDataSource.useZashiSeed { seed ->
+                withContext(NonCancellable) {
+                    proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
+                }
             }
         when (result) {
             is SubmitResult.Success -> navigationRouter.forward(MigrationSuccessArgs(result.txIds.lastOrNull()))

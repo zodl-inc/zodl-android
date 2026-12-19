@@ -1,0 +1,3 @@
+Cambiado:
+- Actualizamos Zodl para la próxima actualización de la red Zcash (NU8), para que tu billetera siga funcionando después de su activación. Instala esta versión antes de que se active.
+- Esta versión todavía no admite direcciones transparentes poscuánticas (PQ) ni sus fondos. El soporte llegará en la próxima actualización de Zodl.

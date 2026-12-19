@@ -6,11 +6,14 @@ import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionPropo
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.MigrationSweepTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ShieldTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.migration.MigrationNavigator
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
-import co.electriccoin.zcash.ui.common.model.ZashiAccount
+import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
@@ -27,18 +30,21 @@ class CancelProposalFlowUseCase(
     private val accountDataSource: AccountDataSource,
     private val swapRepository: SwapRepository,
     private val migrationNavigator: MigrationNavigator,
+    private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) {
     suspend operator fun invoke(clearSendForm: Boolean = true) {
         val proposal =
             when (accountDataSource.getSelectedAccount()) {
-                is ZashiAccount -> zashiProposalRepository.getTransactionProposal()
+                is ZodlAccount -> zashiProposalRepository.getTransactionProposal()
                 is KeystoneAccount -> keystoneProposalRepository.getTransactionProposal()
                 is LedgerAccount -> ledgerProposalPipeline.getTransactionProposal()
+                is ViewOnlyAccount -> null
             }
 
         zashiProposalRepository.clear()
         keystoneProposalRepository.clear()
         ledgerProposalPipeline.clear()
+        signerCapabilitiesProvider.endFlow()
 
         when (proposal) {
             is ExactInputSwapTransactionProposal -> {
@@ -57,6 +63,10 @@ class CancelProposalFlowUseCase(
                 // the `else` branch's `backTo(Send::class)` would silently no-op (no matching
                 // destination to pop to), leaving the user stuck on the Sign/reject sheet.
                 migrationNavigator.backToMigrationReview()
+            }
+
+            is TPQMigrationTransactionProposal -> {
+                navigationRouter.back()
             }
 
             is ShieldTransactionProposal -> {

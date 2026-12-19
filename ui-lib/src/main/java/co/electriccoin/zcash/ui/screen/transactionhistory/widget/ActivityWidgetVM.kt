@@ -95,7 +95,7 @@ class ActivityWidgetVM(
 
     private fun onActivityDisplayed(activity: ActivityData) = updateSwapActivityMetadata(activity)
 
-    private fun onSwapClick(depositAddress: String) = navigationRouter.forward(SwapDetailArgs(depositAddress))
+    private fun onSwapClick(swapKey: String) = navigationRouter.forward(SwapDetailArgs(swapKey))
 
     private fun onTransactionClick(transaction: Transaction) {
         navigationRouter.forward(TransactionDetailArgs(transaction.id.txIdString()))

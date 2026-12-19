@@ -1,0 +1,88 @@
+package co.electriccoin.zcash.ui.screen.home.disconnected
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
+import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
+import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
+import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * The help sheet behind the disconnected banner. It follows the phone's connection while open, with the banner's rule:
+ * an offline phone gets the Offline help, an online one Can't Reach the Server, which offers another server and, while
+ * Tor is on, Turn Off Tor.
+ */
+class WalletDisconnectedInfoVM(
+    networkConnectivityProvider: NetworkConnectivityProvider,
+    isTorEnabledUseCase: IsTorEnabledUseCase,
+    private val navigationRouter: NavigationRouter,
+    private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase,
+) : ViewModel() {
+    val state: StateFlow<WalletDisconnectedInfoState?> =
+        combine(
+            networkConnectivityProvider.observeOnline(),
+            isTorEnabledUseCase.observe(),
+        ) { isOnline, isTorEnabled ->
+            if (isOnline) createServerUnreachableState(isTorEnabled) else createOfflineState()
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
+            initialValue = null
+        )
+
+    private fun createOfflineState() =
+        WalletDisconnectedInfoState(
+            title = stringRes(R.string.smartBanner_content_disconnected_title),
+            message = stringRes(R.string.smartBanner_help_diconnected_info),
+            torMessage = null,
+            primaryButton = okButton(),
+            secondaryButton = null,
+            onBack = ::onBack,
+        )
+
+    private fun createServerUnreachableState(isTorEnabled: Boolean) =
+        WalletDisconnectedInfoState(
+            title = stringRes(R.string.smartBanner_content_serverUnreachable_title),
+            message = stringRes(R.string.smartBanner_help_serverUnreachable_info),
+            torMessage = stringRes(R.string.smartBanner_help_serverUnreachable_tor).takeIf { isTorEnabled },
+            primaryButton =
+                if (isTorEnabled) {
+                    ButtonState(
+                        text = stringRes(R.string.smartBanner_help_serverUnreachable_turnOffTor),
+                        onClick = ::onTurnOffTorClick
+                    )
+                } else {
+                    okButton()
+                },
+            secondaryButton =
+                ButtonState(
+                    text = stringRes(R.string.sync_error_switch_server),
+                    onClick = ::onSwitchServerClick
+                ),
+            onBack = ::onBack,
+        )
+
+    private fun okButton() =
+        ButtonState(
+            text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
+            onClick = ::onBack
+        )
+
+    private fun onBack() = navigationRouter.back()
+
+    private fun onSwitchServerClick() = navigationRouter.forward(ChooseServerArgs)
+
+    /** Turns Tor off the way the Tor settings screen does, which also closes this sheet. */
+    private fun onTurnOffTorClick() = viewModelScope.launch { optInExchangeRateAndTor(false) }
+}

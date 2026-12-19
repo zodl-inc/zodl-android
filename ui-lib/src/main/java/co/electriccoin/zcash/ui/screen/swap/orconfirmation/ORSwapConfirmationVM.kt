@@ -8,6 +8,7 @@ import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
@@ -32,12 +33,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
+/**
+ * The deposit screen of a swap into ZEC. Only NEAR swaps into ZEC, so only a NEAR quote is ever shown here.
+ */
 class ORSwapConfirmationVM(
     swapRepository: SwapRepository,
     private val cancelSwapQuote: CancelSwapQuoteUseCase,
@@ -53,6 +58,7 @@ class ORSwapConfirmationVM(
         swapRepository.quote
             .filterIsInstance<SwapQuoteData.Success>()
             .map { it.quote }
+            .filter { it.provider == SwapProvider.NEAR }
             .map { quote ->
                 ORSwapConfirmationState(
                     onBack = ::onBack,
@@ -64,7 +70,8 @@ class ORSwapConfirmationVM(
                     bigIcon = quote.originAsset.tokenIcon,
                     smallIcon = quote.originAsset.chainIcon,
                     amount = stringResByNumber(quote.amountInFormatted),
-                    amountFiat = stringResByDynamicCurrencyNumber(quote.amountInUsd, FiatCurrency.USD.symbol),
+                    amountFiat =
+                        quote.amountInUsd?.let { stringResByDynamicCurrencyNumber(it, FiatCurrency.USD.symbol) },
                     onAmountClick = { onAmountClick(quote.amountInFormatted) },
                     qr = quote.depositAddress.address,
                     address = stringResByAddress(quote.depositAddress.address),

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.component.StyledBalance
 import co.electriccoin.zcash.ui.design.component.StyledBalanceDefaults
@@ -103,6 +104,10 @@ private fun BottomSheetContent(
                     }
                 }
             }
+            state.tpqPool?.let {
+                Spacer(8.dp)
+                BalanceCard(it, modifier = Modifier.fillMaxWidth())
+            }
             Spacer(36.dp)
             ZashiButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -135,111 +140,65 @@ private fun BalanceCard(
     state: BalanceBreakdownItemState,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Row(
         modifier =
             modifier
-                .background(
-                    color = ZashiColors.Surfaces.bgPrimary,
-                    shape = RoundedCornerShape(16.dp)
-                ).padding(horizontal = 16.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(color = ZashiColors.Surfaces.bgPrimary)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = state.title.getValue(),
-            color = ZashiColors.Text.textTertiary,
-            style = ZashiTypography.textSm,
-            fontWeight = FontWeight.Medium,
-        )
-        Spacer(4.dp)
-        StyledBalance(
-            balance = state.amount,
-            isHideBalances = LocalBalancesAvailable.current.not(),
-            showDust = true,
-            textColor = ZashiColors.Text.textPrimary,
-            textStyle =
-                StyledBalanceDefaults.textStyles(
-                    mostSignificantPart = ZashiTypography.textMd.copy(fontWeight = FontWeight.SemiBold),
-                    leastSignificantPart = ZashiTypography.textXs.copy(fontWeight = FontWeight.SemiBold),
-                )
-        )
-        state.fiat?.let { fiat ->
-            Spacer(2.dp)
-            Text(
-                text =
-                    fiat orHiddenString
-                        stringRes(co.electriccoin.zcash.ui.design.R.string.general_hideBalancesMost),
-                color = ZashiColors.Text.textQuaternary,
-                style = ZashiTypography.textXs,
-            )
+        Column(modifier = Modifier.weight(1f)) {
+            BalanceCardContent(state)
         }
+        state.action?.let {
+            Spacer(12.dp)
+            ZashiButton(state = it, minHeight = 36.dp)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.BalanceCardContent(state: BalanceBreakdownItemState) {
+    Text(
+        text = state.title.getValue(),
+        color = ZashiColors.Text.textTertiary,
+        style = ZashiTypography.textSm,
+        fontWeight = FontWeight.Medium,
+    )
+    Spacer(4.dp)
+    StyledBalance(
+        balance = state.amount,
+        isHideBalances = LocalBalancesAvailable.current.not(),
+        textStyle =
+            StyledBalanceDefaults.textStyles(
+                mostSignificantPart = ZashiTypography.textMd.copy(fontWeight = FontWeight.SemiBold),
+                leastSignificantPart = ZashiTypography.textXs.copy(fontWeight = FontWeight.SemiBold),
+            )
+    )
+    state.fiat?.let { fiat ->
+        Spacer(2.dp)
+        Text(
+            text =
+                fiat orHiddenString
+                    stringRes(co.electriccoin.zcash.ui.design.R.string.general_hideBalancesMost),
+            color = ZashiColors.Text.textQuaternary,
+            style = ZashiTypography.textXs,
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @PreviewScreens
 @Composable
-private fun Preview() =
-    ZcashTheme {
-        BalanceBreakdownView(
-            state =
-                BalanceBreakdownState(
-                    title = stringRes("Total Balance Across Pools"),
-                    subtitle = stringRes("Your ZEC balance is now broken down by Zcash pool."),
-                    total =
-                        BalanceBreakdownItemState(
-                            title = stringRes("Total Balance"),
-                            amount = Zatoshi(1012300000),
-                            fiat = stringRes("$4,906.32")
-                        ),
-                    pools =
-                        listOf(
-                            BalanceBreakdownItemState(stringRes("Orchard"), Zatoshi(310000000), stringRes("$1,502.48")),
-                            BalanceBreakdownItemState(stringRes("Sapling"), Zatoshi(281300000), stringRes("$1,363.38")),
-                            BalanceBreakdownItemState(
-                                stringRes("Transparent"),
-                                Zatoshi(14200000),
-                                stringRes("$68.82")
-                            ),
-                            BalanceBreakdownItemState(
-                                stringRes("Ironwood"),
-                                Zatoshi(406800000),
-                                stringRes("$1,971.64")
-                            ),
-                        ),
-                    positive =
-                        co.electriccoin.zcash.ui.design.component
-                            .ButtonState(stringRes("Got it")),
-                    onBack = {},
-                )
-        )
-    }
+private fun Preview() = ZcashTheme { BalanceBreakdownView(state = BalanceBreakdownState.preview) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @PreviewScreens
 @Composable
-private fun PreviewNoFiat() =
-    ZcashTheme {
-        BalanceBreakdownView(
-            state =
-                BalanceBreakdownState(
-                    title = stringRes("Total Balance Across Pools"),
-                    subtitle = stringRes("Your ZEC balance is now broken down by Zcash pool."),
-                    total =
-                        BalanceBreakdownItemState(
-                            title = stringRes("Total Balance"),
-                            amount = Zatoshi(1012300000),
-                            fiat = null
-                        ),
-                    pools =
-                        listOf(
-                            BalanceBreakdownItemState(stringRes("Orchard"), Zatoshi(310000000), null),
-                            BalanceBreakdownItemState(stringRes("Sapling"), Zatoshi(281300000), null),
-                            BalanceBreakdownItemState(stringRes("Transparent"), Zatoshi(14200000), null),
-                            BalanceBreakdownItemState(stringRes("Ironwood"), Zatoshi(406800000), null),
-                        ),
-                    positive =
-                        co.electriccoin.zcash.ui.design.component
-                            .ButtonState(stringRes("Got it")),
-                    onBack = {},
-                )
-        )
-    }
+private fun PreviewNoFiat() = ZcashTheme { BalanceBreakdownView(state = BalanceBreakdownState.previewNoFiat) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@PreviewScreens
+@Composable
+private fun PreviewTPQ() = ZcashTheme { BalanceBreakdownView(state = BalanceBreakdownState.previewTPQ) }

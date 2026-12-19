@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ledger.R
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.ShieldTransactionProposal
 import co.electriccoin.zcash.ui.common.model.LedgerIssue
 import co.electriccoin.zcash.ui.common.model.LedgerIssueKind
 import co.electriccoin.zcash.ui.common.model.LedgerIssueRetry
@@ -27,6 +29,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceRowRole
 import co.electriccoin.zcash.ui.util.SettingsUtil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +49,12 @@ import kotlinx.coroutines.launch
  *
  * Signing starts once the gate reports the permissions granted, which it also does on every resume,
  * so coming back from Settings with the permission granted starts the session without a tap.
+ *
+ * While the device reviews a payment, the sheet shows the complete recipient address the user entered, so
+ * it can be compared with the one on the device.
+ *
+ * While the device reviews a shielding, which has no external recipient, the sheet explains that the device
+ * shows the funds going to the user's own account; it shows no address with it.
  *
  * Cancel is disabled once the device has signed, as submission is then under way. System back
  * cancels the transaction only once an issue is shown; while the session is under way it does
@@ -74,6 +84,18 @@ class LedgerSignVM(
 
     private val hasProposal = CompletableDeferred<Boolean>()
 
+    /**
+     * What the sheet adds to the review phase: the recipient to compare with the device, and whether
+     * the transaction is a shielding.
+     */
+    private val reviewInfo: Flow<ReviewInfo> =
+        observeProposal.observeNullable().map { proposal ->
+            ReviewInfo(
+                recipientAddress = (proposal as? SendTransactionProposal)?.destination?.address,
+                isShielding = proposal is ShieldTransactionProposal,
+            )
+        }
+
     private var repairJob: Job? = null
 
     val state: StateFlow<LedgerSignSheetState?> =
@@ -82,8 +104,9 @@ class LedgerSignVM(
             permissionDenial,
             permissionRequestNonce,
             enableBluetoothRequestNonce,
-        ) { signingState, denial, permissionNonce, enableBluetoothNonce ->
-            val content = createContent(signingState, denial)
+            reviewInfo,
+        ) { signingState, denial, permissionNonce, enableBluetoothNonce, info ->
+            val content = createContent(signingState, denial, info)
             LedgerSignSheetState(
                 content = content,
                 cancelButton =
@@ -158,6 +181,7 @@ class LedgerSignVM(
     private fun createContent(
         signingState: LedgerSigningState?,
         denial: PermissionDenial?,
+        info: ReviewInfo,
     ): LedgerSignContent {
         if (denial != null) {
             return issueContent(LedgerIssue.permissions, denial.canRequestAgain)
@@ -190,7 +214,15 @@ class LedgerSignVM(
             }
 
             LedgerSigningState.AwaitingReview -> {
-                progress(body, R.string.ledger_sign_awaitingReview)
+                if (info.isShielding) {
+                    progress(
+                        body,
+                        R.string.ledger_sign_awaitingReview,
+                        stringRes(R.string.ledger_sign_shielding_address_note)
+                    )
+                } else {
+                    progress(body, R.string.ledger_sign_awaitingReview, recipient = recipient(info))
+                }
             }
 
             LedgerSigningState.Signing,
@@ -224,10 +256,27 @@ class LedgerSignVM(
     private fun progress(
         body: StringResource,
         @StringRes status: Int,
+        notice: StringResource? = null,
+        recipient: LedgerSignRecipient? = null,
     ) = LedgerSignContent.Progress(
         body = body,
         status = stringRes(status),
+        recipient = recipient,
+        notice = notice,
     )
+
+    /**
+     * The complete address the user entered, for the review phase, when the transaction pays one, for
+     * the user to match against the whole address the device shows.
+     */
+    private fun recipient(info: ReviewInfo) =
+        info.recipientAddress?.let { address ->
+            LedgerSignRecipient(
+                title = stringRes(R.string.ledger_sign_recipient_title),
+                address = address,
+                hint = stringRes(R.string.ledger_sign_recipient_hint),
+            )
+        }
 
     /**
      * A tap on a device connects to it; the repository takes only the first one while the picker
@@ -363,3 +412,18 @@ class LedgerSignVM(
 private data class PermissionDenial(
     val canRequestAgain: Boolean,
 )
+
+/**
+ * [recipientAddress] is null when the transaction pays no external recipient, as a shielding does, or
+ * when there is no proposal yet; [isShielding] says the proposal is a shielding.
+ */
+private data class ReviewInfo(
+    val recipientAddress: String?,
+    val isShielding: Boolean,
+) {
+    /**
+     * Overridden to keep the address out of logs.
+     */
+    override fun toString() =
+        "ReviewInfo(recipientAddress=***, isShielding=$isShielding)"
+}

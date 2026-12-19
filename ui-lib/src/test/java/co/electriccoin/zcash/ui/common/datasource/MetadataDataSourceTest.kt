@@ -1,9 +1,11 @@
 package co.electriccoin.zcash.ui.common.datasource
 
+import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
+import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapStatus
+import co.electriccoin.zcash.ui.common.model.metadata.AccountAppearanceMetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.AccountMetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.AnnotationMetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.BookmarkMetadataV3
@@ -27,6 +29,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -533,7 +536,7 @@ class MetadataDataSourceTest {
             every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
 
             dataSource().updateSwap(
-                depositAddress = "s1",
+                swapKey = "s1",
                 amountOutFormatted = BigDecimal.TEN,
                 status = SwapStatus.SUCCESS,
                 mode = SwapMode.EXACT_INPUT,
@@ -547,6 +550,133 @@ class MetadataDataSourceTest {
                     .single()
             assertEquals(SwapStatus.SUCCESS, updated.status)
             assertEquals(Instant.ofEpochSecond(5), updated.lastUpdated)
+        }
+
+    /**
+     * Two pollers of one swap: one saves the swap's outcome, then the other, whose lookup read the record before,
+     * saves an answer without an outcome (an unindexed hash): the outcome and its amount are kept. A later outcome is
+     * still saved.
+     */
+    @Test
+    fun anUpdateWithoutAnOutcomeNeverReplacesASavedOutcome() =
+        runTest {
+            val written = slot<MetadataV3>()
+            every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+            every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+                if (written.isCaptured) {
+                    written.captured
+                } else {
+                    metadata(lastUpdated = 1, swapIds = listOf(swap("s1", "near", 5)))
+                }
+            }
+            every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+            val dataSource = dataSource()
+
+            suspend fun update(status: SwapStatus, amountOut: BigDecimal) =
+                dataSource.updateSwap(
+                    swapKey = "s1",
+                    amountOutFormatted = amountOut,
+                    status = status,
+                    mode = SwapMode.EXACT_INPUT,
+                    origin = swapAsset(),
+                    destination = swapAsset(),
+                    key = key
+                )
+
+            fun saved() =
+                written.captured.accountMetadata.swaps.swapIds
+                    .single()
+
+            update(SwapStatus.SUCCESS, BigDecimal.TEN)
+            update(SwapStatus.PENDING, BigDecimal.ONE)
+
+            assertEquals(SwapStatus.SUCCESS, saved().status)
+            assertEquals(BigDecimal.TEN, saved().amountOutFormatted)
+
+            update(SwapStatus.REFUNDED, BigDecimal.ONE)
+
+            assertEquals(SwapStatus.REFUNDED, saved().status)
+        }
+
+    /**
+     * Every Maya swap pays Maya's one vault, so two Maya swaps share their deposit address: both are kept, each keyed
+     * by its own deposit transaction, and saving one of them again replaces only that one.
+     */
+    @Test
+    fun twoMayaSwapsSharingAVaultAreBothKept() =
+        runTest {
+            val written = givenAWritableCanonicalFile()
+            val dataSource = dataSource()
+
+            dataSource.markMayaSwap(depositTxId = "mayatx1", amountOut = BigDecimal.ONE)
+            dataSource.markMayaSwap(depositTxId = "mayatx2", amountOut = BigDecimal.TEN)
+            dataSource.markMayaSwap(depositTxId = "mayatx1", amountOut = BigDecimal("2"))
+
+            val swaps =
+                written.captured.accountMetadata.swaps.swapIds
+                    .filter { it.provider == "maya" }
+            assertEquals(listOf("mayatx1", "mayatx2"), swaps.map { it.swapKey }.sorted())
+            assertEquals(listOf(MAYA_VAULT, MAYA_VAULT), swaps.map { it.depositAddress })
+            assertEquals(BigDecimal("2"), swaps.single { it.depositTxId == "mayatx1" }.amountOutFormatted)
+            assertEquals(BigDecimal.TEN, swaps.single { it.depositTxId == "mayatx2" }.amountOutFormatted)
+        }
+
+    /** An update of one of two Maya swaps sharing a vault, by its deposit transaction, leaves the other alone. */
+    @Test
+    fun anUpdateOfOneMayaSwapKeepsTheOtherApart() =
+        runTest {
+            val written = givenAWritableCanonicalFile()
+            val dataSource = dataSource()
+            dataSource.markMayaSwap(depositTxId = "mayatx1", amountOut = BigDecimal.ONE)
+            dataSource.markMayaSwap(depositTxId = "mayatx2", amountOut = BigDecimal.TEN)
+
+            dataSource.updateSwap(
+                swapKey = "mayatx2",
+                amountOutFormatted = BigDecimal("9"),
+                status = SwapStatus.SUCCESS,
+                mode = SwapMode.EXACT_INPUT,
+                origin = swapAsset(),
+                destination = swapAsset(),
+                key = key
+            )
+
+            val swaps = written.captured.accountMetadata.swaps.swapIds
+            val first = swaps.single { it.depositTxId == "mayatx1" }
+            val second = swaps.single { it.depositTxId == "mayatx2" }
+            assertEquals(SwapStatus.PENDING, first.status)
+            assertEquals(BigDecimal.ONE, first.amountOutFormatted)
+            assertEquals(SwapStatus.SUCCESS, second.status)
+            assertEquals(BigDecimal("9"), second.amountOutFormatted)
+        }
+
+    /**
+     * No status without an outcome ever replaces a saved outcome, whichever pair of the two; another outcome always
+     * does.
+     */
+    @Test
+    fun aSavedOutcomeIsNeverReplacedByAStatusWithoutOne() =
+        runTest {
+            val outcomes = SwapStatus.entries.filter { it.hasOutcome }
+            val others = SwapStatus.entries.filterNot { it.hasOutcome }
+            for (saved in outcomes) {
+                for (update in SwapStatus.entries) {
+                    val written = givenAWritableCanonicalFile()
+                    val dataSource = dataSource()
+                    dataSource.updateTheOnlySwap(saved, BigDecimal.TEN)
+
+                    dataSource.updateTheOnlySwap(update, BigDecimal.ONE)
+
+                    val stored =
+                        written.captured.accountMetadata.swaps.swapIds
+                            .single()
+                    if (update in others) {
+                        assertEquals(saved, stored.status, "$update over a saved $saved")
+                        assertEquals(BigDecimal.TEN, stored.amountOutFormatted, "$update over a saved $saved")
+                    } else {
+                        assertEquals(update, stored.status, "$update over a saved $saved")
+                    }
+                }
+            }
         }
 
     @Test
@@ -779,7 +909,7 @@ class MetadataDataSourceTest {
             assertFalse(dataSource.markTxMemoAsRead("tx1", key))
             assertFalse(
                 dataSource.updateSwap(
-                    depositAddress = "s1",
+                    swapKey = "s1",
                     amountOutFormatted = BigDecimal.ONE,
                     status = SwapStatus.SUCCESS,
                     mode = SwapMode.EXACT_INPUT,
@@ -788,6 +918,137 @@ class MetadataDataSourceTest {
                     key = key
                 )
             )
+        }
+
+    @Test
+    fun theAppearanceWithTheNewerOwnTimestampWinsWhateverTheFileTimestamps() =
+        runTest {
+            val result =
+                merge(
+                    canonical = metadata(lastUpdated = 5, appearance = appearance(0xFFFF383C, lastUpdated = 3)),
+                    legacy = metadata(lastUpdated = 1, appearance = appearance(0xFF0088FF, lastUpdated = 4))
+                )
+
+            assertEquals(appearance(0xFF0088FF, lastUpdated = 4), result.accountMetadata.appearance)
+        }
+
+    @Test
+    fun aFileWithoutAnAppearanceNeverRemovesTheOther() =
+        runTest {
+            val result =
+                merge(
+                    canonical = metadata(lastUpdated = 1, appearance = appearance(0xFFFF383C, lastUpdated = 1)),
+                    legacy = metadata(lastUpdated = 9)
+                )
+
+            assertEquals(appearance(0xFFFF383C, lastUpdated = 1), result.accountMetadata.appearance)
+        }
+
+    @Test
+    fun anAppearanceTieKeepsTheCanonicalSide() =
+        runTest {
+            val result =
+                merge(
+                    canonical = metadata(lastUpdated = 1, appearance = appearance(0xFFFF383C, lastUpdated = 4)),
+                    legacy = metadata(lastUpdated = 9, appearance = appearance(0xFF0088FF, lastUpdated = 4))
+                )
+
+            assertEquals(appearance(0xFFFF383C, lastUpdated = 4), result.accountMetadata.appearance)
+        }
+
+    @Test
+    fun aBookmarkFlipKeepsTheStoredAppearance() =
+        runTest {
+            val written = storedWithAppearance()
+
+            assertTrue(dataSource().flipTxAsBookmarked("tx1", key))
+
+            assertEquals(STORED_APPEARANCE, written.captured.accountMetadata.appearance)
+            assertEquals(
+                listOf("tx1"),
+                written.captured.accountMetadata.bookmarked
+                    .filter { it.isBookmarked }
+                    .map { it.txId }
+            )
+        }
+
+    @Test
+    fun aNoteEditKeepsTheStoredAppearance() =
+        runTest {
+            val written = storedWithAppearance()
+
+            assertTrue(dataSource().createOrUpdateTxNote("tx1", "rent", key))
+
+            assertEquals(STORED_APPEARANCE, written.captured.accountMetadata.appearance)
+            assertEquals(
+                listOf("rent"),
+                written.captured.accountMetadata.annotations
+                    .map { it.content }
+            )
+        }
+
+    @Test
+    fun setAccountColorWritesTheColor() =
+        runTest {
+            val written = slot<MetadataV3>()
+            every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+            every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+                if (written.isCaptured) written.captured else metadata(lastUpdated = 1, read = listOf("r1"))
+            }
+            every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+            val dataSource = dataSource()
+
+            assertTrue(dataSource.setAccountColor(Color(0x80BE38F3), key))
+            assertEquals(
+                Color(0x80BE38F3),
+                written.captured.accountMetadata.appearance
+                    ?.color
+            )
+            assertEquals(listOf("r1"), written.captured.accountMetadata.read)
+        }
+
+    /**
+     * The import flow stores the colour just as the account appears and its observer starts: a
+     * write that takes the lock the moment the initial read releases it, before the observer could
+     * start collecting updates, must still reach the observer. The write starts during the initial
+     * read and waits for the lock; the unconfined dispatchers run it to completion inside the read's
+     * unlock, which is exactly that gap.
+     */
+    @Test
+    fun aWriteRightAfterTheInitialReadIsStillObserved() =
+        runTest {
+            val written = slot<MetadataV3>()
+            lateinit var dataSource: MetadataDataSourceImpl
+            var isWriteStarted = false
+            every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+            every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+                if (!isWriteStarted) {
+                    isWriteStarted = true
+                    backgroundScope.launch(Dispatchers.Unconfined) {
+                        dataSource.setAccountColor(Color(0x80BE38F3), key)
+                    }
+                }
+                if (written.isCaptured) written.captured else metadata(lastUpdated = 1)
+            }
+            every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+            dataSource =
+                MetadataDataSourceImpl(
+                    metadataStorageProvider = metadataStorageProvider,
+                    metadataProvider = metadataProvider,
+                    simpleSwapAssetProvider = mockk<SimpleSwapAssetProvider>(),
+                    ioDispatcher = Dispatchers.Unconfined
+                )
+            val colors = mutableListOf<Color?>()
+
+            backgroundScope.launch {
+                dataSource.observe(key).filterNotNull().collect { metadata ->
+                    colors += metadata.accountMetadata.appearance?.color
+                }
+            }
+            runCurrent()
+
+            assertTrue(written.isCaptured)
+            assertEquals(listOf(null, Color(0x80BE38F3)), colors)
         }
 
     @Test
@@ -1037,8 +1298,52 @@ class MetadataDataSourceTest {
         return emitted
     }
 
+    /** One canonical file holding a single NEAR swap `s1`, read back as whatever was last written to it. */
+    private fun givenAWritableCanonicalFile(): CapturingSlot<MetadataV3> {
+        val written = slot<MetadataV3>()
+        every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+        every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+            if (written.isCaptured) {
+                written.captured
+            } else {
+                metadata(lastUpdated = 1, swapIds = listOf(swap("s1", "near", 5)))
+            }
+        }
+        every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+        return written
+    }
+
+    private suspend fun MetadataDataSourceImpl.updateTheOnlySwap(status: SwapStatus, amountOut: BigDecimal) =
+        updateSwap(
+            swapKey = "s1",
+            amountOutFormatted = amountOut,
+            status = status,
+            mode = SwapMode.EXACT_INPUT,
+            origin = swapAsset(),
+            destination = swapAsset(),
+            key = key
+        )
+
+    private suspend fun MetadataDataSourceImpl.markMayaSwap(depositTxId: String, amountOut: BigDecimal) =
+        markTxAsSwap(
+            MarkTxAsSwapParams(
+                depositAddress = MAYA_VAULT,
+                provider = "maya",
+                origin = swapAsset(),
+                destination = swapAsset(),
+                totalFees = Zatoshi(0),
+                totalFeesUsd = BigDecimal.ZERO,
+                mode = SwapMode.EXACT_INPUT,
+                amountOutFormatted = amountOut,
+                status = SwapStatus.PENDING,
+                depositTxId = depositTxId,
+                chainId = "zcash"
+            ),
+            key = key
+        )
+
     private fun swapAsset() =
-        mockk<SimpleSwapAsset> {
+        mockk<SwapAsset> {
             every { tokenTicker } returns "zec"
             every { chainTicker } returns "zec"
         }
@@ -1048,6 +1353,20 @@ class MetadataDataSourceTest {
         every { metadataProvider.readMetadataFromFile(canonicalFile, key) } returns canonical
         every { metadataProvider.readMetadataFromFile(legacyFile, key) } returns legacy
         return observe()
+    }
+
+    /**
+     * One canonical file holding [STORED_APPEARANCE], read back as whatever was last written to it;
+     * the returned slot holds that last write.
+     */
+    private fun storedWithAppearance(): CapturingSlot<MetadataV3> {
+        val written = slot<MetadataV3>()
+        every { metadataStorageProvider.getStorageFiles(key) } returns listOf(canonicalFile)
+        every { metadataProvider.readMetadataFromFile(canonicalFile, key) } answers {
+            if (written.isCaptured) written.captured else metadata(lastUpdated = 1, appearance = STORED_APPEARANCE)
+        }
+        every { metadataProvider.writeMetadataToFile(canonicalFile, capture(written), key) } just Runs
+        return written
     }
 
     private fun MetadataV3.history() = accountMetadata.swaps.lastUsedAssetHistory.toList()
@@ -1066,7 +1385,8 @@ class MetadataDataSourceTest {
         read: List<String> = emptyList(),
         annotations: List<AnnotationMetadataV3> = emptyList(),
         swapIds: List<SwapMetadataV3> = emptyList(),
-        history: Set<String> = emptySet()
+        history: Set<String> = emptySet(),
+        appearance: AccountAppearanceMetadataV3? = null,
     ) = MetadataV3(
         lastUpdated = Instant.ofEpochSecond(lastUpdated),
         accountMetadata =
@@ -1074,9 +1394,13 @@ class MetadataDataSourceTest {
                 bookmarked = bookmarked,
                 read = read,
                 annotations = annotations,
-                swaps = SwapsMetadataV3(swapIds = swapIds, lastUsedAssetHistory = history)
+                swaps = SwapsMetadataV3(swapIds = swapIds, lastUsedAssetHistory = history),
+                appearance = appearance
             )
     )
+
+    private fun appearance(argb: Long, lastUpdated: Long) =
+        AccountAppearanceMetadataV3(color = Color(argb), lastUpdated = Instant.ofEpochSecond(lastUpdated))
 
     private fun bookmark(txId: String, isBookmarked: Boolean, lastUpdated: Long) =
         BookmarkMetadataV3(txId = txId, lastUpdated = Instant.ofEpochSecond(lastUpdated), isBookmarked = isBookmarked)
@@ -1108,5 +1432,9 @@ class MetadataDataSourceTest {
 
     private companion object {
         const val SEED_SIZE = 32
+        val STORED_APPEARANCE =
+            AccountAppearanceMetadataV3(color = Color(0xFFBE38F3), lastUpdated = Instant.ofEpochSecond(2))
     }
 }
+
+private const val MAYA_VAULT = "t1mayavault"

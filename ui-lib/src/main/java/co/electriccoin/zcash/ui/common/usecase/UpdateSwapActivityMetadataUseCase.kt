@@ -2,7 +2,9 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,17 +20,26 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+/**
+ * Polls the displayed non-terminal swaps until they are terminal; a backed-off swap not due yet is set aside so it
+ * never delays another. An expired swap of a shared-address provider is asked once more per app session, as iOS does,
+ * because its provider may still complete or refund it ([GetSwapStatusUseCase.recheckExpired]).
+ *
+ * @param clock the time the cadence is measured by.
+ * @param scope the scope the pipeline runs on.
+ */
 class UpdateSwapActivityMetadataUseCase(
     accountDataSource: AccountDataSource,
     private val metadataRepository: MetadataRepository,
-    private val getSwapStatus: GetSwapStatusUseCase
+    private val getSwapStatus: GetSwapStatusUseCase,
+    private val clock: Clock = Clock.System,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
 ) {
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-
     private val pipeline = Channel<Request>()
 
     private val pipelineCache = linkedSetOf<Request>()
@@ -38,6 +49,12 @@ class UpdateSwapActivityMetadataUseCase(
     private val pipelineCacheSemaphore = Mutex()
 
     private var pipelineJob: Job? = null
+
+    /**
+     * The swap keys of the expired swaps checked again in this app session, marked once the check has run, in memory
+     * only, so the next process start asks again; guarded by [pipelineCacheSemaphore].
+     */
+    private val recheckedExpiredSwapKeys = mutableSetOf<String>()
 
     init {
         accountDataSource.selectedAccount
@@ -51,78 +68,104 @@ class UpdateSwapActivityMetadataUseCase(
 
     operator fun invoke(activity: ActivityData) {
         scope.launch {
-            val depositAddress =
+            val swap =
                 when (activity) {
-                    is ActivityData.BySwap -> {
-                        activity.swap.depositAddress
-                            .takeIf { !activity.swap.status.isTerminal }
-                    }
+                    is ActivityData.BySwap -> activity.swap
+                    is ActivityData.ByTransaction -> activity.metadata.swapMetadata
+                } ?: return@launch
+            if (!getSwapStatus.isTracked(swap)) return@launch
+            val swapKey = swap.swapKey
 
-                    is ActivityData.ByTransaction -> {
-                        activity.metadata.swapMetadata
-                            ?.depositAddress
-                            ?.takeIf { !activity.metadata.swapMetadata.status.isTerminal }
-                    }
+            val request =
+                pipelineCacheSemaphore.withLock {
+                    val isExpiredRecheck = swap.isExpiredRecheckDue() && swapKey !in recheckedExpiredSwapKeys
+                    if (swap.status.isTerminal && !isExpiredRecheck) return@launch
+                    val found = pipelineCache.find { it.swapKey == swapKey }?.also { it.close() }
+                    Request(
+                        swapKey = swapKey,
+                        timestamp = found?.timestamp.takeUnless { isExpiredRecheck },
+                        pollInterval = swap.pollInterval(),
+                        isBackedOff = swap.isStatusPolledWithBackoff,
+                        isExpiredRecheck = isExpiredRecheck,
+                    )
                 }
-
-            if (depositAddress != null) {
-                val request =
-                    pipelineCacheSemaphore.withLock {
-                        val found = pipelineCache.find { it.depositAddress == depositAddress }?.also { it.close() }
-                        Request(
-                            depositAddress = depositAddress,
-                            timestamp = found?.timestamp,
-                        )
-                    }
-                Twig.debug { "Activities: queue $depositAddress" }
-                pipeline.send(request)
-            }
+            Twig.debug { "Activities: queue $swapKey" }
+            pipeline.send(request)
         }
     }
 
-    private fun killPipeline() {
+    private fun TransactionSwapMetadata.isExpiredRecheckDue(): Boolean =
+        status == SwapStatus.EXPIRED && isStatusPolledWithBackoff
+
+    private fun TransactionSwapMetadata.pollInterval(): Duration =
+        if (isStatusPolledWithBackoff) backedOffStatusPollInterval(clock) else NEAR_POLL_INTERVAL_SECONDS.seconds
+
+    private suspend fun killPipeline() {
         pipelineJob?.cancel()
         pipelineJob = null
-        pipelineCache.clear()
+        pipelineCacheSemaphore.withLock { pipelineCache.clear() }
     }
 
-    @Suppress("MagicNumber")
     private fun startPipeline() {
         pipelineJob =
             scope.launch {
                 for (item in pipeline) {
                     pipelineSemaphore.withLock {
-                        val depositAddress = item.depositAddress
+                        val swapKey = item.swapKey
                         if (item.timestamp != null) {
-                            val timeSinceLastAttempt = Clock.System.now() - item.timestamp
-                            if (timeSinceLastAttempt < 15.seconds) {
-                                Twig.debug { "Activities: delaying for ${15.seconds - timeSinceLastAttempt}" }
-                                delay(15.seconds - timeSinceLastAttempt)
+                            val timeSinceLastAttempt = clock.now() - item.timestamp
+                            if (timeSinceLastAttempt < item.pollInterval) {
+                                val remaining =
+                                    (item.pollInterval - timeSinceLastAttempt).coerceAtMost(item.pollInterval)
+                                if (item.isBackedOff) {
+                                    Twig.debug { "Activities: setting $swapKey aside for $remaining" }
+                                    setAside(item, remaining)
+                                    return@withLock
+                                }
+                                Twig.debug { "Activities: delaying for $remaining" }
+                                delay(remaining)
                             }
                         }
 
-                        val swapMetadata = metadataRepository.getSwapMetadata(depositAddress)
-                        if (swapMetadata != null && !swapMetadata.status.isTerminal) {
-                            Twig.debug { "Activities: consuming $depositAddress" }
-                            val apiRequestTimestamp = Clock.System.now()
-                            val quoteStatus = getSwapStatus(depositAddress)
+                        val swapMetadata = metadataRepository.getSwapMetadata(swapKey)
+                        if (item.isExpiredRecheck && swapMetadata?.status == SwapStatus.EXPIRED) {
+                            val isDue = pipelineCacheSemaphore.withLock { swapKey !in recheckedExpiredSwapKeys }
+                            if (isDue) {
+                                Twig.debug { "Activities: checking expired $swapKey again" }
+                                getSwapStatus.recheckExpired(swapMetadata)
+                            }
+                            pipelineCacheSemaphore.withLock {
+                                recheckedExpiredSwapKeys += swapKey
+                                item.close()
+                            }
+                            if (isDue) paceBetweenSwaps()
+                        } else if (swapMetadata != null && !swapMetadata.status.isTerminal) {
+                            Twig.debug { "Activities: consuming $swapKey" }
+                            val apiRequestTimestamp = clock.now()
+                            val quoteStatus = getSwapStatus(swapKey)
                             pipelineCacheSemaphore.withLock { item.close() }
                             if (quoteStatus.status?.status?.isTerminal != true) {
-                                when (pipelineCache.lastOrNull()?.depositAddress) {
+                                val nextSwapKey =
+                                    pipelineCacheSemaphore.withLock {
+                                        pipelineCache.lastOrNull { !it.isSetAside }?.swapKey
+                                    }
+                                when (nextSwapKey) {
                                     null,
-                                    depositAddress -> {
-                                        requeue(depositAddress, apiRequestTimestamp)
+                                    swapKey -> {
+                                        requeue(swapKey, swapMetadata, apiRequestTimestamp)
                                         Twig.debug { "Activities: delaying 5..15 seconds" }
-                                        delay((5..15).random().seconds)
+                                        delay((SAME_SWAP_PACE_MIN_SECONDS..SAME_SWAP_PACE_MAX_SECONDS).random().seconds)
                                     }
 
                                     else -> {
-                                        requeue(depositAddress, apiRequestTimestamp)
+                                        requeue(swapKey, swapMetadata, apiRequestTimestamp)
                                         Twig.debug { "Activities: delaying 0.5..1.5 seconds" }
-                                        delay((500..1500).random().milliseconds)
+                                        paceBetweenSwaps()
                                     }
                                 }
                             }
+                        } else {
+                            pipelineCacheSemaphore.withLock { item.close() }
                         }
                     }
                     yield()
@@ -130,26 +173,63 @@ class UpdateSwapActivityMetadataUseCase(
             }
     }
 
-    private fun requeue(depositAddress: String, timestamp: Instant) {
+    private suspend fun paceBetweenSwaps() = delay((SWAP_PACE_MIN_MS..SWAP_PACE_MAX_MS).random().milliseconds)
+
+    private fun requeue(
+        swapKey: String,
+        swapMetadata: TransactionSwapMetadata,
+        timestamp: Instant
+    ) {
         scope.launch {
-            Twig.debug { "Activities: requeue $depositAddress" }
+            Twig.debug { "Activities: requeue $swapKey" }
             pipeline.send(
                 pipelineCacheSemaphore.withLock {
                     Request(
-                        depositAddress = depositAddress,
-                        timestamp = timestamp
+                        swapKey = swapKey,
+                        timestamp = timestamp,
+                        pollInterval = swapMetadata.pollInterval(),
+                        isBackedOff = swapMetadata.isStatusPolledWithBackoff,
                     )
                 }
             )
         }
     }
 
+    /**
+     * Sends [item] to the pipeline again once [after] has passed, unless a newer request of its swap replaced it in
+     * the meantime (or the pipeline was restarted), which then carries the swap on.
+     */
+    private fun setAside(item: Request, after: Duration) {
+        item.isSetAside = true
+        scope.launch {
+            delay(after)
+            val isCurrent =
+                pipelineCacheSemaphore.withLock {
+                    (item in pipelineCache).also { if (it) item.isSetAside = false }
+                }
+            if (isCurrent) pipeline.send(item)
+        }
+    }
+
+    /**
+     * @param pollInterval the shortest time between two checks of the swap.
+     * @param isBackedOff whether a check not due yet is set aside rather than waited for in the pipeline.
+     * @param isExpiredRecheck whether this is the one session check of an expired swap.
+     * @property isSetAside whether the request waits outside the pipeline until it is due (see [setAside]); the
+     * pipeline's requeue pause ignores such a request when it looks for another swap waiting in it.
+     */
     private inner class Request(
-        val depositAddress: String,
-        val timestamp: Instant?
+        val swapKey: String,
+        val timestamp: Instant?,
+        val pollInterval: Duration,
+        val isBackedOff: Boolean,
+        val isExpiredRecheck: Boolean = false,
     ) : AutoCloseable {
+        @Volatile
+        var isSetAside: Boolean = false
+
         init {
-            val found = pipelineCache.find { it.depositAddress == depositAddress }
+            val found = pipelineCache.find { it.swapKey == swapKey }
             if (found != null) pipelineCache.remove(found)
             pipelineCache.add(this)
         }
@@ -159,3 +239,19 @@ class UpdateSwapActivityMetadataUseCase(
         }
     }
 }
+
+/**
+ * The pause between two swaps the pipeline checks in turn, the session's check of an expired swap included, so a
+ * list of many swaps does not send their status calls back to back into the gateway's rate limit.
+ */
+private const val SWAP_PACE_MIN_MS = 500L
+
+private const val SWAP_PACE_MAX_MS = 1500L
+
+/** The pause before the only swap the pipeline holds is checked again. */
+private const val SAME_SWAP_PACE_MIN_SECONDS = 5
+
+private const val SAME_SWAP_PACE_MAX_SECONDS = 15
+
+/** The shortest time between two checks of a NEAR swap. */
+private const val NEAR_POLL_INTERVAL_SECONDS = 15

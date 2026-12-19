@@ -1,0 +1,8 @@
+Cambiado:
+- Actualizamos la Conexión privada para usar varios relés. Solo aparece activa si todos son independientes.
+
+Corregido:
+- Rechazamos las solicitudes de Zcash con más de un pago y mostramos los montos exactos.
+- Corregimos el progreso al sincronizar bloques pendientes.
+- Verificamos el contenido de las votaciones, solo abrimos enlaces HTTPS y mantenemos la votación disponible si cambian los servidores con Tor desactivado.
+- Mejoramos la privacidad al migrar fondos.

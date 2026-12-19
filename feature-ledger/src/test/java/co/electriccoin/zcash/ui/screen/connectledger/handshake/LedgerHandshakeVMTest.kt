@@ -15,9 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.util.StringResource
-import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
-import co.electriccoin.zcash.ui.screen.connecthw.neworactive.HWNewOrActiveArgs
-import co.electriccoin.zcash.ui.screen.connectledger.connected.LedgerConnectedArgs
+import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import io.mockk.coEvery
@@ -50,8 +48,8 @@ import kotlin.test.assertTrue
 
 /**
  * The handshake screen asks the device the scan screen bonded with for its account as soon as it
- * opens, hands a fresh pairing on to the New/Active question and a re-bound account on to
- * Connected, and maps failures to sheets in which a lost link reads as a disconnect during setup:
+ * opens, hands every pairing on to the address check, which alone stores it (MOB-3000), and maps
+ * failures to sheets in which a lost link reads as a disconnect during setup:
  * the phone bonded with the device on the scan screen already.
  *
  * Every [LedgerException] subclass has an internal constructor in the SDK, so the tests stub
@@ -82,20 +80,20 @@ class LedgerHandshakeVMTest {
     }
 
     @Test
-    fun theHandshakeStartsOnItsOwnAndAFreshPairingReplacesTheScreenWithNewOrActive() =
+    fun theHandshakeStartsOnItsOwnAndAPairingReplacesTheScreenWithTheAddressCheck() =
         runTest(dispatcher) {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
             val pairLedgerDevice =
                 mockk<PairLedgerDeviceUseCase> {
-                    coEvery { this@mockk.invoke(any(), any()) } returns PairLedgerDeviceResult.Paired
+                    coEvery { this@mockk.invoke(any(), any()) } returns PairLedgerDeviceResult.NeedsAddressCheck
                 }
             val vm = vm(pairLedgerDevice = pairLedgerDevice, navigationRouter = navigationRouter)
             collect(vm)
             runCurrent()
 
             coVerify(exactly = 1) { pairLedgerDevice.invoke(device, account) }
-            verify(exactly = 1) { navigationRouter.replace(HWNewOrActiveArgs(HWWalletEnrollment.Ledger)) }
-            verify(exactly = 0) { navigationRouter.forward(HWNewOrActiveArgs(HWWalletEnrollment.Ledger)) }
+            verify(exactly = 1) { navigationRouter.replace(LedgerVerifyAddressArgs) }
+            verify(exactly = 0) { navigationRouter.forward(LedgerVerifyAddressArgs) }
         }
 
     @Test
@@ -287,24 +285,6 @@ class LedgerHandshakeVMTest {
         }
 
     @Test
-    fun aReboundAccountReplacesTheScreenWithConnected() =
-        runTest(dispatcher) {
-            val navigationRouter = mockk<NavigationRouter>(relaxed = true)
-            val pairLedgerDevice =
-                mockk<PairLedgerDeviceUseCase> {
-                    coEvery { this@mockk.invoke(any(), any()) } returns
-                        PairLedgerDeviceResult.Rebound(mockk(relaxed = true))
-                }
-            val vm = vm(pairLedgerDevice = pairLedgerDevice, navigationRouter = navigationRouter)
-            collect(vm)
-            runCurrent()
-
-            verify(exactly = 1) { navigationRouter.replace(LedgerConnectedArgs) }
-            verify(exactly = 0) { navigationRouter.replace(HWNewOrActiveArgs(HWWalletEnrollment.Ledger)) }
-            assertNull(vm.state.value.errorSheet)
-        }
-
-    @Test
     fun theWrongLedgerShowsItsIssueWithTryAgainAndGoesNowhere() =
         runTest(dispatcher) {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
@@ -340,7 +320,7 @@ class LedgerHandshakeVMTest {
                         if (attempts == 1) {
                             throw mockk<LedgerException.WrongApp>(relaxed = true)
                         }
-                        PairLedgerDeviceResult.Paired
+                        PairLedgerDeviceResult.NeedsAddressCheck
                     }
                 }
             val vm = vm(pairLedgerDevice = pairLedgerDevice, navigationRouter = navigationRouter)
@@ -353,7 +333,7 @@ class LedgerHandshakeVMTest {
             runCurrent()
 
             coVerify(exactly = 2) { pairLedgerDevice.invoke(device, account) }
-            verify(exactly = 1) { navigationRouter.replace(HWNewOrActiveArgs(HWWalletEnrollment.Ledger)) }
+            verify(exactly = 1) { navigationRouter.replace(LedgerVerifyAddressArgs) }
         }
 
     @Test
@@ -661,7 +641,7 @@ class LedgerHandshakeVMTest {
 
             vm.state.value.onBack()
             runCurrent()
-            pending.complete(PairLedgerDeviceResult.Paired)
+            pending.complete(PairLedgerDeviceResult.NeedsAddressCheck)
             runCurrent()
 
             verify(exactly = 1) { navigationRouter.back() }

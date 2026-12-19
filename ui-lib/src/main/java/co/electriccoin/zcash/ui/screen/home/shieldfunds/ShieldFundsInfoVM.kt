@@ -8,6 +8,7 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
+import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
@@ -28,12 +29,14 @@ class ShieldFundsInfoVM(
     private val shieldFundsInfoProvider: ShieldFundsInfoProvider,
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
+    getIsWalletSyncing: GetIsWalletSyncingUseCase,
 ) : ViewModel() {
     val state: StateFlow<ShieldFundsInfoState?> =
         combine(
             getSelectedWalletAccount.observe(),
             shieldFundsInfoProvider.observe(),
-        ) { account, infoEnabled ->
+            getIsWalletSyncing.observe(),
+        ) { account, infoEnabled, isSyncing ->
             val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
                 onBack = ::onBack,
@@ -41,7 +44,8 @@ class ShieldFundsInfoVM(
                     ButtonState(
                         onClick = ::onShieldClick,
                         text = stringRes(R.string.smartBanner_content_shield_button),
-                        hapticFeedbackType = HapticFeedbackType.Confirm
+                        hapticFeedbackType = HapticFeedbackType.Confirm,
+                        isEnabled = !isSyncing
                     ),
                 secondaryButton =
                     ButtonState(

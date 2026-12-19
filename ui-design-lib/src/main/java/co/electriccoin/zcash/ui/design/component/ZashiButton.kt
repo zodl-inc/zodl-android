@@ -94,12 +94,19 @@ fun ZashiButton(
     )
 }
 
+/**
+ * @param reserveMinimumTouchTarget keeps Material's 48 dp minimum interactive layout size for a button whose
+ *        [minHeight] is below [ZashiButtonDefaults.MIN_HEIGHT]: the button is drawn at its compact height, centred in
+ *        a 48 dp slot that belongs to its touch target. Use it where a near miss must not reach the element around the
+ *        button, such as a button inside a clickable card.
+ */
 @Suppress("LongParameterList")
 @Composable
 fun ZashiButton(
     state: ButtonState,
     modifier: Modifier = Modifier,
     minHeight: Dp = ZashiButtonDefaults.MIN_HEIGHT,
+    reserveMinimumTouchTarget: Boolean = false,
     style: TextStyle = ZashiButtonDefaults.style,
     shape: Shape = ZashiButtonDefaults.shape,
     contentPadding: PaddingValues = ZashiButtonDefaults.contentPadding,
@@ -180,7 +187,11 @@ fun ZashiButton(
 
     CompositionLocalProvider(
         LocalMinimumInteractiveComponentSize provides
-            if (minHeight < ZashiButtonDefaults.MIN_HEIGHT) Dp.Unspecified else minimumInteractiveSize
+            if (minHeight < ZashiButtonDefaults.MIN_HEIGHT && !reserveMinimumTouchTarget) {
+                Dp.Unspecified
+            } else {
+                minimumInteractiveSize
+            }
     ) {
         Button(
             onClick =
@@ -254,7 +265,8 @@ object ZashiButtonDefaults {
      * A button with a `minHeight` below this value turns off Material's 48 dp minimum interactive layout size, so
      * it lays out at its compact height instead of reserving a 48 dp slot around a smaller pill. Its touch target
      * still reaches 48 dp, because Compose expands the hit area of any pointer input node smaller than the
-     * platform's minimum touch target size.
+     * platform's minimum touch target size. Inside a clickable parent that expanded area competes with the parent, so
+     * such a button passes `reserveMinimumTouchTarget` to keep the 48 dp slot.
      */
     val MIN_HEIGHT = 48.dp
 

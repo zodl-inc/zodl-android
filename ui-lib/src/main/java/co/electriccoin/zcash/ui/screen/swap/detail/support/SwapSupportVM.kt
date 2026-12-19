@@ -25,7 +25,7 @@ class SwapSupportVM(
 ) : ViewModel() {
     val state: StateFlow<SwapSupportState?> =
         getReloadableSwapQuote
-            .observe(args.depositAddress)
+            .observe(args.swapKey)
             .map { swapData ->
                 SwapSupportState(
                     title = stringRes(R.string.reportSwap_title),

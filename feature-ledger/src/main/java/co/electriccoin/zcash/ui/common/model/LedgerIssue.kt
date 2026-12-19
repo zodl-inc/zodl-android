@@ -51,6 +51,7 @@ enum class LedgerIssueKind(
     PERMISSIONS,
     PAIRING_FAILED,
     LOCKED,
+    FINISH_ON_DEVICE,
     APP_TOO_OLD,
     APP_NOT_INSTALLED,
     OPEN_APP_REJECTED,
@@ -59,6 +60,19 @@ enum class LedgerIssueKind(
     REJECTED,
     DISCONNECTED,
     NOT_SIGNABLE,
+
+    /**
+     * An address recorded in the transaction does not match the address being paid, so nothing was sent to the
+     * device. The transaction has to be built again from the payment request: neither retrying nor updating the
+     * app helps, and Cancel Transaction is the way out. The copy never names an address.
+     */
+    USER_ADDRESS_REFUSED,
+
+    /**
+     * The connected Zcash app version cannot show an output of the transaction, so nothing was sent to the
+     * device. Updating the app makes it signable; Try again looks for the device again once it has been updated.
+     */
+    OUTPUT_NOT_REVIEWABLE,
     UNBOUND,
     UNKNOWN,
 }
@@ -181,6 +195,31 @@ data class LedgerIssue(
             )
 
         /**
+         * The address check of a pairing found that the device does not hold the exported viewing
+         * key, or the user said the Ledger's screen did not show the expected address (MOB-3000).
+         * Nothing was stored; trying again pairs the device from the start.
+         */
+        val addressMismatch: LedgerIssue =
+            issue(
+                LedgerIssueKind.WRONG_DEVICE,
+                LedgerIssueRetry.RECONNECT,
+                R.string.ledger_verify_error_mismatch_title,
+                R.string.ledger_verify_error_mismatch_message
+            )
+
+        /**
+         * The user rejected the account's address on the device during the address check of a
+         * pairing. Nothing was stored; trying again asks the device to show it again.
+         */
+        val addressRejected: LedgerIssue =
+            issue(
+                LedgerIssueKind.REJECTED,
+                LedgerIssueRetry.RECONNECT,
+                R.string.ledger_verify_error_rejected_title,
+                R.string.ledger_verify_error_rejected_message
+            )
+
+        /**
          * The link to the device was lost while a transaction was being signed.
          */
         val disconnectedWhileSigning: LedgerIssue =
@@ -225,7 +264,30 @@ fun LedgerException.toLedgerIssue(context: LedgerIssueContext): LedgerIssue =
         }
 
         is LedgerException.DeviceRefused -> {
-            if (isTransient) locked(context) else LedgerIssue.unknown
+            when {
+                // The device's own system refused the command (`0x6901`) because the Zcash app is
+                // still waiting for an answer to an earlier request, such as an address review left
+                // on screen after "They Don't Match" (MOB-3000). The device is unlocked, so the user
+                // rejects that request there and tries again, which pairs anew from a fresh export.
+                // The app query that opens the Zcash app reports this refusal as not transient, so
+                // the status word decides, not isTransient.
+                statusWord == CMD_NOT_ACCEPTED_STATUS_WORD && context != LedgerIssueContext.SIGNING -> {
+                    issue(
+                        LedgerIssueKind.FINISH_ON_DEVICE,
+                        context.appRetry,
+                        R.string.ledger_error_finishOnDevice_title,
+                        R.string.ledger_error_finishOnDevice_message,
+                    )
+                }
+
+                isTransient -> {
+                    locked(context)
+                }
+
+                else -> {
+                    LedgerIssue.unknown
+                }
+            }
         }
 
         is LedgerException.DerivationBudgetExhausted -> {
@@ -289,6 +351,24 @@ fun LedgerException.toLedgerIssue(context: LedgerIssueContext): LedgerIssue =
 
         is LedgerException.TransactionNotSignable -> {
             notSignable(context)
+        }
+
+        is LedgerException.UserAddressRefused -> {
+            issue(
+                LedgerIssueKind.USER_ADDRESS_REFUSED,
+                LedgerIssueRetry.NONE,
+                R.string.ledger_sign_error_userAddressRefused_title,
+                R.string.ledger_sign_error_userAddressRefused_message
+            )
+        }
+
+        is LedgerException.OutputNotReviewable -> {
+            issue(
+                LedgerIssueKind.OUTPUT_NOT_REVIEWABLE,
+                LedgerIssueRetry.RECONNECT,
+                R.string.ledger_sign_error_outputNotReviewable_title,
+                R.string.ledger_sign_error_outputNotReviewable_message
+            )
         }
 
         is LedgerException.BluetoothUnavailable -> {
@@ -387,6 +467,11 @@ private fun locked(
         }
     }
 )
+
+/**
+ * The status word the device's own system answers with while it can't take a command yet.
+ */
+private const val CMD_NOT_ACCEPTED_STATUS_WORD = 0x6901
 
 /**
  * What Try again does once the user has fixed the app state on the device: while signing, a fresh
@@ -494,10 +579,11 @@ private fun disconnected(context: LedgerIssueContext) =
     }
 
 /**
- * The oldest Zcash app on the Ledger that can sign PCZTs; the SDK refuses an older one with
- * [LedgerException.AppTooOld].
+ * The oldest Zcash app on the Ledger the SDK pairs with and signs with, the first that accepts the
+ * NU8 consensus branch; the SDK refuses an older one with [LedgerException.AppTooOld], at pairing
+ * and at signing.
  */
-internal const val LEDGER_ZCASH_APP_MIN_VERSION = "3.6.0"
+internal const val LEDGER_ZCASH_APP_MIN_VERSION = "3.12.0"
 
 private fun issue(
     kind: LedgerIssueKind,

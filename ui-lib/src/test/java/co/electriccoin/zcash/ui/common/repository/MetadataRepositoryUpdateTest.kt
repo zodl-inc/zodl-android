@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.repository
 
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.MetadataDataSource
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
@@ -12,6 +13,7 @@ import co.electriccoin.zcash.ui.common.serialization.metadata.MetadataKey
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
@@ -32,6 +34,7 @@ class MetadataRepositoryUpdateTest {
             accountDataSource =
                 mockk<AccountDataSource> {
                     every { selectedAccount } returns flowOf(null)
+                    every { allAccounts } returns MutableStateFlow(null)
                     coEvery { getSelectedAccount() } returns mockk<WalletAccount>(relaxed = true)
                 },
             metadataDataSource = metadataDataSource,
@@ -61,9 +64,7 @@ class MetadataRepositoryUpdateTest {
             coEvery { metadataDataSource.flipTxAsBookmarked("tx1", key) } returns false
             coEvery { metadataDataSource.createOrUpdateTxNote("tx1", "note", key) } returns false
             coEvery { metadataDataSource.deleteTxNote("tx1", key) } returns false
-            coEvery {
-                metadataDataSource.markTxAsSwap(any(), any(), any(), any(), any(), any(), any(), any(), any(), key)
-            } returns false
+            coEvery { metadataDataSource.markTxAsSwap(any(), key) } returns false
 
             assertFalse(repository.flipTxBookmark("tx1"))
             assertFalse(repository.createOrUpdateTxNote("tx1", "note"))
@@ -81,14 +82,16 @@ class MetadataRepositoryUpdateTest {
 
     private suspend fun markSwap() =
         repository.markTxAsSwap(
-            depositAddress = "deposit",
-            provider = "near",
-            origin = mockk<SwapAsset>(relaxed = true),
-            destination = mockk<SwapAsset>(relaxed = true),
-            totalFees = Zatoshi(0),
-            totalFeesUsd = BigDecimal.ZERO,
-            amountOutFormatted = BigDecimal.ONE,
-            mode = SwapMode.EXACT_INPUT,
-            status = SwapStatus.PENDING
+            MarkTxAsSwapParams(
+                depositAddress = "deposit",
+                provider = "near",
+                origin = mockk<SwapAsset>(relaxed = true),
+                destination = mockk<SwapAsset>(relaxed = true),
+                totalFees = Zatoshi(0),
+                totalFeesUsd = BigDecimal.ZERO,
+                amountOutFormatted = BigDecimal.ONE,
+                mode = SwapMode.EXACT_INPUT,
+                status = SwapStatus.PENDING
+            )
         )
 }

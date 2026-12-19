@@ -81,23 +81,10 @@ class GetTransactionDetailByIdUseCase(
                     .onStart { emit(Unit) }
                     .flatMapLatest {
                         metadataFlow
-                            .map { it.swapMetadata != null }
+                            .map { it.swapMetadata?.swapKey }
                             .distinctUntilChanged()
-                            .flatMapLatest { hasMetadata ->
-                                if (!hasMetadata) {
-                                    flowOf(null)
-                                } else {
-                                    transactionFlow
-                                        .map { it.recipient }
-                                        .distinctUntilChanged()
-                                        .flatMapLatest { depositAddress ->
-                                            if (depositAddress == null) {
-                                                flowOf(null)
-                                            } else {
-                                                getSwapStatus.observe(depositAddress)
-                                            }
-                                        }
-                                }
+                            .flatMapLatest { swapKey ->
+                                if (swapKey == null) flowOf(null) else getSwapStatus.observe(swapKey)
                             }.distinctUntilChanged()
                     }
 

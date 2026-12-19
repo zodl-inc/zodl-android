@@ -4,35 +4,48 @@ import cash.z.ecc.android.sdk.SdkSynchronizer
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
-import cash.z.ecc.android.sdk.ext.convertZecToZatoshi
 import cash.z.ecc.android.sdk.model.CreatedTransaction
+import cash.z.ecc.android.sdk.model.FirstClassByteArray
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Pczt
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.SubmitRejection
+import cash.z.ecc.android.sdk.model.TransactionId
+import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.TransactionSubmitResult
-import cash.z.ecc.android.sdk.model.UnifiedSpendingKey
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
-import cash.z.ecc.android.sdk.model.proposeSend
-import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
+import co.electriccoin.lightwallet.client.health.runOhttpOperation
 import co.electriccoin.lightwallet.client.model.LightWalletEndpoint
 import co.electriccoin.zcash.spackle.Twig
+import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.LedgerMemoNoteDepositException
+import co.electriccoin.zcash.ui.common.model.LedgerZeroValueSendException
 import co.electriccoin.zcash.ui.common.model.NetworkDimension
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.TPQRecipientRefusedException
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.model.WalletAccount
-import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
-import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
+import co.electriccoin.zcash.ui.common.model.isZeroValueSendBlocked
+import co.electriccoin.zcash.ui.common.model.requireSpendable
+import co.electriccoin.zcash.ui.common.model.tpqRecipientRefusal
+import co.electriccoin.zcash.ui.common.model.walletAddressOf
 import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
+import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.zecdev.zip321.ZIP321
+import org.zecdev.zip321.model.NonNegativeAmount
+import org.zecdev.zip321.model.Payment
 import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
 
+@Suppress("TooManyFunctions")
 interface ProposalDataSource {
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createProposal(account: WalletAccount, send: ZecSend): RegularTransactionProposal
@@ -44,6 +57,21 @@ interface ProposalDataSource {
     suspend fun createExactInputProposal(
         account: WalletAccount,
         send: ZecSend,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal
+
+    /**
+     * The exact input deposit of [quote] proposed from [zip321Uri], the two-payment request of
+     * [SwapMemoNoteDepositRequest]: its value payment becomes the proposal's destination, amount and (empty) memo,
+     * its memo note payment the proposal's [ExactInputSwapTransactionProposal.memoNote], both read back from
+     * [zip321Uri] itself, so [pays] checks what was actually proposed. A [LedgerAccount] is
+     * refused before the SDK is asked, with [LedgerMemoNoteDepositException] as the cause: its device never shows the
+     * zero-valued memo note.
+     */
+    @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
+    suspend fun createExactInputMemoNoteProposal(
+        account: WalletAccount,
+        zip321Uri: String,
         quote: SwapQuote,
     ): ExactInputSwapTransactionProposal
 
@@ -67,14 +95,28 @@ interface ProposalDataSource {
         PcztException.CreatePcztFromProposalException::class,
         PcztException.MultiStepProposalUnsupportedException::class
     )
-    suspend fun createPcztFromProposal(account: WalletAccount, proposal: Proposal): Pczt
+    suspend fun createPcztFromProposal(
+        account: WalletAccount,
+        proposal: Proposal,
+        sizeBound: TransactionSizeBound
+    ): Pczt
 
     @Throws(PcztException.AddProofsToPcztException::class)
     suspend fun addProofsToPczt(pczt: Pczt): Pczt
 
     suspend fun submitTransaction(pcztWithProofs: Pczt, pcztWithSignatures: Pczt): SubmitResult
 
-    suspend fun submitTransaction(proposal: Proposal, usk: UnifiedSpendingKey): SubmitResult
+    /**
+     * Creates the transactions of [proposal] for [account], signed with keys the SDK derives from [seed], the seed the
+     * account was derived from, and submits them. Only a software account has one: a hardware-wallet account goes
+     * through a PCZT, and a view-only account cannot sign. [seed] is secret: it is passed on, never logged.
+     */
+    suspend fun submitTransaction(
+        proposal: Proposal,
+        account: WalletAccount,
+        seed: FirstClassByteArray,
+        sizeBound: TransactionSizeBound
+    ): SubmitResult
 
     @Throws(PcztException.RedactPcztForSignerException::class)
     suspend fun redactPcztForSigner(pczt: Pczt): Pczt
@@ -90,68 +132,130 @@ class InsufficientFundsException(
 
 class TexUnsupportedOnKSException : Exception("TEX addresses are unsupported on Keystone")
 
+/**
+ * Every proposal it creates is for an account that can spend: a view-only account is refused with
+ * [co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException] before the SDK is
+ * asked, whichever flow got this far.
+ */
 @Suppress("TooManyFunctions")
 class ProposalDataSourceImpl(
     private val synchronizerProvider: SynchronizerProvider,
-    private val lightWalletEndpointProvider: LightWalletEndpointProvider,
-    private val isServerSelectionAutomaticProvider: IsServerSelectionAutomaticProvider,
     private val persistableWalletProvider: PersistableWalletProvider,
+    private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) : ProposalDataSource {
+    /**
+     * Review shows [send]'s recipient, amount and memo, so a proposal whose payments do not add up to [send]'s
+     * amount is refused (MOB-2999), as [createZip321Proposal] refuses one for a payment request. The total counts
+     * what leaves the wallet for recipients, so the two steps of a TEX send add up to the amount as well.
+     */
     override suspend fun createProposal(account: WalletAccount, send: ZecSend): RegularTransactionProposal =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
+            account.requireZeroValueSendAllowed(send.amount)
             getOrThrow { synchronizer ->
+                val proposal = synchronizer.proposeSend(account, send)
+                if (proposal.totalPaymentAmount() != send.amount) {
+                    throw TransactionProposalNotCreatedException(
+                        IllegalStateException("The proposal does not pay the amount to review"),
+                    )
+                }
                 RegularTransactionProposal(
                     destination = send.destination,
                     amount = send.amount,
                     memo = send.memo,
-                    proposal = synchronizer.proposeSend(account = account.sdkAccount, send = send),
+                    proposal = proposal,
                 )
             }
         }
 
+    /**
+     * Refuses any request that is not for exactly one payment, so the proposal never pays a recipient the review
+     * screen does not show. The SDK never sees [zip321Uri] itself: it proposes from [canonicalZip321Uri], rebuilt
+     * from the one parsed payment, so a request the SDK's own ZIP-321 parser would read differently (an unusual key
+     * spelling, a parameter only one of the parsers knows) cannot add a payment. The memo travels as its original
+     * bytes, which [Synchronizer.proposeTransfer] (a text memo) could not carry unchanged. A proposal whose payments
+     * do not add up to the shown amount is refused as well.
+     */
     override suspend fun createZip321Proposal(account: WalletAccount, zip321Uri: String): Zip321TransactionProposal =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
             getOrThrow { synchronizer ->
-                val payment =
-                    when (
-                        val request =
-                            ZIP321
-                                .request(
-                                    uriString = zip321Uri,
-                                    context =
-                                        when (VersionInfo.NETWORK_DIMENSION) {
-                                            NetworkDimension.MAINNET -> ParserContext.MAINNET
-                                            NetworkDimension.TESTNET -> ParserContext.TESTNET
-                                        },
-                                    validatingRecipients = null
-                                )
-                    ) {
-                        is ZIP321.ParserResult.Request -> request.paymentRequest.payments[0]
-
-                        else -> throw TransactionProposalNotCreatedException(
-                            IllegalArgumentException("Invalid ZIP321 URI"),
-                        )
-                    }
-
-                if (payment.nonNegativeAmount == null) {
-                    throw TransactionProposalNotCreatedException(IllegalArgumentException("Null amount"))
-                }
+                val payment = singlePaymentOf(zip321Uri)
+                val amount =
+                    payment.nonNegativeAmount?.toZatoshi()
+                        ?: throw TransactionProposalNotCreatedException(IllegalArgumentException("Null amount"))
+                account.requireZeroValueSendAllowed(amount)
 
                 val destination =
-                    synchronizer
-                        .validateAddress(payment.recipientAddress.value)
-                        .toWalletAddress(payment.recipientAddress.value)
+                    synchronizer.walletAddressOf(payment.recipientAddress.value) ?: error("Invalid address type")
+                synchronizer.requireTPQRecipientAllowed(account, destination)
+
+                val proposal =
+                    synchronizer.proposeFulfillingPaymentUri(
+                        account = account.sdkAccount,
+                        uri = canonicalZip321Uri(payment, amount),
+                        sizeBound = sizeBoundOf(account)
+                    )
+
+                if (proposal.totalPaymentAmount() != amount) {
+                    throw TransactionProposalNotCreatedException(
+                        IllegalStateException("The proposal does not pay the requested amount"),
+                    )
+                }
 
                 Zip321TransactionProposal(
                     destination = destination,
-                    amount =
-                        payment.nonNegativeAmount
-                            ?.toZecValueString()
-                            ?.toBigDecimal()
-                            .convertZecToZatoshi(),
+                    amount = amount,
                     memo = Memo(payment.memo?.data?.decodeToString() ?: ""),
-                    proposal = synchronizer.proposeFulfillingPaymentUri(account = account.sdkAccount, uri = zip321Uri),
+                    proposal = proposal,
                 )
+            }
+        }
+
+    /**
+     * Refused before the SDK is asked, so no proposal for a send the account cannot sign ever exists.
+     */
+    private fun WalletAccount.requireZeroValueSendAllowed(amount: Zatoshi) {
+        if (isZeroValueSendBlocked(amount)) {
+            throw TransactionProposalNotCreatedException(LedgerZeroValueSendException())
+        }
+    }
+
+    /**
+     * Refused before the SDK is asked, as [requireZeroValueSendAllowed] is: a memo note deposit always carries a
+     * zero-valued output, which a Ledger signs without showing it.
+     *
+     * MOB-2996: re-enable SwapKit memo-note deposits (Maya, and Flashnet once enabled) for Ledger accounts once the
+     * Zcash app displays zero-valued memo outputs.
+     */
+    private fun WalletAccount.requireMemoNoteDepositAllowed() {
+        if (this is LedgerAccount) {
+            throw TransactionProposalNotCreatedException(LedgerMemoNoteDepositException())
+        }
+    }
+
+    private fun singlePaymentOf(zip321Uri: String): Payment =
+        when (
+            val request =
+                ZIP321.request(
+                    uriString = zip321Uri,
+                    context =
+                        when (VersionInfo.NETWORK_DIMENSION) {
+                            NetworkDimension.MAINNET -> ParserContext.MAINNET
+                            NetworkDimension.TESTNET -> ParserContext.TESTNET
+                        },
+                    validatingRecipients = null
+                )
+        ) {
+            is ZIP321.ParserResult.Request -> {
+                request.paymentRequest.payments.singleOrNull()
+                    ?: throw TransactionProposalNotCreatedException(
+                        IllegalArgumentException("ZIP321 URI must request exactly one payment"),
+                    )
+            }
+
+            else -> {
+                throw TransactionProposalNotCreatedException(IllegalArgumentException("Invalid ZIP321 URI"))
             }
         }
 
@@ -161,13 +265,52 @@ class ProposalDataSourceImpl(
         quote: SwapQuote,
     ): ExactInputSwapTransactionProposal =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
+            account.requireZeroValueSendAllowed(send.amount)
             getOrThrow { synchronizer ->
                 ExactInputSwapTransactionProposal(
                     destination = send.destination,
                     amount = send.amount,
                     memo = send.memo,
-                    proposal = synchronizer.proposeSend(account.sdkAccount, send),
+                    proposal = synchronizer.proposeSend(account, send),
                     quote = quote,
+                )
+            }
+        }
+
+    override suspend fun createExactInputMemoNoteProposal(
+        account: WalletAccount,
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        withContext(Dispatchers.IO) {
+            account.requireSpendable()
+            account.requireMemoNoteDepositAllowed()
+            getOrThrow { synchronizer ->
+                val payments = SwapMemoNoteDepositRequest.payments(zip321Uri)
+                require(payments.size == 2) { "A memo note deposit has two payments, not ${payments.size}" }
+                val (value, memoNote) = payments
+                require(value.memo == null) { "The value payment of a memo note deposit carries no memo" }
+                val destination = synchronizer.walletAddressOf(value.address) ?: error("Invalid address type")
+                synchronizer.requireTPQRecipientAllowed(account, destination)
+                val proposal =
+                    synchronizer.proposeFulfillingPaymentUri(
+                        account = account.sdkAccount,
+                        uri = zip321Uri,
+                        sizeBound = sizeBoundOf(account)
+                    )
+                if (proposal.totalPaymentAmount() != value.amount + memoNote.amount) {
+                    throw TransactionProposalNotCreatedException(
+                        IllegalStateException("The proposal does not pay the requested amount"),
+                    )
+                }
+                ExactInputSwapTransactionProposal(
+                    destination = destination,
+                    amount = value.amount,
+                    memo = Memo(""),
+                    proposal = proposal,
+                    quote = quote,
+                    memoNote = memoNote,
                 )
             }
         }
@@ -178,12 +321,14 @@ class ProposalDataSourceImpl(
         quote: SwapQuote,
     ): ExactOutputSwapTransactionProposal =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
+            account.requireZeroValueSendAllowed(send.amount)
             getOrThrow { synchronizer ->
                 ExactOutputSwapTransactionProposal(
                     destination = send.destination,
                     amount = send.amount,
                     memo = send.memo,
-                    proposal = synchronizer.proposeSend(account.sdkAccount, send),
+                    proposal = synchronizer.proposeSend(account, send),
                     quote = quote,
                 )
             }
@@ -191,6 +336,7 @@ class ProposalDataSourceImpl(
 
     override suspend fun createShieldProposal(account: WalletAccount): ShieldTransactionProposal =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
             getOrThrow { synchronizer ->
                 val newProposal =
                     synchronizer.proposeShielding(
@@ -208,11 +354,17 @@ class ProposalDataSourceImpl(
             }
         }
 
-    override suspend fun createPcztFromProposal(account: WalletAccount, proposal: Proposal): Pczt =
+    override suspend fun createPcztFromProposal(
+        account: WalletAccount,
+        proposal: Proposal,
+        sizeBound: TransactionSizeBound
+    ): Pczt =
         withContext(Dispatchers.IO) {
+            account.requireSpendable()
             synchronizerProvider.getSynchronizer().createPcztFromProposal(
                 accountUuid = account.sdkAccount.accountUuid,
-                proposal = proposal
+                proposal = proposal,
+                sizeBound = sizeBound
             )
         }
 
@@ -231,11 +383,18 @@ class ProposalDataSourceImpl(
             )
         }
 
-    override suspend fun submitTransaction(proposal: Proposal, usk: UnifiedSpendingKey): SubmitResult =
+    override suspend fun submitTransaction(
+        proposal: Proposal,
+        account: WalletAccount,
+        seed: FirstClassByteArray,
+        sizeBound: TransactionSizeBound
+    ): SubmitResult =
         submitTransactionInternal(MULTI_SUBMIT_TAG) {
             it.broadcaster.createProposedTransactions(
                 proposal = proposal,
-                usk = usk,
+                account = account.sdkAccount,
+                seed = seed,
+                sizeBound = sizeBound,
             )
         }
 
@@ -246,8 +405,21 @@ class ProposalDataSourceImpl(
                 .redactPcztForSigner(pczt)
         }
 
-    @Suppress("CyclomaticComplexMethod", "TooGenericExceptionCaught")
+    /**
+     * One explicit user send: its OHTTP requests are attributed to it, and when it ends the health center is told
+     * whether it failed and which call decided that, so the private-connection outage detection can tell a send that
+     * failed because the private route is down from one that failed for any other reason.
+     */
     private suspend fun submitTransactionInternal(
+        logTag: String,
+        block: suspend (Synchronizer) -> List<CreatedTransaction>
+    ): SubmitResult =
+        OhttpHealthCenter.shared.runOhttpOperation(isFailure = { it.isOperationFailure() }) {
+            submitTransactionAttributed(logTag, block)
+        }
+
+    @Suppress("CyclomaticComplexMethod", "TooGenericExceptionCaught")
+    private suspend fun submitTransactionAttributed(
         logTag: String,
         block: suspend (Synchronizer) -> List<CreatedTransaction>
     ): SubmitResult =
@@ -278,7 +450,9 @@ class ProposalDataSourceImpl(
 
             Twig.debug { "Internal transaction submit results: $submitResults" }
 
-            val result = submitResults.toSubmitResult()
+            // Whether a transaction failed is the SDK's verdict over every endpoint it was submitted to, not the
+            // refusal one endpoint returned: read it once every submission has settled.
+            val result = submitResults.toSubmitResult(rejections = synchronizer.rejectedTransactions.first())
 
             if (synchronizer is SdkSynchronizer) {
                 synchronizer.refreshTransactions()
@@ -306,22 +480,44 @@ class ProposalDataSourceImpl(
         )
 
     /**
-     * Resolves which endpoints a created transaction is broadcast to. In automatic server-selection
-     * mode this returns every bundled endpoint: broadcasting to all of them trades a small amount of
-     * privacy (the transaction is sent to each bundled server, not just one) for higher reliability
-     * and faster confirmation. Manual mode honors the user's explicit choice and submits only through
-     * the selected endpoint.
+     * Resolves which endpoint a created transaction is broadcast to. Returns only the current
+     * endpoint - the one the wallet is actively using for sync and queries. In automatic mode this
+     * is the OHTTP gateway when available (chosen by ServerFallbackPolicy), or a manually-selected
+     * fallback when OHTTP is down.
+     *
+     * In automatic mode, submit ONLY to the current endpoint (OHTTP gateway when
+     * available). Never broadcast to multiple servers - that would expose the tx to all operators
+     * and defeat OHTTP's IP hiding. The current endpoint already provides the right privacy/Tor
+     * routing, as determined by ServerFallbackPolicy.
      */
-    private suspend fun getSubmissionEndpoints(): List<LightWalletEndpoint> {
-        val knownEndpoints = lightWalletEndpointProvider.getEndpoints()
+    internal suspend fun getSubmissionEndpoints(): List<LightWalletEndpoint> {
         val currentEndpoint = persistableWalletProvider.requirePersistableWallet().endpoint
-        val isAutomatic =
-            resolveIsServerSelectionAutomatic(
-                isAutomaticPreference = isServerSelectionAutomaticProvider.get(),
-                currentEndpoint = currentEndpoint,
-                knownEndpoints = knownEndpoints
-            )
-        return if (isAutomatic) knownEndpoints else listOf(currentEndpoint)
+        return listOf(currentEndpoint)
+    }
+
+    private suspend fun sizeBoundOf(account: WalletAccount): TransactionSizeBound =
+        signerCapabilitiesProvider.forAccount(account).sizeBound
+
+    /** Proposes [send] from [account] within the size bound its signer can handle. */
+    private suspend fun Synchronizer.proposeSend(account: WalletAccount, send: ZecSend): Proposal {
+        requireTPQRecipientAllowed(account, send.destination)
+        return proposeTransfer(
+            account = account.sdkAccount,
+            recipient = send.destination.address,
+            amount = send.amount,
+            memo = send.memo.value,
+            sizeBound = sizeBoundOf(account)
+        )
+    }
+
+    /**
+     * Refuses a PQ-only [destination] the account cannot pay ([tpqRecipientRefusal]). No [WalletAddress] constructor
+     * validates its string, so the SDK is asked whatever the subtype ([Synchronizer.isTPQAddress]).
+     */
+    private suspend fun Synchronizer.requireTPQRecipientAllowed(account: WalletAccount, destination: WalletAddress) {
+        if (destination is WalletAddress.TPQ || isTPQAddress(destination.address)) {
+            tpqRecipientRefusal(account)?.let { throw TPQRecipientRefusedException(it) }
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -336,18 +532,57 @@ class ProposalDataSourceImpl(
         } catch (e: Exception) {
             throw TransactionProposalNotCreatedException(e)
         }
-
-    private suspend fun AddressType.toWalletAddress(value: String) =
-        when (this) {
-            AddressType.Unified -> WalletAddress.Unified.new(value)
-            AddressType.Shielded -> WalletAddress.Sapling.new(value)
-            AddressType.Transparent -> WalletAddress.Transparent.new(value)
-            AddressType.Tex -> WalletAddress.Tex.new(value)
-            is AddressType.Invalid -> error("Invalid address type")
-        }
 }
 
-internal fun List<TransactionSubmitResult>.toSubmitResult(): SubmitResult {
+/**
+ * The exact amount, in zatoshi. [NonNegativeAmount.toString] is its only exact accessor:
+ * [NonNegativeAmount.toZecValueString] rounds to eight significant digits.
+ */
+internal fun NonNegativeAmount.toZatoshi(): Zatoshi = Zatoshi(toString().toLong())
+
+/**
+ * The amount as a ZIP-321 `amount` value in ZEC, exact to the zatoshi and without trailing zeros. `ZIP321.uriString`
+ * renders through [NonNegativeAmount.toZecValueString] instead, which changes any amount of more than eight
+ * significant digits.
+ */
+internal fun Zatoshi.toZip321Amount(): String =
+    BigDecimal
+        .valueOf(value, ZEC_DECIMALS)
+        .stripTrailingZeros()
+        .toPlainString()
+
+/**
+ * [payment] as a ZIP-321 URI holding nothing but its recipient, the exact [amount] and its memo bytes, as one
+ * unindexed payment. The URI is assembled here rather than by `ZIP321.uriString`, which would change any amount of
+ * more than eight significant digits ([toZip321Amount]).
+ */
+private fun canonicalZip321Uri(payment: Payment, amount: Zatoshi): String =
+    buildString {
+        append("zcash:")
+        append(payment.recipientAddress.value)
+        append("?amount=")
+        append(amount.toZip321Amount())
+        payment.memo?.let {
+            append("&memo=")
+            append(it.toBase64URL())
+        }
+    }
+
+/**
+ * The [SubmitResult] of a proposal's transactions, from what the multi-endpoint submission returned for each and the
+ * SDK's verdict ([Synchronizer.rejectedTransactions], given as [rejections], or a [TransactionSubmitResult.Failure]
+ * carrying that verdict in its `rejection`). A `Success` from any endpoint is an acceptance; transport failures are
+ * inconclusive and stay pending.
+ *
+ * A transaction failed only when the SDK recorded it as rejected: every endpoint it was submitted to answered, none
+ * accepted it and one refused it for good. A refusal for good returned here is one endpoint's answer, so without that
+ * verdict the transaction stays pending (the SDK keeps resubmitting it). Orchard to Ironwood migration transactions
+ * are never in [rejections].
+ */
+@Suppress("CyclomaticComplexMethod")
+internal fun List<TransactionSubmitResult>.toSubmitResult(
+    rejections: Map<TransactionId, SubmitRejection>
+): SubmitResult {
     if (isEmpty()) {
         return SubmitResult.Failure(
             txIds = emptyList(),
@@ -374,8 +609,18 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(): SubmitResult {
         } else {
             null
         }
+    // The transactions the SDK rejected, each with the refusal it recorded.
+    val rejected =
+        failures.mapNotNull { failure ->
+            // Failure.rejection is the SDK's stored verdict (set only when every endpoint answered and none
+            // accepted); a transport failure or a refusal beside a pending endpoint carries none.
+            (rejections[TransactionId.new(failure.txId)] ?: failure.rejection)?.let { rejection ->
+                failure to rejection
+            }
+        }
 
     val firstNonGrpcFailure = failures.firstOrNull { !it.grpcError }
+    val localRefusal = failures.firstOrNull { it.isExpired || it.isWrongConsensusBranch }
 
     return when {
         successCount == txIds.size -> {
@@ -388,18 +633,40 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(): SubmitResult {
             SubmitResult.Partial(txIds = txIds, statuses = map { it.statusDescription() })
         }
 
-        firstNonGrpcFailure != null && successCount == 0 && failures.all { !it.grpcError } -> {
+        successCount == 0 && localRefusal != null -> {
+            // The SDK refused to submit it (expired or built for another consensus branch): nothing was sent and
+            // it can never be mined, so it is not pending and the user has to build a new one.
             SubmitResult.Failure(
                 txIds = txIds,
-                code = firstNonGrpcFailure.code,
-                description = firstNonGrpcFailure.description
+                code = localRefusal.code,
+                description = localRefusal.description,
+                rejection = if (localRefusal.isExpired) SubmitRejection.EXPIRED else null
             )
         }
 
+        successCount == 0 && rejected.isNotEmpty() -> {
+            // No endpoint accepted and the SDK rejected it: it no longer retries it, so it is not pending.
+            val (failure, rejection) = rejected.first()
+            SubmitResult.Failure(
+                txIds = txIds,
+                code = failure.code,
+                description = failure.description,
+                rejection = rejection
+            )
+        }
+
+        rejected.isNotEmpty() -> {
+            // Some transactions of the proposal were accepted and the SDK rejected another: the existing
+            // multi-transaction semantics, funds possibly stuck, which only a Partial result conveys.
+            Twig.warn { "Transaction submission was rejected for good: ${rejected.first().second}" }
+            SubmitResult.Partial(txIds = txIds, statuses = map { it.statusDescription() })
+        }
+
         else -> {
-            // Every non-accepted transaction was attempted, so its SDK retry plan remains active.
-            // This includes server rejections: reporting a terminal partial failure would invite a
-            // manual retry while background resubmission can still broadcast the same transaction.
+            // Every non-accepted transaction was attempted and the SDK has not rejected it, so its retry plan
+            // remains active. This includes one endpoint's refusal for good while another has not answered:
+            // reporting a terminal failure would invite a manual retry while background resubmission can still
+            // broadcast the same transaction.
             firstNonGrpcFailure?.let { failure ->
                 Twig.warn { "Transaction submission remains pending after rejected code: ${failure.code}" }
             }
@@ -438,11 +705,28 @@ private fun TransactionSubmitResult.statusDescription() =
         }
     }
 
-sealed interface TransactionProposal {
+sealed interface TransactionProposal
+
+/** A proposal built by the SDK for the wallet's regular send pipeline; it carries the SDK [Proposal] to submit. */
+sealed interface SdkTransactionProposal : TransactionProposal {
     val proposal: Proposal
 }
 
-sealed interface SendTransactionProposal : TransactionProposal {
+/**
+ * The one-time migration of funds to the post-quantum transparent address. It is an ordinary SDK [Proposal] from
+ * [cash.z.ecc.android.sdk.Synchronizer.proposeTPQMigration], submitted through the regular pipeline; this type only
+ * tells the review and progress screens to show the migration layout.
+ */
+data class TPQMigrationTransactionProposal(
+    override val proposal: Proposal,
+) : SdkTransactionProposal {
+    /** What lands on the PQ address: everything drawn minus the fee. */
+    val amountReceived: Zatoshi get() = proposal.totalPaymentAmount()
+
+    val fee: Zatoshi get() = proposal.totalFeeRequired()
+}
+
+sealed interface SendTransactionProposal : SdkTransactionProposal {
     val destination: WalletAddress
     val amount: Zatoshi
     val memo: Memo
@@ -458,9 +742,37 @@ sealed interface SwapTransactionProposal : SendTransactionProposal {
         get() = quote.getTotalFeesUsd(proposal)
 }
 
+/**
+ * Whether this proposal pays [quote]: built for the same provider, to the same deposit address, for the same exact
+ * input and with the same deposit memo. A provider with a shared deposit address tells its swaps apart by the memo
+ * alone. A proposal of another quote, such as the one the quote screen showed before the user picked a different
+ * provider, must never be confirmed under [quote].
+ *
+ * A quote with a [SwapQuote.depositMemoAddress] is paid only by a two-output deposit: the value to the deposit
+ * address without a memo, and a [ExactInputSwapTransactionProposal.memoNote] of zero ZEC to the memo note address
+ * carrying exactly the deposit memo. A quote without one is paid only by a single-output deposit carrying the memo.
+ */
+fun SwapTransactionProposal.pays(quote: SwapQuote): Boolean =
+    this.quote.provider == quote.provider &&
+        destination.address == quote.depositAddress.address &&
+        BigDecimal(amount.value).compareTo(quote.amountIn) == 0 &&
+        paysDepositMemo(quote)
+
+private fun SwapTransactionProposal.paysDepositMemo(quote: SwapQuote): Boolean {
+    val memoNote = (this as? ExactInputSwapTransactionProposal)?.memoNote
+    val memoAddress = quote.depositMemoAddress
+    return if (memoAddress == null) {
+        memoNote == null && memo.value == quote.depositMemo.orEmpty()
+    } else {
+        val expectedNote =
+            SwapDepositPayment(address = memoAddress.address, amount = Zatoshi(0L), memo = quote.depositMemo)
+        memo.value.isEmpty() && !quote.depositMemo.isNullOrEmpty() && memoNote == expectedNote
+    }
+}
+
 data class ShieldTransactionProposal(
     override val proposal: Proposal,
-) : TransactionProposal
+) : SdkTransactionProposal
 
 data class RegularTransactionProposal(
     override val destination: WalletAddress,
@@ -476,12 +788,20 @@ data class Zip321TransactionProposal(
     override val proposal: Proposal
 ) : SendTransactionProposal
 
+/**
+ * The exact input deposit of [quote].
+ *
+ * @param memoNote the zero-valued note carrying the deposit memo of a two-output deposit (see
+ * [SwapQuote.depositMemoAddress]), whose value is paid to [destination] without a memo; null for a single-output
+ * deposit carrying [memo] itself.
+ */
 data class ExactInputSwapTransactionProposal(
     override val destination: WalletAddress,
     override val amount: Zatoshi,
     override val memo: Memo,
     override val proposal: Proposal,
     override val quote: SwapQuote,
+    val memoNote: SwapDepositPayment? = null,
 ) : SwapTransactionProposal
 
 data class ExactOutputSwapTransactionProposal(
@@ -506,12 +826,20 @@ data class ExactOutputSwapTransactionProposal(
 data class MigrationSweepTransactionProposal(
     val amount: Zatoshi,
     override val proposal: Proposal,
-) : TransactionProposal
+) : SdkTransactionProposal
 
 private const val DEFAULT_SHIELDING_THRESHOLD = 100000L
+private const val ZEC_DECIMALS = 8
 private const val MULTI_SUBMIT_TAG = "[MultiSubmit]"
 private const val MULTI_SUBMIT_PCZT_TAG = "[MultiSubmit/PCZT]"
 private const val MULTI_SUBMIT_EMPTY_TRANSACTION_CODE = -1
 private const val MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION = "No transactions created"
 private const val MULTI_SUBMIT_GRPC_FAILURE_STATUS = "grpcFailure"
 private const val MULTI_SUBMIT_REJECTED_STATUS_PREFIX = "rejected code: "
+
+/**
+ * Whether a send's result is a failed operation for the outage detection: anything but a full success. A relay that
+ * is down surfaces as a gRPC failure, or as a partial result across several transactions, not as a rejection; the
+ * policy still requires the deciding call's evidence to be a transport failure, so a rejection stays harmless.
+ */
+internal fun SubmitResult.isOperationFailure(): Boolean = this !is SubmitResult.Success

@@ -20,9 +20,12 @@ import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.spackle.StrictModeCompat
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.spackle.process.ProcessNameCompat
+import co.electriccoin.zcash.tpqmigration.di.featureTPQMigrationModule
 import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationNotifier
+import co.electriccoin.zcash.ui.common.provider.OhttpBuildConfiguration
+import co.electriccoin.zcash.ui.common.provider.OhttpPostQuantumAppConfig
 import co.electriccoin.zcash.ui.common.repository.ApplicationStateRepository
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
 import co.electriccoin.zcash.ui.common.repository.FlexaRepository
@@ -30,8 +33,12 @@ import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
+import co.electriccoin.zcash.ui.common.usecase.RetireTPQHomePromptUseCase
+import co.electriccoin.zcash.viewingkey.di.featureViewingKeyModule
 import co.electriccoin.zcash.voting.di.featureVotingModule
+import com.zodl.appconfig.AppConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -39,6 +46,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.parameter.parametersOf
+import java.io.File
 
 class ZcashApplication : CoroutineApplication() {
     private val flexaRepository by inject<FlexaRepository>()
@@ -55,6 +63,8 @@ class ZcashApplication : CoroutineApplication() {
     private val observeSeedMismatch: ObserveSeedMismatchUseCase by inject()
     private val observeKeepScreenOnSyncSession: ObserveKeepScreenOnSyncSessionUseCase by inject()
     private val giftAppHooks: GiftAppHooks by inject()
+    private val observeOhttpUnavailablePrompt: ObserveOhttpUnavailablePromptUseCase by inject()
+    private val retireTPQHomePrompt: RetireTPQHomePromptUseCase by inject()
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +75,8 @@ class ZcashApplication : CoroutineApplication() {
             Twig.info { "Skipping app initialization in the crash-reporting process" }
             return
         }
+
+        configureOhttp()
 
         preloadSdkNativeLibrary()
 
@@ -85,9 +97,11 @@ class ZcashApplication : CoroutineApplication() {
                 mapperModule,
                 viewModelModule,
                 featureMigrationModule,
+                featureTPQMigrationModule,
                 featureVotingModule,
                 featureLedgerModule,
-                featureGiftModule
+                featureGiftModule,
+                featureViewingKeyModule
             )
         }
 
@@ -105,6 +119,51 @@ class ZcashApplication : CoroutineApplication() {
         applicationScope.launch { observeSeedMismatch() }
         applicationScope.launch { observeKeepScreenOnSyncSession() }
         applicationScope.launch { giftAppHooks.sweepOrphanedWallets() }
+        applicationScope.launch { observeOhttpUnavailablePrompt() }
+        applicationScope.launch { retireTPQHomePrompt() }
+    }
+
+    /**
+     * Passes this build's OHTTP configuration to the SDK, before anything reads it: the server list, the
+     * wallet's endpoint migration and the Synchronizer all depend on which hosts are OHTTP gateways.
+     *
+     * When the native library is already loaded (via [preloadSdkNativeLibrary]), the SDK installs the configuration
+     * natively right away and throws [IllegalArgumentException] on a refused value; otherwise it installs in Kotlin
+     * now and natively when the library loads. A refusal at load turns OHTTP off and is logged inside the SDK.
+     * The SDK also throws [IllegalStateException] when it read the OHTTP state before the first configure, or when
+     * a different configuration is already installed.
+     *
+     * The app calls this before [preloadSdkNativeLibrary] and before Koin, so OHTTP is installed at cold start
+     * without blocking the main thread. The values come from the `app-config` dependency; a network whose
+     * values are empty has OHTTP off and behaves as Public only. The post-quantum values come from
+     * [OhttpPostQuantumAppConfig] and reach the SDK only with the network's switch on and valid values.
+     */
+    private fun configureOhttp() {
+        OhttpBuildConfiguration.install(
+            mainnet =
+                OhttpBuildConfiguration.NetworkValues(
+                    gatewayHost = AppConfig.Ohttp.GATEWAY_HOST_MAINNET,
+                    relayUrl = AppConfig.Ohttp.RELAY_URL_MAINNET,
+                    keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_MAINNET,
+                    signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_MAINNET,
+                    relayUrls = AppConfig.Ohttp.RELAY_URLS_MAINNET,
+                    relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_MAINNET,
+                    postQuantum = OhttpPostQuantumAppConfig.mainnet,
+                    postQuantumEnabled = OhttpPostQuantumAppConfig.MAINNET_ENABLED,
+                ),
+            testnet =
+                OhttpBuildConfiguration.NetworkValues(
+                    gatewayHost = AppConfig.Ohttp.GATEWAY_HOST_TESTNET,
+                    relayUrl = AppConfig.Ohttp.RELAY_URL_TESTNET,
+                    keysDnsName = AppConfig.Ohttp.KEYS_DNS_NAME_TESTNET,
+                    signingPublicKey = AppConfig.Ohttp.SIGNING_PUBKEY_TESTNET,
+                    relayUrls = AppConfig.Ohttp.RELAY_URLS_TESTNET,
+                    relayWeightsPublicKey = AppConfig.Ohttp.RELAY_WEIGHTS_PUBKEY_TESTNET,
+                    postQuantum = OhttpPostQuantumAppConfig.testnet,
+                    postQuantumEnabled = OhttpPostQuantumAppConfig.TESTNET_ENABLED,
+                ),
+            envelopeV2StateDirectory = File(noBackupFilesDir, OHTTP_ENVELOPE_V2_DIRECTORY).absolutePath,
+        )
     }
 
     /**
@@ -165,3 +224,6 @@ class ZcashApplication : CoroutineApplication() {
  * Kept in sync with `GlobalCrashReporter`'s own copy of this suffix — see [isCrashProcess].
  */
 private const val CRASH_PROCESS_NAME_SUFFIX = ":crash"
+
+/** App-private, kept across restarts and updates, never backed up; the SDK creates it. */
+private const val OHTTP_ENVELOPE_V2_DIRECTORY = "ohttp-envelope-v2"

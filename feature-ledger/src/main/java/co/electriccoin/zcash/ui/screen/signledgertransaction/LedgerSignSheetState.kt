@@ -65,6 +65,23 @@ data class LedgerSignSheetState(
                     ),
             )
 
+        val previewAwaitingReviewWithRecipient =
+            previewScanning.copy(
+                content =
+                    LedgerSignContent.Progress(
+                        body = previewBodyReview,
+                        status = stringRes("Check and approve on your Ledger"),
+                        recipient =
+                            LedgerSignRecipient(
+                                title = stringRes("Recipient"),
+                                address =
+                                    "u1qpatys4zruk99pg59gcscrt7y6akvl9vrhcfyhm9yxvxz7h3kqhdykchyrljqsh2r5kfpx0vg6yvc" +
+                                        "9uzfqcqv0yncwq7wvkd5vgzx6mv4c3cxn7w4d7c9vzxv3qwkz9hwzs2k6vq8fpj4xn5s7uvgnrp0",
+                                hint = stringRes("Check that the whole address on your Ledger matches this one."),
+                            ),
+                    ),
+            )
+
         val previewDevices =
             previewScanning.copy(
                 content =
@@ -98,6 +115,23 @@ data class LedgerSignSheetState(
 }
 
 /**
+ * The recipient of the transaction as the user entered it, shown whole while the device shows its own
+ * rendering of it, so the two can be compared. [address] is never truncated and never logged.
+ *
+ * @param hint what to compare, which depends on how much of the address the connected app shows.
+ */
+data class LedgerSignRecipient(
+    val title: StringResource,
+    val address: String,
+    val hint: StringResource,
+) {
+    /**
+     * Overridden to keep the address out of logs.
+     */
+    override fun toString() = "LedgerSignRecipient(title=$title, address=***, hint=$hint)"
+}
+
+/**
  * What the sheet shows above Cancel Transaction.
  */
 sealed interface LedgerSignContent {
@@ -110,11 +144,15 @@ sealed interface LedgerSignContent {
 
     /**
      * A phase of the session the user only waits through, or acts on at the device; [status] sits
-     * next to the spinner.
+     * next to the spinner. [recipient], when present, is the address the device is showing, for the
+     * user to compare. [notice], when present, is a suggestion shown under it; it never blocks the
+     * session.
      */
     data class Progress(
         override val body: StringResource,
         val status: StringResource,
+        val recipient: LedgerSignRecipient? = null,
+        val notice: StringResource? = null,
     ) : Waiting
 
     /**

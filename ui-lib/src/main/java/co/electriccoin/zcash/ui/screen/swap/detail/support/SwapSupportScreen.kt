@@ -14,7 +14,11 @@ fun SwapSupportScreen(args: SwapSupportArgs) {
     SwapSupportView(state)
 }
 
+/**
+ * @param swapKey the [co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata.swapKey] of the swap to
+ * report: the deposit address of a NEAR swap, the deposit transaction id of a swap to a shared deposit address.
+ */
 @Serializable
 data class SwapSupportArgs(
-    val depositAddress: String
+    val swapKey: String
 )

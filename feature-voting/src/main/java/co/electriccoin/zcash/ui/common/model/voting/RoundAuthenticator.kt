@@ -9,7 +9,9 @@ enum class RoundAuthStatus {
     MISSING_ROUND,
     UNKNOWN_AUTH_VERSION,
     INVALID_SIGNATURES,
-    EA_PK_MISMATCH
+    EA_PK_MISMATCH,
+    PROPOSALS_HASH_MISMATCH,
+    ROUND_ID_MISMATCH
 }
 
 class VotingRoundAuthenticationException(
@@ -40,6 +42,14 @@ private fun votingRoundAuthMessage(status: RoundAuthStatus, roundIdHex: String):
 
         RoundAuthStatus.EA_PK_MISMATCH -> {
             "Voting config EA key does not match round ${roundIdHex.take(ROUND_ID_DISPLAY_LENGTH)}..."
+        }
+
+        RoundAuthStatus.PROPOSALS_HASH_MISMATCH -> {
+            "Voting round ${roundIdHex.take(ROUND_ID_DISPLAY_LENGTH)}... proposals do not match their hash"
+        }
+
+        RoundAuthStatus.ROUND_ID_MISMATCH -> {
+            "Voting round ${roundIdHex.take(ROUND_ID_DISPLAY_LENGTH)}... content does not match its round id"
         }
     }
 

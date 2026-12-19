@@ -12,7 +12,8 @@ data class ORSwapConfirmationState(
     val bigIcon: ImageResource,
     val smallIcon: ImageResource,
     val amount: StringResource,
-    val amountFiat: StringResource,
+    /** The USD value of [amount], or null when its price is unknown, so none is shown. */
+    val amountFiat: StringResource?,
     val onAmountClick: () -> Unit,
     val qr: String,
     val address: StyledStringResource,

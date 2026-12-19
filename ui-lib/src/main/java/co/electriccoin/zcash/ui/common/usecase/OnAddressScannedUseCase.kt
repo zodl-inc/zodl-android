@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.screen.scan.ScanArgs
 import co.electriccoin.zcash.ui.screen.scan.ScanFlow.ADDRESS_BOOK
@@ -11,9 +12,16 @@ import co.electriccoin.zcash.ui.screen.send.Send
 
 class OnAddressScannedUseCase(
     private val navigationRouter: NavigationRouter,
-    private val prefillSend: PrefillSendUseCase
+    private val prefillSend: PrefillSendUseCase,
+    private val rejectIfSelectedAccountCannotSpend: RejectIfSelectedAccountCannotSpendUseCase,
+    private val synchronizerProvider: SynchronizerProvider,
 ) {
-    operator fun invoke(
+    /**
+     * An address scanned from home opens the send form, so an account that cannot spend gets the
+     * unsupported-operation error in place of the scanner instead. A PQ-only unified address opens it as
+     * [cash.z.ecc.sdk.model.AddressType.TPQ], so the form applies the transparent rules to it.
+     */
+    suspend operator fun invoke(
         address: String,
         addressType: AddressType,
         scanArgs: ScanArgs
@@ -31,6 +39,7 @@ class OnAddressScannedUseCase(
             }
 
             HOMEPAGE -> {
+                if (rejectIfSelectedAccountCannotSpend { replace(it) }) return
                 navigationRouter.replace(
                     Send(
                         address,
@@ -38,7 +47,7 @@ class OnAddressScannedUseCase(
                             AddressType.Shielded -> cash.z.ecc.sdk.model.AddressType.UNIFIED
                             AddressType.Tex -> cash.z.ecc.sdk.model.AddressType.TEX
                             AddressType.Transparent -> cash.z.ecc.sdk.model.AddressType.TRANSPARENT
-                            AddressType.Unified -> cash.z.ecc.sdk.model.AddressType.UNIFIED
+                            AddressType.Unified -> unifiedOrTPQ(address)
                             else -> cash.z.ecc.sdk.model.AddressType.UNIFIED
                         }
                     )
@@ -46,4 +55,11 @@ class OnAddressScannedUseCase(
             }
         }
     }
+
+    private suspend fun unifiedOrTPQ(address: String) =
+        if (synchronizerProvider.getSynchronizer().isTPQAddress(address)) {
+            cash.z.ecc.sdk.model.AddressType.TPQ
+        } else {
+            cash.z.ecc.sdk.model.AddressType.UNIFIED
+        }
 }

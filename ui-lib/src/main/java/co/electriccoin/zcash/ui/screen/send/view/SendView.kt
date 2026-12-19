@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -61,14 +63,27 @@ import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.appbar.ZashiMainTopAppBarState
 import co.electriccoin.zcash.ui.common.appbar.ZashiTopAppbar
+import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.isBelowTPQMinimum
+import co.electriccoin.zcash.ui.common.model.isZeroValueSendBlocked
+import co.electriccoin.zcash.ui.common.model.spendability
+import co.electriccoin.zcash.ui.common.model.tpqMinimumAmountMessage
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.AppAlertDialog
 import co.electriccoin.zcash.ui.design.component.BlankBgScaffold
 import co.electriccoin.zcash.ui.design.component.BlankSurface
+import co.electriccoin.zcash.ui.design.component.MaxFeedback
+import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
+import co.electriccoin.zcash.ui.design.component.SendMaxChipState
 import co.electriccoin.zcash.ui.design.component.Spacer
+import co.electriccoin.zcash.ui.design.component.WithoutPersonalizedLearning
 import co.electriccoin.zcash.ui.design.component.ZashiAutoSizeText
 import co.electriccoin.zcash.ui.design.component.ZashiButton
+import co.electriccoin.zcash.ui.design.component.ZashiMaxChip
+import co.electriccoin.zcash.ui.design.component.ZashiMaxFeedbackSlot
+import co.electriccoin.zcash.ui.design.component.ZashiMaxFeedbackSlotDefaults
+import co.electriccoin.zcash.ui.design.component.ZashiMaxTooManyNotesSheet
 import co.electriccoin.zcash.ui.design.component.ZashiTextField
 import co.electriccoin.zcash.ui.design.component.ZashiTextFieldDefaults
 import co.electriccoin.zcash.ui.design.component.rememberZashiFrostState
@@ -92,6 +107,9 @@ import co.electriccoin.zcash.ui.screen.send.model.MemoState
 import co.electriccoin.zcash.ui.screen.send.model.RecipientAddressState
 import co.electriccoin.zcash.ui.screen.send.model.SendAddressBookState
 import co.electriccoin.zcash.ui.screen.send.model.SendStage
+import co.electriccoin.zcash.ui.screen.send.model.allowsTPQSend
+import co.electriccoin.zcash.ui.screen.send.model.error
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 // TODO [#1260]: Cover Send screens UI with tests
@@ -115,6 +133,11 @@ fun Send(
     exchangeRateState: ExchangeRateState,
     sendAddressBookState: SendAddressBookState,
     zashiMainTopAppBarState: ZashiMainTopAppBarState?,
+    maxChipState: SendMaxChipState,
+    maxFeedback: MaxFeedback? = null,
+    amountFocusRequester: FocusRequester = remember { FocusRequester() },
+    onTooManyNotesOk: () -> Unit = {},
+    isCreatingProposal: Boolean = false,
 ) {
     if (selectedAccount == null) {
         return
@@ -162,6 +185,11 @@ fun Send(
                 memoState = memoState,
                 setMemoState = setMemoState,
                 sendState = sendAddressBookState,
+                maxChipState = maxChipState,
+                maxFeedback = maxFeedback,
+                amountFocusRequester = amountFocusRequester,
+                isCreatingProposal = isCreatingProposal,
+                onTooManyNotesOk = onTooManyNotesOk,
                 modifier = Modifier.scaffoldPadding(paddingValues)
             )
         }
@@ -186,34 +214,65 @@ private fun SendMainContent(
     memoState: MemoState,
     setMemoState: (MemoState) -> Unit,
     sendState: SendAddressBookState,
+    maxChipState: SendMaxChipState,
+    maxFeedback: MaxFeedback?,
+    amountFocusRequester: FocusRequester,
+    isCreatingProposal: Boolean,
+    onTooManyNotesOk: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // For now, we merge [SendStage.Form] and [SendStage.Proposing] into one stage. We could eventually display a
     // loader if calling the Proposal API takes longer than expected
 
-    SendForm(
-        balanceWidgetState = balanceWidgetState,
-        selectedAccount = selectedAccount,
-        recipientAddressState = recipientAddressState,
-        exchangeRateState = exchangeRateState,
-        onRecipientAddressChange = onRecipientAddressChange,
-        amountState = amountState,
-        setAmountState = setAmountState,
-        memoState = memoState,
-        setMemoState = setMemoState,
-        onCreateZecSend = onCreateZecSend,
-        onQrScannerOpen = onQrScannerOpen,
-        hasCameraFeature = hasCameraFeature,
-        sendState = sendState,
-        modifier = modifier
-    )
+    WithoutPersonalizedLearning {
+        SendForm(
+            balanceWidgetState = balanceWidgetState,
+            selectedAccount = selectedAccount,
+            recipientAddressState = recipientAddressState,
+            exchangeRateState = exchangeRateState,
+            onRecipientAddressChange = onRecipientAddressChange,
+            amountState = amountState,
+            setAmountState = setAmountState,
+            memoState = memoState,
+            setMemoState = setMemoState,
+            onCreateZecSend = onCreateZecSend,
+            onQrScannerOpen = onQrScannerOpen,
+            hasCameraFeature = hasCameraFeature,
+            sendState = sendState,
+            maxChipState = maxChipState,
+            maxFeedback = maxFeedback,
+            amountFocusRequester = amountFocusRequester,
+            isCreatingProposal = isCreatingProposal,
+            modifier = modifier
+        )
+    }
 
     if (sendStage is SendStage.SendFailure) {
         SendFailure(
-            reason = sendStage.error,
+            reason = sendStage.reason?.getValue() ?: sendStage.error,
             onConfirm = onBack
         )
     }
+
+    ZashiMaxTooManyNotesSheet(
+        state =
+            if (sendStage is SendStage.TooManyNotes) {
+                // OK (pacu decision D4): leave the sheet, then the view model clears the amount through
+                // `amountClears` and focuses the field through `amountFocusRequests`, both handled by the screen's
+                // own Max sheet host, which owns the one amount FocusRequester.
+                MaxTooManyNotesSheetState.create(
+                    onOk = {
+                        onBack()
+                        onTooManyNotesOk()
+                    },
+                    onDismiss = onBack
+                )
+            } else {
+                null
+            },
+        focusRequests = emptyFlow(),
+        focusRequester = amountFocusRequester
+    )
 }
 
 // TODO [#217]: Need to handle changing of Locale after user input, but before submitting the button.
@@ -238,6 +297,10 @@ private fun SendForm(
     onQrScannerOpen: () -> Unit,
     hasCameraFeature: Boolean,
     sendState: SendAddressBookState,
+    maxChipState: SendMaxChipState,
+    maxFeedback: MaxFeedback?,
+    amountFocusRequester: FocusRequester,
+    isCreatingProposal: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -263,8 +326,10 @@ private fun SendForm(
             hasCameraFeature = hasCameraFeature,
             onQrScannerOpen = onQrScannerOpen,
             recipientAddressState = recipientAddressState,
+            selectedAccount = selectedAccount,
             setRecipientAddress = onRecipientAddressChange,
-            sendAddressBookState = sendState
+            sendAddressBookState = sendState,
+            isEnabled = !isCreatingProposal
         )
 
         AnimatedVisibility(visible = sendState.isHintVisible) {
@@ -279,27 +344,24 @@ private fun SendForm(
         val isMemoFieldAvailable =
             recipientAddressState.address.isEmpty() ||
                 recipientAddressState.type is AddressType.Invalid ||
-                (
-                    recipientAddressState.type is AddressType.Valid &&
-                        recipientAddressState.type !is AddressType.Transparent &&
-                        recipientAddressState.type !is AddressType.Tex
-                )
+                (recipientAddressState.type is AddressType.Valid && !recipientAddressState.isTransparentLike)
 
         SendFormAmountTextField(
             amountState = amountState,
             imeAction =
-                if (recipientAddressState.type == AddressType.Transparent || !isMemoFieldAvailable) {
+                if (recipientAddressState.isTransparentLike || !isMemoFieldAvailable) {
                     ImeAction.Done
                 } else {
                     ImeAction.Next
                 },
-            isTransparentOrTextRecipient =
-                recipientAddressState.type?.let {
-                    it == AddressType.Transparent || it == AddressType.Tex
-                } ?: false,
+            isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
+            isTPQRecipient = recipientAddressState.isTPQ,
             exchangeRateState = exchangeRateState,
             setAmountState = setAmountState,
-            selectedAccount = selectedAccount
+            selectedAccount = selectedAccount,
+            maxChipState = maxChipState,
+            amountFocusRequester = amountFocusRequester,
+            isEnabled = !isCreatingProposal
         )
 
         Spacer(Modifier.size(ZcashTheme.dimens.spacingDefault))
@@ -308,6 +370,7 @@ private fun SendForm(
             memoState = memoState,
             setMemoState = setMemoState,
             isMemoFieldAvailable = isMemoFieldAvailable,
+            isEnabled = !isCreatingProposal,
         )
 
         Spacer(
@@ -315,7 +378,12 @@ private fun SendForm(
                 Modifier.weight(1f)
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        // 24dp above Review either way: the slot draws its own 24dp below its row, so a plain spacer stands in for it
+        if (maxFeedback == null) {
+            Spacer(modifier = Modifier.height(ZashiMaxFeedbackSlotDefaults.SpacingToButton))
+        } else {
+            ZashiMaxFeedbackSlot(feedback = maxFeedback)
+        }
 
         SendButton(
             amountState = amountState,
@@ -323,9 +391,21 @@ private fun SendForm(
             onCreateZecSend = onCreateZecSend,
             recipientAddressState = recipientAddressState,
             selectedAccount = selectedAccount,
+            isMaxRequesting = maxChipState.isRequesting,
+            isCreatingProposal = isCreatingProposal,
         )
     }
 }
+
+/**
+ * Review is enabled only when the wallet has something to spend (the same condition that enables Max) and the
+ * form rules hold (Figma "Send Max: Round 2": Review is disabled whenever Max is disabled by the balance).
+ */
+internal fun isReviewEnabled(
+    spendability: Spendability,
+    isFormValid: Boolean,
+    isMaxRequesting: Boolean = false
+): Boolean = spendability.allowsPrimaryAction && isFormValid && !isMaxRequesting
 
 @Suppress("CyclomaticComplexMethod")
 @Composable
@@ -335,19 +415,27 @@ fun SendButton(
     onCreateZecSend: (ZecSend) -> Unit,
     recipientAddressState: RecipientAddressState,
     selectedAccount: WalletAccount,
+    isMaxRequesting: Boolean = false,
+    isCreatingProposal: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     // Common conditions continuously checked for validity
     val sendButtonEnabled =
-        recipientAddressState.type !is AddressType.Invalid &&
-            recipientAddressState.address.isNotEmpty() &&
-            amountState is AmountState.Valid &&
-            amountState.value.getValue().isNotBlank() &&
-            selectedAccount.canSpend(amountState.zatoshi) == true &&
-            // A valid memo is necessary only for non-transparent recipient
-            (recipientAddressState.type == AddressType.Transparent || memoState is MemoState.Correct)
+        isReviewEnabled(
+            spendability = selectedAccount.spendability,
+            isMaxRequesting = isMaxRequesting,
+            isFormValid =
+                recipientAddressState.type !is AddressType.Invalid &&
+                    recipientAddressState.address.isNotEmpty() &&
+                    amountState is AmountState.Valid &&
+                    amountState.value.getValue().isNotBlank() &&
+                    !selectedAccount.isZeroValueSendBlocked(amountState.zatoshi) &&
+                    selectedAccount.canSpend(amountState.zatoshi) == true &&
+                    recipientAddressState.allowsTPQSend(selectedAccount, amountState.zatoshi) &&
+                    memoState.allowsSendTo(recipientAddressState)
+        )
 
     ZashiButton(
         onClick = {
@@ -358,13 +446,7 @@ fun SendButton(
                         locale = NUMBER_FORMAT_LOCALE,
                         destinationString = recipientAddressState.address,
                         zecString = amountState.value.getString(context),
-                        // Take memo for a valid non-transparent receiver only
-                        memoString =
-                            if (recipientAddressState.type == AddressType.Transparent) {
-                                ""
-                            } else {
-                                memoState.text
-                            },
+                        memoString = memoState.textToSend(recipientAddressState),
                     )
 
                 when (zecSendValidation) {
@@ -390,7 +472,11 @@ fun SendButton(
                                         }
 
                                         AddressType.Unified -> {
-                                            WalletAddress.Unified.new(recipientAddressState.address)
+                                            if (recipientAddressState.isTPQ) {
+                                                WalletAddress.TPQ.new(recipientAddressState.address)
+                                            } else {
+                                                WalletAddress.Unified.new(recipientAddressState.address)
+                                            }
                                         }
 
                                         null -> {
@@ -410,7 +496,8 @@ fun SendButton(
             }
         },
         text = stringResource(id = co.electriccoin.zcash.ui.design.R.string.send_review),
-        enabled = sendButtonEnabled,
+        enabled = sendButtonEnabled && !isCreatingProposal,
+        isLoading = isCreatingProposal,
         modifier =
             Modifier
                 .testTag(SendTag.SEND_FORM_BUTTON)
@@ -426,7 +513,9 @@ fun SendFormAddressTextField(
     hasCameraFeature: Boolean,
     onQrScannerOpen: () -> Unit,
     recipientAddressState: RecipientAddressState,
+    selectedAccount: WalletAccount,
     setRecipientAddress: (String) -> Unit,
+    isEnabled: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -449,20 +538,13 @@ fun SendFormAddressTextField(
         Spacer(modifier = Modifier.height(ZcashTheme.dimens.spacingSmall))
 
         val recipientAddressValue = recipientAddressState.address
-        val recipientAddressError =
-            if (
-                recipientAddressValue.isNotEmpty() &&
-                recipientAddressState.type is AddressType.Invalid
-            ) {
-                stringResource(id = R.string.send_error_invalidAddress)
-            } else {
-                null
-            }
+        val recipientAddressError = recipientAddressState.error(selectedAccount)?.getValue()
 
         ZashiTextField(
             singleLine = true,
             maxLines = 1,
             value = recipientAddressValue,
+            isEnabled = isEnabled,
             onValueChange = {
                 setRecipientAddress(it)
             },
@@ -499,6 +581,7 @@ fun SendFormAddressTextField(
                                     Modifier
                                         .pressMorph(addressBookInteractionSource)
                                         .clickable(
+                                            enabled = isEnabled,
                                             onClick = sendAddressBookState.onButtonClick,
                                             role = Role.Button,
                                             indication = ripple(radius = 4.dp),
@@ -515,6 +598,7 @@ fun SendFormAddressTextField(
                                     Modifier
                                         .pressMorph(scannerInteractionSource)
                                         .clickable(
+                                            enabled = isEnabled,
                                             onClick = onQrScannerOpen,
                                             role = Role.Button,
                                             indication = ripple(radius = 4.dp),
@@ -552,9 +636,13 @@ fun SendFormAmountTextField(
     amountState: AmountState,
     imeAction: ImeAction,
     isTransparentOrTextRecipient: Boolean,
+    isTPQRecipient: Boolean,
     exchangeRateState: ExchangeRateState,
     setAmountState: (AmountState) -> Unit,
     selectedAccount: WalletAccount,
+    maxChipState: SendMaxChipState,
+    amountFocusRequester: FocusRequester = remember { FocusRequester() },
+    isEnabled: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -574,7 +662,11 @@ fun SendFormAmountTextField(
 
             is AmountState.Valid -> {
                 val spendableShieldedBalance = selectedAccount.spendableShieldedBalance
-                if (spendableShieldedBalance != null && spendableShieldedBalance < amountState.zatoshi) {
+                if (selectedAccount.isZeroValueSendBlocked(amountState.zatoshi)) {
+                    stringResource(id = R.string.send_error_ledgerZeroAmount)
+                } else if (isBelowTPQMinimum(isTPQRecipient, amountState.zatoshi)) {
+                    tpqMinimumAmountMessage().getValue()
+                } else if (spendableShieldedBalance != null && spendableShieldedBalance < amountState.zatoshi) {
                     stringResource(id = R.string.sheet_insufficientBalance_title)
                 } else {
                     null
@@ -592,11 +684,18 @@ fun SendFormAmountTextField(
                 // Scroll TextField above ime keyboard
                 .bringIntoViewRequester(bringIntoViewRequester)
     ) {
-        Text(
-            text = stringResource(id = R.string.send_amount),
-            color = ZashiColors.Inputs.Default.label,
-            style = ZashiTypography.textMd
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(id = R.string.send_amount),
+                color = ZashiColors.Inputs.Default.label,
+                style = ZashiTypography.textMd,
+                modifier = Modifier.weight(1f)
+            )
+            ZashiMaxChip(state = maxChipState)
+        }
 
         Spacer(modifier = Modifier.height(ZcashTheme.dimens.spacingSmall))
 
@@ -606,6 +705,7 @@ fun SendFormAmountTextField(
             ZashiTextField(
                 singleLine = true,
                 maxLines = 1,
+                isEnabled = isEnabled,
                 value = amountState.value.getString(context),
                 onValueChange = { newValue ->
                     setAmountState(
@@ -621,6 +721,7 @@ fun SendFormAmountTextField(
                 innerModifier =
                     ZashiTextFieldDefaults
                         .innerModifier
+                        .focusRequester(amountFocusRequester)
                         .testTag(SendTag.SEND_AMOUNT_FIELD),
                 error = amountError,
                 placeholder = {
@@ -669,7 +770,7 @@ fun SendFormAmountTextField(
                 ZashiTextField(
                     singleLine = true,
                     maxLines = 1,
-                    isEnabled = !exchangeRateState.isStale && exchangeRateState.currencyConversion != null,
+                    isEnabled = isEnabled && !exchangeRateState.isStale && exchangeRateState.currencyConversion != null,
                     value = amountState.fiatValue.getString(context),
                     onValueChange = { newValue ->
                         setAmountState(
@@ -731,6 +832,7 @@ fun SendFormMemoTextField(
     isMemoFieldAvailable: Boolean,
     memoState: MemoState,
     setMemoState: (MemoState) -> Unit,
+    isEnabled: Boolean = true,
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
 
@@ -752,7 +854,7 @@ fun SendFormMemoTextField(
 
         ZashiTextField(
             minLines = if (isMemoFieldAvailable) 4 else 1,
-            isEnabled = isMemoFieldAvailable,
+            isEnabled = isEnabled && isMemoFieldAvailable,
             value =
                 if (isMemoFieldAvailable) {
                     memoState.text

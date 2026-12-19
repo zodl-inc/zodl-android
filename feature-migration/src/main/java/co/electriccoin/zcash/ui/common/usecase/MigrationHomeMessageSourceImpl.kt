@@ -21,6 +21,7 @@ import co.electriccoin.zcash.ui.common.model.migration.toUiKind
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
+import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessageData
 import co.electriccoin.zcash.ui.design.util.getString
@@ -35,13 +36,21 @@ import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupArgs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlin.time.Instant
 import co.electriccoin.zcash.ui.design.R as DesignR
 
 private const val PERCENT_MULTIPLIER = 100
+
+/** The banner payload [data] and whether the Orchard balance it was decided on had loaded yet. */
+private data class Banner(
+    val data: MigrationHomeMessageData?,
+    val isBalanceLoaded: Boolean,
+)
 
 /** The banner phase + title/subtitle override for one [MigrationMessageState] — replaces an
  * anonymous [Triple] so each field is named at the call site instead of positional. */
@@ -67,11 +76,28 @@ class MigrationHomeMessageSourceImpl(
     private val hasSeenMigrationCompleteStorageProvider: HasSeenMigrationCompleteStorageProvider,
     private val isBackgroundExecutionAvailableProvider: IsBackgroundExecutionAvailableProvider,
     private val navigationRouter: NavigationRouter,
+    private val migrationUpgradeNoticeStorageProvider: MigrationUpgradeNoticeStorageProvider,
 ) : MigrationHomeMessageSource {
+    override fun observe(): Flow<MigrationHomeMessage?> = observeBanner().map { it.data }
+
+    /**
+     * Where an entry into the Orchard migration lands right now, decided by [migrationEntryOf] on the banner payload.
+     * The Orchard balance starts out unloaded, and without it the celebration and residue banners cannot be told
+     * apart from no banner at all, so this waits for a payload, or for the balance to load, before deciding. The
+     * balance loads with the synchronizer's first balance snapshot, which the PQ Edit Amount drawer offering this entry
+     * has already waited for. An account that cannot migrate has no banner and resolves at once.
+     */
+    internal suspend fun entry(): Any =
+        observeBanner()
+            .first { it.data != null || it.isBalanceLoaded }
+            .let { migrationEntryOf(it.data) }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observe(): Flow<MigrationHomeMessage?> =
+    private fun observeBanner(): Flow<Banner> =
         accountDataSource.selectedAccount.flatMapLatest { account ->
-            if (account == null) return@flatMapLatest flowOf(null)
+            if (account == null || !account.isSpendable) {
+                return@flatMapLatest flowOf(Banner(data = null, isBalanceLoaded = true))
+            }
             val accountKeyId = account.sdkAccount.accountUuid.toStorageKeyId()
             combine(
                 hasSeenMigrationCompleteStorageProvider.observe(),
@@ -93,7 +119,8 @@ class MigrationHomeMessageSourceImpl(
                 // still-changing DB), so it must not fire until the wallet has caught up with
                 // the chain tip. See MOB-1750 mid-sync race investigation.
                 walletSnapshotDataSource.observe(),
-            ) { hasSeenComplete, readout, orchardBalance, walletSnapshot ->
+                migrationUpgradeNoticeStorageProvider.observePendingForSelected(),
+            ) { hasSeenComplete, readout, orchardBalance, walletSnapshot, isUpgradeNoticePending ->
                 val isFullySynced = walletSnapshot?.status == Synchronizer.Status.SYNCED
                 val sdkState = readout?.migrationState
                 val states = readout?.states
@@ -103,6 +130,7 @@ class MigrationHomeMessageSourceImpl(
                             states = it,
                             estimatedTip = if (readout.estimatedTip >= 0) readout.estimatedTip else it.tipHeight,
                             secondsPerBlock = readout.estimatedSecondsPerBlock,
+                            nu7ActivationHeight = readout.nu7ActivationHeight,
                         )
                     }
                 // UNPROVABLE ANCHOR → immediate, deterministic "Update migration plan" attention
@@ -112,11 +140,15 @@ class MigrationHomeMessageSourceImpl(
                 // TODO [#0]: remove this once the engine's UnprovableAnchor synthesis is retired.
                 val hasUnprovable = states?.transfers?.any { it.blocker == MigrationBlocker.UNPROVABLE_ANCHOR } == true
                 if (snapshot != null && hasUnprovable) {
-                    return@combine MigrationHomeMessageData(
-                        isRunActive = true,
-                        completedCount = snapshot.completedCount,
-                        totalCount = snapshot.totalCount,
-                        attentionKind = MigrationAttentionKind.PLAN_UPDATE,
+                    return@combine Banner(
+                        data =
+                            MigrationHomeMessageData(
+                                isRunActive = true,
+                                completedCount = snapshot.completedCount,
+                                totalCount = snapshot.totalCount,
+                                attentionKind = MigrationAttentionKind.PLAN_UPDATE,
+                            ),
+                        isBalanceLoaded = orchardBalance != null,
                     )
                 }
                 // Only computed when actually needed (RequiresAttention) — an extra snapshot
@@ -140,18 +172,23 @@ class MigrationHomeMessageSourceImpl(
                 val migratableOrchardTotal =
                     runCatching { getOrchardMigrationSdk().migratableOrchardTotal() }
                         .getOrDefault(orchardBalanceZatoshi ?: 0L)
-                migrationMessageFor(
-                    sdkState = sdkState,
-                    snapshot = snapshot,
-                    hasSeenComplete = hasSeenComplete,
-                    orchardBalanceZatoshi = orchardBalanceZatoshi,
-                    migratableOrchardTotalZatoshi = migratableOrchardTotal,
-                    dustThresholdZatoshi = dustThreshold,
-                    isFullySynced = isFullySynced,
-                    isBackgroundExecutionAvailable = isBackgroundExecutionAvailableProvider.isAvailable(),
-                    hasOverdueTransfers = readout?.hasOverdueTransfers ?: false,
-                    attentionKind = attentionKind,
-                    attentionRangeText = attentionRangeText,
+                Banner(
+                    data =
+                        migrationMessageFor(
+                            sdkState = sdkState,
+                            snapshot = snapshot,
+                            hasSeenComplete = hasSeenComplete,
+                            orchardBalanceZatoshi = orchardBalanceZatoshi,
+                            migratableOrchardTotalZatoshi = migratableOrchardTotal,
+                            dustThresholdZatoshi = dustThreshold,
+                            isFullySynced = isFullySynced,
+                            isBackgroundExecutionAvailable = isBackgroundExecutionAvailableProvider.isAvailable(),
+                            hasOverdueTransfers = readout?.hasOverdueTransfers ?: false,
+                            attentionKind = attentionKind,
+                            attentionRangeText = attentionRangeText,
+                            isUpgradeNoticePending = isUpgradeNoticePending,
+                        ),
+                    isBalanceLoaded = orchardBalanceZatoshi != null,
                 )
             }
         }
@@ -183,6 +220,15 @@ class MigrationHomeMessageSourceImpl(
 
                 null -> {
                     when {
+                        data.isInterruptedByNetworkUpgrade -> {
+                            BannerCopy(
+                                phase = MigrationBannerPhase.ATTENTION,
+                                title = stringRes(DesignR.string.migrationHome_upgradeStoppedTitle).getString(context),
+                                subtitle =
+                                    stringRes(DesignR.string.migrationHome_upgradeStoppedSubtitle).getString(context),
+                            )
+                        }
+
                         // MOB-1750: a small leftover Orchard balance not tied to an unseen in-app
                         // migration celebration gets its own "X ZEC left in Orchard" copy instead of
                         // the "Migration complete" celebration title.
@@ -234,53 +280,9 @@ class MigrationHomeMessageSourceImpl(
             title = bannerCopy.title,
             progressLabel = bannerCopy.subtitle,
             progressPercent = percent.toFloat(),
-            onClick = {
-                onMigrationMessageClick(
-                    isRunActive = data.isRunActive,
-                    isComplete = data.isComplete,
-                    isReadyToSend = data.isReadyToSend,
-                    hasAttention = data.attentionKind != null,
-                    isResidueOnly = data.isResidueOnly,
-                )
-            },
-            onButtonClick = {
-                onMigrationMessageClick(
-                    isRunActive = data.isRunActive,
-                    isComplete = data.isComplete,
-                    isReadyToSend = data.isReadyToSend,
-                    hasAttention = data.attentionKind != null,
-                    isResidueOnly = data.isResidueOnly,
-                )
-            },
+            onClick = { navigationRouter.forward(migrationEntryOf(data)) },
+            onButtonClick = { navigationRouter.forward(migrationEntryOf(data)) },
         )
-    }
-
-    private fun onMigrationMessageClick(
-        isRunActive: Boolean,
-        isComplete: Boolean,
-        isReadyToSend: Boolean = false,
-        hasAttention: Boolean = false,
-        isResidueOnly: Boolean = false,
-    ) {
-        when {
-            // A plan needing re-confirmation (spec §6.2/§6.3) always routes to the Transfer Invalid
-            // info screen, regardless of its last-known progress/completion state.
-            hasAttention -> navigationRouter.forward(MigrationTransferInvalidArgs)
-
-            // Tapping the widget just opens the celebration screen — MigrationCompleteVM.onDone()
-            // owns the seen-flag decision. MOB-1750: isResidueOnly threads which copy/summary
-            // variant MigrationCompleteScreen should render.
-            isComplete -> navigationRouter.forward(MigrationCompleteArgs(isResidueOnly = isResidueOnly))
-
-            // Ready-to-send routes to Progress too — everything is pre-signed, there is nothing
-            // to review; Progress's foreground broadcast loop executes the step silently while
-            // the user watches (TransferReview screen deleted 2026-07-30).
-            isReadyToSend -> navigationRouter.forward(MigrationProgressArgs)
-
-            isRunActive -> navigationRouter.forward(MigrationProgressArgs)
-
-            else -> navigationRouter.forward(MigrationSetupArgs)
-        }
     }
 
     // Spec §6.2/§6.3 home-banner support — the affected transfers correlate by stable engine id
@@ -298,6 +300,27 @@ class MigrationHomeMessageSourceImpl(
         return kind to rangeText
     }
 }
+
+/**
+ * Where an entry into the Orchard migration lands for the banner payload [data]: the Home banner and the Move to
+ * Ironwood button of the PQ Edit Amount drawer both route through it, so a wallet mid-migration lands on its progress
+ * from either. No payload (no banner to show) starts the migration at its setup screen.
+ *
+ * A plan needing re-confirmation (spec §6.2/§6.3) always routes to the Transfer Invalid info screen, regardless of its
+ * last-known progress/completion state. A complete one opens the celebration screen, whose MigrationCompleteVM.onDone()
+ * owns the seen-flag decision; MOB-1750: isResidueOnly threads which copy/summary variant MigrationCompleteScreen
+ * renders. Ready-to-send routes to Progress too: everything is pre-signed, so there is nothing to review, and
+ * Progress's foreground broadcast loop executes the step silently while the user watches (TransferReview screen
+ * deleted 2026-07-30).
+ */
+internal fun migrationEntryOf(data: MigrationHomeMessageData?): Any =
+    when {
+        data == null -> MigrationSetupArgs
+        data.attentionKind != null -> MigrationTransferInvalidArgs
+        data.isComplete -> MigrationCompleteArgs(isResidueOnly = data.isResidueOnly)
+        data.isReadyToSend || data.isRunActive -> MigrationProgressArgs
+        else -> MigrationSetupArgs
+    }
 
 /**
  * The migration home-banner decision — a pure function over LIVE inputs only (engine state,
@@ -336,6 +359,10 @@ class MigrationHomeMessageSourceImpl(
  * branches (celebration, residue, plain "Migrate now") each require it non-null and fall through to
  * `null` (no banner) otherwise; the RequiresAttention and InProgress branches above them don't read
  * the balance at all, so a null balance never suppresses those.
+ *
+ * The one-time notice that the NU7 upgrade stopped a run (and the SDK cancelled it) comes first, ahead of the
+ * attention branch: the cancelled run stays persisted as failed, so that branch would otherwise hide the notice
+ * behind "Update migration plan". A new run in progress still wins.
  */
 @Suppress("CyclomaticComplexMethod")
 internal fun migrationMessageFor(
@@ -351,6 +378,7 @@ internal fun migrationMessageFor(
     now: Instant = Clock.System.now(),
     attentionKind: MigrationAttentionKind? = null,
     attentionRangeText: String? = null,
+    isUpgradeNoticePending: Boolean = false,
 ): MigrationHomeMessageData? {
     val next = snapshot?.nextPending
     // A RequiresAttention state WITH live run statuses is still a mid-run condition (e.g. the
@@ -376,6 +404,10 @@ internal fun migrationMessageFor(
                 s.preparations.any { it.blocker == MigrationTransferBlocker.SIGNATURE }
         } ?: false
     return when {
+        isUpgradeNoticePending && sdkState !is MigrationState.InProgress -> {
+            MigrationHomeMessageData(isRunActive = false, isInterruptedByNetworkUpgrade = true)
+        }
+
         // Spec §6.2/§6.3 — takes priority over InProgress/Complete below.
         // SyncRequiredBeforeNext is explicitly excluded (a transient "keep syncing" condition,
         // not a user-action-required expiry) — falls through to the ordinary branches.
