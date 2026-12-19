@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmount
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountUnavailableException
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.LoadedAccountBalances
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -330,7 +331,7 @@ internal fun mapped(
 }
 
 private fun createMappedState(internal: InternalStateImpl): SwapState =
-    SwapVMMapper().createState(
+    SwapVMMapper(FakeGiftResources).createState(
         internalState = internal,
         callbacks =
             SwapStateCallbacks(

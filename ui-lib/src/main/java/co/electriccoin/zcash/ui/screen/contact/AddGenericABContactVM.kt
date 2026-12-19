@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapBlockchain
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.usecase.ContactAddressValidationResult
@@ -41,6 +42,7 @@ class AddGenericABContactVM(
     private val saveABContact: SaveABContactUseCase,
     private val navigationRouter: NavigationRouter,
     private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
@@ -51,7 +53,7 @@ class AddGenericABContactVM(
     private val selectedBlockchain = MutableStateFlow<SwapBlockchain?>(null)
     private val isSavingContact = MutableStateFlow(false)
 
-    private val refusedGiftCardLink = RefusedGiftCardLinkAddress()
+    private val refusedGiftCardLink = RefusedGiftCardLinkAddress(giftResources)
 
     private val addressZashiValidation =
         contactAddress
@@ -102,7 +104,7 @@ class AddGenericABContactVM(
                 }
 
                 ContactAddressValidationResult.GiftCardLink -> {
-                    stringRes(R.string.contact_error_giftCardLink)
+                    giftResources.contactLinkError()
                 }
 
                 ContactAddressValidationResult.Valid -> {

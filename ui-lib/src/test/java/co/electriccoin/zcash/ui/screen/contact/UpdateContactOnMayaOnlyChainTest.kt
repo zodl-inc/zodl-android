@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.contact
 
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.AddressBookContact
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
@@ -119,7 +120,8 @@ class UpdateContactOnMayaOnlyChainTest {
             validateSwapABContactAddress =
                 mockk<ValidateSwapABContactAddressUseCase> {
                     coEvery { this@mockk(any(), any(), any()) } returns ContactAddressValidationResult.Valid
-                }
+                },
+            giftResources = FakeGiftResources,
         )
 }
 

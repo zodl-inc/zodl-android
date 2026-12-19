@@ -3,14 +3,12 @@ package co.electriccoin.zcash.ui.screen.scan
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
-import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
-import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -37,9 +35,7 @@ import kotlin.test.assertEquals
 class ScanMultiplePaymentsTest {
     private lateinit var dispatcher: TestDispatcher
 
-    private val router = RecordingNavigationRouter()
-
-    private val navigateToRedeemGiftCard = navigateToRedeemGiftCard(GiftCardLinkStoreImpl(), router)
+    private val giftNavigator = FakeGiftNavigator()
 
     private val sdkSynchronizer =
         mockk<Synchronizer> {
@@ -76,7 +72,7 @@ class ScanMultiplePaymentsTest {
                     zip321ParseUriValidationUseCase = parser,
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             for (uri in MULTI_PAYMENT_URIS) {
@@ -105,7 +101,7 @@ class ScanMultiplePaymentsTest {
                     zip321ParseUriValidationUseCase = parser,
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(MULTI_PAYMENT_URIS.first()))
@@ -126,7 +122,7 @@ class ScanMultiplePaymentsTest {
                     args = args,
                     parseZip321 = parser,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             for (uri in MULTI_PAYMENT_URIS) {
@@ -153,7 +149,7 @@ class ScanMultiplePaymentsTest {
                     args = ScanGenericAddressArgs(),
                     parseZip321 = parser,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(MULTI_PAYMENT_URIS.first()))

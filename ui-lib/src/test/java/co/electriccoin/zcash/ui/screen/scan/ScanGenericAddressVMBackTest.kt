@@ -4,16 +4,15 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
+import co.electriccoin.zcash.ui.common.gift.RecordingNavigationRouter
 import co.electriccoin.zcash.ui.common.model.CrossPayParseResult
 import co.electriccoin.zcash.ui.common.model.CrossPayRequestParser
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
 import co.electriccoin.zcash.ui.design.util.BackNavigation
-import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
-import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -122,7 +121,7 @@ class ScanGenericAddressVMBackTest {
                     args = assertIs<ScanGenericAddressArgs>(router.forwardedRoutes.single()),
                     parseZip321 = parseZip321,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard(GiftCardLinkStoreImpl(), router),
+                    giftNavigator = FakeGiftNavigator(),
                     navigationRouter = router,
                 )
             ViewModelProvider.create(viewModelStore, viewModelFactory { initializer { vm } })[

@@ -1,7 +1,7 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.screen.scan.thirdparty.ThirdPartyScan
 
 /**
@@ -10,10 +10,10 @@ import co.electriccoin.zcash.ui.screen.scan.thirdparty.ThirdPartyScan
  * the app's own scanner, the user is asked to scan the code again with the app.
  *
  * A gift card link opens the gift card scanner once the wallet is ready, see
- * [NavigateToRedeemGiftCardUseCase.openRequestedInAppScan]. Only the link's host is looked at to tell the two apart.
+ * [GiftAppHooks.openRequestedInAppScan]. Only the link's host is looked at to tell the two apart.
  */
 class HandleExternalLinkUseCase(
-    private val giftCardLinkStore: GiftCardLinkStore,
+    private val giftAppHooks: GiftAppHooks,
     private val navigationRouter: NavigationRouter,
 ) {
     /**
@@ -27,7 +27,7 @@ class HandleExternalLinkUseCase(
         isRedelivery: Boolean
     ): Boolean =
         if (host.equals(GIFT_CARD_HOST, ignoreCase = true)) {
-            if (!isRedelivery) giftCardLinkStore.requestInAppScan()
+            if (!isRedelivery) giftAppHooks.requestInAppScan()
             true
         } else {
             navigationRouter.forward(ThirdPartyScan)

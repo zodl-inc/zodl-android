@@ -336,7 +336,7 @@ private fun ColumnScope.Receipt(receipt: TransactionReceiptState) {
 
 /** The [title] of a progress screen, in [style]. */
 @Composable
-internal fun TransactionProgressTitle(
+fun TransactionProgressTitle(
     title: StringResource,
     style: TextStyle = ZashiTypography.header5
 ) {
@@ -350,7 +350,7 @@ internal fun TransactionProgressTitle(
 
 /** The centered [subtitle] of a progress screen, in [color]. */
 @Composable
-internal fun TransactionProgressSubtitle(
+fun TransactionProgressSubtitle(
     subtitle: StyledStringResource,
     color: Color = ZashiColors.Text.textPrimary
 ) {
@@ -366,7 +366,7 @@ internal fun TransactionProgressSubtitle(
 
 /** The image of a progress screen, or the progress animation for [ImageResource.Loading]. */
 @Composable
-internal fun TransactionProgressImage(imageResource: ImageResource) {
+fun TransactionProgressImage(imageResource: ImageResource) {
     when (imageResource) {
         is ImageResource.ByDrawable, is ImageResource.Layered -> {
             imageResource.Compose()

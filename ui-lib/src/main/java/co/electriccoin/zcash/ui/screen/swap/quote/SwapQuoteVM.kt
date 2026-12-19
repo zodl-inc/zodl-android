@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.pays
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
@@ -80,6 +81,7 @@ internal class SwapQuoteVM(
     private val selectSwapProvider: SelectSwapProviderUseCase,
     private val createSwapProposal: CreateSwapProposalUseCase,
     private val navigationRouter: NavigationRouter,
+    private val giftResources: GiftResources,
     private val tpqSpendWarnings: TPQSpendWarningRepository,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
@@ -260,7 +262,7 @@ internal class SwapQuoteVM(
         val message =
             when (quote.exception) {
                 is GiftCardAddressNotAllowedException -> {
-                    stringRes(R.string.swap_error_giftCardLink)
+                    giftResources.swapLinkError()
                 }
 
                 is QuoteLowAmountException if quote.exception.amountFormatted != null -> {

@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionPropo
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.pays
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.DynamicSwapAddress
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -654,6 +655,7 @@ class SwapQuoteVMTest {
         selectSwapProvider = selectSwapProvider,
         createSwapProposal = createSwapProposal,
         navigationRouter = mockk<NavigationRouter>(relaxed = true),
+        giftResources = FakeGiftResources,
         tpqSpendWarnings = TPQSpendWarningRepositoryImpl(),
     )
 

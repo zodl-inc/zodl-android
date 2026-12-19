@@ -9,12 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import co.electriccoin.zcash.ui.common.compose.LocalActivity
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.common.migration.MigrationAppHooks
 import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
-import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.design.LocalKeyboardManager
@@ -55,8 +54,7 @@ fun RootNavGraph(
     val appearanceModeStorageProvider = koinInject<AppearanceModeStorageProvider>()
     val isOledEnabledStorageProvider = koinInject<IsOledEnabledStorageProvider>()
     val migrationAppHooks = koinInject<MigrationAppHooks>()
-    val giftCardLinkStore = koinInject<GiftCardLinkStore>()
-    val navigateToRedeemGiftCard = koinInject<NavigateToRedeemGiftCardUseCase>()
+    val giftAppHooks = koinInject<GiftAppHooks>()
     val navController = LocalNavController.current
     val activity = LocalActivity.current
     val navigator: Navigator =
@@ -166,8 +164,8 @@ fun RootNavGraph(
         navController.currentBackStackEntryFlow.first {
             it.destination.parent?.route == MainAppGraph::class.qualifiedName
         }
-        giftCardLinkStore.isInAppScanRequested.filter { it }.collect {
-            navigateToRedeemGiftCard.openRequestedInAppScan()
+        giftAppHooks.isInAppScanRequested.filter { it }.collect {
+            giftAppHooks.openRequestedInAppScan()
         }
     }
 }
