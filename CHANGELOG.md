@@ -116,7 +116,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 - Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
   sliding over it, and rounds that screen's corners to match the display while it slides.
 - Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
-  while the migration is being restarted.
+  while the migration is being restarted, nor the migration review and sending screens while the migration is being
+  confirmed or sent.
+- Back from the Keystone account selection returns to the hardware wallet chooser instead of Home.
 
 ## [3.23.0 (4116)] - 2026-12-08
 
