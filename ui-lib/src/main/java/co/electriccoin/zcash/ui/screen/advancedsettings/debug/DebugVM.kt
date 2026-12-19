@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.common.tpqmigration.TPQ_TEST_TOOLS_ENABLED
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.db.DebugDBArgs
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.orchardbalance.DebugOrchardBalanceArgs
@@ -60,6 +61,8 @@ class DebugVM(
     private val isTPQBannerDismissed: IsTPQBannerDismissedStorageProvider,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val confirmationDialog = MutableStateFlow<ZashiConfirmationState?>(null)
     private val isGateBypassEnabled = MutableStateFlow(false)
     private val blackholePrefs = context.getSharedPreferences(BLACKHOLE_PREFS, Context.MODE_PRIVATE)
@@ -153,7 +156,7 @@ class DebugVM(
             isBlackholeOn,
         ) { dialog, isBypassEnabled, blackhole ->
             DebugState(
-                onBack = ::onBack,
+                back = predictiveBack,
                 items = items(isBypassEnabled, blackhole),
                 confirmationDialog = dialog,
             )
@@ -162,7 +165,7 @@ class DebugVM(
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
             initialValue =
                 DebugState(
-                    onBack = ::onBack,
+                    back = predictiveBack,
                     items = items(false, false),
                     confirmationDialog = null,
                 ),
@@ -353,7 +356,7 @@ class DebugVM(
                     confirmationDialog.value = null
                     viewModelScope.launch { simulateSeedNotRelevant() }
                 },
-                onBack = { confirmationDialog.value = null },
+                back = BackNavigation.PredictiveBack { confirmationDialog.value = null },
             )
     }
 }

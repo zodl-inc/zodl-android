@@ -3,13 +3,14 @@ package co.electriccoin.zcash.ui.screen.voting.coinholderpolling
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.common.model.voting.SessionStatus
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.VoteTrustIndicator
 
 @Immutable
 data class VoteCoinholderPollingState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onRefresh: () -> Unit,
     val onConfigSettings: () -> Unit,
     val pastRounds: List<VotePollCardState>? = null,
@@ -28,7 +29,7 @@ data class VoteCoinholderPollingState(
             VoteCoinholderPollingState(
                 activeRounds = listOf(VotePollCardState.preview),
                 pastRounds = emptyList(),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onRefresh = {},
                 onConfigSettings = {},
             )

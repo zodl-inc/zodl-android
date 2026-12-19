@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.ohttpunavailable
 
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -16,7 +17,7 @@ data class OhttpUnavailableState(
     val onTorToggle: (Boolean) -> Unit,
     val onKeepWaiting: () -> Unit,
     val onSwitchToPublic: () -> Unit,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview =
@@ -31,7 +32,7 @@ data class OhttpUnavailableState(
                 onTorToggle = {},
                 onKeepWaiting = {},
                 onSwitchToPublic = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

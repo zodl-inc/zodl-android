@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.viewingkey.addaccount
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionState
@@ -16,7 +17,7 @@ internal fun WalletOptionsState.Companion.addAccount(
     canConnectHardwareWallet: Boolean,
     onConnectHardwareWalletClick: () -> Unit,
     onImportClick: () -> Unit,
-    onBack: () -> Unit,
+    back: BackNavigation,
 ) = WalletOptionsState(
     title = stringRes(R.string.view_only_add_account),
     options =
@@ -40,9 +41,9 @@ internal fun WalletOptionsState.Companion.addAccount(
         ButtonState(
             text = stringRes(R.string.view_only_add_account_dismiss),
             style = ButtonStyle.SECONDARY,
-            onClick = onBack,
+            onClick = back.onBack,
         ),
-    onBack = onBack,
+    back = back,
 )
 
 internal val WalletOptionsState.Companion.previewAddAccount: WalletOptionsState
@@ -56,7 +57,7 @@ private fun WalletOptionsState.Companion.addAccountPreview(canConnectHardwareWal
         canConnectHardwareWallet = canConnectHardwareWallet,
         onConnectHardwareWalletClick = {},
         onImportClick = {},
-        onBack = {},
+        back = BackNavigation.PredictiveBack {},
     )
 
 internal object AddVKAccountTag {

@@ -131,7 +131,7 @@ class DebugVMTest {
             advanceUntilIdle()
             val dialog = assertNotNull(vm.state.value.confirmationDialog)
 
-            dialog.onBack()
+            dialog.back.onBack()
             advanceUntilIdle()
 
             assertNull(vm.state.value.confirmationDialog)

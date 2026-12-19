@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.gift.R
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs
 import co.electriccoin.zcash.ui.screen.scan.ImageToQrCodeResult
@@ -24,13 +25,15 @@ class ScanGiftCardVM(
     private val navigateToRedeemGiftCard: NavigateToRedeemGiftCardUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val mutableState =
         MutableStateFlow(
             ScanGiftCardState(
                 validation = ScanValidationState.NONE,
                 invalidQrText = stringRes(R.string.redeemGift_scan_invalid),
                 infoText = if (args.isFromExternalLink) stringRes(R.string.redeemGift_scan_externalLink) else null,
-                onBack = ::onBack
+                back = predictiveBack
             )
         )
 

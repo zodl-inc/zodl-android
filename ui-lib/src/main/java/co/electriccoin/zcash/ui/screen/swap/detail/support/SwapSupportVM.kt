@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetReloadableSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.usecase.SwapData
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,8 @@ class SwapSupportVM(
     private val navigationRouter: NavigationRouter,
     private val sendEmailUseCase: SendEmailUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapSupportState?> =
         getReloadableSwapQuote
             .observe(args.swapKey)
@@ -35,7 +38,7 @@ class SwapSupportVM(
                             text = stringRes(R.string.reportSwap_report),
                             onClick = { onReportIssue(swapData) }
                         ),
-                    onBack = ::onBack
+                    back = predictiveBack
                 )
             }.stateIn(
                 scope = viewModelScope,

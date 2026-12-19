@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.usecase.ClearClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -21,6 +22,8 @@ class PasteGiftCardLinkVM(
     private val clearClipboard: ClearClipboardUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     /** The field's text as entered. */
     private val text = MutableStateFlow("")
 
@@ -47,7 +50,7 @@ class PasteGiftCardLinkVM(
             onPasteClick = ::onPasteClick,
             onClearClick = ::onClearClick,
             onContinueClick = ::onContinueClick,
-            onBack = ::onBack
+            back = predictiveBack
         )
     }
 
@@ -75,13 +78,15 @@ class PasteGiftCardLinkVM(
         text.update { "" }
     }
 
+    private fun onBack() = navigationRouter.back()
+
     /**
-     * Leaves without redeeming. The clipboard is cleared when anything was pasted from it on this screen, as on
-     * Continue, so that backing out does not leave the secret there either.
+     * Clears the clipboard when anything was pasted from it on this screen and Continue has not cleared it yet, so that
+     * leaving the screen by back, by the back gesture or by any other pop does not leave the secret there either.
      */
-    private fun onBack() {
-        if (!hasContinued) clearPasted()
-        navigationRouter.back()
+    override fun onCleared() {
+        clearPasted()
+        super.onCleared()
     }
 
     /** Clears the clipboard once, if anything was pasted from it on this screen. */

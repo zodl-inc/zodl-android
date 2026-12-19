@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +49,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerWaitingIndicat
 
 /**
  * Non-dismissable: neither a drag nor a tap outside hides it; only Cancel Transaction or the end of
- * the session leaves it. System back reaches [LedgerSignSheetState.onBack], which cancels the
+ * the session leaves it. System back reaches [LedgerSignSheetState.back], which cancels the
  * transaction once an issue is shown and does nothing while the session is under way.
  *
  * Only the part that changes size animates: the slot between the sheet's top and Cancel Transaction
@@ -65,7 +64,6 @@ internal fun LedgerSignSheet(state: LedgerSignSheetState?) {
     ZashiScreenModalBottomSheet(
         state = state,
         sheetGesturesEnabled = false,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         sheetState = rememberScreenModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden }),
         dragHandle = null,
     ) { sheetState, contentPadding ->

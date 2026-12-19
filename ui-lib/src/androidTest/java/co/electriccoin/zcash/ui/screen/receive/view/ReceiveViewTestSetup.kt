@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.styledStringResource
@@ -55,7 +56,7 @@ class ReceiveViewTestSetup(
                                         )
                                     ),
                                 isLoading = false,
-                                onBack = {}
+                                back = BackNavigation.PredictiveBack {}
                             ),
                         appBarState =
                             ZashiMainTopAppBarStateFixture.new(

@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.walletbackup
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.SeedTextState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class WalletBackupState(
@@ -11,7 +12,7 @@ data class WalletBackupState(
     val info: IconButtonState,
     val secondaryButton: ButtonState?,
     val primaryButton: ButtonState,
-    val onBack: (() -> Unit)?
+    val back: BackNavigation
 )
 
 data class SeedSecretState(

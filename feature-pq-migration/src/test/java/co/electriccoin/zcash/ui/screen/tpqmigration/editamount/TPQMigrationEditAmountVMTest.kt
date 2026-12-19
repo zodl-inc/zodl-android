@@ -462,7 +462,7 @@ class TPQMigrationEditAmountVMTest {
             val vm = vm()
             vm.pool().zecField.onValueChange(zec("1"))
 
-            vm.current().onBack()
+            vm.current().back.onBack()
 
             assertEquals(emptyMap(), repository.selection.value.customAmounts)
             verify(exactly = 1) { router.back() }

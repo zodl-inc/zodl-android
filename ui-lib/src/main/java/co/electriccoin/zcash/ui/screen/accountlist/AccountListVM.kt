@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyNavigator
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsArgs
@@ -33,6 +34,8 @@ class AccountListVM(
     private val viewOnlyContent: ViewOnlyContent,
     private val observeAccountIcon: ObserveAccountIconUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     /**
      * One row callback per account, kept across emissions so an unchanged row's state stays equal
      * and the row skips recomposition on every balance update. A callback carries only the account's
@@ -60,7 +63,7 @@ class AccountListVM(
             addAccountIcon = viewOnlyContent.addAccountButtonIcon,
             onKeystonePromoClick = ::onKeystonePromoClick,
             onAddAccountClick = ::onAddAccountClick,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
     }
 

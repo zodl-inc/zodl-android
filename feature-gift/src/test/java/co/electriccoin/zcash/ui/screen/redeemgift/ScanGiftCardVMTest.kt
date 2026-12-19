@@ -112,7 +112,7 @@ class ScanGiftCardVMTest {
 
             assertEquals(stringRes(R.string.redeemGift_scan_invalid), env.vm.state.value.invalidQrText)
             assertNull(env.vm.state.value.infoText)
-            env.vm.state.value
+            env.vm.state.value.back
                 .onBack()
             assertEquals(1, env.router.backCount)
 

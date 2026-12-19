@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.CompleteLedgerPairingUseCase
 import co.electriccoin.zcash.ui.common.usecase.VerifyLedgerAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.neworactive.HWNewOrActiveArgs
@@ -66,6 +67,8 @@ class LedgerVerifyAddressVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     private val internalState = MutableStateFlow(LedgerVerifyAddressInternalState())
 
     private var checkJob: Job? = null
@@ -130,7 +133,7 @@ class LedgerVerifyAddressVM(
             errorSheet = if (internal.isSheetShown && issue != null) sheets.sheet(issue) else null,
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = backHandler,
         )
     }
 

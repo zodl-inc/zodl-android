@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,7 +79,7 @@ fun SignKeystoneTransactionBottomSheet(
 }
 
 data class SignKeystoneTransactionBottomSheetState(
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
     val positiveButton: ButtonState,
     val negativeButton: ButtonState,
 ) : ModalBottomSheetState
@@ -90,7 +91,7 @@ private fun Preview() =
         SignKeystoneTransactionBottomSheet(
             state =
                 SignKeystoneTransactionBottomSheetState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     positiveButton = ButtonState(stringRes("Get Signature")),
                     negativeButton = ButtonState(stringRes("Reject")),
                 )

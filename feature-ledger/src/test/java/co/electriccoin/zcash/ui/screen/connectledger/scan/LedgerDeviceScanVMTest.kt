@@ -278,7 +278,7 @@ class LedgerDeviceScanVMTest {
 
             advanceTimeBy(LEDGER_SCAN_TIMEOUT + 1.seconds)
             runCurrent()
-            assertNotNull(vm.state.value.errorSheet).onBack()
+            assertNotNull(vm.state.value.errorSheet).back.onBack()
             runCurrent()
 
             assertEquals(

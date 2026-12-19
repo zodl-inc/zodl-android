@@ -117,7 +117,7 @@ class TPQSpendingWarningTest {
         sheet.primaryAction.onClick()
         assertEquals(1 to 0, continued to cancelled)
         sheet.secondaryAction?.onClick()
-        sheet.onBack()
+        sheet.back.onBack()
         assertEquals(1 to 2, continued to cancelled)
     }
 

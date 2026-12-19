@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveTransactionSubmitStateUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewTransactionsAfterSuccessfulProposalUseCase
 import co.electriccoin.zcash.ui.design.component.QuantumSafeMedallionStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.loadingImageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -64,7 +65,7 @@ class TransactionProgressTPQMigrationTest {
             middleButton = null,
             primaryButton = null,
             secondaryButton = null,
-            onBack = {},
+            back = BackNavigation.BackHandler {},
             receipt = receipt,
         )
 
@@ -123,7 +124,7 @@ class TransactionProgressTPQMigrationTest {
 
             assertFalse(moving.showAppBar)
             assertTrue(moving.isContentCentered)
-            moving.onBack()
+            moving.back.onBack()
 
             verify { view wasNot Called }
         }
@@ -134,7 +135,7 @@ class TransactionProgressTPQMigrationTest {
             val view = mockk<ViewTransactionsAfterSuccessfulProposalUseCase>(relaxed = true)
             val moved = progressOf(tpqProposal(), success(), viewTransactions = view)
 
-            moved.onBack()
+            moved.back.onBack()
 
             verify(exactly = 1) { view() }
         }
@@ -145,7 +146,7 @@ class TransactionProgressTPQMigrationTest {
             val view = mockk<ViewTransactionsAfterSuccessfulProposalUseCase>(relaxed = true)
             val failed = progressOf(tpqProposal(), failure(), viewTransactions = view)
 
-            failed.onBack()
+            failed.back.onBack()
 
             verify(exactly = 1) { view() }
         }
@@ -158,7 +159,7 @@ class TransactionProgressTPQMigrationTest {
                 val sending = progressOf(proposal, submitState = null, viewTransactions = view)
                 assertNull(sending.medallion, proposal.toString())
                 assertFalse(sending.showAppBar, proposal.toString())
-                sending.onBack()
+                sending.back.onBack()
                 verify { view wasNot Called }
             }
         }

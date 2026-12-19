@@ -32,6 +32,7 @@ import co.electriccoin.zcash.ui.common.repository.FlexaRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
@@ -61,6 +62,7 @@ class ZcashApplication : CoroutineApplication() {
     private val automaticServerRepository: AutomaticServerRepository by inject()
     private val migrationNotifier: MigrationNotifier by inject()
     private val observeSeedMismatch: ObserveSeedMismatchUseCase by inject()
+    private val endSwapSession: EndSwapSessionUseCase by inject()
     private val observeKeepScreenOnSyncSession: ObserveKeepScreenOnSyncSessionUseCase by inject()
     private val giftAppHooks: GiftAppHooks by inject()
     private val observeOhttpUnavailablePrompt: ObserveOhttpUnavailablePromptUseCase by inject()
@@ -117,6 +119,7 @@ class ZcashApplication : CoroutineApplication() {
         automaticServerRepository.init()
         walletRepository.init()
         applicationScope.launch { observeSeedMismatch() }
+        applicationScope.launch { endSwapSession() }
         applicationScope.launch { observeKeepScreenOnSyncSession() }
         applicationScope.launch { giftAppHooks.sweepOrphanedWallets() }
         applicationScope.launch { observeOhttpUnavailablePrompt() }

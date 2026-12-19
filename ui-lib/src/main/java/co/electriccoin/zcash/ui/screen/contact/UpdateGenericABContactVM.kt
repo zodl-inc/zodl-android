@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseC
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.combine
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.error.ErrorState
@@ -48,6 +49,8 @@ class UpdateGenericABContactVM(
     private val validateSwapABContactAddress: ValidateSwapABContactAddressUseCase,
     private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val zcashBlockchain = blockchainProvider.getZcashBlockchain()
 
     private val originalContact = MutableStateFlow<EnhancedABContact?>(null)
@@ -238,7 +241,7 @@ class UpdateGenericABContactVM(
                 chain = blockchainPicker,
                 negativeButton = deleteButton,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -310,7 +313,7 @@ class UpdateGenericABContactVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
                             onClick = ::onDeleteCancelled
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

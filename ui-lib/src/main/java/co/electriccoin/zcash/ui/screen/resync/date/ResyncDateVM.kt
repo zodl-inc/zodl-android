@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
 import co.electriccoin.zcash.ui.common.usecase.ResyncErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.BirthdayPickerState
 import co.electriccoin.zcash.ui.screen.heightinfo.HeightInfoArgs
@@ -34,6 +35,8 @@ class ResyncDateVM(
     private val getResyncDataFromHeight: GetResyncDataFromHeightUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<YearMonth>()
     private val estimateLce = mutableLce<Unit>()
     private val selectionOverride = MutableStateFlow<YearMonth?>(null)
@@ -78,7 +81,7 @@ class ResyncDateVM(
                 icon = R.drawable.ic_help,
                 onClick = ::onInfoClick,
             ),
-        onBack = ::onBack,
+        back = predictiveBack,
         onYearMonthChange = ::onYearMonthChange,
         selection = selection
     )

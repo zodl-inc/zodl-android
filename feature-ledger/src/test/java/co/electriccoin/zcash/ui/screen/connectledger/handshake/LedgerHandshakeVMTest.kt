@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceResult
 import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
@@ -42,6 +43,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -341,7 +343,7 @@ class LedgerHandshakeVMTest {
         runTest(dispatcher) {
             val vm = failingWith(mockk<LedgerException.UserRejected>(relaxed = true))
 
-            assertNotNull(vm.state.value.errorSheet).onBack()
+            assertNotNull(vm.state.value.errorSheet).back.onBack()
             runCurrent()
 
             assertNull(vm.state.value.errorSheet)
@@ -458,7 +460,7 @@ class LedgerHandshakeVMTest {
             val vm = vm(pairLedgerDevice = pairLedgerDevice)
             collect(vm)
             runCurrent()
-            assertNotNull(vm.state.value.errorSheet).onBack()
+            assertNotNull(vm.state.value.errorSheet).back.onBack()
             runCurrent()
 
             vm.state.value.primaryButton
@@ -588,7 +590,7 @@ class LedgerHandshakeVMTest {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
             val vm = failingWith(mockk<LedgerException.UserRejected>(relaxed = true), navigationRouter)
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }
@@ -613,7 +615,7 @@ class LedgerHandshakeVMTest {
             runCurrent()
             assertFalse(isCancelled)
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
 
             assertTrue(isCancelled)
@@ -639,7 +641,7 @@ class LedgerHandshakeVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
             pending.complete(PairLedgerDeviceResult.NeedsAddressCheck)
             runCurrent()

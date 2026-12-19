@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestin
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -51,6 +52,8 @@ class MigrationSetupVM(
     private val getMigrationGateInfo: GetMigrationGateInfoUseCase,
     private val migrationUpgradeNotice: MigrationUpgradeNoticeStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val accountLce = mutableLce<Zatoshi>()
     private val selectedMode = MutableStateFlow(MigrationMode.AUTOMATIC)
 
@@ -114,7 +117,7 @@ class MigrationSetupVM(
         onModeChange = { selectedMode.value = it },
         onFindOutMore = ::onFindOutMore,
         onConfirm = ::onConfirm,
-        onBack = ::onBack,
+        back = predictiveBack,
         gate = currentGate,
     )
 

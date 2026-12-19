@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.design.component.BigIconButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -51,6 +52,12 @@ class ORSwapConfirmationVM(
     private val saveORSwap: SaveORSwapUseCase,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
+    /**
+     * Asks before it cancels the swap. It also serves the moment before [state] has a value, which never ends
+     * without a NEAR quote.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
+
     private val _dialogState = MutableStateFlow<ErrorState?>(null)
     val dialogState = _dialogState.asStateFlow()
 
@@ -61,7 +68,7 @@ class ORSwapConfirmationVM(
             .filter { it.provider == SwapProvider.NEAR }
             .map { quote ->
                 ORSwapConfirmationState(
-                    onBack = ::onBack,
+                    back = back,
                     info =
                         IconButtonState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_info,
@@ -142,7 +149,7 @@ class ORSwapConfirmationVM(
                             text = stringRes(R.string.swapAndPay_cancelSwap),
                             onClick = ::onCancelSwapClick
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

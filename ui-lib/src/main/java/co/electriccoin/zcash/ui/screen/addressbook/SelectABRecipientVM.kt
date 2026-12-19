@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveABContactPickedUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -37,6 +38,8 @@ class SelectABRecipientVM(
     private val navigationRouter: NavigationRouter,
     private val observeAccountIcon: ObserveAccountIconUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         combine(
             getAddressBookContacts.observe(zcashContactsOnly = true),
@@ -108,7 +111,7 @@ class SelectABRecipientVM(
         return AddressBookState(
             isLoading = contacts == null,
             items = accountItems + addressBookItems,
-            onBack = ::onBack,
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -141,7 +144,7 @@ class SelectABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,

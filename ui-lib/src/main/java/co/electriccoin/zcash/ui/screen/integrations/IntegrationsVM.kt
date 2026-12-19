@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.common.usecase.Status.ENABLED
 import co.electriccoin.zcash.ui.common.usecase.Status.UNAVAILABLE
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.flexa.Flexa
@@ -45,6 +46,8 @@ class IntegrationsVM(
     private val viewOnlyContent: ViewOnlyContent,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isRestoring = getWalletRestoringState.observe().map { it == WalletRestoringState.RESTORING }
 
     val state =
@@ -98,7 +101,7 @@ class IntegrationsVM(
                     null
                 }
             },
-        onBack = ::onBack,
+        back = predictiveBack,
         items =
             listOfNotNull(
                 ListItemState(

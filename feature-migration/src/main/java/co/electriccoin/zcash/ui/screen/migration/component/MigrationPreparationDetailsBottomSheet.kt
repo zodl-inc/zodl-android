@@ -65,9 +65,9 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 fun MigrationPreparationDetailsBottomSheet(details: MigrationPreparationDetails?) {
     if (details == null) return
     ZashiScreenModalBottomSheet(
-        onDismissRequest = details.onDismiss,
+        state = details,
         dragHandle = null,
-    ) { contentPadding ->
+    ) { _, contentPadding ->
         val hazeState = rememberZashiFrostState()
         var headerHeight by remember { mutableStateOf(0.dp) }
         Box {
@@ -138,7 +138,7 @@ fun MigrationPreparationDetailsBottomSheet(details: MigrationPreparationDetails?
                     state =
                         ButtonState(
                             text = stringRes(DesignR.string.migration_common_gotIt),
-                            onClick = details.onDismiss
+                            onClick = details.back.onBack
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )

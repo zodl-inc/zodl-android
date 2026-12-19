@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.screen.migration.keystonesign
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.migration.component.MigrationFailureBottomSheet
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionView
 import kotlinx.serialization.Serializable
@@ -21,7 +21,7 @@ fun MigrationKeystoneSignScreen(args: MigrationKeystoneSignArgs) {
     val vm = koinViewModel<MigrationKeystoneSignVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
     val failureSheet by vm.failureSheet.collectAsStateWithLifecycle()
-    BackHandler(state != null) { state?.onBack?.invoke() }
+    ScreenBack(state?.back)
     state?.let { SignKeystoneTransactionView(it) }
     MigrationFailureBottomSheet(failureSheet)
 }

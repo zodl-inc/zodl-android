@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.scan
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,6 +8,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.util.SettingsUtil
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -23,10 +23,10 @@ fun ScanGenericAddressScreen(args: ScanGenericAddressArgs) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    BackHandler { vm.onBack() }
+    ScreenBack(vm.back)
     ScanView(
         snackbarHostState = snackbarHostState,
-        onBack = { vm.onBack() },
+        onBack = vm.back.onBack,
         onScan = { vm.onScanned(it) },
         onImageScan = { vm.onImageScanned(it) },
         onOpenSettings = {

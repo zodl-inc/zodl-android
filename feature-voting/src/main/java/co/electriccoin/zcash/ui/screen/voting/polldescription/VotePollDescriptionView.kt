@@ -144,7 +144,7 @@ fun VotePollDescriptionView(
                                 Modifier
                                     .align(Alignment.CenterStart)
                                     .size(44.dp)
-                                    .clickable { sheetState.onBack() }
+                                    .clickable { sheetState.back.onBack() }
                         ) {
                             Icon(
                                 painter =

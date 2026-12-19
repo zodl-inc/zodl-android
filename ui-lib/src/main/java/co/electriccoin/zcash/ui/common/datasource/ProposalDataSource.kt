@@ -37,6 +37,8 @@ import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.zecdev.zip321.ZIP321
@@ -520,6 +522,7 @@ class ProposalDataSourceImpl(
         }
     }
 
+    /** A cancelled caller gets its cancellation, not a proposal that could not be created. */
     @Suppress("TooGenericExceptionCaught")
     private suspend inline fun <T : Any> getOrThrow(block: (Synchronizer) -> T): T =
         try {
@@ -530,6 +533,7 @@ class ProposalDataSourceImpl(
         } catch (e: TransactionProposalNotCreatedException) {
             throw e
         } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
             throw TransactionProposalNotCreatedException(e)
         }
 }

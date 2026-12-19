@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.SimpleListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -34,7 +35,7 @@ internal data class SwapState(
     val errorFooter: SwapErrorFooterState?,
     val maxFeedback: MaxFeedback? = null,
     val primaryButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     /** Null when the selected account cannot swap from ZEC or has not loaded yet; the divider then runs unbroken. */
     val changeModeButton: IconButtonState?,
 ) {
@@ -120,7 +121,7 @@ internal data class SwapState(
                             stringRes("Get a quote")
                         ),
                     infoFooter = null,
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     changeModeButton = null
                 )
     }
@@ -137,5 +138,5 @@ internal data class SwapCancelState(
     val subtitle: StringResource,
     val negativeButton: ButtonState,
     val positiveButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState

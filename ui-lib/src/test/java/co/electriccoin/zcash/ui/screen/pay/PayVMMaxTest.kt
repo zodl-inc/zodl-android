@@ -1143,6 +1143,7 @@ class PayVMMaxTest {
             failMax(harness, MaxSendAmountFailure.TOO_MANY_NOTES)
 
             harness.vm.maxSheetState.value!!
+                .back
                 .onBack()
 
             assertNull(harness.vm.maxSheetState.value)

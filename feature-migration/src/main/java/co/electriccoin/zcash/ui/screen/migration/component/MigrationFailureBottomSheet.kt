@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -15,21 +18,27 @@ import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureS
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiButtonDefaults
-import co.electriccoin.zcash.ui.design.component.ZashiModalBottomSheet
+import co.electriccoin.zcash.ui.design.component.ZashiInScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.R as DesignR
 
-// Shared across migration screens (Progress, Sending, NoteSplit) so Retry/Dismiss failure
-// handling stays visually and behaviorally consistent everywhere a broadcast can fail.
+/**
+ * Shared across migration screens (Progress, Sending, NoteSplit) so Retry/Dismiss failure
+ * handling stays visually and behaviorally consistent everywhere a broadcast can fail.
+ *
+ * While the sheet animates away after [state] turned null, its buttons and back do nothing, so a second tap on
+ * Retry never starts the retry twice and back never leaves the screen that is retrying.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
-    if (state == null) return
-    ZashiModalBottomSheet(onDismissRequest = state.onDismiss) {
-        Column(modifier = Modifier.padding(24.dp)) {
+    val isShown by rememberUpdatedState(state != null)
+    val guarded = remember(state) { state?.copy(onDismiss = { if (isShown) state.onDismiss() }) }
+    ZashiInScreenModalBottomSheet(guarded) { shown ->
+        Column(modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
             Text(
                 text = stringRes(DesignR.string.migrationFailureSheet_title).getValue(),
                 style = ZashiTypography.header6,
@@ -38,15 +47,19 @@ fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = state.message.getValue(),
+                text = shown.message.getValue(),
                 style = ZashiTypography.textSm,
                 color = ZashiColors.Text.textTertiary,
             )
             Spacer(Modifier.height(28.dp))
-            val onRetry = state.onRetry
+            val onRetry = shown.onRetry
             if (onRetry != null) {
                 ZashiButton(
-                    state = ButtonState(text = stringRes(DesignR.string.migration_common_retry), onClick = onRetry),
+                    state =
+                        ButtonState(
+                            text = stringRes(DesignR.string.migration_common_retry),
+                            onClick = { if (state != null) onRetry() }
+                        ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -55,7 +68,7 @@ fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
                 state =
                     ButtonState(
                         text = stringRes(DesignR.string.migration_common_dismiss),
-                        onClick = state.onDismiss
+                        onClick = shown.onDismiss
                     ),
                 modifier = Modifier.fillMaxWidth(),
                 defaultPrimaryColors = ZashiButtonDefaults.secondaryColors(),

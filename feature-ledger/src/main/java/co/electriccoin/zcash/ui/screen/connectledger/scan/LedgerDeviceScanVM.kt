@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.usecase.ConnectLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveLedgerDevicesUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceItemState
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceRowRole
@@ -73,6 +74,12 @@ class LedgerDeviceScanVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    /** Back while the phone connects to the device: it must drop the connection at once, which only [onBack] does. */
+    private val connectingBack = BackNavigation.BackHandler(::onBack)
+
+    /** Back while nothing connects. A plain pop is enough, as a running scan ends in [onCleared] on every way out. */
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val internalState = MutableStateFlow(initialState(ledgerRepairTargetRepository))
 
     private var scanJob: Job? = null
@@ -131,7 +138,7 @@ class LedgerDeviceScanVM(
             errorSheet = internal.issue?.takeIf { internal.isSheetShown }?.let(sheets::sheet),
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = if (isConnecting) connectingBack else predictiveBack,
         )
     }
 

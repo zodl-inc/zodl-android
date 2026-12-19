@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.GiftCardSecretFixture
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -57,7 +58,12 @@ class SwapVMMapperGiftCardLinkTest {
     fun giftCardLinkShowsErrorAndDisablesQuote() {
         SwapDirection.entries.forEach { direction ->
             GiftCardSecretFixture.all.forEach { (name, link) ->
-                val state = mapper.createState(internalState(addressText = link, direction = direction), callbacks)
+                val state =
+                    mapper.createState(
+                        internalState(addressText = link, direction = direction),
+                        callbacks,
+                        BackNavigation.PredictiveBack {}
+                    )
 
                 assertEquals(FakeGiftResources.swapLinkError(), state.address.error, name)
                 assertFalse(state.primaryButton?.isEnabled ?: true, name)
@@ -70,7 +76,11 @@ class SwapVMMapperGiftCardLinkTest {
         SwapDirection.entries.forEach { direction ->
             GiftCardSecretFixture.ordinaryAddresses.forEach { address ->
                 val state =
-                    mapper.createState(internalState(addressText = address, direction = direction), callbacks)
+                    mapper.createState(
+                        internalState(addressText = address, direction = direction),
+                        callbacks,
+                        BackNavigation.PredictiveBack {}
+                    )
 
                 assertNull(state.address.error, address)
                 assertTrue(state.primaryButton?.isEnabled == true, address)
@@ -93,7 +103,12 @@ class SwapVMMapperGiftCardLinkTest {
                     blockchain = SwapAssetTestFixture.blockchain("btc")
                 )
 
-            val state = mapper.createState(internalState(addressText = "", selectedContact = contact), callbacks)
+            val state =
+                mapper.createState(
+                    internalState(addressText = "", selectedContact = contact),
+                    callbacks,
+                    BackNavigation.PredictiveBack {}
+                )
 
             assertFalse(state.primaryButton?.isEnabled ?: true, name)
         }
@@ -119,7 +134,6 @@ class SwapVMMapperGiftCardLinkTest {
 
     private val callbacks =
         SwapStateCallbacks(
-            onBack = {},
             onSwapInfoClick = {},
             onSwapAssetPickerClick = {},
             onSwapCurrencyTypeClick = {},

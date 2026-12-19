@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.QrState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
@@ -15,7 +16,11 @@ import co.electriccoin.zcash.ui.design.util.stringResByAddress
 import co.electriccoin.zcash.ui.design.R as DesignR
 
 sealed class QrCodeState {
-    data object Loading : QrCodeState()
+    abstract val back: BackNavigation
+
+    data object Loading : QrCodeState() {
+        override val back: BackNavigation = BackNavigation.BackHandler {}
+    }
 
     data class Prepared(
         val title: StringResource,
@@ -34,7 +39,7 @@ sealed class QrCodeState {
         val shareButton: ButtonState,
         val copyButton: ButtonState,
         val onAddressCopy: (String) -> Unit,
-        val onBack: () -> Unit,
+        override val back: BackNavigation,
     ) : QrCodeState() {
         fun toQrState(
             contentDescription: StringResource? = null,
@@ -53,7 +58,7 @@ sealed class QrCodeState {
                 onShare: () -> Unit,
                 onCopy: () -> Unit,
                 onAddressCopy: (String) -> Unit,
-                onBack: () -> Unit,
+                back: BackNavigation,
             ): Prepared {
                 val isTPQ = walletAddress is WalletAddress.TPQ
                 return Prepared(
@@ -89,7 +94,7 @@ sealed class QrCodeState {
                             onClick = onCopy
                         ),
                     onAddressCopy = onAddressCopy,
-                    onBack = onBack,
+                    back = back,
                 )
             }
         }

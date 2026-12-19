@@ -76,9 +76,18 @@ class ViewOnlySpendGuardTest {
             coEvery { requestNextShieldedAddress() } returns "u"
         }
 
-    private val zashiProposalRepository = mockk<ZashiProposalRepository>(relaxed = true)
-    private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
-    private val ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true)
+    private val zashiProposalRepository =
+        mockk<ZashiProposalRepository>(relaxed = true) {
+            every { transactionProposal } returns MutableStateFlow(null)
+        }
+    private val keystoneProposalRepository =
+        mockk<KeystoneProposalRepository>(relaxed = true) {
+            every { transactionProposal } returns MutableStateFlow(null)
+        }
+    private val ledgerProposalPipeline =
+        mockk<LedgerProposalPipeline>(relaxed = true) {
+            every { transactionProposal } returns MutableStateFlow(null)
+        }
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val navigateToError = mockk<NavigateToErrorUseCase>(relaxed = true)
     private val biometricRepository = mockk<BiometricRepository>(relaxed = true)

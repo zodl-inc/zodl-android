@@ -1,10 +1,13 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
 import co.electriccoin.zcash.ui.common.repository.GiftCardRepository
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftArgs
 import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
+import kotlin.reflect.KClass
 
 /**
  * Routes gift card links scanned, picked from an image or pasted inside the app into the redeem flow. The link itself
@@ -24,10 +27,11 @@ class NavigateToRedeemGiftCardUseCase(
     fun isGiftCardLinkStart(value: String): Boolean = giftCardRepository.isGiftCardLinkStart(value)
 
     /**
-     * Replaces the current screen (an address scanner that was handed a gift card link) with the redeem screen for
-     * [link].
+     * Replaces the address [scanner] that was handed a gift card link with the redeem screen for [link]. While the
+     * scanner is not on top it calls [onDropped] instead, and the link is not stashed either.
      */
-    fun replaceWithRedeem(link: String) = navigationRouter.replace(redeemArgs(link))
+    fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) =
+        navigationRouter.ifOnTop(scanner, onDropped) { NavigationCommand.Replace(listOf(redeemArgs(link))) }
 
     /**
      * Replaces the gift card flow's own screens, the gift card scanner and the paste link screen above it, with the

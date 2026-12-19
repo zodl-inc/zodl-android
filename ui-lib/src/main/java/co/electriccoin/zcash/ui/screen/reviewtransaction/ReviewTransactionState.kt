@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.design.component.ChipButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.SwapQuoteHeaderState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -22,7 +23,7 @@ data class ReviewTransactionState(
     val title: StringResource,
     val items: List<ReviewTransactionItemState>,
     val primaryButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     // Non-null while the Orchard-spend warning sheet is shown on entry (spec §8 bottom sheet):
     // the send would spend Orchard notes before migration, leaking the amount at the turnstile.
     val orchardWarningSheet: ZashiConfirmationState? = null,
@@ -42,7 +43,7 @@ data class ReviewTransactionState(
                 onHelp = {},
                 onAcknowledge = {},
                 onConfirm = {},
-                onBack = {},
+                back = BackNavigation.BackHandler {},
             )
 
         /**
@@ -60,7 +61,7 @@ data class ReviewTransactionState(
             onHelp: () -> Unit,
             onAcknowledge: () -> Unit,
             onConfirm: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = ReviewTransactionState(
             title = stringRes(DesignR.string.pqMigration_review_title),
             header =
@@ -117,7 +118,7 @@ data class ReviewTransactionState(
                     isEnabled = isAcknowledged,
                     onClick = onConfirm
                 ),
-            onBack = onBack,
+            back = back,
         )
     }
 }

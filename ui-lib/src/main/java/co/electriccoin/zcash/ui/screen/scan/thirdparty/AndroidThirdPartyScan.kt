@@ -1,9 +1,9 @@
 package co.electriccoin.zcash.ui.screen.scan.thirdparty
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 
@@ -11,7 +11,7 @@ import org.koin.androidx.compose.koinViewModel
 fun AndroidThirdPartyScan() {
     val vm = koinViewModel<ThirdPartyScanViewModel>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
     ThirdPartyScanView(state)
 }
 

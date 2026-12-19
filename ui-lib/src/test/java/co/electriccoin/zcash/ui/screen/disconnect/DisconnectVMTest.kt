@@ -4,6 +4,7 @@ import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
@@ -18,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetWalletAccountsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -42,6 +44,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import co.electriccoin.zcash.ui.design.R as UIR
 
 /**
@@ -165,10 +168,24 @@ class DisconnectVMTest {
     fun openingOnTheSoftwareWalletGoesBack() =
         runTest {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+            val commands = navigationRouter.recordCustomCommands { DisconnectArgs::class }
             vm(MutableStateFlow(zodl(isSelected = true)), navigationRouter = navigationRouter)
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
+        }
+
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aSoftwareWalletFoundAfterTheScreenLeftPopsNothingElse() =
+        runTest {
+            val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+            val commands = navigationRouter.recordCustomCommands { AccountListArgs::class }
+            vm(MutableStateFlow(zodl(isSelected = true)), navigationRouter = navigationRouter)
+            runCurrent()
+
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { navigationRouter.back() }
         }
 
     @Test
@@ -268,6 +285,7 @@ class DisconnectVMTest {
             listOf(DisconnectArgs(accountKeyId = defaultUuid.toStorageKeyId()), DisconnectArgs("missing"))
                 .forEach { args ->
                     val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+                    val commands = navigationRouter.recordCustomCommands { DisconnectArgs::class }
                     vm(
                         selected = MutableStateFlow(keystone(isSelected = true)),
                         navigationRouter = navigationRouter,
@@ -276,7 +294,7 @@ class DisconnectVMTest {
                     )
                     runCurrent()
 
-                    verify(exactly = 1) { navigationRouter.back() }
+                    assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
                 }
         }
 

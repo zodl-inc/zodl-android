@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -50,6 +51,8 @@ class ReceiveVM(
     private val tpqMigrationEntry: TPQMigrationEntry,
     getTPQAddress: GetTPQAddressUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val expandedIndex = MutableStateFlow(0)
 
     internal val state =
@@ -98,7 +101,7 @@ class ReceiveVM(
                         },
                     ),
                 isLoading = false,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -107,7 +110,7 @@ class ReceiveVM(
                 ReceiveState(
                     items = null,
                     isLoading = true,
-                    onBack = ::onBack
+                    back = predictiveBack
                 )
         )
 

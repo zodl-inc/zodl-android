@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -109,7 +110,7 @@ private fun Preview() =
                         ButtonState(
                             text = stringRes("Negative")
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

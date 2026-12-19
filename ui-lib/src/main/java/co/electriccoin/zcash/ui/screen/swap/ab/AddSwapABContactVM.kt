@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateSwapABContactAddressUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.contact.ABContactState
 import co.electriccoin.zcash.ui.screen.contact.RefusedGiftCardLinkAddress
@@ -40,6 +41,8 @@ class AddSwapABContactVM(
     private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase,
     private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
     private val contactName = MutableStateFlow("")
     private val selectedBlockchain = MutableStateFlow<SwapBlockchain?>(null)
@@ -171,7 +174,7 @@ class AddSwapABContactVM(
                 chain = picker,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

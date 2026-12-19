@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.reflect.KClass
 
 /**
  * Records the links ui-lib hands to the redeem flow. Links are recognised by [GiftCardLinkPrefixes], as the
@@ -13,11 +14,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class FakeGiftNavigator : GiftNavigator {
     val redeemedLinks = mutableListOf<String>()
 
+    /** The scanner each of [redeemedLinks] was to replace. */
+    val replacedScanners = mutableListOf<KClass<*>>()
+
+    /** Makes the navigation behave as under a prompt: no link is taken and the scanner is told so. */
+    var isNavigationDropped = false
+
     override fun openScanner() = Unit
 
     override fun isGiftCardLink(text: String): Boolean = GiftCardLinkPrefixes.matches(text)
 
-    override fun replaceWithRedeem(link: String) {
+    override fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) {
+        if (isNavigationDropped) {
+            onDropped()
+            return
+        }
+        replacedScanners += scanner
         redeemedLinks += link
     }
 }

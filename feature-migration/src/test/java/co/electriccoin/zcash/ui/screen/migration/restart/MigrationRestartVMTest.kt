@@ -8,18 +8,21 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.RestartMigrationUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
@@ -84,6 +87,48 @@ class MigrationRestartVMTest {
             advanceUntilIdle()
             coVerify { restart.invoke() }
             verify { router.back() }
+        }
+
+    @Test
+    fun backIsBlockedWhileTheRestartRuns() =
+        runTest {
+            val restartGate = CompletableDeferred<Unit>()
+            val restart = mockk<RestartMigrationUseCase> { coEvery { this@mockk() } coAnswers { restartGate.await() } }
+            val router = mockk<NavigationRouter>(relaxed = true)
+            val vm =
+                MigrationRestartVM(
+                    restartMigration = restart,
+                    getMigrationSnapshot = fakeSnapshot(completed = 1, total = 2),
+                    getOrchardBalance = fakeBalance(Zatoshi(1_000)),
+                    navigationRouter = router,
+                    errorStateMapper = fakeErrorMapper(),
+                )
+            val loaded = vm.state.first { it.content != null && !it.isLoading }
+            assertIs<BackNavigation.PredictiveBack>(loaded.content?.back)
+
+            loaded.content
+                ?.nextButton
+                ?.onClick
+                ?.invoke()
+            val dialog =
+                requireNotNull(
+                    vm.state
+                        .first { it.content?.confirmationDialog != null }
+                        .content
+                        ?.confirmationDialog
+                )
+            dialog.primaryAction.onClick()
+            val restarting = vm.state.first { it.content?.back is BackNavigation.BackHandler }
+            restarting.content
+                ?.back
+                ?.onBack
+                ?.invoke()
+            runCurrent()
+            verify(exactly = 0) { router.back() }
+
+            restartGate.complete(Unit)
+            advanceUntilIdle()
+            verify(exactly = 1) { router.back() }
         }
 
     private fun fakeSnapshot(

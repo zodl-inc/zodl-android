@@ -39,6 +39,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.lockexplainer.MigrationLockExplainerArgs
@@ -71,6 +72,8 @@ class MigrationCompleteVM(
     private val migrationScheduler: MigrationScheduler,
     private val migrationNotifier: MigrationNotifier,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private data class Summary(
         val totalTransferred: Long,
         val totalCount: Int,
@@ -202,6 +205,7 @@ class MigrationCompleteVM(
             onMigrateAnyway = { migrateAnywayLce.guardLoading(::onMigrateAnyway) },
             onLockBalance = { lockLce.guardLoading(::onLockBalance) },
             onHelp = ::onHelp,
+            back = predictiveBack,
             failureSheet =
                 failure?.let {
                     MigrationTransferFailureState(
@@ -230,6 +234,8 @@ class MigrationCompleteVM(
             is SubmitResult.Partial -> stringRes(DesignR.string.migrationComplete_migrateAnywayFailurePartial)
             is SubmitResult.Success -> error("migrateAnywaySubmitFailureMessage called with a Success result")
         }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onDone() {
         viewModelScope.launch {

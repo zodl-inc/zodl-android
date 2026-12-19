@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
@@ -33,6 +34,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -426,15 +428,42 @@ class SwapVMTest {
     // region cancel / back flow
 
     @Test
-    fun backCancelsSwapWhenNoQuotePending() =
+    fun baseStepBackIsPredictivePopWhoseArrowCancelsSwap() =
         runTest {
             val harness = swapVmHarness()
             harness.collectState(this)
 
-            harness.onBack()
+            assertIs<BackNavigation.PredictiveBack>(harness.back).onBack()
 
             assertNull(harness.vm.cancelState.value)
-            coVerify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
+        }
+
+    @Test
+    fun backIsBackHandlerWhileRequestingQuote() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            harness.makeQuoteHang()
+
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+        }
+
+    @Test
+    fun backStaysBackHandlerWhileCancelSheetIsVisible() =
+        runTest {
+            val harness = swapVmHarness()
+            harness.collectState(this)
+            val gate = harness.makeQuoteHang()
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+            harness.onBack()
+            gate.complete(Unit)
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+            assertNotNull(harness.vm.cancelState.value)
         }
 
     @Test
@@ -595,7 +624,8 @@ class SwapVMTest {
             assertEquals("scanned-address", harness.capturedState.addressText)
             assertEquals(0, BigDecimal("2.5").compareTo(harness.capturedState.amountTextState.amount))
             assertNull(harness.capturedState.selectedContact)
-            verify { harness.navigationRouter.back() }
+            verify(exactly = 1) { harness.navigateToScanAddress.closeScanner() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test

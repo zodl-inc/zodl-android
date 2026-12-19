@@ -9,6 +9,7 @@ import cash.z.ecc.android.sdk.TransferResult
 import co.electriccoin.zcash.migration.migrationLog
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.LceState
+import co.electriccoin.zcash.ui.common.model.guardLoading
 import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState
 import co.electriccoin.zcash.ui.common.model.migration.migrationFailureMessage
 import co.electriccoin.zcash.ui.common.model.mutableLce
@@ -20,6 +21,8 @@ import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDeci
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
@@ -48,8 +51,13 @@ class MigrationSendingVM(
     private val pendingMigrationTorFailureStorageProvider: PendingMigrationTorFailureStorageProvider,
     private val migrationDriveOnce: MigrationDriveOnce,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val sendLce = mutableLce<Unit>()
     private val failure = MutableStateFlow<SendFailure?>(null)
+
+    /** Back before [state] has content, while the send started by this ViewModel is already running: blocked by it. */
+    val loadingBack: BackNavigation = BackNavigation.BackHandler { sendLce.guardLoading(::onBack) }
 
     private sealed interface SendFailure {
         data class Engine(
@@ -84,7 +92,7 @@ class MigrationSendingVM(
     }
 
     val state: StateFlow<LceState<MigrationSendingState>> =
-        combine(sendLce.state, failure) { _, f ->
+        combine(sendLce.state, failure) { lce, f ->
             MigrationSendingState(
                 failureSheet =
                     f?.let {
@@ -100,23 +108,14 @@ class MigrationSendingVM(
                             },
                         )
                     },
-                // The escape hatch stays disabled while a send is actively in flight (no failure
-                // shown yet) — matches TransactionProgressVM.createSendingState()'s
-                // onBack = { /* do nothing */ } while sending, wired to a real back action only once
-                // there's a failure sheet the user might need to escape from.
-                onBack =
-                    if (f == null) {
-                        {}
-                    } else {
-                        ::onBack
-                    },
+                back = blockableBack.blockedWhile(lce.loading),
             )
         }.withLce(sendLce, errorStateMapper::mapToState)
             .stateIn(this)
 
     private fun send() = sendLce.execute { sendOnce(useTor = isMigrationTorEnabledStorageProvider.get()) }
 
-    fun onBack() = navigationRouter.back()
+    private fun onBack() = navigationRouter.back()
 
     private suspend fun sendOnce(useTor: Boolean) {
         val sdk = getOrchardMigrationSdk()

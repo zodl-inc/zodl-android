@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.SendMaxChipState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -17,7 +18,7 @@ import co.electriccoin.zcash.ui.R as UiR
 
 /**
  * Edit Amount drawer: how much to move from each shielded pool. Pools without funds are not shown at all, and the
- * pool chips only appear when at least two pools hold funds. [closeButton] calls [onBack].
+ * pool chips only appear when at least two pools hold funds. [closeButton] calls the onBack of [back].
  */
 data class TPQMigrationEditAmountState(
     val closeButton: IconButtonState,
@@ -47,7 +48,7 @@ data class TPQMigrationEditAmountState(
     /** What moving this pool does to its privacy, in red above the buttons; Orchard adds a Move to Ironwood button. */
     val warning: WarningState?,
     val doneButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     data class ChipPoolState(
         val chip: ChipButtonState,
@@ -109,9 +110,9 @@ data class TPQMigrationEditAmountState(
             warning: WarningState?,
             isDoneEnabled: Boolean,
             onDoneClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = TPQMigrationEditAmountState(
-            closeButton = IconButtonState(TPQR.drawable.ic_pq_close, onClick = onBack),
+            closeButton = IconButtonState(TPQR.drawable.ic_pq_close, onClick = back.onBack),
             title = stringRes(R.string.pqMigration_editAmount_title),
             subtitle =
                 stringRes(
@@ -135,7 +136,7 @@ data class TPQMigrationEditAmountState(
                     isEnabled = isDoneEnabled,
                     onClick = onDoneClick
                 ),
-            onBack = onBack
+            back = back
         )
 
         private fun preview(
@@ -190,7 +191,7 @@ data class TPQMigrationEditAmountState(
                     ),
                 isDoneEnabled = !isError && !isBelowMinimum && !isTooLarge,
                 onDoneClick = {},
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
     }
 }

@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -17,15 +18,15 @@ data class TPQMigrationAnnouncementState(
     val points: List<TPQMigrationInfoPointState>,
     val notNowButton: ButtonState,
     val moveFundsButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
-        val preview = create(onNotNow = {}, onMoveFunds = {}, onBack = {})
+        val preview = create(onNotNow = {}, onMoveFunds = {}, back = BackNavigation.PredictiveBack {})
 
         fun create(
             onNotNow: () -> Unit,
             onMoveFunds: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = TPQMigrationAnnouncementState(
             title = stringRes(R.string.pqMigration_announcement_title),
             body = stringRes(R.string.pqMigration_announcement_body),
@@ -64,7 +65,7 @@ data class TPQMigrationAnnouncementState(
                     style = ButtonStyle.PRIMARY,
                     onClick = onMoveFunds
                 ),
-            onBack = onBack
+            back = back
         )
     }
 }

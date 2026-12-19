@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseC
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,8 @@ class AddGenericABContactVM(
     private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase,
     private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val zcashBlockchain = blockchainProvider.getZcashBlockchain()
 
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
@@ -204,7 +207,7 @@ class AddGenericABContactVM(
                 chain = picker,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

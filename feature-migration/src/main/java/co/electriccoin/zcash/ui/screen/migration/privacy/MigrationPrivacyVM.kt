@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
@@ -24,6 +25,8 @@ class MigrationPrivacyVM(
     private val navigationRouter: NavigationRouter,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     // Always shown with Tor defaulted ON, independent of the global setting's actual current
     // value — the sheet is only ever reached when the global setting is off, but the migration's
     // own choice still starts from the privacy-preferred default rather than mirroring that off
@@ -47,7 +50,7 @@ class MigrationPrivacyVM(
                             onClick = { onTorToggle(!tor) },
                         ),
                     onConfirm = ::onConfirm,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }.stateIn(
                 scope = viewModelScope,

@@ -2,13 +2,16 @@ package co.electriccoin.zcash.ui.screen.scan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.gift.GiftNavigator
 import co.electriccoin.zcash.ui.common.model.CrossPayParseResult
 import co.electriccoin.zcash.ui.common.model.CrossPayRequestParser
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -20,12 +23,21 @@ internal class ScanGenericAddressVM(
     private val parseZip321: Zip321ParseUriValidationUseCase,
     private val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
     private val giftNavigator: GiftNavigator,
+    private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     val state = MutableStateFlow(ScanValidationState.NONE)
+
+    val back: BackNavigation = BackNavigation.PredictiveBack { navigationRouter.back() }
 
     private val mutex = Mutex()
 
     private var hasBeenScannedSuccessfully = false
+
+    init {
+        viewModelScope.launch {
+            navigationRouter.observeRoutesLeftBackStack().collect { navigateToScanAddress.retryDroppedNavigation() }
+        }
+    }
 
     /**
      * A gift card link opens the redeem flow and resolves the pending scan as cancelled: a link carries a spending
@@ -59,8 +71,18 @@ internal class ScanGenericAddressVM(
     private suspend fun onGiftCardScanned(link: String) {
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
-        navigateToScanAddress.onScanRedirected(args)
-        giftNavigator.replaceWithRedeem(link.trim())
+        navigateToScanAddress.onScanCancelled(args)
+        replaceWithRedeem(link.trim())
+    }
+
+    /** The scan is already resolved as cancelled, so a navigation dropped under a prompt is repeated once it closes. */
+    private fun replaceWithRedeem(link: String) {
+        giftNavigator.replaceWithRedeem(ScanGenericAddressArgs::class, link) {
+            viewModelScope.launch {
+                navigationRouter.observeRoutesLeftBackStack().first()
+                replaceWithRedeem(link)
+            }
+        }
     }
 
     private suspend fun onAddressScanned(result: String) {
@@ -152,5 +174,8 @@ internal class ScanGenericAddressVM(
             }
         }
 
-    fun onBack() = viewModelScope.launch { navigateToScanAddress.onScanCancelled(args) }
+    override fun onCleared() {
+        navigateToScanAddress.onScanCancelled(args)
+        super.onCleared()
+    }
 }

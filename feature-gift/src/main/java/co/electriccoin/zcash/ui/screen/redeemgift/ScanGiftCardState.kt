@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.redeemgift
 
 import androidx.compose.runtime.Immutable
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.scan.ScanValidationState
 
@@ -14,5 +15,5 @@ data class ScanGiftCardState(
     val validation: ScanValidationState,
     val invalidQrText: StringResource,
     val infoText: StringResource?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

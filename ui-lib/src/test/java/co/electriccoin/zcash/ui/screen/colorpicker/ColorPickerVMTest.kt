@@ -243,7 +243,8 @@ class ColorPickerVMTest {
 
             vm.state.value.doneButton
                 .onClick()
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             assertEquals(listOf(green), emitted.values)
             assertTrue(emitted.job.isCompleted)
@@ -258,7 +259,8 @@ class ColorPickerVMTest {
             val green = ColorPickerPalette.grid.last()
             assertIs<ColorPickerContentState.Grid>(vm.state.value.content).onSelect(green)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
             vm.state.value.doneButton
                 .onClick()
 
@@ -337,7 +339,8 @@ class ColorPickerVMTest {
         assertEquals(1, pops)
 
         top = otherScreen()
-        vm.state.value.onBack()
+        vm.state.value.back
+            .onBack()
         clear(vm)
 
         assertEquals(1, pops)

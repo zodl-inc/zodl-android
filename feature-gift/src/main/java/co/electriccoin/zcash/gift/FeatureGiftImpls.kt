@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.gift
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
@@ -22,7 +21,9 @@ import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
 import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardScreen
 import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs
 import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkScreen
+import co.electriccoin.zcash.ui.screenComposable
 import kotlinx.coroutines.flow.Flow
+import kotlin.reflect.KClass
 
 class GiftNavigatorImpl(
     private val navigationRouter: NavigationRouter,
@@ -32,7 +33,8 @@ class GiftNavigatorImpl(
 
     override fun isGiftCardLink(text: String): Boolean = navigateToRedeemGiftCard.isGiftCardLink(text)
 
-    override fun replaceWithRedeem(link: String) = navigateToRedeemGiftCard.replaceWithRedeem(link)
+    override fun replaceWithRedeem(scanner: KClass<*>, link: String, onDropped: () -> Unit) =
+        navigateToRedeemGiftCard.replaceWithRedeem(scanner, link, onDropped)
 }
 
 class GiftAppHooksImpl(
@@ -67,9 +69,9 @@ class GiftResourcesImpl : GiftResources {
 class GiftNavContributorImpl : GiftNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
-            composable<ScanGiftCardArgs> { ScanGiftCardScreen(it.toRoute()) }
-            composable<PasteGiftCardLinkArgs> { PasteGiftCardLinkScreen() }
-            composable<RedeemGiftArgs> { RedeemGiftScreen(it.toRoute()) }
+            screenComposable<ScanGiftCardArgs> { ScanGiftCardScreen(it.toRoute()) }
+            screenComposable<PasteGiftCardLinkArgs> { PasteGiftCardLinkScreen() }
+            screenComposable<RedeemGiftArgs> { RedeemGiftScreen(it.toRoute()) }
         }
     }
 }

@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import io.mockk.every
@@ -94,7 +95,8 @@ class ExactOutputVMMapperMaxTest {
                     SwapAssetTestFixture.assetsData(zecAsset = zecPrice?.let { zecAssetWith(it) }),
                 isEphemeralAddressLocked = false,
             ).edit(),
-            callbacks
+            callbacks,
+            BackNavigation.PredictiveBack {}
         )
 
     private fun zecAssetWith(price: BigDecimal) =
@@ -226,7 +228,6 @@ class ExactOutputVMMapperMaxTest {
     private val callbacks
         get() =
             ExactOutputStateCallbacks(
-                onBack = {},
                 onSwapInfoClick = {},
                 onSwapAssetPickerClick = {},
                 onSlippageClick = {},

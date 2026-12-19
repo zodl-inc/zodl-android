@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,12 @@ class VoteChainConfigVM(
     private val navigationRouter: NavigationRouter,
     private val copyToClipboard: CopyToClipboardUseCase,
 ) : ViewModel() {
+    private val cancelEditorBack = BackNavigation.PredictiveBack(::onCancelEditor)
+
+    private val dismissErrorBack = BackNavigation.PredictiveBack(::dismissError)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val editorDraft = MutableStateFlow<EditorDraft?>(null)
     private val errorSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val isValidating = MutableStateFlow(false)
@@ -60,7 +67,7 @@ class VoteChainConfigVM(
                         isEnabled = !isValidating,
                         onClick = ::onBack
                     ),
-                onBack = ::onBack,
+                back = predictiveBack,
                 onAddCustom = ::onAddCustom
             )
         }.stateIn(this)
@@ -328,7 +335,7 @@ class VoteChainConfigVM(
                 secondaryText = null,
                 primaryStyle = ButtonStyle.PRIMARY,
                 onPrimary = ::dismissError,
-                onBack = ::dismissError,
+                back = dismissErrorBack,
             )
     }
 
@@ -405,7 +412,8 @@ class VoteChainConfigVM(
                     style = ButtonStyle.TERTIARY,
                     isEnabled = !isValidating,
                     onClick = ::onCancelEditor
-                )
+                ),
+            back = cancelEditorBack
         )
 
     private companion object {

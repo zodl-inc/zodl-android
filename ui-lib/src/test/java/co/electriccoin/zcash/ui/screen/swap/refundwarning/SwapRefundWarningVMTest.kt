@@ -120,7 +120,8 @@ class SwapRefundWarningVMTest {
             val args = args()
             val vm = vm(args = args, navigateToSwapRefundWarning = navigateToSwapRefundWarning)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             coVerify(exactly = 1) { navigateToSwapRefundWarning.onCancel(args) }
             coVerify(exactly = 0) { navigateToSwapRefundWarning.onContinue(any(), any()) }

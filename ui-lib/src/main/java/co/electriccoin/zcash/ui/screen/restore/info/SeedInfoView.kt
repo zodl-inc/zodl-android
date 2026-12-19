@@ -43,6 +43,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +114,7 @@ private fun Content(
             ZashiButton(
                 modifier = Modifier.fillMaxWidth(),
                 text = stringResource(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
-                onClick = state.onBack
+                onClick = state.back.onBack
             )
         }
 
@@ -163,6 +164,6 @@ private fun Preview() =
                     skipHiddenState = true,
                     initialValue = SheetValue.Expanded,
                 ),
-            state = SeedInfoState { },
+            state = SeedInfoState(back = BackNavigation.PredictiveBack {}),
         )
     }

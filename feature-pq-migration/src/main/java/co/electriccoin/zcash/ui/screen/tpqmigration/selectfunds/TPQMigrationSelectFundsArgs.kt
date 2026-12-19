@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.Compose
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import kotlinx.serialization.Serializable
@@ -53,7 +53,7 @@ data object TPQMigrationSelectFundsArgs
 fun TPQMigrationSelectFundsScreen() {
     val vm = koinViewModel<TPQMigrationSelectFundsVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler(state != null) { state?.onBack?.invoke() }
+    ScreenBack(state?.back)
     state?.let { TPQMigrationSelectFundsView(it) }
 }
 
@@ -65,7 +65,7 @@ fun TPQMigrationSelectFundsView(state: TPQMigrationSelectFundsState) {
                 title = state.appBarTitle.getValue(),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ZcashTheme.colors.topAppBarColors.copyColors(containerColor = Color.Transparent),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
                 regularActions = {
                     ZashiIconButton(state.helpButton)
                     Spacer(20.dp)
