@@ -34,10 +34,16 @@ class NavigateToScanGenericAddressUseCase(
         }
     }
 
-    /** Pops the scanner after its result. Does nothing once the scanner has left. */
+    /**
+     * Pops the scanner after its result. Does nothing once the scanner has left; under a prompt it waits
+     * for [retryDroppedNavigation].
+     */
     fun closeScanner() = leaveScanner(NavigationCommand.Back)
 
-    /** Opens [route] in place of the scanner after its result. Does nothing once the scanner has left. */
+    /**
+     * Opens [route] in place of the scanner after its result. Does nothing once the scanner has left; under
+     * a prompt it waits for [retryDroppedNavigation].
+     */
     fun replaceScanner(route: Any) = leaveScanner(NavigationCommand.Replace(listOf(route)))
 
     /**

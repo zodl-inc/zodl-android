@@ -119,6 +119,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   while the migration is being restarted, nor the migration review and sending screens while the migration is being
   confirmed or sent.
 - Back from the Keystone account selection returns to the hardware wallet chooser instead of Home.
+- A scan, a tax export, an account choice or a save that finishes just after its screen was left no longer closes or
+  opens another screen, and a payment scan then leaves nothing filled in on the Send form.
+- A code scanned while a prompt covers the scanner opens once the prompt is closed.
+- An error sheet that returns while it is still closing, such as after a failed migration retry, opens fully again.
+- A viewing key pasted during the view only import is cleared from the clipboard when the scanner is opened.
 
 ## [3.23.0 (4116)] - 2026-12-08
 

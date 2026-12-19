@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.yield
 import kotlin.coroutines.resume
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
@@ -163,10 +164,13 @@ fun NavigationRouter.ifOnTop(route: KClass<*>, onDropped: () -> Unit = {}, comma
 /**
  * Suspends until a screen or prompt leaves the back stack and [route] is the one on top after it. It never returns
  * once [route] itself has left.
+ *
+ * The yield lets the pipeline finish the command that answered; it would lose one sent while it is still busy.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun NavigationRouter.awaitUncovered(route: KClass<*>) {
     observeRoutesLeftBackStack().mapLatest { isOnTop(route) }.first { it }
+    yield()
 }
 
 private suspend fun NavigationRouter.isOnTop(route: KClass<*>): Boolean =
