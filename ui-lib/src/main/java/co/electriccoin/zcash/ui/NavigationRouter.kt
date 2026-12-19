@@ -4,6 +4,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -11,8 +12,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -151,6 +156,23 @@ fun NavigationRouter.ifOnTop(route: KClass<*>, onDropped: () -> Unit = {}, comma
             command()
         } else {
             onDropped()
+            null
+        }
+    }
+
+/**
+ * Suspends until a screen or prompt leaves the back stack and [route] is the one on top after it. It never returns
+ * once [route] itself has left.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun NavigationRouter.awaitUncovered(route: KClass<*>) {
+    observeRoutesLeftBackStack().mapLatest { isOnTop(route) }.first { it }
+}
+
+private suspend fun NavigationRouter.isOnTop(route: KClass<*>): Boolean =
+    suspendCancellableCoroutine { continuation ->
+        custom { current ->
+            continuation.resume(current?.destination?.hasRoute(route) == true)
             null
         }
     }

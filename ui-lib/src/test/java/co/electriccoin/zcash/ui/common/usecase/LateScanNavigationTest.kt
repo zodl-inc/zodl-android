@@ -237,6 +237,21 @@ class LateScanNavigationTest {
             assertTrue(commands.isEmpty())
         }
 
+    @Test
+    fun aDroppedScanLeavesAnEqualProposalOfANewerFlowAlone() =
+        runTest {
+            val newer = (proposalsSucceed(mockk<ZodlAccount>()) as Zip321TransactionProposal).copy()
+            beforeCommand = {
+                screenOnTop = HomeArgs::class
+                software.value = null
+                software.value = newer
+            }
+
+            onZip321Scanned(ScanFlow.HOMEPAGE)
+
+            assertSame(newer, software.value)
+        }
+
     /** Another scanner may be on top by the time the cancelled one gives up, so the route alone does not stop it. */
     @Test
     fun aScannerClearedWhileTheProposalIsBuiltNavigatesNowhereAndLeavesANewerProposal() =

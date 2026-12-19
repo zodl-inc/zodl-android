@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.awaitUncovered
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyResult
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyUseCase
@@ -23,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -59,9 +59,8 @@ internal class ScanVKVM(
 
     private val mutex = Mutex()
 
-    private var hasBeenScannedSuccessfully = false
-
-    private var hasCheckFailed = false
+    /** True once a result navigates away, be it a key or a failed check, so no other result follows it. */
+    private var isDone = false
 
     private var sheetJob: Job? = null
 
@@ -96,27 +95,29 @@ internal class ScanVKVM(
             }
         }
 
-    private suspend fun handle(text: String) =
+    private suspend fun handle(text: String, isRetry: Boolean = false) =
         mutex.withLock {
-            if (hasBeenScannedSuccessfully || hasCheckFailed || isInvalidQrSheetVisible.value) return@withLock
+            if (isRetry) isDone = false
+            if (isDone || isInvalidQrSheetVisible.value) return@withLock
             val result =
                 try {
                     submitViewOnlyKey(text)
                 } catch (e: ViewOnlyKeyCheckException) {
-                    hasCheckFailed = true
-                    navigateToError(ErrorArgs.General(e)) { replaceScanner(it) }
+                    isDone = true
+                    val onDropped = retryIfDropped(text)
+                    navigateToError(ErrorArgs.General(e)) { replaceScanner(it, onDropped) }
                     return@withLock
                 }
             when (result) {
                 SubmitViewOnlyKeyResult.Accepted -> {
-                    hasBeenScannedSuccessfully = true
+                    isDone = true
                     setValidation(ScanValidationState.VALID)
-                    replaceScanner(HWDateArgs(HWWalletEnrollment.ViewOnly))
+                    replaceScanner(HWDateArgs(HWWalletEnrollment.ViewOnly), retryIfDropped(text))
                 }
 
                 SubmitViewOnlyKeyResult.AlreadyImported -> {
-                    hasBeenScannedSuccessfully = true
-                    replaceScanner(AlreadyImportedVKArgs)
+                    isDone = true
+                    replaceScanner(AlreadyImportedVKArgs, retryIfDropped(text))
                 }
 
                 SubmitViewOnlyKeyResult.Invalid -> {
@@ -141,25 +142,26 @@ internal class ScanVKVM(
             }
     }
 
-    private fun replaceScanner(route: Any) =
+    private fun replaceScanner(route: Any, onDropped: () -> Unit) =
         navigationRouter.ifOnTop(
             route = ScanVKArgs::class,
             command = NavigationCommand.Replace(listOf(route)),
-            onDropped = ::onNavigationDropped
+            onDropped = onDropped
         )
 
     /**
-     * A prompt covers the scanner, so the result opened nothing. Scanning works again once a screen leaves the back
-     * stack, not on the next frame, which would only repeat the check under the same prompt.
+     * The callback for a navigation that a prompt over the scanner dropped: [text] is checked again once the prompt
+     * closes, because the camera does not report a code that stays in view twice. The callback ends up in the router,
+     * which outlives this screen, so [text], a viewing key, is held by the waiting coroutine alone.
      */
-    private fun onNavigationDropped() {
+    private fun retryIfDropped(text: String): () -> Unit {
+        val dropped = Job()
         viewModelScope.launch(checkJob) {
-            navigationRouter.observeRoutesLeftBackStack().first()
-            mutex.withLock {
-                hasBeenScannedSuccessfully = false
-                hasCheckFailed = false
-            }
+            dropped.join()
+            navigationRouter.awaitUncovered(ScanVKArgs::class)
+            handle(text, isRetry = true)
         }
+        return { dropped.complete() }
     }
 
     /**

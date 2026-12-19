@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorDialog
+import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,8 +40,9 @@ import kotlin.test.assertTrue
 
 /**
  * A prompt that opens over a scanner while a result is handled drops the navigation of that result. The frames under
- * the prompt repeat nothing, and once it closes the address scanner takes the next frame, while the generic scanner,
- * whose caller already has the result, finishes the navigation it owes instead of scanning again.
+ * the prompt repeat nothing, and once it closes the address scanner handles the result again by itself, as the camera
+ * reports a code that stays in view only once. The generic scanner, whose caller already has the result, finishes the
+ * navigation it owes instead.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScanUnderPromptTest {
@@ -70,7 +72,7 @@ class ScanUnderPromptTest {
     }
 
     @Test
-    fun theAddressScannerTakesTheNextFrameOnceThePromptCloses() =
+    fun theAddressScannerOpensTheResultOnceThePromptCloses() =
         runTest(dispatcher) {
             val vm = addressScanner()
 
@@ -79,26 +81,88 @@ class ScanUnderPromptTest {
             coVerify(exactly = 1) { parseZip321(any()) }
 
             closePrompt(ScanArgs::class)
-            repeat(2) { scan { vm.onScanned(ADDRESS) } }
 
             assertEquals(listOf<Any>(AddZashiABContactArgs(ADDRESS)), router.replacedRoutes)
         }
 
     @Test
-    fun theAddressScannerTakesAGiftLinkAgainOnceThePromptCloses() =
+    fun theAddressScannerOpensTheGiftLinkOnceThePromptCloses() =
         runTest(dispatcher) {
             val vm = addressScanner()
             giftNavigator.isNavigationDropped = true
 
             scan { vm.onScanned(GIFT_LINK) }
             giftNavigator.isNavigationDropped = false
-            scan { vm.onScanned(GIFT_LINK) }
             assertTrue(giftNavigator.redeemedLinks.isEmpty())
 
             closePrompt(ScanArgs::class)
-            repeat(2) { scan { vm.onScanned(GIFT_LINK) } }
 
             assertEquals(listOf(GIFT_LINK), giftNavigator.redeemedLinks)
+        }
+
+    @Test
+    fun anotherCodeOrTheSameOneAgainOpensNothingMore() =
+        runTest(dispatcher) {
+            val vm = addressScanner()
+            scan { vm.onScanned(ADDRESS) }
+            scan { vm.onImageScanned(ImageToQrCodeResult.SingleCode(OTHER_ADDRESS)) }
+
+            router.routeOnTop = ScanArgs::class
+            router.routesLeft.tryEmit(setOf("prompt"))
+            vm.onScanned(ADDRESS)
+            vm.onScanned(OTHER_ADDRESS)
+            runCurrent()
+            closePrompt(ScanArgs::class)
+            scan { vm.onScanned(ADDRESS) }
+
+            assertEquals(1, router.replacedRoutes.size)
+        }
+
+    @Test
+    fun aSecondPromptKeepsTheAddressScannerWaiting() =
+        runTest(dispatcher) {
+            val vm = addressScanner()
+            scan { vm.onScanned(ADDRESS) }
+
+            closePrompt(ErrorDialog::class)
+            coVerify(exactly = 1) { parseZip321(any()) }
+            assertTrue(router.replacedRoutes.isEmpty())
+
+            closePrompt(ScanArgs::class)
+            assertEquals(listOf<Any>(AddZashiABContactArgs(ADDRESS)), router.replacedRoutes)
+        }
+
+    /** The next prompt opens while the result is handled again, after the first one closed. */
+    @Test
+    fun aRetryDroppedAgainWaitsAgain() =
+        runTest(dispatcher) {
+            val vm = addressScanner()
+            scan { vm.onScanned(ADDRESS) }
+            coEvery { parseZip321(any()) } answers {
+                router.routeOnTop = ErrorDialog::class
+                Zip321ParseUriValidation.Invalid
+            }
+            closePrompt(ScanArgs::class)
+            coVerify(exactly = 2) { parseZip321(any()) }
+            assertTrue(router.replacedRoutes.isEmpty())
+
+            coEvery { parseZip321(any()) } returns Zip321ParseUriValidation.Invalid
+            closePrompt(ScanArgs::class)
+
+            coVerify(exactly = 3) { parseZip321(any()) }
+            assertEquals(listOf<Any>(AddZashiABContactArgs(ADDRESS)), router.replacedRoutes)
+        }
+
+    @Test
+    fun anAddressScannerThatLeftHandlesNothingAgain() =
+        runTest(dispatcher) {
+            val vm = addressScanner()
+            scan { vm.onScanned(ADDRESS) }
+
+            repeat(2) { closePrompt(HomeArgs::class) }
+
+            coVerify(exactly = 1) { parseZip321(any()) }
+            assertTrue(router.replacedRoutes.isEmpty())
         }
 
     @Test
@@ -211,4 +275,5 @@ class ScanUnderPromptTest {
 }
 
 private const val ADDRESS = "zs1address"
+private const val OTHER_ADDRESS = "zs1other"
 private const val GIFT_LINK = "https://gift.zodl.com/#v=1&key=zgift1test&height=3100000"

@@ -275,9 +275,9 @@ class ScanVKVMTest {
             assertTrue(commands.isEmpty())
         }
 
-    /** The frames under the prompt start no second check. */
+    /** The frames under the prompt start no second check, and neither does the same code after it. */
     @Test
-    fun aResultDroppedUnderAPromptIsTakenAgainOnceThePromptCloses() =
+    fun aResultDroppedUnderAPromptOpensOnceThePromptCloses() =
         runTest {
             every { navigateToError(any(), any()) } answers {
                 secondArg<NavigationRouter.(Any) -> Unit>()(navigationRouter, ErrorDialog)
@@ -296,14 +296,38 @@ class ScanVKVMTest {
                 screenOnTop = ScanVKArgs::class
                 routesLeft.emit(setOf("prompt"))
                 runCurrent()
-                repeat(2) {
-                    vm.onScanned(key)
-                    runCurrent()
-                }
+                coVerify(exactly = 2) { submit.invoke(key, any()) }
+                assertEquals(index + 1, commands.size, key)
 
+                vm.onScanned(key)
+                routesLeft.emit(setOf("prompt"))
+                runCurrent()
                 coVerify(exactly = 2) { submit.invoke(key, any()) }
                 assertEquals(index + 1, commands.size, key)
             }
+        }
+
+    @Test
+    fun aDroppedResultIsNotCheckedAgainOnceTheScannerLeftOrItsBackWasTapped() =
+        runTest {
+            val left = vm()
+            val tapped = vm()
+            listOf(left, tapped).forEach { collect(it) }
+            screenOnTop = ImportVKArgs::class
+            left.onScanned(KEY)
+            tapped.onScanned(HELD_KEY)
+            runCurrent()
+
+            routesLeft.emit(setOf("scanner"))
+            runCurrent()
+            assertIs<BackNavigation.PredictiveBack>(tapped.state.value.back).onBack()
+            coVerify(exactly = 1) { submit.invoke(KEY, any()) }
+
+            screenOnTop = ScanVKArgs::class
+            routesLeft.emit(setOf("prompt"))
+            runCurrent()
+
+            coVerify(exactly = 1) { submit.invoke(HELD_KEY, any()) }
         }
 
     @Test

@@ -178,10 +178,13 @@ class OnZip321ScannedUseCase(
      * created. Any other proposal belongs to a flow started since then and stays.
      */
     private fun clearProposals(own: List<TransactionProposal?>) {
-        if (zashiProposalRepository.transactionProposal.value in own) zashiProposalRepository.clear()
-        if (keystoneProposalRepository.transactionProposal.value in own) keystoneProposalRepository.clear()
-        if (ledgerProposalPipeline.transactionProposal.value in own) ledgerProposalPipeline.clear()
+        if (own.holds(zashiProposalRepository.transactionProposal.value)) zashiProposalRepository.clear()
+        if (own.holds(keystoneProposalRepository.transactionProposal.value)) keystoneProposalRepository.clear()
+        if (own.holds(ledgerProposalPipeline.transactionProposal.value)) ledgerProposalPipeline.clear()
     }
+
+    /** By identity: another flow's proposal may equal the one of this scan. */
+    private fun List<TransactionProposal?>.holds(proposal: TransactionProposal?) = any { it === proposal }
 
     private fun navigate(command: NavigationCommand, onDropped: () -> Unit) =
         navigationRouter.ifOnTop(ScanArgs::class, command, onDropped)
