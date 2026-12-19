@@ -28,7 +28,7 @@ internal data class ScanVKState(
 ) {
     companion object {
         val preview: ScanVKState =
-            create(validation = ScanValidationState.NONE, back = BackNavigation.BackHandler {})
+            create(validation = ScanValidationState.NONE, back = BackNavigation.PredictiveBack {})
 
         fun create(
             validation: ScanValidationState,

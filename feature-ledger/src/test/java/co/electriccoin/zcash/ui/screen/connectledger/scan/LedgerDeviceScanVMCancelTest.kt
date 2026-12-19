@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.connectledger.scan
 
 import android.app.Application
+import cash.z.ecc.android.sdk.exception.LedgerException
 import cash.z.ecc.android.sdk.ledger.LedgerBluetoothDevice
 import cash.z.ecc.android.sdk.ledger.LedgerDeviceModel
 import co.electriccoin.zcash.ledger.R
@@ -11,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.ConnectLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveLedgerDevicesUseCase
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.screen.connectledger.openapp.LedgerOpenAppArgs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -100,6 +102,39 @@ class LedgerDeviceScanVMCancelTest {
             verify(exactly = 1) { navigationRouter.back() }
             verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
             assertFalse(vm.state.value.primaryButton.isLoading)
+        }
+
+    @Test
+    fun aConnectionThatEndsWithAnIssueGivesThePlainPopBack() =
+        runTest(dispatcher) {
+            val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+            val vm = connecting(navigationRouter)
+
+            bonded.completeExceptionally(mockk<LedgerException.UserRejected>(relaxed = true))
+            runCurrent()
+
+            assertNotNull(vm.state.value.errorSheet)
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
+            verify(exactly = 1) { navigationRouter.back() }
+        }
+
+    /**
+     * Connecting hands over to the screens that follow while this one stays under them with the
+     * device they talk to, and is a plain pop once the user is back on it.
+     */
+    @Test
+    fun aConnectionThatSucceedsGoesForwardKeepsTheDeviceAndGivesThePlainPopBack() =
+        runTest(dispatcher) {
+            val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+            val ledgerSelectedDeviceRepository = mockk<LedgerSelectedDeviceRepository>(relaxed = true)
+            val vm = connecting(navigationRouter, ledgerSelectedDeviceRepository)
+
+            bonded.complete(false)
+            runCurrent()
+
+            verify(exactly = 1) { navigationRouter.forward(LedgerOpenAppArgs()) }
+            verify(exactly = 0) { ledgerSelectedDeviceRepository.clear() }
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back)
         }
 
     @Test

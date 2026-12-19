@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.voting.proposaldetail.bottomsheet.PollEndedSheetState
 
 @Immutable
 data class VoteProposalDetailState(
@@ -17,14 +18,12 @@ data class VoteProposalDetailState(
     val isLocked: Boolean,
     val isEditingFromReview: Boolean,
     val unansweredSheet: ZashiConfirmationState?,
-    val showPollEndedSheet: Boolean,
+    val pollEndedSheet: PollEndedSheetState?,
     val unverifiedPollWarningSheet: ZashiConfirmationState?,
     val back: BackNavigation,
     val onNext: () -> Unit,
     val onViewMore: () -> Unit,
     val onForumClick: () -> Unit,
-    val onPollEndedClose: () -> Unit,
-    val onPollEndedViewResults: () -> Unit,
 ) {
     companion object {
         val preview =
@@ -37,14 +36,12 @@ data class VoteProposalDetailState(
                 isLocked = false,
                 isEditingFromReview = false,
                 unansweredSheet = null,
-                showPollEndedSheet = false,
+                pollEndedSheet = null,
                 unverifiedPollWarningSheet = null,
                 back = BackNavigation.PredictiveBack {},
                 onNext = {},
                 onViewMore = {},
                 onForumClick = {},
-                onPollEndedClose = {},
-                onPollEndedViewResults = {},
             )
     }
 }

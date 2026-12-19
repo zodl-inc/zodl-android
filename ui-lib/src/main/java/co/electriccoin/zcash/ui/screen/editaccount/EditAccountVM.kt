@@ -66,7 +66,10 @@ class EditAccountVM(
     private val viewOnlyContent: ViewOnlyContent,
     private val isAccountNameTaken: IsAccountNameTakenUseCase,
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /** Back while a save runs: [onBack] cancels the save, so it cannot navigate afterwards. */
+    private val savingBack = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
     /** The account the route names while it is the Zodl account or a view-only one, otherwise null. */
     private val account: Flow<WalletAccount?> =
@@ -160,7 +163,7 @@ class EditAccountVM(
             onAvatarEditClick = ::onAvatarEditClick,
             onValueChange = ::onValueChange,
             onSaveClick = ::onSaveClick,
-            back = backHandler,
+            back = if (isSaving) savingBack else predictiveBack,
         )
     }
 

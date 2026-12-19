@@ -62,7 +62,11 @@ class LedgerHandshakeVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /** Back while the Ledger is asked: it must drop the handshake at once, which only [onBack] does. */
+    private val connectingBack = BackNavigation.BackHandler(::onBack)
+
+    /** Back while no handshake runs, when there is nothing to stop and a plain pop is enough. */
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
     private val internalState = MutableStateFlow(LedgerHandshakeInternalState())
 
@@ -97,7 +101,7 @@ class LedgerHandshakeVM(
             errorSheet = if (internal.isSheetShown) createErrorSheet(internal, sheets) else null,
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            back = backHandler,
+            back = if (isConnecting) connectingBack else predictiveBack,
         )
     }
 

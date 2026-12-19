@@ -15,21 +15,25 @@ import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureS
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiButtonDefaults
-import co.electriccoin.zcash.ui.design.component.ZashiModalBottomSheet
+import co.electriccoin.zcash.ui.design.component.ZashiInScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.R as DesignR
 
-// Shared across migration screens (Progress, Sending, NoteSplit) so Retry/Dismiss failure
-// handling stays visually and behaviorally consistent everywhere a broadcast can fail.
+/**
+ * Shared across migration screens (Progress, Sending, NoteSplit) so Retry/Dismiss failure
+ * handling stays visually and behaviorally consistent everywhere a broadcast can fail.
+ *
+ * While the sheet animates away after [state] turned null, its buttons do nothing, so a second tap on Retry never
+ * starts the retry twice.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
-    if (state == null) return
-    ZashiModalBottomSheet(onDismissRequest = state.onDismiss) {
-        Column(modifier = Modifier.padding(24.dp)) {
+    ZashiInScreenModalBottomSheet(state) { shown ->
+        Column(modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
             Text(
                 text = stringRes(DesignR.string.migrationFailureSheet_title).getValue(),
                 style = ZashiTypography.header6,
@@ -38,15 +42,19 @@ fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = state.message.getValue(),
+                text = shown.message.getValue(),
                 style = ZashiTypography.textSm,
                 color = ZashiColors.Text.textTertiary,
             )
             Spacer(Modifier.height(28.dp))
-            val onRetry = state.onRetry
+            val onRetry = shown.onRetry
             if (onRetry != null) {
                 ZashiButton(
-                    state = ButtonState(text = stringRes(DesignR.string.migration_common_retry), onClick = onRetry),
+                    state =
+                        ButtonState(
+                            text = stringRes(DesignR.string.migration_common_retry),
+                            onClick = { if (state != null) onRetry() }
+                        ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -55,7 +63,7 @@ fun MigrationFailureBottomSheet(state: MigrationTransferFailureState?) {
                 state =
                     ButtonState(
                         text = stringRes(DesignR.string.migration_common_dismiss),
-                        onClick = state.onDismiss
+                        onClick = { if (state != null) shown.onDismiss() }
                     ),
                 modifier = Modifier.fillMaxWidth(),
                 defaultPrimaryColors = ZashiButtonDefaults.secondaryColors(),

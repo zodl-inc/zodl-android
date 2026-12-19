@@ -16,7 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ImportViewOnlyAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsAccountNameTakenUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToColorPickerUseCase
-import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +44,7 @@ internal class NameVKVM(
     private val importViewOnlyAccount: ImportViewOnlyAccountUseCase,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    private val blockableBack = BlockableBackNavigation(::onBack)
 
     private val name = MutableStateFlow(pendingImportRepository.get()?.name.orEmpty())
 
@@ -91,7 +91,7 @@ internal class NameVKVM(
         onAvatarEditClick = ::onAvatarEditClick,
         onValueChange = ::onValueChange,
         onContinueClick = ::onContinueClick,
-        back = backHandler,
+        back = blockableBack.blockedWhile(isImporting),
     )
 
     private fun onAvatarEditClick() =

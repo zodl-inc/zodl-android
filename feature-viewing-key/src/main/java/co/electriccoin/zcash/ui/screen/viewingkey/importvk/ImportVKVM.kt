@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.viewingkey.importvk
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.model.stateIn
@@ -13,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateUfvkUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewOnlyKeyCheckException
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
@@ -35,8 +37,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * and in the pending import only: it never goes into a route, the saved instance state or a log.
  *
  * The keyboard pastes into the field directly, so a paste is recognised by a single edit that adds
- * a long run of text. When one happened, the clipboard is cleared on Continue and on back, so the
- * key does not stay there. The clipboard is never read: on recent Android versions every read
+ * a long run of text. When one happened, the clipboard is cleared on Continue and once the screen
+ * is left, so the key does not stay there. The clipboard is never read: on recent Android versions every read
  * shows a system notice.
  *
  * When the SDK fails to read the key, the general error screen opens instead of the invalid-key
@@ -49,7 +51,10 @@ internal class ImportVKVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToError: NavigateToErrorUseCase,
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /** Back while the key is checked: [onBack] cancels the check, so it cannot navigate afterwards. */
+    private val submittingBack = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
     private val text = MutableStateFlow("")
 
@@ -81,9 +86,11 @@ internal class ImportVKVM(
     /**
      * The paste screen is the root of the import flow: every later screen (scan, birthday, name,
      * keep-open, success) is opened on top of it, so this view model is cleared only once the whole
-     * flow has left the back stack. The pending key goes with it, whichever way the flow ended.
+     * flow has left the back stack. The pending key and a pasted key still on the clipboard go with it,
+     * whichever way the flow ended.
      */
     override fun onCleared() {
+        clearPasted()
         pendingImportRepository.clear()
         super.onCleared()
     }
@@ -97,7 +104,7 @@ internal class ImportVKVM(
         onValueChange = ::onValueChange,
         onScanClick = ::onScanClick,
         onContinueClick = ::onContinueClick,
-        back = backHandler,
+        back = if (isSubmitting) submittingBack else predictiveBack,
     )
 
     private fun onValueChange(value: String) {
@@ -139,7 +146,7 @@ internal class ImportVKVM(
     private fun hideInvalidKeySheet() = isInvalidKeySheetVisible.update { false }
 
     /**
-     * Hides the sheet first and opens the scanner once it has animated away.
+     * Hides the sheet first and opens the scanner once it has animated away, unless the user left meanwhile.
      */
     private fun onInvalidKeyScanClick() {
         if (sheetJob?.isActive == true) return
@@ -147,7 +154,7 @@ internal class ImportVKVM(
             viewModelScope.launch {
                 hideInvalidKeySheet()
                 delay(350.milliseconds)
-                navigationRouter.forward(ScanVKArgs)
+                navigationRouter.ifOnTop(ImportVKArgs::class, NavigationCommand.Forward(listOf(ScanVKArgs)))
             }
     }
 

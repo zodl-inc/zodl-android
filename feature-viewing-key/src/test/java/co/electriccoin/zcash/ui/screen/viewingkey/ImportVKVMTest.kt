@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.viewingkey
 
 import cash.z.ecc.android.sdk.model.UnifiedFullViewingKeyComponents
 import cash.z.ecc.android.sdk.model.ZcashNetwork
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.repository.PendingViewOnlyImport
@@ -18,6 +19,7 @@ import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.viewingkey.alreadyimported.AlreadyImportedVKArgs
+import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKVM
 import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKArgs
 import io.mockk.coEvery
@@ -36,9 +38,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.reflect.KClass
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -49,12 +53,16 @@ import kotlin.test.assertTrue
  * The paste screen enables Continue for any text, submits it once, and routes by the outcome: an
  * importable key to the birthday date, a key the wallet holds to the "already imported" sheet, anything else
  * to the invalid-key sheet. A key the SDK fails to read opens the general error screen instead, and
- * Continue can be tried again. A pasted key is wiped from the clipboard on Continue and on back, and
+ * Continue can be tried again. A pasted key is wiped from the clipboard on Continue and once left, and
  * the key never shows up in the state's text.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImportVKVMTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+
+    private var screenOnTop: KClass<*> = ImportVKArgs::class
+
+    private val commands = navigationRouter.recordCustomCommands { screenOnTop }
 
     private val clearClipboard = mockk<ClearClipboardUseCase>(relaxed = true)
 
@@ -197,11 +205,31 @@ class ImportVKVMTest {
             assertNotNull(assertNotNull(vm.invalidKeySheet.value).secondaryAction).onClick()
             runCurrent()
             assertNull(vm.invalidKeySheet.value)
-            verify(exactly = 0) { navigationRouter.forward(ScanVKArgs) }
+            assertTrue(commands.isEmpty())
 
             advanceTimeBy(HIDE_DELAY_MS)
             runCurrent()
-            verify(exactly = 1) { navigationRouter.forward(ScanVKArgs) }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Forward(listOf(ScanVKArgs))), commands)
+        }
+
+    @Test
+    fun scanInsteadOpensNoScannerOnceTheUserLeft() =
+        runTest {
+            result = SubmitViewOnlyKeyResult.Invalid
+            val vm = vm()
+            collect(vm)
+            type(vm, "garbage")
+            vm.state.value.continueButton
+                .onClick()
+            runCurrent()
+            assertNotNull(assertNotNull(vm.invalidKeySheet.value).secondaryAction).onClick()
+            screenOnTop = HWDateArgs::class
+
+            advanceTimeBy(HIDE_DELAY_MS)
+            runCurrent()
+
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { navigationRouter.forward(any()) }
         }
 
     @Test
@@ -268,8 +296,45 @@ class ImportVKVMTest {
             collect(vm)
             type(vm, TYPED)
 
-            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
+            vm.triggerOnCleared()
 
+            verify(exactly = 1) { clearClipboard.invoke() }
+            verify(exactly = 1) { navigationRouter.back() }
+        }
+
+    /** The back gesture pops the screen without calling back, so only clearing the view model wipes the key. */
+    @Test
+    fun aPastedKeyIsWipedFromTheClipboardOnceTheScreenIsLeftByTheBackGesture() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            type(vm, TYPED)
+
+            vm.triggerOnCleared()
+
+            verify(exactly = 1) { clearClipboard.invoke() }
+        }
+
+    @Test
+    fun goingOnToTheBirthdayKeepsThePendingKeyAndWipesTheClipboardOnce() =
+        runTest {
+            val pending = PendingViewOnlyImport(ufvk = TYPED, name = "")
+            coEvery { submit.invoke(any(), any()) } coAnswers {
+                repository.set(pending)
+                SubmitViewOnlyKeyResult.Accepted
+            }
+            val vm = vm()
+            collect(vm)
+            type(vm, TYPED)
+
+            vm.state.value.continueButton
+                .onClick()
+            runCurrent()
+
+            assertEquals(pending, repository.get())
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back)
+            vm.triggerOnCleared()
             verify(exactly = 1) { clearClipboard.invoke() }
         }
 
@@ -283,7 +348,8 @@ class ImportVKVMTest {
             vm.state.value.continueButton
                 .onClick()
             runCurrent()
-            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
+            vm.triggerOnCleared()
 
             verify(exactly = 0) { clearClipboard.invoke() }
         }

@@ -154,12 +154,7 @@ fun VoteProposalDetailView(state: VoteProposalDetailState) {
         }
     )
 
-    if (state.showPollEndedSheet) {
-        PollEndedBottomSheet(
-            onViewResults = state.onPollEndedViewResults,
-            onClose = state.onPollEndedClose,
-        )
-    }
+    PollEndedBottomSheet(state.pollEndedSheet)
 }
 
 @Composable

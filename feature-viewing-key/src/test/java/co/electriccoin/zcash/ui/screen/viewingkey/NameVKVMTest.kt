@@ -548,7 +548,7 @@ class NameVKVMTest {
             collect(vm)
             type(vm, "Vault")
 
-            assertIs<BackNavigation.BackHandler>(vm.content().back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.content().back).onBack()
 
             assertEquals(pending(), repository.get())
             verify(exactly = 1) { navigationRouter.back() }

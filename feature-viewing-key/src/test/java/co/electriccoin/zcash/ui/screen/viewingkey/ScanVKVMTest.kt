@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.screen.viewingkey
 
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyResult
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyUseCase
@@ -8,14 +9,19 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.scan.ImageToQrCodeResult
 import co.electriccoin.zcash.ui.screen.scan.ScanValidationState
 import co.electriccoin.zcash.ui.screen.viewingkey.alreadyimported.AlreadyImportedVKArgs
+import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKArgs
+import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKVM
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +35,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.reflect.KClass
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -36,6 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The scanner takes the first importable key and replaces itself with the birthday date screen; a
@@ -46,6 +54,10 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScanVKVMTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+
+    private var screenOnTop: KClass<*> = ScanVKArgs::class
+
+    private val commands = navigationRouter.recordCustomCommands { screenOnTop }
 
     private val results = mutableMapOf<String, SubmitViewOnlyKeyResult>()
 
@@ -83,7 +95,7 @@ class ScanVKVMTest {
             vm.onScanned(OTHER_KEY)
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.replace(HWDateArgs(HWWalletEnrollment.ViewOnly)) }
+            assertEquals(listOf(replaceWith(HWDateArgs(HWWalletEnrollment.ViewOnly))), commands)
             coVerify(exactly = 1) { submit.invoke(any(), any()) }
             assertEquals(ScanValidationState.VALID, vm.state.value.validation)
         }
@@ -97,7 +109,7 @@ class ScanVKVMTest {
             vm.onScanned(HELD_KEY)
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.replace(AlreadyImportedVKArgs) }
+            assertEquals(listOf(replaceWith(AlreadyImportedVKArgs)), commands)
         }
 
     @Test
@@ -112,7 +124,7 @@ class ScanVKVMTest {
 
             vm.onScanned(KEY)
             runCurrent()
-            verify(exactly = 0) { navigationRouter.replace(any()) }
+            assertTrue(commands.isEmpty())
 
             sheet.primaryAction.onClick()
             runCurrent()
@@ -120,7 +132,7 @@ class ScanVKVMTest {
 
             vm.onScanned(KEY)
             runCurrent()
-            verify(exactly = 1) { navigationRouter.replace(HWDateArgs(HWWalletEnrollment.ViewOnly)) }
+            assertEquals(listOf(replaceWith(HWDateArgs(HWWalletEnrollment.ViewOnly))), commands)
         }
 
     @Test
@@ -133,14 +145,19 @@ class ScanVKVMTest {
             runCurrent()
 
             assertNull(vm.invalidQrSheet.value)
-            verify(exactly = 1) { navigationRouter.back() }
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
             verify(exactly = 1) {
-                navigateToError(match { assertIs<ErrorArgs.General>(it).exception is ViewOnlyKeyCheckException }, any())
+                navigateToError(
+                    match { assertIs<ErrorArgs.General>(it).exception is ViewOnlyKeyCheckException },
+                    capture(navigate)
+                )
             }
+            navigate.captured(navigationRouter, ErrorDialog)
+            assertEquals(listOf(replaceWith(ErrorDialog)), commands)
 
             vm.onScanned(KEY)
             runCurrent()
-            verify(exactly = 0) { navigationRouter.replace(any()) }
+            assertEquals(1, commands.size)
             coVerify(exactly = 1) { submit.invoke(any(), any()) }
         }
 
@@ -155,11 +172,11 @@ class ScanVKVMTest {
             assertNotNull(assertNotNull(vm.invalidQrSheet.value).secondaryAction).onClick()
             runCurrent()
             assertNull(vm.invalidQrSheet.value)
-            verify(exactly = 0) { navigationRouter.back() }
+            assertTrue(commands.isEmpty())
 
             advanceTimeBy(HIDE_DELAY_MS)
             runCurrent()
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
     @Test
@@ -186,7 +203,7 @@ class ScanVKVMTest {
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(KEY))
             runCurrent()
 
-            verify(exactly = 1) { navigationRouter.replace(HWDateArgs(HWWalletEnrollment.ViewOnly)) }
+            assertEquals(listOf(replaceWith(HWDateArgs(HWWalletEnrollment.ViewOnly))), commands)
         }
 
     @Test
@@ -195,7 +212,7 @@ class ScanVKVMTest {
             val vm = vm()
             collect(vm)
 
-            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }
@@ -210,14 +227,68 @@ class ScanVKVMTest {
             vm.onScanned(HELD_KEY)
             runCurrent()
 
-            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
             gate.complete(SubmitViewOnlyKeyResult.Accepted)
             runCurrent()
 
             verify(exactly = 1) { navigationRouter.back() }
-            verify(exactly = 0) { navigationRouter.replace(any()) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 0) { navigateToError(any(), any()) }
         }
+
+    /** The back gesture pops the scanner without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aCheckThatEndsAfterTheBackGestureNavigatesNowhere() =
+        runTest {
+            listOf(KEY, HELD_KEY).forEach { key ->
+                val vm = vm()
+                collect(vm)
+                screenOnTop = ImportVKArgs::class
+
+                vm.onScanned(key)
+                runCurrent()
+
+                assertTrue(commands.isEmpty(), key)
+            }
+            verify(exactly = 0) { navigationRouter.back() }
+        }
+
+    @Test
+    fun aFailedCheckAfterTheBackGestureOpensNoErrorScreen() =
+        runTest {
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
+            every { navigateToError(any(), capture(navigate)) } answers {
+                navigate.captured(navigationRouter, ErrorDialog)
+            }
+            val vm = vm()
+            collect(vm)
+            screenOnTop = ImportVKArgs::class
+
+            vm.onScanned(UNREADABLE)
+            runCurrent()
+
+            assertTrue(navigate.isCaptured)
+            assertTrue(commands.isEmpty())
+        }
+
+    @Test
+    fun pasteInsteadAfterTheBackGesturePopsNothingElse() =
+        runTest {
+            val vm = vm()
+            collect(vm)
+            vm.onScanned(GARBAGE)
+            runCurrent()
+            assertNotNull(assertNotNull(vm.invalidQrSheet.value).secondaryAction).onClick()
+            screenOnTop = ImportVKArgs::class
+
+            advanceTimeBy(HIDE_DELAY_MS)
+            runCurrent()
+
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { navigationRouter.back() }
+        }
+
+    private fun replaceWith(route: Any): NavigationCommand = NavigationCommand.Replace(listOf(route))
 
     private fun vm() =
         ScanVKVM(

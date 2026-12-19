@@ -74,7 +74,11 @@ class LedgerDeviceScanVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
+    /** Back while the phone connects to the device: it must drop the connection at once, which only [onBack] does. */
+    private val connectingBack = BackNavigation.BackHandler(::onBack)
+
+    /** Back while nothing connects. A plain pop is enough, as a running scan ends in [onCleared] on every way out. */
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
     private val internalState = MutableStateFlow(initialState(ledgerRepairTargetRepository))
 
@@ -134,7 +138,7 @@ class LedgerDeviceScanVM(
             errorSheet = internal.issue?.takeIf { internal.isSheetShown }?.let(sheets::sheet),
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            back = backHandler,
+            back = if (isConnecting) connectingBack else predictiveBack,
         )
     }
 

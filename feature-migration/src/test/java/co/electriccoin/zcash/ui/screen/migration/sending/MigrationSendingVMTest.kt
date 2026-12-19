@@ -235,6 +235,33 @@ class MigrationSendingVMTest {
         }
 
     @Test
+    fun backOfTheFailureSheetHidesItAndLeavesTheScreen() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.InvalidNote)
+            val router = FakeNavigationRouter()
+            val vm = vm(sdk = sdk, router = router)
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+
+            assertIs<BackNavigation.PredictiveBack>(
+                vm.state.value.content
+                    ?.failureSheet
+                    ?.back
+            ).onBack()
+            advanceUntilIdle()
+
+            assertEquals(
+                null,
+                vm.state.value.content
+                    ?.failureSheet
+            )
+            assertEquals(1, router.backCount)
+            collectJob.cancel()
+        }
+
+    @Test
     fun backIsAPlainPopOnceTheSendSucceeded() =
         runTest {
             val sdk = mockk<OrchardMigrationSdk>(relaxed = true)

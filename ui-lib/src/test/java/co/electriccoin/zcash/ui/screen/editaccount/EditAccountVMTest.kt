@@ -385,6 +385,22 @@ class EditAccountVMTest {
         }
 
     @Test
+    fun backIsAPlainPopWhileNoSaveRunsAndAgainAfterAFailedOne() =
+        runTest {
+            coEvery { accountDataSource.renameAccount(any(), any()) } throws IllegalStateException("prefs")
+            val vm = vm()
+            collect(vm)
+            assertIs<BackNavigation.PredictiveBack>(assertNotNull(vm.state.value).back)
+            type(vm, "Savings")
+            assertNotNull(vm.state.value).saveButton.onClick()
+            runCurrent()
+
+            assertIs<BackNavigation.PredictiveBack>(assertNotNull(vm.state.value).back).onBack()
+
+            verify(exactly = 1) { navigationRouter.back() }
+        }
+
+    @Test
     fun removeOpensTheConfirmationSheetForThisAccount() =
         runTest {
             val vm = vm()

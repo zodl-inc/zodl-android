@@ -590,7 +590,7 @@ class LedgerHandshakeVMTest {
             val navigationRouter = mockk<NavigationRouter>(relaxed = true)
             val vm = failingWith(mockk<LedgerException.UserRejected>(relaxed = true), navigationRouter)
 
-            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
+            assertIs<BackNavigation.PredictiveBack>(vm.state.value.back).onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }
