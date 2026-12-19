@@ -32,7 +32,7 @@ internal class SwapQuoteVMMapper {
     fun createState(
         state: SwapQuoteInternalState,
         successQuotes: List<SwapQuote>,
-        onBack: () -> Unit,
+        back: BackNavigation,
         onSubmitQuoteClick: () -> Unit,
         onNavigateToOnRampSwap: () -> Unit,
         onSelectProvider: (SwapProvider) -> Unit,
@@ -53,7 +53,7 @@ internal class SwapQuoteVMMapper {
                 items = createItems(),
                 amount = createTotalAmountState(),
                 comparison = createComparison(successQuotes, quote.provider, onSelectProvider),
-                back = BackNavigation.PredictiveBack(onBack),
+                back = back,
                 infoText = createInfoText(),
                 primaryButton =
                     ButtonState(

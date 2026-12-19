@@ -13,6 +13,7 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.math.BigDecimal
 import kotlin.test.Test
@@ -72,6 +73,19 @@ class NavigateToScanGenericAddressUseCaseTest {
 
             assertNull(result.await())
             verify(exactly = 0) { router.back() }
+        }
+
+    @Test
+    fun cancellationRightAfterAResultKeepsTheResult() =
+        runTest {
+            val result = async { useCase() }
+            runCurrent()
+            val args = forwarded.single() as ScanGenericAddressArgs
+
+            useCase.onScanned(address = "zs1address", amount = null, args = args)
+            useCase.onScanCancelled(args)
+
+            assertEquals("zs1address", result.await()?.address)
         }
 
     @Test

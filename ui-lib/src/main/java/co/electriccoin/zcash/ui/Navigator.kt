@@ -36,7 +36,10 @@ class NavigatorImpl(
 ) : Navigator {
     override suspend fun executeCommand(command: NavigationCommand) {
         keyboardManager.close()
+        execute(command)
+    }
 
+    private suspend fun execute(command: NavigationCommand) {
         when (command) {
             is NavigationCommand.Forward -> forward(command)
             is NavigationCommand.Replace -> replace(command)
@@ -68,21 +71,10 @@ class NavigatorImpl(
 
     @SuppressLint("RestrictedApi")
     @OptIn(InternalSerializationApi::class)
-    private fun backToAndForward(command: NavigationCommand.BackToAndForward) {
-        val target =
-            backToAndForwardPopUpTarget(
-                backStackDestinationIds = navController.currentBackStack.value.map { it.destination.id },
-                routeDestinationId = command.route.serializer().generateHashCode()
-            )
-        command.routes.forEachIndexed { index, route ->
-            navController.executeNavigation(route = route) {
-                if (index == 0 && target != null) {
-                    popUpTo(target.destinationId) {
-                        inclusive = target.inclusive
-                    }
-                }
-            }
-        }
+    private suspend fun backToAndForward(command: NavigationCommand.BackToAndForward) {
+        val routeId = command.route.serializer().generateHashCode()
+        val isRouteOnBackStack = navController.currentBackStack.value.any { it.destination.id == routeId }
+        execute(command.toReplacement(isRouteOnBackStack))
     }
 
     private fun backToRoot() {
@@ -285,25 +277,12 @@ class NavigatorImpl(
 }
 
 /**
- * The entry a back stack pop stops at: the topmost entry of [destinationId], kept unless [inclusive].
+ * What [NavigationRouter.backToAndForward] does: it opens the routes on top of the route to go back to, which is kept,
+ * when that [isRouteOnBackStack], and otherwise in place of the screen that navigated.
  */
-internal data class PopUpTarget(
-    val destinationId: Int,
-    val inclusive: Boolean
-)
-
-/**
- * Where [NavigationRouter.backToAndForward] pops to before adding its routes: back to the route's destination
- * [routeDestinationId], kept, when it is on the back stack; otherwise only the current entry is removed, so the
- * first added route replaces the screen that navigated, as [NavigationRouter.replace] would. Null for an empty
- * back stack.
- */
-internal fun backToAndForwardPopUpTarget(
-    backStackDestinationIds: List<Int>,
-    routeDestinationId: Int
-): PopUpTarget? =
-    if (routeDestinationId in backStackDestinationIds) {
-        PopUpTarget(destinationId = routeDestinationId, inclusive = false)
+internal fun NavigationCommand.BackToAndForward.toReplacement(isRouteOnBackStack: Boolean): NavigationCommand =
+    if (isRouteOnBackStack) {
+        NavigationCommand.ReplaceFrom(route = route, routes = routes, inclusive = false)
     } else {
-        backStackDestinationIds.lastOrNull()?.let { PopUpTarget(destinationId = it, inclusive = true) }
+        NavigationCommand.Replace(routes)
     }

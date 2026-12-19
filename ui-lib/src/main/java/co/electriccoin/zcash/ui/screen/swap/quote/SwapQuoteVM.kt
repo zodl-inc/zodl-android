@@ -177,7 +177,7 @@ internal class SwapQuoteVM(
                     isSwitchingProvider = switch == ProviderSwitch.QUIET
                 ),
             successQuotes = quotes?.filterIsInstance<SwapQuoteData.Success>()?.map { it.quote }.orEmpty(),
-            onBack = ::onBack,
+            back = predictiveBack,
             onSubmitQuoteClick = ::onSubmitQuoteClick,
             onNavigateToOnRampSwap = ::onNavigateToOnRampSwap,
             onSelectProvider = ::onSelectProvider

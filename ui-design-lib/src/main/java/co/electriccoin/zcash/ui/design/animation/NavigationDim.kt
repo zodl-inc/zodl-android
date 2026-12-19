@@ -44,7 +44,7 @@ fun Modifier.navigationDim(scope: AnimatedVisibilityScope): Modifier {
 internal fun navigationDimAmount(
     state: EnterExitState,
     isPop: Boolean,
-    maxAmount: Float = NAV_DIM_AMOUNT
+    maxAmount: Float
 ): Float =
     when (state) {
         EnterExitState.PreEnter -> if (isPop) maxAmount else 0f

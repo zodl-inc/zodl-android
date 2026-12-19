@@ -135,7 +135,7 @@ class ScanMultiplePaymentsTest {
                 assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.state.value, uri)
             }
             coVerify(exactly = 0) { navigateToScanAddress.onScanned(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { navigateToScanAddress.onScanRedirected(any()) }
+            coVerify(exactly = 0) { navigateToScanAddress.onScanCancelled(any()) }
 
             vm.onScanned(SINGLE_PAYMENT_URI).join()
 
@@ -160,7 +160,7 @@ class ScanMultiplePaymentsTest {
 
             assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.awaitValidation())
             coVerify(exactly = 0) { navigateToScanAddress.onScanned(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { navigateToScanAddress.onScanRedirected(any()) }
+            coVerify(exactly = 0) { navigateToScanAddress.onScanCancelled(any()) }
         }
 
     /**

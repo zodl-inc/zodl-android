@@ -1,19 +1,25 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.serialization.generateHashCode
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.AddressBookContact
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
+import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import co.electriccoin.zcash.ui.screen.swap.ab.SelectABSwapRecipientArgs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,8 +45,10 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
     private val useCase = NavigateToSelectABSwapRecipientUseCase(router, biometricRepository)
 
     @Test
-    fun selectionResolvesToContactAndPopsBack() =
+    fun selectionResolvesToContactAndPopsOnlyThePickerOnTop() =
         runTest(UnconfinedTestDispatcher()) {
+            val block = slot<(NavBackStackEntry?) -> NavigationCommand?>()
+            every { router.custom(capture(block)) } returns Unit
             val result = async { useCase() }
             val args = forwarded.single() as SelectABSwapRecipientArgs
 
@@ -48,7 +56,24 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
             useCase.onSelected(contact, args)
 
             assertEquals(contact, result.await())
-            verify(exactly = 1) { router.back() }
+            assertEquals(NavigationCommand.Back, block.captured(entryOf(PICKER_ROUTE_ID)))
+            assertNull(block.captured(entryOf(SWAP_FORM_ROUTE_ID)))
+            assertNull(block.captured(null))
+            verify(exactly = 0) { router.back() }
+        }
+
+    @Test
+    fun cancellationRightAfterASelectionKeepsTheContact() =
+        runTest {
+            val result = async { useCase() }
+            runCurrent()
+            val args = forwarded.single() as SelectABSwapRecipientArgs
+
+            val contact = contact("Alice")
+            useCase.onSelected(contact, args)
+            useCase.onSelectionCancelled(args)
+
+            assertEquals(contact, result.await())
         }
 
     @Test
@@ -97,6 +122,8 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
             assertEquals(fresh, result.await())
         }
 
+    private fun entryOf(routeId: Int) = mockk<NavBackStackEntry> { every { destination.id } returns routeId }
+
     private fun contact(name: String) =
         EnhancedABContact(
             contact =
@@ -109,3 +136,7 @@ class NavigateToSelectABSwapRecipientUseCaseTest {
             blockchain = null
         )
 }
+
+private val PICKER_ROUTE_ID = SelectABSwapRecipientArgs.serializer().generateHashCode()
+
+private val SWAP_FORM_ROUTE_ID = SwapArgs.serializer().generateHashCode()

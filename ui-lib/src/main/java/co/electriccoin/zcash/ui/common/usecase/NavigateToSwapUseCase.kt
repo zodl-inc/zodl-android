@@ -14,7 +14,7 @@ class NavigateToSwapUseCase(
 ) {
     /**
      * Starts a swap session and opens the Swap form. The previous session already ended when its form left the back
-     * stack, see [ObserveSwapSessionEndUseCase].
+     * stack, see [EndSwapSessionUseCase].
      */
     operator fun invoke() {
         swapRepository.requestRefreshAssets()

@@ -91,11 +91,9 @@ class NavigationRouterBackStackTest {
         runCurrent()
         return emitted
     }
-
-    private companion object {
-        const val HOME = "home"
-        const val SWAP = "swap"
-        const val PAY = "pay"
-        const val QUOTE = "quote"
-    }
 }
+
+private const val HOME = "home"
+private const val SWAP = "swap"
+private const val PAY = "pay"
+private const val QUOTE = "quote"

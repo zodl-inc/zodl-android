@@ -13,14 +13,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
 
 /**
- * [ObserveSwapSessionEndUseCase] ends the swap session when the Swap or Pay form leaves the back stack, and only
+ * [EndSwapSessionUseCase] ends the swap session when the Swap or Pay form leaves the back stack, and only
  * then: screens above the form leaving it keep the session.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ObserveSwapSessionEndUseCaseTest {
+class EndSwapSessionUseCaseTest {
     private val routesLeft = MutableSharedFlow<Set<String>>(extraBufferCapacity = 64)
     private val navigationRouter =
         mockk<NavigationRouter> {
@@ -29,7 +28,7 @@ class ObserveSwapSessionEndUseCaseTest {
     private val swapRepository = mockk<SwapRepository>(relaxed = true)
 
     private val useCase =
-        ObserveSwapSessionEndUseCase(
+        EndSwapSessionUseCase(
             navigationRouter = navigationRouter,
             swapRepository = swapRepository,
         )
@@ -69,15 +68,8 @@ class ObserveSwapSessionEndUseCaseTest {
 
             verify(exactly = 0) { swapRepository.clear() }
         }
-
-    @Test
-    fun watchesTheSwapAndPayForms() {
-        assertEquals(setOf(SWAP, PAY), ObserveSwapSessionEndUseCase.SWAP_FORM_ROUTES)
-    }
-
-    private companion object {
-        val SWAP = requireNotNull(SwapArgs::class.qualifiedName)
-        val PAY = requireNotNull(PayArgs::class.qualifiedName)
-        const val QUOTE = "quote"
-    }
 }
+
+private val SWAP = requireNotNull(SwapArgs::class.qualifiedName)
+private val PAY = requireNotNull(PayArgs::class.qualifiedName)
+private const val QUOTE = "quote"

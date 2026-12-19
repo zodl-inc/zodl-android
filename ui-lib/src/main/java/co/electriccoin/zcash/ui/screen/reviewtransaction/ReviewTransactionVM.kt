@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.NavDestination.Companion.hasRoute
 import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
@@ -40,6 +39,7 @@ import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.util.Quintuple
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -353,11 +353,7 @@ class ReviewTransactionVM(
             if (observeProposal.observeNullable().first() != null) {
                 cancelProposalFlow(clearSendForm = false)
             } else {
-                navigationRouter.custom { current ->
-                    NavigationCommand.Back.takeIf {
-                        current?.destination?.hasRoute(ReviewTransactionArgs::class) == true
-                    }
-                }
+                navigationRouter.ifOnTop(ReviewTransactionArgs::class, NavigationCommand.Back)
             }
         }
 

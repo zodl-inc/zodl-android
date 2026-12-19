@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -43,7 +42,6 @@ import co.electriccoin.zcash.ui.design.R
 fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
     state: T?,
     sheetGesturesEnabled: Boolean = true,
-    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     sheetState: SheetState = rememberScreenModalBottomSheetState(),
     shape: Shape = ZashiModalBottomSheetDefaults.SheetShape,
     dragHandle: @Composable (() -> Unit)? = { ZashiModalBottomSheetDragHandle() },
@@ -56,16 +54,14 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
 
     val predictiveBack = rememberSheetPredictiveBackState(state != null)
     val scrimMaxAmount = currentSheetScrimMaxAmount()
+    val setScrim: (Float) -> Unit = { hostWindow?.setSheetScrim(fraction = it, maxAmount = scrimMaxAmount) }
     DisposableEffect(hostWindow) {
         hostWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         hostWindow?.setWindowAnimations(R.style.ZashiBottomSheetScrimAnimation)
         onDispose { }
     }
     SideEffect {
-        hostWindow?.setSheetScrim(
-            fraction = if (state != null) predictiveBack.scrimFraction else 0f,
-            maxAmount = scrimMaxAmount
-        )
+        setScrim(if (state != null) predictiveBack.scrimFraction else 0f)
     }
 
     state?.let {
@@ -79,24 +75,20 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
             content = {
                 SheetOpenFractionTracker { fraction ->
                     predictiveBack.onOpenFraction(fraction)
-                    hostWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction, maxAmount = scrimMaxAmount)
+                    setScrim(predictiveBack.scrimFraction)
                 }
                 val sheetWindow = currentDialogWindow()
                 SheetBackHandler(
                     back = it.back,
                     sheetState = sheetState,
                     predictiveBack = predictiveBack,
-                    onScrimChange = { fraction ->
-                        hostWindow?.setSheetScrim(fraction = fraction, maxAmount = scrimMaxAmount)
-                    },
+                    onScrimChange = setScrim,
                     onDismissedByBack = { sheetWindow?.setWindowAnimations(0) }
                 )
                 SheetBackRecoveryEffect(
                     predictiveBack = predictiveBack,
                     sheetKey = it,
-                    onScrimChange = { fraction ->
-                        hostWindow?.setSheetScrim(fraction = fraction, maxAmount = scrimMaxAmount)
-                    },
+                    onScrimChange = setScrim,
                     onRestored = { sheetWindow?.setWindowAnimations(R.style.ZashiBottomSheetDialogAnimation) }
                 )
                 BottomSheetWindowAnimationEffect()
@@ -122,12 +114,7 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
                 HookupKeyboardController()
             },
             onDismissRequest = { if (!predictiveBack.isActive) it.back.onBack() },
-            properties =
-                ModalBottomSheetProperties(
-                    securePolicy = properties.securePolicy,
-                    shouldDismissOnBackPress = false,
-                    shouldDismissOnClickOutside = properties.shouldDismissOnClickOutside,
-                ),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         )
     }
 }

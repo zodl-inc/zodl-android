@@ -14,26 +14,26 @@ import kotlin.test.assertTrue
 class NavigationDimTest {
     @Test
     fun pushDimsTheOldScreenAsItLeaves() {
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.Visible, isPop = false))
-        assertEquals(NAV_DIM_AMOUNT, navigationDimAmount(state = EnterExitState.PostExit, isPop = false))
+        assertEquals(0f, dimAmount(state = EnterExitState.Visible, isPop = false))
+        assertEquals(NAV_DIM_AMOUNT, dimAmount(state = EnterExitState.PostExit, isPop = false))
     }
 
     @Test
     fun pushKeepsTheNewScreenUndimmed() {
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.PreEnter, isPop = false))
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.Visible, isPop = false))
+        assertEquals(0f, dimAmount(state = EnterExitState.PreEnter, isPop = false))
+        assertEquals(0f, dimAmount(state = EnterExitState.Visible, isPop = false))
     }
 
     @Test
     fun popUndimsTheRevealedScreen() {
-        assertEquals(NAV_DIM_AMOUNT, navigationDimAmount(state = EnterExitState.PreEnter, isPop = true))
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.Visible, isPop = true))
+        assertEquals(NAV_DIM_AMOUNT, dimAmount(state = EnterExitState.PreEnter, isPop = true))
+        assertEquals(0f, dimAmount(state = EnterExitState.Visible, isPop = true))
     }
 
     @Test
     fun popKeepsTheLeavingScreenUndimmed() {
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.Visible, isPop = true))
-        assertEquals(0f, navigationDimAmount(state = EnterExitState.PostExit, isPop = true))
+        assertEquals(0f, dimAmount(state = EnterExitState.Visible, isPop = true))
+        assertEquals(0f, dimAmount(state = EnterExitState.PostExit, isPop = true))
     }
 
     @Test
@@ -77,4 +77,7 @@ class NavigationDimTest {
         assertEquals(SCRIM_PURE_BLACK_DIM_AMOUNT, sheetScrimMaxAmount(NavigationTheme.PURE_BLACK))
         assertTrue(sheetScrimMaxAmount(NavigationTheme.PURE_BLACK) > ScreenAnimation.NAV_DIM_PURE_BLACK_AMOUNT)
     }
+
+    private fun dimAmount(state: EnterExitState, isPop: Boolean) =
+        navigationDimAmount(state = state, isPop = isPop, maxAmount = NAV_DIM_AMOUNT)
 }

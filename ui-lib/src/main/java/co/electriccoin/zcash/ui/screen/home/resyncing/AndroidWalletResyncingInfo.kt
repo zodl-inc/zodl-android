@@ -3,7 +3,6 @@ package co.electriccoin.zcash.ui.screen.home.resyncing
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -13,10 +12,9 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
-import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.screen.common.InfoSheetState
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
+import co.electriccoin.zcash.ui.screen.common.rememberInfoSheetState
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
@@ -24,10 +22,7 @@ import org.koin.compose.koinInject
 @Composable
 fun AndroidWalletResyncingInfo() {
     val navigationRouter = koinInject<NavigationRouter>()
-    val state =
-        remember(navigationRouter) {
-            InfoSheetState(back = BackNavigation.PredictiveBack(navigationRouter::back))
-        }
+    val state = rememberInfoSheetState(navigationRouter)
     ZodlInfoBottomSheetView(
         state = state,
         primaryButton =

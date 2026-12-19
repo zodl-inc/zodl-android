@@ -33,14 +33,18 @@ class NavigationSlidingEdgeTest {
 
     @Test
     fun shadowIsGoneAtRestAndFullAwayFromIt() {
-        assertEquals(0f, navigationEdgeShadowAlpha(travel = 0f))
-        assertEquals(NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowAlpha(travel = 0.5f))
-        assertEquals(NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowAlpha(travel = 1f))
+        assertEquals(0f, navigationEdgeShadowAlpha(travel = 0f, maxAlpha = NAV_EDGE_SHADOW_ALPHA))
+        assertEquals(NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowAlpha(travel = 0.5f, maxAlpha = NAV_EDGE_SHADOW_ALPHA))
+        assertEquals(NAV_EDGE_SHADOW_ALPHA, navigationEdgeShadowAlpha(travel = 1f, maxAlpha = NAV_EDGE_SHADOW_ALPHA))
     }
 
     @Test
     fun shadowFadesNearRest() {
-        assertEquals(NAV_EDGE_SHADOW_ALPHA / 2, navigationEdgeShadowAlpha(travel = 0.125f), absoluteTolerance = 1e-6f)
+        assertEquals(
+            NAV_EDGE_SHADOW_ALPHA / 2,
+            navigationEdgeShadowAlpha(travel = 0.125f, maxAlpha = NAV_EDGE_SHADOW_ALPHA),
+            absoluteTolerance = 1e-6f
+        )
     }
 
     @Test
@@ -207,10 +211,8 @@ class NavigationSlidingEdgeTest {
         assertEquals(50f, navigationEdgeCornerArcRadius(size = Size(width = 100f, height = 400f), radius = 80f))
         assertEquals(DISPLAY_RADIUS, navigationEdgeCornerArcRadius(size = SCREEN, radius = DISPLAY_RADIUS))
     }
-
-    private companion object {
-        const val DISPLAY_RADIUS = 120f
-        const val SHADOW_WIDTH = 14f
-        val SCREEN = Size(width = 1080f, height = 2400f)
-    }
 }
+
+private const val DISPLAY_RADIUS = 120f
+private const val SHADOW_WIDTH = 14f
+private val SCREEN = Size(width = 1080f, height = 2400f)

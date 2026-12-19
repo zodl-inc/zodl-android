@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.common.usecase
 
-import androidx.navigation.NavDestination.Companion.hasRoute
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.CrossPayRequest
 import co.electriccoin.zcash.ui.common.model.SwapAsset
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.scan.ScanGenericAddressArgs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -30,36 +30,20 @@ class NavigateToScanGenericAddressUseCase(
         }
     }
 
-    /** Pops the scanner after its result. Does nothing once the scanner has left, see [leaveScanner]. */
-    fun closeScanner() = leaveScanner(NavigationCommand.Back)
+    /** Pops the scanner after its result. Does nothing once the scanner has left. */
+    fun closeScanner() = navigationRouter.ifOnTop(ScanGenericAddressArgs::class, NavigationCommand.Back)
 
     /** Opens [route] in place of the scanner after its result. Does nothing once the scanner has left. */
-    fun replaceScanner(route: Any) = leaveScanner(NavigationCommand.Replace(listOf(route)))
+    fun replaceScanner(route: Any) =
+        navigationRouter.ifOnTop(ScanGenericAddressArgs::class, NavigationCommand.Replace(listOf(route)))
 
     /**
-     * Runs [command] only while the scanner is still on top: a result can arrive after the user already left the
-     * scanner, and the command would then remove the screen that asked for the scan.
-     */
-    private fun leaveScanner(command: NavigationCommand) =
-        navigationRouter.custom { current ->
-            command.takeIf { current?.destination?.hasRoute(ScanGenericAddressArgs::class) == true }
-        }
-
-    /**
-     * Resolves the pending scan as cancelled without navigating, for a scanner that closes without a result. It
-     * never suspends, so the scanner calls it from onCleared; once a result was delivered nobody waits for the
-     * request any more and the cancellation is dropped.
+     * Resolves the pending scan as cancelled without navigating, for a scanner that closes without a result or
+     * opened a different flow instead (e.g. a gift card link). It never suspends, so the scanner calls it from
+     * every onCleared: after a result it is dropped or ignored, because the caller takes the first result only.
      */
     fun onScanCancelled(args: ScanGenericAddressArgs) {
         pipeline.tryEmit(ScanAddressPipelineResult.Cancelled(args))
-    }
-
-    /**
-     * Resolves the pending scan as cancelled without navigating, for a scan that opened a different flow instead
-     * (e.g. a gift card link), which takes care of navigation itself.
-     */
-    suspend fun onScanRedirected(args: ScanGenericAddressArgs) {
-        pipeline.emit(ScanAddressPipelineResult.Cancelled(args))
     }
 
     suspend fun onScanned(

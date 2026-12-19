@@ -90,6 +90,10 @@ class MigrationReviewVM(
     private val submitProposal: SubmitProposalUseCase,
     private val synchronizerProvider: SynchronizerProvider,
 ) : ViewModel() {
+    /**
+     * Back blocked while a proposal or a confirmation is in flight, the plain pop otherwise. A screen without content
+     * (e.g. NothingToMigrate on propose) has no state and therefore no handler, so back still pops it.
+     */
     private val blockableBack = BlockableBackNavigation(::onBack)
 
     // proposeImmediateMigration() now returns an ordinary send-max Proposal (bypassing the
@@ -234,7 +238,7 @@ class MigrationReviewVM(
             confirmLce.state
         ) { lce, rate, isKeystone, f, confirmState ->
             lce.success?.let { proposal ->
-                val back = backNavigation(isBusy = lce.loading || confirmState.loading)
+                val back = blockableBack.blockedWhile(lce.loading || confirmState.loading)
                 createState(proposal, confirmState.loading, back, rate, isKeystone, f)
             }
         }.withLce(groupLce(proposeLce, confirmLce), errorStateMapper::mapToState)
@@ -530,13 +534,6 @@ class MigrationReviewVM(
         }
 
     private fun onBack() = proposeLce.guardLoading { navigationRouter.back() }
-
-    /**
-     * Back blocked while a proposal or a confirmation is in flight, the plain pop otherwise. A screen without content
-     * (e.g. NothingToMigrate on propose) has no state and therefore no handler, so back still pops it.
-     */
-    private fun backNavigation(isBusy: Boolean): BackNavigation =
-        blockableBack.blockedWhile(isBusy)
 
     // Only ever called for AUTOMATIC (createImmediateState hardcodes its own single-row label
     // instead — a raw send-max Proposal carries no per-transfer schedule to derive one from).

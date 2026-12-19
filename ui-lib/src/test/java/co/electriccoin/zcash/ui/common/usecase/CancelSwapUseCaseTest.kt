@@ -7,7 +7,7 @@ import kotlin.test.Test
 
 /**
  * [CancelSwapUseCase] pops back to the root; the swap session ends when the form leaves the back stack, see
- * [ObserveSwapSessionEndUseCase].
+ * [EndSwapSessionUseCase].
  */
 class CancelSwapUseCaseTest {
     @Test

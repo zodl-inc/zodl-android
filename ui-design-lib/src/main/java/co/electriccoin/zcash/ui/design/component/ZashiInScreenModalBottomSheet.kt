@@ -57,20 +57,17 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
             dragHandle = dragHandle
         ) {
             val sheetWindow = currentDialogWindow()
-            SideEffect {
-                sheetWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction, maxAmount = scrimMaxAmount)
-            }
+            val setScrim: (Float) -> Unit = { sheetWindow?.setSheetScrim(fraction = it, maxAmount = scrimMaxAmount) }
+            SideEffect { setScrim(predictiveBack.scrimFraction) }
             SheetOpenFractionTracker { fraction ->
                 predictiveBack.onOpenFraction(fraction)
-                sheetWindow?.setSheetScrim(fraction = predictiveBack.scrimFraction, maxAmount = scrimMaxAmount)
+                setScrim(predictiveBack.scrimFraction)
             }
             SheetBackHandler(
                 back = it.back,
                 sheetState = sheetState,
                 predictiveBack = predictiveBack,
-                onScrimChange = { fraction ->
-                    sheetWindow?.setSheetScrim(fraction = fraction, maxAmount = scrimMaxAmount)
-                }
+                onScrimChange = setScrim
             )
             content(it)
             Spacer(24.dp)

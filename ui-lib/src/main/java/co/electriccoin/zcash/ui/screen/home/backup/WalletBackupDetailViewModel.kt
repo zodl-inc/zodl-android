@@ -15,19 +15,17 @@ class WalletBackupDetailViewModel(
     private val navigationRouter: NavigationRouter,
     private val navigateToWalletBackup: NavigateToWalletBackupUseCase
 ) : ViewModel() {
-    private val backHandler = BackNavigation.BackHandler(::onBack)
-
-    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+    private val back =
+        if (args.isOpenedFromSeedBackupInfo) {
+            BackNavigation.BackHandler(::onBack)
+        } else {
+            BackNavigation.PredictiveBack(::onBack)
+        }
 
     val state =
         MutableStateFlow(
             WalletBackupDetailState(
-                back =
-                    if (args.isOpenedFromSeedBackupInfo) {
-                        backHandler
-                    } else {
-                        predictiveBack
-                    },
+                back = back,
                 onNextClick = ::onNextClick,
                 onInfoClick = ::onInfoClick
             )

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +64,6 @@ internal fun LedgerSignSheet(state: LedgerSignSheetState?) {
     ZashiScreenModalBottomSheet(
         state = state,
         sheetGesturesEnabled = false,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         sheetState = rememberScreenModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden }),
         dragHandle = null,
     ) { sheetState, contentPadding ->

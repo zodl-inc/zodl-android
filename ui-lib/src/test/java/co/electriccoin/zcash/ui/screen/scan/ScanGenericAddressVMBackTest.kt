@@ -133,8 +133,6 @@ class ScanGenericAddressVMBackTest {
         /** Clears the scanner as the back stack does once its entry is popped. */
         fun clear() = viewModelStore.clear()
     }
-
-    private companion object {
-        const val ADDRESS = "zs1address"
-    }
 }
+
+private const val ADDRESS = "zs1address"

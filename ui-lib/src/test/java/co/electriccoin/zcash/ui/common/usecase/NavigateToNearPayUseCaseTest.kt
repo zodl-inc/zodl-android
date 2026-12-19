@@ -12,7 +12,7 @@ import kotlin.test.Test
 
 /**
  * [NavigateToNearPayUseCase] starts the asset refresh and opens the Pay form. It leaves the swap state alone:
- * the previous session ended when its form left the back stack, see [ObserveSwapSessionEndUseCase].
+ * the previous session ended when its form left the back stack, see [EndSwapSessionUseCase].
  */
 class NavigateToNearPayUseCaseTest {
     private val swapRepository = mockk<SwapRepository>(relaxed = true)

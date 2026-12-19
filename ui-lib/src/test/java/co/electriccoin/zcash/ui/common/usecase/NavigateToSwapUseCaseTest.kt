@@ -10,7 +10,7 @@ import kotlin.test.Test
 
 /**
  * [NavigateToSwapUseCase] starts the asset refresh and opens the Swap form. It leaves the swap state alone:
- * the previous session ended when its form left the back stack, see [ObserveSwapSessionEndUseCase].
+ * the previous session ended when its form left the back stack, see [EndSwapSessionUseCase].
  */
 class NavigateToSwapUseCaseTest {
     @Test

@@ -95,7 +95,7 @@ internal fun SheetBackRecoveryEffect(
     val currentOnScrimChange by rememberUpdatedState(onScrimChange)
     val currentOnRestored by rememberUpdatedState(onRestored)
     LaunchedEffect(predictiveBack.isDismissed, sheetKey) {
-        if (isSheetStuckAfterBack(isDismissed = predictiveBack.isDismissed, isShown = sheetKey != null)) {
+        if (predictiveBack.isDismissed && sheetKey != null) {
             delay(SHEET_BACK_GRACE_MILLIS)
             predictiveBack.restore { currentOnScrimChange(it) }
             currentOnRestored()
@@ -121,7 +121,7 @@ internal class SheetPredictiveBackState {
         private set
 
     /**
-     * True once the sheet left through a completed back gesture and its back was invoked.
+     * True once the sheet left through a completed back gesture, set right before its back is invoked.
      */
     var isDismissed by mutableStateOf(false)
         private set
@@ -203,10 +203,8 @@ internal class SheetPredictiveBackState {
      * Slides a sheet that left through a completed back gesture back in, for a sheet whose back kept it open.
      */
     suspend fun restore(onScrimChange: (Float) -> Unit) {
-        if (isDismissed) {
-            slideBackIn(onScrimChange)
-            isDismissed = false
-        }
+        slideBackIn(onScrimChange)
+        isDismissed = false
     }
 
     private suspend fun slideBackIn(onScrimChange: (Float) -> Unit) {
@@ -247,15 +245,6 @@ internal fun sheetPredictiveBackScrimFraction(
     progress: Float
 ): Float = openFraction * (1f - progress.coerceIn(0f, 1f))
 
-/**
- * Whether a sheet that [isDismissed] through a completed back gesture is stuck: it is still [isShown], so its back
- * did not dismiss it.
- */
-internal fun isSheetStuckAfterBack(
-    isDismissed: Boolean,
-    isShown: Boolean
-): Boolean = isDismissed && isShown
-
-internal const val SHEET_BACK_GRACE_MILLIS = 500L
+private const val SHEET_BACK_GRACE_MILLIS = 500L
 private const val RELEASE_DURATION_MILLIS = 180
 private const val CANCEL_DURATION_MILLIS = 200

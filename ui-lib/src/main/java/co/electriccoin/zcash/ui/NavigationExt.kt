@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavDeepLink
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -34,13 +33,9 @@ inline fun <reified T : Any> NavGraphBuilder.dialogComposable(
  */
 inline fun <reified T : Any> NavGraphBuilder.screenComposable(
     typeMap: Map<KType, @JvmSuppressWildcards NavType<*>> = emptyMap(),
-    deepLinks: List<NavDeepLink> = emptyList(),
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
 ) {
-    this.composable<T>(
-        typeMap = typeMap,
-        deepLinks = deepLinks
-    ) { entry ->
+    this.composable<T>(typeMap = typeMap) { entry ->
         NavigationScreen(scope = this) { content(entry) }
     }
 }

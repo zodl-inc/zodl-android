@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui
 
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +49,7 @@ interface NavigationRouter {
     /**
      * Pop every screen above the first [route] found on the backstack, keeping [route] itself, then add [routes] to
      * backstack, so that a pop from the first of them lands on [route]. When [route] is not on the backstack, the
-     * first of [routes] replaces the current screen instead, as [replace] does. Regular destinations only.
+     * first of [routes] replaces the current screen instead, as [replace] does.
      */
     fun backToAndForward(route: KClass<*>, vararg routes: Any)
 
@@ -132,6 +133,10 @@ class NavigationRouterImpl : NavigationRouter {
             }
     }
 }
+
+/** Runs [command] only while [route] is the screen on top, so a late result never pops another screen. */
+fun NavigationRouter.ifOnTop(route: KClass<*>, command: NavigationCommand) =
+    custom { current -> command.takeIf { current?.destination?.hasRoute(route) == true } }
 
 /**
  * The routes of [previous] that are no longer on [current]. A route still on the back stack, such as a form under a

@@ -15,7 +15,7 @@ class NavigateToNearPayUseCase(
 ) {
     /**
      * Starts a swap session and opens the Pay form. The previous session already ended when its form left the back
-     * stack, see [ObserveSwapSessionEndUseCase].
+     * stack, see [EndSwapSessionUseCase].
      *
      * A selected account that cannot spend gets the unsupported-operation error instead of the
      * flow, whose only outcome is spending from it.

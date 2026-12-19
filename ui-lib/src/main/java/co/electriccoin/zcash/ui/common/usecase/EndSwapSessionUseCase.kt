@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.filter
  * Ends the swap session once the Swap or Pay form has left the back stack, whichever pop removed it: it stops the
  * asset refresh and drops the quote. Collects forever and is launched once from the application class.
  */
-class ObserveSwapSessionEndUseCase(
+class EndSwapSessionUseCase(
     private val navigationRouter: NavigationRouter,
     private val swapRepository: SwapRepository,
 ) {
@@ -20,12 +20,7 @@ class ObserveSwapSessionEndUseCase(
             .filter { left -> left.any { it in SWAP_FORM_ROUTES } }
             .collect { swapRepository.clear() }
     }
-
-    companion object {
-        /**
-         * The routes of the forms that own a swap session.
-         */
-        val SWAP_FORM_ROUTES: Set<String> =
-            setOfNotNull(SwapArgs::class.qualifiedName, PayArgs::class.qualifiedName)
-    }
 }
+
+/** The routes of the forms that own a swap session. */
+private val SWAP_FORM_ROUTES = setOfNotNull(SwapArgs::class.qualifiedName, PayArgs::class.qualifiedName)

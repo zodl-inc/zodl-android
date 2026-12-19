@@ -29,6 +29,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
@@ -42,7 +43,6 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToTooManyNotesUseCase
-import co.electriccoin.zcash.ui.common.usecase.ObserveSwapSessionEndUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.common.usecase.resolve
@@ -163,6 +163,10 @@ internal class SwapVM(
 
     private val backHandler = BackNavigation.BackHandler(::onBack)
 
+    /**
+     * The back of the base step. [CancelSwapUseCase] returns to the root, which is the same plain pop as the gesture's
+     * because only Home opens this screen; after either, [EndSwapSessionUseCase] ends the swap session.
+     */
     private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
 
     /**
@@ -217,7 +221,7 @@ internal class SwapVM(
                         maxError = maxError,
                         swapDirection = state.swapDirection.coerceFor(account?.isSpendable)
                     ),
-                back = createBack(isRequestingQuote = state.isRequestingQuote, isCancelVisible = isCancelVisible)
+                back = if (state.isRequestingQuote || isCancelVisible) backHandler else predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -319,17 +323,6 @@ internal class SwapVM(
         internalState: InternalStateImpl,
         back: BackNavigation
     ): SwapState = swapVMMapper.createState(internalState = internalState, callbacks = callbacks, back = back)
-
-    /**
-     * On the base step, with no quote request in flight and no cancel sheet, back is a plain pop that the
-     * predictive back gesture can preview. The toolbar arrow runs [CancelSwapUseCase], whose return to the root is
-     * that same pop because only Home opens this screen; either way, [ObserveSwapSessionEndUseCase] ends the swap
-     * session when this screen leaves the back stack. Otherwise [onBack] decides.
-     */
-    private fun createBack(
-        isRequestingQuote: Boolean,
-        isCancelVisible: Boolean
-    ): BackNavigation = if (isRequestingQuote || isCancelVisible) backHandler else predictiveBack
 
     /**
      * Fills the From field with the max spendable ZEC (net of fees, against the account's own transparent receiver

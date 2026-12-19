@@ -64,7 +64,7 @@ internal class ScanGenericAddressVM(
     private suspend fun onGiftCardScanned(link: String) {
         state.update { ScanValidationState.VALID }
         hasBeenScannedSuccessfully = true
-        navigateToScanAddress.onScanRedirected(args)
+        navigateToScanAddress.onScanCancelled(args)
         navigateToRedeemGiftCard.replaceWithRedeem(link.trim())
     }
 
@@ -158,9 +158,7 @@ internal class ScanGenericAddressVM(
         }
 
     override fun onCleared() {
-        if (!hasBeenScannedSuccessfully) {
-            navigateToScanAddress.onScanCancelled(args)
-        }
+        navigateToScanAddress.onScanCancelled(args)
         super.onCleared()
     }
 }

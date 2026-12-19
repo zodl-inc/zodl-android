@@ -82,8 +82,7 @@ fun Modifier.navigationSlidingEdge(scope: AnimatedVisibilityScope): Modifier {
                 radius = radius,
                 shadowWidth = width,
                 isLtr = isLtr,
-                isTop = isTop,
-                color = Color.Black
+                isTop = isTop
             )
 
         onDrawWithContent {
@@ -189,7 +188,7 @@ internal fun navigationSlidingEdgeTravel(state: EnterExitState, isPop: Boolean):
     }
 
 /** Shadow alpha at [travel]: 0 at rest, rising to [maxAlpha] over [SLIDE_EDGE_RAMP_TRAVEL]. */
-internal fun navigationEdgeShadowAlpha(travel: Float, maxAlpha: Float = NAV_EDGE_SHADOW_ALPHA): Float =
+internal fun navigationEdgeShadowAlpha(travel: Float, maxAlpha: Float): Float =
     maxAlpha * slideEdgeRamp(travel)
 
 /** Corner radius at [travel]: 0 at rest, so a resting screen is never clipped, rising to [displayRadius]. */

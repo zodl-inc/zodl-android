@@ -89,12 +89,8 @@ class SelectSwapABRecipientVM(
                 .joinToString(separator = "")
         )
 
-    private var hasSelected = false
-
     override fun onCleared() {
-        if (!hasSelected) {
-            navigateToSelectSwapRecipient.onSelectionCancelled(args)
-        }
+        navigateToSelectSwapRecipient.onSelectionCancelled(args)
         super.onCleared()
     }
 
@@ -102,7 +98,6 @@ class SelectSwapABRecipientVM(
 
     private fun onContactClick(contact: EnhancedABContact) =
         viewModelScope.launch {
-            hasSelected = true
             navigateToSelectSwapRecipient.onSelected(contact, args)
         }
 
