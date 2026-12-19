@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -38,7 +39,9 @@ import java.math.BigDecimal
 import java.math.MathContext
 
 @Suppress("TooManyFunctions")
-internal class ExactOutputVMMapper {
+internal class ExactOutputVMMapper(
+    private val giftResources: GiftResources,
+) {
     fun createState(
         internalState: InternalState,
         callbacks: ExactOutputStateCallbacks,
@@ -432,7 +435,7 @@ internal class ExactOutputVMMapper {
                 when {
                     text.isEmpty() -> null
                     text.isBlank() -> stringRes("")
-                    mayContainGiftCardSecret(text) -> stringRes(R.string.swap_error_giftCardLink)
+                    mayContainGiftCardSecret(text) -> giftResources.swapLinkError()
                     else -> null
                 },
             value = stringRes(text),

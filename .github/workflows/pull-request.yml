@@ -303,7 +303,7 @@ jobs:
         timeout-minutes: 120
         run: |
           ./gradlew :configuration-api-lib:check :crash-lib:check :preference-api-lib:check :spackle-lib:check :ui-design-lib:check :preference-impl-android-lib:testDebugUnitTest
-          ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-pq-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
+          ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-gift:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-pq-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
           python3 scripts/verify-unit-test-results.py
       - name: Rust compilation cache statistics
         if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}

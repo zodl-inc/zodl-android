@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.ext.Conversions.ZEC_FORMATTER
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapDirection
@@ -48,7 +49,9 @@ import java.math.MathContext
 import kotlin.math.absoluteValue
 
 @Suppress("TooManyFunctions")
-internal class SwapVMMapper {
+internal class SwapVMMapper(
+    private val giftResources: GiftResources,
+) {
     fun createState(
         internalState: InternalState,
         callbacks: SwapStateCallbacks,
@@ -507,7 +510,7 @@ internal class SwapVMMapper {
                 when {
                     text.isEmpty() -> null
                     text.isBlank() -> stringRes("")
-                    mayContainGiftCardSecret(text) -> stringRes(R.string.swap_error_giftCardLink)
+                    mayContainGiftCardSecret(text) -> giftResources.swapLinkError()
                     else -> null
                 },
             value = stringRes(text),

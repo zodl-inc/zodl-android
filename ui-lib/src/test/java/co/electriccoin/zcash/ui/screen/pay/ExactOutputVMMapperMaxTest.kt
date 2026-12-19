@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
@@ -28,7 +29,7 @@ import kotlin.test.assertTrue
 
 /** The Max chip on the Pay amount row (enablement, no spinner, click), Review gating and the feedback line. */
 class ExactOutputVMMapperMaxTest {
-    private val mapper = ExactOutputVMMapper()
+    private val mapper = ExactOutputVMMapper(FakeGiftResources)
     private var maxClicks = 0
     private var lastAmountChange: Pair<NumberTextFieldInnerState, NumberTextFieldInnerState>? = null
 
