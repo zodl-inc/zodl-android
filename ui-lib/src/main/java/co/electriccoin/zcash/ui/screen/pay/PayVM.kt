@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
@@ -51,6 +52,7 @@ import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
@@ -143,6 +145,14 @@ internal class PayVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    /**
+     * The back of the base step. [CancelSwapUseCase] returns to the root, which is the same plain pop as the gesture's
+     * because only Home opens this screen; after either, [EndSwapSessionUseCase] ends the swap session.
+     */
+    private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
+
     /** The blocking too-many-notes sheet of a failed Max, null while hidden. */
     val maxSheetState: StateFlow<MaxTooManyNotesSheetState?> = maxFeedback.sheet
 
@@ -185,7 +195,7 @@ internal class PayVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        onBack = ::onBack
+                        back = backHandler
                     )
                 } else {
                     null
@@ -199,7 +209,6 @@ internal class PayVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         ExactOutputStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSlippageClick = ::onSlippageClick,
@@ -219,7 +228,8 @@ internal class PayVM(
             getCuratedSwapAssetsUseCase.observe(),
             selectedAccount,
             isABHintVisible,
-        ) { state, swapAssets, account, isABHintVisible ->
+            isCancelStateVisible,
+        ) { state, swapAssets, account, isABHintVisible, isCancelVisible ->
             exactOutputVMMapper.createState(
                 internalState =
                     state.copy(
@@ -227,7 +237,8 @@ internal class PayVM(
                         account = account,
                         isABHintVisible = isABHintVisible
                     ),
-                callbacks = callbacks
+                callbacks = callbacks,
+                back = if (state.isRequestingQuote || isCancelVisible) backHandler else predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -566,7 +577,7 @@ internal class PayVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // Computed once, outside the update {} CAS-retry loop: this re-runs the curated-
                 // assets filter (an O(n*m) scan) on every retry otherwise, duplicating a
                 // computation the VM already produces reactively elsewhere via

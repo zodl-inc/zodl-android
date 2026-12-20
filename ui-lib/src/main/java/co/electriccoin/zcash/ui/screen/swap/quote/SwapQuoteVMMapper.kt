@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.isZCashAsset
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -31,7 +32,7 @@ internal class SwapQuoteVMMapper {
     fun createState(
         state: SwapQuoteInternalState,
         successQuotes: List<SwapQuote>,
-        onBack: () -> Unit,
+        back: BackNavigation,
         onSubmitQuoteClick: () -> Unit,
         onNavigateToOnRampSwap: () -> Unit,
         onSelectProvider: (SwapProvider) -> Unit,
@@ -52,7 +53,7 @@ internal class SwapQuoteVMMapper {
                 items = createItems(),
                 amount = createTotalAmountState(),
                 comparison = createComparison(successQuotes, quote.provider, onSelectProvider),
-                onBack = onBack,
+                back = back,
                 infoText = createInfoText(),
                 primaryButton =
                     ButtonState(

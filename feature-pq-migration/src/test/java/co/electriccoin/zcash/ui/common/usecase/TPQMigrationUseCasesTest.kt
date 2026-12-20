@@ -7,6 +7,7 @@ import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.TPQDraw
 import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.TEST_MIN_MOVABLE
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
@@ -20,24 +21,34 @@ import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
+import co.electriccoin.zcash.ui.common.recordCustomCommands
 import co.electriccoin.zcash.ui.common.repository.TPQMigrationSelectionRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.common.spendablePoolsOf
 import co.electriccoin.zcash.ui.common.testPools
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.reviewtransaction.ReviewTransactionArgs
+import co.electriccoin.zcash.ui.screen.tpqmigration.help.TPQMigrationHelpArgs
+import co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds.TPQMigrationSelectFundsArgs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlin.reflect.KClass
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class TPQMigrationUseCasesTest {
     private val router = mockk<NavigationRouter>(relaxed = true)
+    private var screenOnTop: KClass<*> = TPQMigrationSelectFundsArgs::class
+    private val commands = router.recordCustomCommands { screenOnTop }
     private val navigateToError = mockk<NavigateToErrorUseCase>(relaxed = true)
     private val proposals = mockk<ZashiProposalRepository>(relaxed = true)
     private val selection = TPQMigrationSelectionRepositoryImpl()
@@ -76,7 +87,38 @@ class TPQMigrationUseCasesTest {
                 )
             }
             verify(exactly = 1) { proposals.setTPQMigrationProposal(proposal) }
-            verify(exactly = 1) { router.forward(ReviewTransactionArgs) }
+            assertEquals(listOf(forwardTo(ReviewTransactionArgs)), commands)
+        }
+
+    /** The back gesture pops Select Funds without telling its view model, so the proposal can still arrive. */
+    @Test
+    fun aProposalBuiltAfterSelectFundsWasLeftIsNeitherAdoptedNorReviewed() =
+        runBlocking<Unit> {
+            coEvery { fakeSynchronizer.proposeTPQMigration(any(), any()) } returns proposal
+            screenOnTop = TPQMigrationHelpArgs::class
+
+            create()()
+
+            coVerify(exactly = 1) { fakeSynchronizer.proposeTPQMigration(any(), any()) }
+            verify(exactly = 0) { proposals.setTPQMigrationProposal(any()) }
+            assertTrue(commands.isEmpty())
+            verify(exactly = 0) { router.forward(*anyVararg()) }
+        }
+
+    @Test
+    fun aRefusalOpensTheErrorOnlyWhileSelectFundsIsOnTop() =
+        runBlocking<Unit> {
+            val navigate = slot<NavigationRouter.(Any) -> Unit>()
+            every { navigateToError(any(), capture(navigate)) } answers { navigate.captured(router, ErrorDialog) }
+            coEvery { fakeSynchronizer.proposeTPQMigration(any(), any()) } throws IllegalStateException("boom")
+
+            create()()
+            assertEquals(listOf(forwardTo(ErrorDialog)), commands)
+
+            screenOnTop = TPQMigrationHelpArgs::class
+            create()()
+            verify(exactly = 2) { navigateToError(any(), any()) }
+            assertEquals(1, commands.size)
         }
 
     @Test
@@ -87,7 +129,7 @@ class TPQMigrationUseCasesTest {
             create()()
 
             verify(exactly = 0) { proposals.setTPQMigrationProposal(any()) }
-            verify(exactly = 0) { router.forward(ReviewTransactionArgs) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 1) { navigateToError(ofType<ErrorArgs.General>(), any()) }
         }
 
@@ -99,7 +141,7 @@ class TPQMigrationUseCasesTest {
 
             create()()
 
-            verify(exactly = 0) { router.forward(ReviewTransactionArgs) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 1) {
                 navigateToError(match<ErrorArgs.General> { it.exception === syncRequired }, any())
             }
@@ -115,6 +157,7 @@ class TPQMigrationUseCasesTest {
             coVerify(exactly = 0) { fakeSynchronizer.proposeTPQMigration(any(), any()) }
             verify(exactly = 0) { proposals.setTPQMigrationProposal(any()) }
             verify(exactly = 0) { router.forward(*anyVararg()) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 0) { navigateToError(any(), any()) }
         }
 
@@ -183,6 +226,7 @@ class TPQMigrationUseCasesTest {
             coVerify(exactly = 0) { fakeSynchronizer.proposeTPQMigration(any(), any()) }
             verify(exactly = 0) { proposals.setTPQMigrationProposal(any()) }
             verify(exactly = 0) { router.forward(*anyVararg()) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 0) { navigateToError(any(), any()) }
         }
 
@@ -197,6 +241,7 @@ class TPQMigrationUseCasesTest {
             coVerify(exactly = 1) { fakeSynchronizer.proposeTPQMigration(any(), any()) }
             verify(exactly = 0) { proposals.setTPQMigrationProposal(any()) }
             verify(exactly = 0) { router.forward(*anyVararg()) }
+            assertTrue(commands.isEmpty())
             verify(exactly = 0) { navigateToError(any(), any()) }
         }
 
@@ -207,5 +252,8 @@ class TPQMigrationUseCasesTest {
 
             coVerify(exactly = 0) { fakeSynchronizer.proposeTPQMigration(any(), any()) }
             verify(exactly = 0) { router.forward(*anyVararg()) }
+            assertTrue(commands.isEmpty())
         }
+
+    private fun forwardTo(route: Any): NavigationCommand = NavigationCommand.Forward(listOf(route))
 }

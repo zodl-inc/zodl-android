@@ -48,6 +48,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -86,7 +87,7 @@ fun TransactionDetailView(
                     Modifier
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState, frostColor = Color.Transparent),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 bookmarkButton = state.bookmarkButton,
                 appBarState = mainAppBarState,
             )
@@ -307,7 +308,7 @@ private fun SendShieldPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     header =
                         TransactionDetailHeaderState(
                             title = stringRes("Sent"),
@@ -336,7 +337,7 @@ private fun SendTransparentPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     header =
                         TransactionDetailHeaderState(
                             title = stringRes("Sent"),
@@ -361,7 +362,7 @@ private fun ReceiveShieldPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     header =
                         TransactionDetailHeaderState(
                             title = stringRes("Sent"),
@@ -386,7 +387,7 @@ private fun ReceiveTransparentPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     header =
                         TransactionDetailHeaderState(
                             title = stringRes("Sent"),
@@ -411,7 +412,7 @@ private fun ShieldingPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     header =
                         TransactionDetailHeaderState(
                             title = stringRes("Sent"),
@@ -436,7 +437,7 @@ private fun EmptyPreview() =
         TransactionDetailView(
             state =
                 TransactionDetailState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     bookmarkButton = null,
                     header =
                         TransactionDetailHeaderState(

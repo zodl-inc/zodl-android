@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.usecase.GetViewOnlyAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.RemoveViewOnlyAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewOnlyAccountFixtures
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -33,6 +34,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -120,7 +122,7 @@ class RemoveVKAccountVMTest {
             assertFalse(removing.cancelButton.isEnabled)
             assertFalse(removing.isDismissable)
 
-            removing.onBack()
+            assertIs<BackNavigation.BackHandler>(removing.back).onBack()
             removing.cancelButton.onClick()
             verify(exactly = 0) { navigationRouter.back() }
 

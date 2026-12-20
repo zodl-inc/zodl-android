@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.repository.TransactionFilter.UNREAD
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.transactionfilters.TransactionFilterState
 import co.electriccoin.zcash.ui.screen.transactionfilters.TransactionFiltersState
@@ -33,6 +34,8 @@ internal class TransactionFiltersVM(
     getTransactionFilters: GetTransactionFiltersUseCase,
     private val applyTransactionFilters: ApplyTransactionFiltersUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val selectedFilters = MutableStateFlow(getTransactionFilters())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -100,7 +103,7 @@ internal class TransactionFiltersVM(
                                 }
                             }
                         },
-                    onBack = ::onBack,
+                    back = predictiveBack,
                     primaryButton =
                         ButtonState(
                             text = stringRes(R.string.filter_apply),

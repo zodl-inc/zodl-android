@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.Option
 
 @Composable
@@ -38,7 +39,7 @@ fun TorSettingsView(state: TorSettingsState) {
     ZashiBaseSettingsOptIn(
         header = stringResource(R.string.torSetup_title),
         image = R.drawable.ic_tor_settings,
-        onDismiss = state.onDismiss,
+        onDismiss = state.back.onBack,
         info = null,
         content = {
             Spacer(modifier = Modifier.height(8.dp))
@@ -87,7 +88,7 @@ private fun SettingsExchangeRateOptInPreview() =
                     TorSettingsState(
                         isOptedIn = true,
                         onSaveClick = {},
-                        onDismiss = {}
+                        back = BackNavigation.PredictiveBack {}
                     )
             )
         }

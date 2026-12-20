@@ -29,6 +29,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
@@ -57,6 +58,7 @@ import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
@@ -159,6 +161,14 @@ internal class SwapVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    /**
+     * The back of the base step. [CancelSwapUseCase] returns to the root, which is the same plain pop as the gesture's
+     * because only Home opens this screen; after either, [EndSwapSessionUseCase] ends the swap session.
+     */
+    private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
+
     /**
      * Whether the selected account holds spend authority, null until it has loaded; tracked so the
      * direction toggle and the quote request can refuse the swap-from-ZEC direction for an account
@@ -184,7 +194,7 @@ internal class SwapVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        onBack = ::onBack
+                        back = backHandler
                     )
                 } else {
                     null
@@ -201,14 +211,17 @@ internal class SwapVM(
             getCuratedSwapAssetsUseCase.observe(),
             selectedAccount,
             maxFeedback.error,
-        ) { state, swapAssets, account, maxError ->
+            isCancelStateVisible,
+        ) { state, swapAssets, account, maxError, isCancelVisible ->
             createState(
-                state.copy(
-                    swapAssets = swapAssets,
-                    account = account,
-                    maxError = maxError,
-                    swapDirection = state.swapDirection.coerceFor(account?.isSpendable)
-                )
+                internalState =
+                    state.copy(
+                        swapAssets = swapAssets,
+                        account = account,
+                        maxError = maxError,
+                        swapDirection = state.swapDirection.coerceFor(account?.isSpendable)
+                    ),
+                back = if (state.isRequestingQuote || isCancelVisible) backHandler else predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -289,7 +302,6 @@ internal class SwapVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         SwapStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onSwapInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSwapCurrencyTypeClick = ::onSwapCurrencyTypeClick,
@@ -307,8 +319,10 @@ internal class SwapVM(
             onAddressClick = ::onAddressClick
         )
 
-    private fun createState(internalState: InternalStateImpl): SwapState =
-        swapVMMapper.createState(internalState = internalState, callbacks = callbacks)
+    private fun createState(
+        internalState: InternalStateImpl,
+        back: BackNavigation
+    ): SwapState = swapVMMapper.createState(internalState = internalState, callbacks = callbacks, back = back)
 
     /**
      * Fills the From field with the max spendable ZEC (net of fees, against the account's own transparent receiver
@@ -490,7 +504,7 @@ internal class SwapVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // In SWAP_INTO_ZEC, the address field being scanned is the refund address for the
                 // *source* asset, not a payment recipient -- it has no bearing on which asset is
                 // being swapped. Skip resolution entirely in that direction rather than computing

@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.restore.height
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class RestoreHeightState(
@@ -16,5 +17,5 @@ data class RestoreHeightState(
     val estimate: ButtonState,
     val restore: ButtonState,
     val dialogButton: IconButtonState,
-    val onBack: () -> Unit
+    val back: BackNavigation
 )

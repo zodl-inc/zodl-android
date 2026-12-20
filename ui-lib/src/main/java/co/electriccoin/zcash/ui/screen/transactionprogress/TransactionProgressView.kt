@@ -55,6 +55,7 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Compose
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
@@ -120,7 +121,7 @@ private fun TopBar(state: TransactionProgressState) {
                     containerColor = Color.Transparent
                 ),
             navigationAction = {
-                ZashiTopAppBarCloseNavigation(onBack = state.onBack)
+                ZashiTopAppBarCloseNavigation(onBack = state.back.onBack)
             }
         )
     }
@@ -335,7 +336,7 @@ private fun ColumnScope.Receipt(receipt: TransactionReceiptState) {
 
 /** The [title] of a progress screen, in [style]. */
 @Composable
-internal fun TransactionProgressTitle(
+fun TransactionProgressTitle(
     title: StringResource,
     style: TextStyle = ZashiTypography.header5
 ) {
@@ -349,7 +350,7 @@ internal fun TransactionProgressTitle(
 
 /** The centered [subtitle] of a progress screen, in [color]. */
 @Composable
-internal fun TransactionProgressSubtitle(
+fun TransactionProgressSubtitle(
     subtitle: StyledStringResource,
     color: Color = ZashiColors.Text.textPrimary
 ) {
@@ -365,7 +366,7 @@ internal fun TransactionProgressSubtitle(
 
 /** The image of a progress screen, or the progress animation for [ImageResource.Loading]. */
 @Composable
-internal fun TransactionProgressImage(imageResource: ImageResource) {
+fun TransactionProgressImage(imageResource: ImageResource) {
     when (imageResource) {
         is ImageResource.ByDrawable, is ImageResource.Layered -> {
             imageResource.Compose()
@@ -427,7 +428,7 @@ private fun Preview() =
                             onClick = {},
                             style = ButtonStyle.PRIMARY
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     background = SUCCESS,
                     image = imageRes(listOf(R.drawable.ic_fist_punch, R.drawable.ic_face_star).random()),
                     transactionIds =
@@ -452,7 +453,7 @@ private fun SendingPreview() =
                     middleButton = null,
                     secondaryButton = null,
                     primaryButton = null,
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                     background = null,
                     image = loadingImageRes(),
                 )

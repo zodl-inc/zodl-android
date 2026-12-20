@@ -118,7 +118,7 @@ class TPQMigrationEditAmountVMOrchardMigrationTest {
             coVerify(exactly = 1) { migrationNavigator.replaceWithOrchardMigration() }
             assertFalse(isCancelled)
 
-            vm.current().onBack()
+            vm.current().back.onBack()
 
             assertTrue(isCancelled)
             verify(exactly = 1) { router.back() }

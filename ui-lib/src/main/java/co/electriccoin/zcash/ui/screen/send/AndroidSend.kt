@@ -3,7 +3,6 @@
 package co.electriccoin.zcash.ui.screen.send
 
 import android.content.pm.PackageManager
-import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +32,8 @@ import co.electriccoin.zcash.ui.common.usecase.ResolveRecipientAddressUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.CircularScreenProgressIndicator
 import co.electriccoin.zcash.ui.design.component.ZashiMaxTooManyNotesSheet
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
 import co.electriccoin.zcash.ui.design.util.TickerLocation
 import co.electriccoin.zcash.ui.design.util.getString
@@ -82,8 +83,6 @@ internal fun WrapSend(args: Send) {
     val balanceState = balanceWidgetVM.state.collectAsStateWithLifecycle().value
 
     val exchangeRateState = exchangeRateRepository.state.collectAsStateWithLifecycle().value
-
-    BackHandler { navigationRouter.back() }
 
     WrapSend(
         balanceWidgetState = balanceState,
@@ -305,22 +304,23 @@ internal fun WrapSend(
         }
     }
 
-    val onBackAction = {
+    val back =
         when (sendStage) {
             SendStage.Form -> {
-                goBack()
+                BackNavigation.PredictiveBack(goBack)
             }
 
             SendStage.Proposing -> {
-                // no action - wait until the sending is done
+                BackNavigation.BackHandler {}
             }
 
             SendStage.TooManyNotes,
             is SendStage.SendFailure -> {
-                setSendStage(SendStage.Form)
+                BackNavigation.BackHandler { setSendStage(SendStage.Form) }
             }
         }
-    }
+
+    ScreenBack(back)
 
     val recipientValidationJob = remember { mutableStateOf<Job?>(null) }
 
@@ -340,7 +340,7 @@ internal fun WrapSend(
                     setSendStage = setSendStage
                 )
             },
-            onBack = onBackAction,
+            onBack = back.onBack,
             onQrScannerOpen = goToQrScanner,
             hasCameraFeature = hasCameraFeature,
             recipientAddressState = recipientAddressState,

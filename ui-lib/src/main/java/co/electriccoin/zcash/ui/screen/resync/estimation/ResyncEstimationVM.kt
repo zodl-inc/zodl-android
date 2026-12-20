@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
 import co.electriccoin.zcash.ui.common.usecase.ResyncErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -35,6 +36,8 @@ class ResyncEstimationVM(
     private val confirmResync: ConfirmResyncUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<YearMonth>()
     private val confirmLce = mutableLce<Unit>()
 
@@ -84,7 +87,7 @@ class ResyncEstimationVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoClick,
                 ),
-            onBack = ::onBack,
+            back = predictiveBack,
             blockHeightText = stringResByNumber(args.blockHeight, 0),
             copyButton =
                 ButtonState(

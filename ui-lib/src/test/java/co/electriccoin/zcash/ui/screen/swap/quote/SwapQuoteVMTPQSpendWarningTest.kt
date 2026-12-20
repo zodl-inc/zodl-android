@@ -7,6 +7,7 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -181,6 +182,7 @@ class SwapQuoteVMTPQSpendWarningTest {
                 selectSwapProvider = mockk(relaxed = true),
                 createSwapProposal = mockk(relaxed = true) { coEvery { isBuilt(any()) } returns true },
                 navigationRouter = mockk(relaxed = true),
+                giftResources = FakeGiftResources,
                 tpqSpendWarnings = warnings,
             )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }

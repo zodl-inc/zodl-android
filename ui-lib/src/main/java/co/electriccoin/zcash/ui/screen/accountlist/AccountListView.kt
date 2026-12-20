@@ -138,7 +138,7 @@ private fun AccountListTopAppBar(
         title = state.title.getValue(),
         modifier = modifier,
         navigationAction = {
-            ZashiTopAppBarCloseNavigation(onBack = state.onBack)
+            ZashiTopAppBarCloseNavigation(onBack = state.back.onBack)
         },
         colors =
             ZcashTheme.colors.topAppBarColors.copyColors(

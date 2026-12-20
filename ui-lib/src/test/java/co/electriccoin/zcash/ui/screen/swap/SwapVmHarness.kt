@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmount
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountUnavailableException
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.LoadedAccountBalances
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
@@ -39,9 +40,11 @@ import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesArgs
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -80,7 +83,10 @@ internal fun swapVmHarness(
     val navigateToSelectSwapRecipient =
         mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }
     val navigateToScanAddress =
-        mockk<NavigateToScanGenericAddressUseCase> { coEvery { this@mockk.invoke() } returns scanResult }
+        mockk<NavigateToScanGenericAddressUseCase> {
+            coEvery { this@mockk.invoke() } returns scanResult
+            justRun { closeScanner() }
+        }
     val getPreselectedSwapAsset =
         mockk<GetPreselectedSwapAssetUseCase> {
             if (preselectResult != null) {
@@ -144,15 +150,17 @@ internal fun swapVmHarness(
             cancelSwap = cancelSwap,
             navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
             navigationRouter = navigationRouter,
+            navigateToScanAddress = navigateToScanAddress,
         )
 
     // The VM exposes its callbacks only through SwapVMMapper.createState; capture the callbacks
     // object and pull each handler out by name, so the tests can drive the VM the same way the
     // View would — and adding/reordering a callback can't silently misroute the others.
-    every { mapper.createState(any(), any()) } answers {
+    every { mapper.createState(any(), any(), any()) } answers {
         val callbacks = arg<SwapStateCallbacks>(1)
         harness.capturedState = firstArg()
-        harness.onBack = callbacks.onBack
+        harness.back = arg(2)
+        harness.onBack = harness.back.onBack
         harness.onSwapAssetPickerClick = callbacks.onSwapAssetPickerClick
         harness.onSwapCurrencyTypeClick = callbacks.onSwapCurrencyTypeClick
         harness.onSlippageClick = callbacks.onSlippageClick
@@ -208,9 +216,11 @@ internal class SwapVmHarness(
     val cancelSwap: CancelSwapUseCase,
     val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
     val navigationRouter: NavigationRouter,
+    val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
 ) {
     lateinit var vm: SwapVM
     lateinit var capturedState: InternalState
+    lateinit var back: BackNavigation
     var onBack: () -> Unit = {}
     var onSlippageClick: (BigDecimal?) -> Unit = {}
     var onSwapAssetPickerClick: () -> Unit = {}
@@ -321,11 +331,10 @@ internal fun mapped(
 }
 
 private fun createMappedState(internal: InternalStateImpl): SwapState =
-    SwapVMMapper().createState(
+    SwapVMMapper(FakeGiftResources).createState(
         internalState = internal,
         callbacks =
             SwapStateCallbacks(
-                onBack = {},
                 onSwapInfoClick = {},
                 onSwapAssetPickerClick = {},
                 onSwapCurrencyTypeClick = {},
@@ -341,7 +350,8 @@ private fun createMappedState(internal: InternalStateImpl): SwapState =
                 onSpendableClick = {},
                 onChangeButtonClick = {},
                 onAddressClick = {},
-            )
+            ),
+        back = BackNavigation.PredictiveBack {}
     )
 
 internal fun nothingAccount(

@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.WalletListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
@@ -30,7 +31,7 @@ data class AccountListState(
     val sections: List<AccountListSectionState>?,
     val keystonePromo: KeystonePromoState?,
     val addAccountButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview: AccountListState =
@@ -114,7 +115,7 @@ data class AccountListState(
             @DrawableRes addAccountIcon: Int,
             onKeystonePromoClick: () -> Unit,
             onAddAccountClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = AccountListState(
             title = stringRes(co.electriccoin.zcash.ui.R.string.hwWallet_drawer_title),
             sections =
@@ -152,7 +153,7 @@ data class AccountListState(
                     icon = addAccountIcon,
                     onClick = onAddAccountClick,
                 ).takeIf { entries != null },
-            onBack = onBack,
+            back = back,
         )
 
         private fun sectionTitle(
@@ -231,7 +232,7 @@ data class AccountListState(
                 addAccountIcon = co.electriccoin.zcash.ui.R.drawable.ic_address_book_plus,
                 onKeystonePromoClick = {},
                 onAddAccountClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         private fun previewZodl(

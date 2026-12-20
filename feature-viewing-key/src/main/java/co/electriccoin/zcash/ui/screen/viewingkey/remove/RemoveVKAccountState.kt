@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -23,7 +24,7 @@ internal data class RemoveVKAccountState(
     val removeButton: ButtonState,
     val cancelButton: ButtonState,
     val isDismissable: Boolean,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview: RemoveVKAccountState = preview(isRemoving = false)
@@ -37,7 +38,7 @@ internal data class RemoveVKAccountState(
             isRemoving: Boolean,
             onRemoveClick: () -> Unit,
             onCancelClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = RemoveVKAccountState(
             icon = ImageResource.ByDrawable(R.drawable.view_only_ic_remove),
             title = stringRes(R.string.view_only_remove_title),
@@ -58,7 +59,7 @@ internal data class RemoveVKAccountState(
                     onClick = onCancelClick,
                 ),
             isDismissable = !isRemoving,
-            onBack = onBack,
+            back = back,
         )
 
         private fun preview(isRemoving: Boolean) =
@@ -66,7 +67,7 @@ internal data class RemoveVKAccountState(
                 isRemoving = isRemoving,
                 onRemoveClick = {},
                 onCancelClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCa
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectABSwapRecipientUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -32,6 +33,8 @@ class SelectSwapABRecipientVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToScanAddress: NavigateToScanGenericAddressUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         getAddressBookSwapContacts
             .observe()
@@ -61,7 +64,7 @@ class SelectSwapABRecipientVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -86,10 +89,17 @@ class SelectSwapABRecipientVM(
                 .joinToString(separator = "")
         )
 
-    private fun onBack() = viewModelScope.launch { navigateToSelectSwapRecipient.onSelectionCancelled(args) }
+    override fun onCleared() {
+        navigateToSelectSwapRecipient.onSelectionCancelled(args)
+        super.onCleared()
+    }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onContactClick(contact: EnhancedABContact) =
-        viewModelScope.launch { navigateToSelectSwapRecipient.onSelected(contact, args) }
+        viewModelScope.launch {
+            navigateToSelectSwapRecipient.onSelected(contact, args)
+        }
 
     private fun onAddContactManuallyClick() =
         navigationRouter.forward(
@@ -102,7 +112,7 @@ class SelectSwapABRecipientVM(
         viewModelScope.launch {
             val contact = navigateToScanAddress()
             if (contact != null) {
-                navigationRouter.replace(AddSwapABContactArgs(address = contact.address))
+                navigateToScanAddress.replaceScanner(AddSwapABContactArgs(address = contact.address))
             }
         }
 }

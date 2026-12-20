@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetSpendableBalancePoolsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTPQMinMovableUseCase
 import co.electriccoin.zcash.ui.common.usecase.TPQFees
 import co.electriccoin.zcash.ui.design.R
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.tpqmigration.common.label
@@ -32,6 +33,7 @@ import co.electriccoin.zcash.ui.screen.tpqmigration.editamount.TPQMigrationEditA
 import co.electriccoin.zcash.ui.screen.tpqmigration.help.TPQMigrationHelpArgs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -55,7 +58,14 @@ class TPQMigrationSelectFundsVM(
     private val createTPQMigrationProposal: CreateTPQMigrationProposalUseCase,
     getTPQMinMovable: GetTPQMinMovableUseCase,
 ) : ViewModel() {
+    /** Back while the proposal is built: [onBack] cancels it, so it cannot open the review over another screen. */
+    private val reviewingBack = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var reviewJob: Job? = null
+
+    private val isReviewing = MutableStateFlow(false)
 
     /** One held copy shared by the rows and the minimum lookup, so both see the same balances. */
     private val balances: StateFlow<BalancePools?> = spendablePools.observe().heldWhileEmpty().stateIn(this)
@@ -76,6 +86,7 @@ class TPQMigrationSelectFundsVM(
             combine(selectionRepository.selection, balances.filterNotNull(), minMovable) { selection, pools, min ->
                 TPQMoveRequest(selection.toSources(pools, min), pools)
             }.moveMinimums { getTPQMinMovable.observePrice(it, fees) },
+            isReviewing,
             ::createState
         ).stateIn(this)
 
@@ -84,7 +95,8 @@ class TPQMigrationSelectFundsVM(
         selection: TPQSelection,
         balances: BalancePools,
         minMovable: Zatoshi,
-        moveMinimum: TPQMoveMinimum?
+        moveMinimum: TPQMoveMinimum?,
+        isReviewing: Boolean
     ): TPQMigrationSelectFundsState {
         val shieldedMoves = selection.movesShielded(balances, minMovable)
         val shieldedMoving = selection.shieldedTotal(balances, minMovable)
@@ -118,7 +130,7 @@ class TPQMigrationSelectFundsVM(
             onEditAmountClick = ::onEditAmountClick,
             onReviewClick = ::onReviewClick,
             onHelpClick = ::onHelpClick,
-            onBack = ::onBack
+            back = if (isReviewing) reviewingBack else predictiveBack
         )
     }
 
@@ -135,16 +147,30 @@ class TPQMigrationSelectFundsVM(
 
     private fun onReviewClick() {
         if (reviewJob?.isActive == true) return
-        reviewJob = viewModelScope.launch { createTPQMigrationProposal() }
+        isReviewing.update { true }
+        reviewJob =
+            viewModelScope.launch {
+                try {
+                    createTPQMigrationProposal()
+                } finally {
+                    isReviewing.update { false }
+                }
+            }
     }
 
-    private fun onHelpClick() = navigationRouter.forward(TPQMigrationHelpArgs)
+    private fun onHelpClick() = forwardUnlessReviewing(TPQMigrationHelpArgs)
 
-    private fun onEditAmountClick() = navigationRouter.forward(TPQMigrationEditAmountArgs)
+    private fun onEditAmountClick() = forwardUnlessReviewing(TPQMigrationEditAmountArgs)
 
+    /** A sheet opened while the proposal is built would cover this screen, and the review would be dropped. */
+    private fun forwardUnlessReviewing(route: Any) {
+        if (reviewJob?.isActive == true) return
+        navigationRouter.forward(route)
+    }
+
+    /** The selection is left as it is: every entry into the flow starts by clearing it. */
     private fun onBack() {
         reviewJob?.cancel()
-        selectionRepository.clear()
         navigationRouter.back()
     }
 }

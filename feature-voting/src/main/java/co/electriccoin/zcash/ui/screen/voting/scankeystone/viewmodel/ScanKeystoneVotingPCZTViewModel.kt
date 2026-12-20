@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.repository.toVotingAccountScopeId
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.InvalidKeystonePCZTQRException
 import co.electriccoin.zcash.ui.common.usecase.ParseVotingKeystonePCZTUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.scan.ScanValidationState
 import co.electriccoin.zcash.ui.screen.scankeystone.model.ScanKeystoneState
@@ -67,7 +68,10 @@ internal class ScanKeystoneVotingPCZTViewModel(
                         val recovery = votingRecoveryRepository.get(accountUuid, args.roundIdHex)
                         val bundleCount = recovery?.bundleCount ?: 0
                         if (args.bundleIndex + 1 < bundleCount) {
-                            navigationRouter.forward(SignKeystoneVotingArgs(roundIdHex = args.roundIdHex))
+                            navigationRouter.replaceFrom(
+                                SignKeystoneVotingArgs::class,
+                                SignKeystoneVotingArgs(roundIdHex = args.roundIdHex)
+                            )
                         } else {
                             navigationRouter.backTo(VoteConfirmSubmissionArgs::class)
                         }
@@ -114,7 +118,10 @@ internal class ScanKeystoneVotingPCZTViewModel(
         navigationRouter.back()
     }
 
-    fun onBack() =
+    /** Back returns to the sign screen and records that the flow is back at the signing stage. */
+    val back: BackNavigation = BackNavigation.BackHandler { onBack() }
+
+    private fun onBack() =
         viewModelScope.launch {
             val accountUuid = getSelectedWalletAccount().sdkAccount.accountUuid.toVotingAccountScopeId()
             votingRecoveryRepository.setPendingKeystoneRouteStage(

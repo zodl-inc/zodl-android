@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
@@ -33,10 +34,12 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ChipButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.util.Quintuple
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -58,7 +61,7 @@ class ReviewTransactionVM(
     getWalletAccounts: GetWalletAccountsUseCase,
     observeContactByAddress: ObserveContactByAddressUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
-    observeProposal: ObserveProposalUseCase,
+    private val observeProposal: ObserveProposalUseCase,
     observeAccountIcon: ObserveAccountIconUseCase,
     private val cancelProposalFlow: CancelProposalFlowUseCase,
     private val getExchangeRate: GetExchangeRateUseCase,
@@ -66,6 +69,12 @@ class ReviewTransactionVM(
     private val submitProposal: SubmitProposalUseCase,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    /**
+     * Cancels the proposal. It also serves the moment before [state] has a value, which never ends without a
+     * proposal.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
+
     private val isReceiverExpanded = MutableStateFlow(false)
 
     private val orchardWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
@@ -235,7 +244,7 @@ class ReviewTransactionVM(
                 style = orchardPrivacyWarningButtonStyle(transactionProposal.proposal.usesOrchardInputs()),
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = back,
     )
 
     private fun createZip321State(
@@ -309,7 +318,7 @@ class ReviewTransactionVM(
                     },
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = back,
     )
 
     /**
@@ -329,12 +338,24 @@ class ReviewTransactionVM(
         onHelp = tpqMigrationEntry::navigateToHelp,
         onAcknowledge = { isTPQAcknowledged.update { !it } },
         onConfirm = ::onConfirmClick,
-        onBack = ::onBack,
+        back = back,
     )
 
     private fun onExpandReceiverClick() = isReceiverExpanded.update { !it }
 
-    private fun onBack() = viewModelScope.launch { cancelProposalFlow(clearSendForm = false) }
+    /**
+     * Without a proposal (e.g. after process death) there is nothing to cancel and [cancelProposalFlow] would wait for
+     * one forever, so the screen is only popped, and only while it is on top: the proposal is also gone on a second
+     * back that comes before the cancellation has popped the screen.
+     */
+    private fun onBack() =
+        viewModelScope.launch {
+            if (observeProposal.observeNullable().first() != null) {
+                cancelProposalFlow(clearSendForm = false)
+            } else {
+                navigationRouter.ifOnTop(ReviewTransactionArgs::class, NavigationCommand.Back)
+            }
+        }
 
     // "Continue anyway": dismiss the sheet and stay on the review screen; the user still has to tap
     // the primary button to broadcast, exactly as without the warning.
@@ -416,7 +437,7 @@ internal fun orchardWarningSheetState(
                 style = ButtonStyle.PRIMARY,
                 onClick = onCancel,
             ),
-        onBack = onCancel,
+        back = BackNavigation.PredictiveBack(onCancel),
     ).takeIf { usesOrchardInputs }
 
 /**

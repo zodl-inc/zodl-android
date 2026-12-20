@@ -52,6 +52,8 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -88,6 +90,12 @@ class MigrationReviewVM(
     private val submitProposal: SubmitProposalUseCase,
     private val synchronizerProvider: SynchronizerProvider,
 ) : ViewModel() {
+    /**
+     * Back blocked while a proposal or a confirmation is in flight, the plain pop otherwise. A screen without content
+     * (e.g. NothingToMigrate on propose) has no state and therefore no handler, so back still pops it.
+     */
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     // proposeImmediateMigration() now returns an ordinary send-max Proposal (bypassing the
     // migration engine entirely — see OrchardMigrationSdk's kdoc), which carries no amount or
     // destination of its own (only totalFeeRequired()/transactionCount()); the amount shown is
@@ -229,30 +237,35 @@ class MigrationReviewVM(
             failure,
             confirmLce.state
         ) { lce, rate, isKeystone, f, confirmState ->
-            lce.success?.let { proposal -> createState(proposal, confirmState.loading, rate, isKeystone, f) }
+            lce.success?.let { proposal ->
+                val back = blockableBack.blockedWhile(lce.loading || confirmState.loading)
+                createState(proposal, confirmState.loading, back, rate, isKeystone, f)
+            }
         }.withLce(groupLce(proposeLce, confirmLce), errorStateMapper::mapToState)
             .stateIn(this)
 
     private fun createState(
         proposal: ReviewProposal,
         isConfirming: Boolean,
+        back: BackNavigation,
         exchangeRateState: ExchangeRateState,
         isKeystone: Boolean,
         failureResult: TransferResult?,
     ): MigrationReviewState =
         when (proposal) {
             is ReviewProposal.Automatic -> {
-                createAutomaticState(proposal, isConfirming, exchangeRateState, isKeystone, failureResult)
+                createAutomaticState(proposal, isConfirming, back, exchangeRateState, isKeystone, failureResult)
             }
 
             is ReviewProposal.Immediate -> {
-                createImmediateState(proposal, isConfirming, exchangeRateState)
+                createImmediateState(proposal, isConfirming, back, exchangeRateState)
             }
         }
 
     private fun createAutomaticState(
         proposal: ReviewProposal.Automatic,
         isConfirming: Boolean,
+        back: BackNavigation,
         exchangeRateState: ExchangeRateState,
         isKeystone: Boolean,
         failureResult: TransferResult?,
@@ -303,7 +316,7 @@ class MigrationReviewVM(
                 proposal.keystoneRunCount?.takeIf { it > 1 }?.let { MigrationKeystoneRound(current = 1, total = it) },
             isConfirming = isConfirming,
             onConfirm = { proposeLce.guardLoading { onConfirmAutomatic(sched) } },
-            onBack = ::onBack,
+            back = back,
             failureSheet =
                 failureResult?.let {
                     MigrationTransferFailureState(
@@ -325,6 +338,7 @@ class MigrationReviewVM(
     private fun createImmediateState(
         proposal: ReviewProposal.Immediate,
         isConfirming: Boolean,
+        back: BackNavigation,
         exchangeRateState: ExchangeRateState,
     ): MigrationReviewState {
         val fee = proposal.proposal.totalFeeRequired()
@@ -346,7 +360,7 @@ class MigrationReviewVM(
             fee = stringRes(fee),
             isConfirming = isConfirming,
             onConfirm = { onConfirmImmediate(proposal.proposal, proposal.amountZatoshi) },
-            onBack = ::onBack,
+            back = back,
             // Submit failures now surface on the Sending screen (which owns the broadcast) rather
             // than here — this screen only hands the signed proposal off after biometric auth.
             failureSheet = null,
@@ -521,14 +535,6 @@ class MigrationReviewVM(
 
     private fun onBack() = proposeLce.guardLoading { navigationRouter.back() }
 
-    // Public, always-reachable fallback for the screen's hoisted BackHandler — unlike onBack()
-    // above, this is NOT gated behind proposeLce.guardLoading. onBack() is only reachable via
-    // state.content (the LCE success case); when propose fails permanently (e.g. NothingToMigrate
-    // once migration is already complete — see the 2026-08-02 stale-banner/dead-end bug) content
-    // stays null forever and there is no in-flight propose operation left to guard, so this must
-    // navigate back unconditionally.
-    fun navigateBack() = navigationRouter.back()
-
     // Only ever called for AUTOMATIC (createImmediateState hardcodes its own single-row label
     // instead — a raw send-max Proposal carries no per-transfer schedule to derive one from).
 
@@ -630,7 +636,7 @@ class MigrationReviewVM(
                             ),
                     )
                 },
-            onDismiss = {},
+            back = BackNavigation.PredictiveBack {},
         )
     }
 }

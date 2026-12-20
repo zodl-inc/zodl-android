@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ledger
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import cash.z.ecc.android.sdk.model.BlockHeight
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -28,6 +27,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyA
 import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressScreen
 import co.electriccoin.zcash.ui.screen.signledgertransaction.LedgerSignArgs
 import co.electriccoin.zcash.ui.screen.signledgertransaction.LedgerSignScreen
+import co.electriccoin.zcash.ui.screenComposable
 
 class LedgerAccountImporterImpl(
     private val ledgerPairingRepository: LedgerPairingRepository,
@@ -59,13 +59,13 @@ class LedgerNavContributorImpl : LedgerNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
             dialogComposable<LedgerSignArgs> { LedgerSignScreen() }
-            composable<LedgerConnectArgs> { LedgerConnectScreen() }
-            composable<LedgerTurnOnArgs> { LedgerTurnOnScreen() }
-            composable<LedgerDeviceScanArgs> { LedgerDeviceScanScreen() }
-            composable<LedgerOpenAppArgs> { LedgerOpenAppScreen(it.toRoute()) }
-            composable<LedgerHandshakeArgs> { LedgerHandshakeScreen() }
-            composable<LedgerVerifyAddressArgs> { LedgerVerifyAddressScreen() }
-            composable<LedgerConnectedArgs> { LedgerConnectedScreen() }
+            screenComposable<LedgerConnectArgs> { LedgerConnectScreen() }
+            screenComposable<LedgerTurnOnArgs> { LedgerTurnOnScreen() }
+            screenComposable<LedgerDeviceScanArgs> { LedgerDeviceScanScreen() }
+            screenComposable<LedgerOpenAppArgs> { LedgerOpenAppScreen(it.toRoute()) }
+            screenComposable<LedgerHandshakeArgs> { LedgerHandshakeScreen() }
+            screenComposable<LedgerVerifyAddressArgs> { LedgerVerifyAddressScreen() }
+            screenComposable<LedgerConnectedArgs> { LedgerConnectedScreen() }
         }
     }
 }

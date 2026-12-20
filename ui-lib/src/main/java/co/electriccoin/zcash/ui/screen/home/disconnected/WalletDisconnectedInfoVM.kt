@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +30,8 @@ class WalletDisconnectedInfoVM(
     private val navigationRouter: NavigationRouter,
     private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<WalletDisconnectedInfoState?> =
         combine(
             networkConnectivityProvider.observeOnline(),
@@ -48,7 +51,7 @@ class WalletDisconnectedInfoVM(
             torMessage = null,
             primaryButton = okButton(),
             secondaryButton = null,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
 
     private fun createServerUnreachableState(isTorEnabled: Boolean) =
@@ -70,7 +73,7 @@ class WalletDisconnectedInfoVM(
                     text = stringRes(R.string.sync_error_switch_server),
                     onClick = ::onSwitchServerClick
                 ),
-            onBack = ::onBack,
+            back = predictiveBack,
         )
 
     private fun okButton() =

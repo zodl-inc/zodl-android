@@ -2,10 +2,11 @@ package co.electriccoin.zcash.ui.screen.migration.restart
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class MigrationRestartState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val body: StringResource,
     val migratedLabel: StringResource,
     val migratedValue: StringResource,

@@ -4,6 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
@@ -12,7 +13,7 @@ import org.koin.compose.koinInject
 fun AndroidSeedInfo() {
     val navigationRouter = koinInject<NavigationRouter>()
     SeedInfoView(
-        state = remember { SeedInfoState(onBack = { navigationRouter.back() }) },
+        state = remember { SeedInfoState(back = BackNavigation.PredictiveBack { navigationRouter.back() }) },
     )
 }
 

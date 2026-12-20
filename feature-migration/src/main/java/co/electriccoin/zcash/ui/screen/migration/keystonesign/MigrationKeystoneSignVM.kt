@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.model.Pczt
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
@@ -15,7 +16,9 @@ import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.isMigrationPausedUntilNetworkUpgrade
 import co.electriccoin.zcash.ui.common.usecase.isMigrationWalletTipUnavailable
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.addressbook.ADDRESS_MAX_LENGTH
 import co.electriccoin.zcash.ui.screen.migration.keystonescan.MigrationKeystoneScanArgs
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionState
@@ -40,6 +43,8 @@ class MigrationKeystoneSignVM(
     private val pendingKeystonePczts: PendingKeystoneMigrationPcztsRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onReject)
+
     private val qrParts = MutableStateFlow<List<String>?>(null)
     private val qrFrameIndex = MutableStateFlow(0)
 
@@ -220,7 +225,7 @@ class MigrationKeystoneSignVM(
                 // that may be re-evaluated on every selected-account emission; get() clears the
                 // stored schedule on account mismatch which would strand the QR screen if a
                 // transient wrong-account emission arrived before the correct one.
-                navigationRouter.back()
+                navigationRouter.ifOnTop(MigrationKeystoneSignArgs::class, NavigationCommand.Back)
                 return@combine null
             }
             // Only surfaced for a migration too large for one Keystone QR round trip — invisible
@@ -259,7 +264,7 @@ class MigrationKeystoneSignVM(
                     ),
                 negativeButton =
                     ButtonState(text = stringRes(DesignR.string.migrationKeystoneSign_reject), onClick = ::onReject),
-                onBack = ::onReject,
+                back = backHandler,
             )
         }
 

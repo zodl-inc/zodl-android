@@ -31,8 +31,10 @@ import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,7 +72,10 @@ internal fun payVmHarness(
     val navigateToSelectSwapRecipient =
         mockk<NavigateToSelectABSwapRecipientUseCase> { coEvery { this@mockk.invoke() } returns recipient }
     val navigateToScanAddress =
-        mockk<NavigateToScanGenericAddressUseCase> { coEvery { this@mockk.invoke() } returns scanResult }
+        mockk<NavigateToScanGenericAddressUseCase> {
+            coEvery { this@mockk.invoke() } returns scanResult
+            justRun { closeScanner() }
+        }
     val preselectSwapAsset =
         mockk<GetPreselectedSwapAssetUseCase> {
             if (preselect != null) {
@@ -124,6 +129,7 @@ internal fun payVmHarness(
             cancelSwap = cancelSwap,
             navigateToSwapQuoteIfAvailable = navigateToSwapQuoteIfAvailable,
             navigationRouter = navigationRouter,
+            navigateToScanAddress = navigateToScanAddress,
             repositoryAssets = repositoryAssets,
             curatedAssets = curatedAssets,
             account = accountFlow,
@@ -133,10 +139,11 @@ internal fun payVmHarness(
     // The VM exposes its callbacks only through ExactOutputVMMapper.createState; capture the
     // callbacks object and pull each handler out by name, so adding/reordering a callback can't
     // silently misroute the others.
-    every { mapper.createState(any(), any()) } answers {
+    every { mapper.createState(any(), any(), any()) } answers {
         val callbacks = arg<ExactOutputStateCallbacks>(1)
         harness.capturedState = firstArg()
-        harness.onBack = callbacks.onBack
+        harness.back = arg(2)
+        harness.onBack = harness.back.onBack
         harness.onSwapAssetPickerClick = callbacks.onSwapAssetPickerClick
         harness.onSlippageClick = callbacks.onSlippageClick
         harness.onRequestSwapQuoteClick = callbacks.onRequestSwapQuoteClick
@@ -181,6 +188,7 @@ internal class PayVmHarness(
     val cancelSwap: CancelSwapUseCase,
     val navigateToSwapQuoteIfAvailable: NavigateToSwapQuoteIfAvailableUseCase,
     val navigationRouter: NavigationRouter,
+    val navigateToScanAddress: NavigateToScanGenericAddressUseCase,
     val repositoryAssets: MutableStateFlow<SwapAssetsData>,
     val curatedAssets: MutableStateFlow<SwapAssetsData>,
     val account: MutableStateFlow<WalletAccount?>,
@@ -212,6 +220,7 @@ internal class PayVmHarness(
     /** Whether the VM currently shows the fee hint, i.e. a Max fill is active. */
     val isMaxHintVisible: Boolean
         get() = capturedState.maxFeedback == MaxFeedback.Hint
+    lateinit var back: BackNavigation
     var onBack: () -> Unit = {}
     var onSlippageClick: (BigDecimal?) -> Unit = {}
     var onSwapAssetPickerClick: () -> Unit = {}

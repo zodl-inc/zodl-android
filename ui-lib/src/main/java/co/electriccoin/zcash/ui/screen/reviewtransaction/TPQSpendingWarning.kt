@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 
 /** The flow a spending warning belongs to; it only changes the noun in the copy. */
@@ -105,7 +106,7 @@ internal fun tpqSpendingWarningSheetState(
                     style = ButtonStyle.PRIMARY,
                     onClick = onCancel,
                 ),
-            onBack = onCancel,
+            back = BackNavigation.PredictiveBack(onCancel),
         )
     }
 

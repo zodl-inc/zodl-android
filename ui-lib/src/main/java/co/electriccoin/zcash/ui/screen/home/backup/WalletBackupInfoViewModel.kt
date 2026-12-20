@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.WalletBackupData
 import co.electriccoin.zcash.ui.common.usecase.WalletBackupMessageUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +32,8 @@ class WalletBackupInfoViewModel(
     private val navigationRouter: NavigationRouter,
     private val remindWalletBackupLater: RemindWalletBackupLaterUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isConsentChecked = MutableStateFlow(false)
 
     private val lockoutDuration =
@@ -52,7 +55,7 @@ class WalletBackupInfoViewModel(
             walletBackupConsentStorageProvider.observe().take(1)
         ) { lockout, isConsentChecked, isConsentSaved ->
             WalletBackupInfoState(
-                onBack = ::onBack,
+                back = predictiveBack,
                 secondaryButton =
                     ButtonState(
                         text = stringRes(R.string.general_remind_me_in, stringRes(lockout.res)),

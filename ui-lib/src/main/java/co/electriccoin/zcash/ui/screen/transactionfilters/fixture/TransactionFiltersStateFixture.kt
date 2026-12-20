@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.transactionfilters.fixture
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.transactionfilters.TransactionFilterState
 import co.electriccoin.zcash.ui.screen.transactionfilters.TransactionFiltersState
@@ -60,7 +61,7 @@ object TransactionFiltersStateFixture {
         secondaryButtonState: ButtonState = SECONDARY_BUTTON_STATE
     ) = TransactionFiltersState(
         filters = filters,
-        onBack = onBack,
+        back = BackNavigation.PredictiveBack(onBack),
         primaryButton = primaryButtonState,
         secondaryButton = secondaryButtonState
     )

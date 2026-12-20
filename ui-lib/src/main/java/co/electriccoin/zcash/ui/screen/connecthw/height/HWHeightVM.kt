@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.screen.common.BlockHeightState
 import co.electriccoin.zcash.ui.screen.connecthw.brandingOf
 import co.electriccoin.zcash.ui.screen.heightinfo.HeightInfoArgs
@@ -37,6 +38,8 @@ class HWHeightVM(
     private val errorStateMapper: ErrorMapperUseCase,
     viewOnlyContent: ViewOnlyContent,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val branding = brandingOf(args.enrollment, viewOnlyContent)
     private val blockHeightText = MutableStateFlow(NumberTextFieldInnerState())
     private val createAccountLce = mutableLce<Unit>()
@@ -52,7 +55,7 @@ class HWHeightVM(
             BlockHeightState(
                 title = null,
                 logo = branding.logo,
-                onBack = ::onBack,
+                back = blockableBack.blockedWhile(lce.loading),
                 dialogButton =
                     IconButtonState(
                         icon = R.drawable.ic_help,

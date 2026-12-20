@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 
@@ -31,7 +32,7 @@ fun InsufficientFundsView(
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
-                onClick = { state?.onBack?.invoke() },
+                onClick = { state?.back?.onBack?.invoke() },
             ),
         sheetState = sheetState,
     ) { innerState ->
@@ -57,5 +58,5 @@ fun InsufficientFundsView(
 @Composable
 private fun Preview() =
     ZcashTheme {
-        InsufficientFundsView(state = InsufficientFundsState(onBack = {}))
+        InsufficientFundsView(state = InsufficientFundsState(back = BackNavigation.PredictiveBack {}))
     }

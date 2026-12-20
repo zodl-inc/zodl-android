@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -31,6 +32,8 @@ class ShieldFundsInfoVM(
     private val shieldFunds: ShieldFundsUseCase,
     getIsWalletSyncing: GetIsWalletSyncingUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<ShieldFundsInfoState?> =
         combine(
             getSelectedWalletAccount.observe(),
@@ -39,7 +42,7 @@ class ShieldFundsInfoVM(
         ) { account, infoEnabled, isSyncing ->
             val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
-                onBack = ::onBack,
+                back = predictiveBack,
                 primaryButton =
                     ButtonState(
                         onClick = ::onShieldClick,

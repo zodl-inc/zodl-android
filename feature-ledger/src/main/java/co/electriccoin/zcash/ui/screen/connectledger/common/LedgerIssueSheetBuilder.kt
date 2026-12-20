@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.model.LedgerIssueRetry
 import co.electriccoin.zcash.ui.common.model.toLedgerIssue
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -49,7 +50,7 @@ internal class LedgerIssueSheetBuilder(
                     null
                 },
             secondary = null,
-            onBack = onDismiss,
+            back = BackNavigation.PredictiveBack(onDismiss),
         )
 
     /**
@@ -125,7 +126,7 @@ internal fun ledgerAlreadyAddedSheet(
             style = ButtonStyle.SECONDARY,
             onClick = onDismiss,
         ),
-    onBack = onDismiss,
+    back = BackNavigation.PredictiveBack(onDismiss),
 )
 
 /**

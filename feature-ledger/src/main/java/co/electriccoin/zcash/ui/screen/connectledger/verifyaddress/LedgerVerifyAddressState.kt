@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.connectledger.verifyaddress
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerErrorSheetState
@@ -31,7 +32,7 @@ data class LedgerVerifyAddressState(
     val errorSheet: LedgerErrorSheetState?,
     val permissionRequestNonce: Int,
     val enableBluetoothRequestNonce: Int,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         private const val PREVIEW_ADDRESS =
@@ -56,7 +57,7 @@ data class LedgerVerifyAddressState(
                 errorSheet = null,
                 permissionRequestNonce = 0,
                 enableBluetoothRequestNonce = 0,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewApproved =
