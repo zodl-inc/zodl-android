@@ -23,7 +23,8 @@ import kotlin.test.assertTrue
 /**
  * [NetworkConnectivityProviderImpl.observeOnline] follows the default network from the callbacks' own data (MOB-3048):
  * with Wi-Fi turned off and no other network, it must report offline even though `activeNetwork` read from inside
- * the callback can still return the Wi-Fi network that was just lost.
+ * the callback can still return the Wi-Fi network that was just lost. A default network that Android blocks for the
+ * app (an always-on VPN that blocks connections without it, while the VPN is down) is offline too.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NetworkConnectivityProviderTest {
@@ -81,6 +82,62 @@ class NetworkConnectivityProviderTest {
 
             assertEquals(listOf(true), seen)
         }
+
+    @Test
+    fun aValidatedNetworkBlockedForTheAppIsOffline() =
+        runTest {
+            val callback = slot<ConnectivityManager.NetworkCallback>()
+            val seen = observe(callback)
+
+            // The order Android uses for a new default network: capabilities first, then the blocked status.
+            callback.captured.onCapabilitiesChanged(wifi, validated)
+            callback.captured.onBlockedStatusChanged(wifi, true)
+
+            assertEquals(listOf(true, false), seen)
+        }
+
+    @Test
+    fun aNetworkNoLongerBlockedIsOnlineAgain() =
+        runTest {
+            val callback = slot<ConnectivityManager.NetworkCallback>()
+            val seen = observe(callback)
+            callback.captured.onCapabilitiesChanged(wifi, validated)
+            callback.captured.onBlockedStatusChanged(wifi, true)
+
+            callback.captured.onBlockedStatusChanged(wifi, false)
+
+            assertEquals(listOf(true, false, true), seen)
+        }
+
+    @Test
+    fun aBlockedNetworkStaysOfflineWhenItsCapabilitiesChange() =
+        runTest {
+            val callback = slot<ConnectivityManager.NetworkCallback>()
+            val seen = observe(callback)
+            callback.captured.onCapabilitiesChanged(wifi, validated)
+            callback.captured.onBlockedStatusChanged(wifi, true)
+
+            callback.captured.onCapabilitiesChanged(wifi, validated)
+
+            assertEquals(listOf(true, false), seen)
+        }
+
+    @Test
+    fun theStateTracksTheBlockedStatusPerNetwork() {
+        val state = DefaultNetworkOnlineState<String>()
+        assertTrue(state.onCapabilitiesChanged("wifi", isOnline = true))
+        assertFalse(state.onBlockedStatusChanged("wifi", isBlocked = true))
+        // A block on a network that is not the default does not take the default offline.
+        assertTrue(state.onCapabilitiesChanged("cellular", isOnline = true))
+        assertTrue(state.onBlockedStatusChanged("other", isBlocked = true))
+        // Returning to the blocked Wi-Fi keeps it offline until Android unblocks it.
+        assertFalse(state.onCapabilitiesChanged("wifi", isOnline = true))
+        assertTrue(state.onBlockedStatusChanged("wifi", isBlocked = false))
+        // A lost network forgets its block.
+        assertFalse(state.onBlockedStatusChanged("wifi", isBlocked = true))
+        assertFalse(state.onLost("wifi"))
+        assertTrue(state.onCapabilitiesChanged("wifi", isOnline = true))
+    }
 
     @Test
     fun theStateCountsALossOnlyForTheDefaultNetwork() {

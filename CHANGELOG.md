@@ -31,6 +31,7 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 - [MOB-3048] Losing the network with Zodl open (Wi-Fi turned off and no other connection) no longer opens "Private
   connection unavailable" and its offer to switch to public servers. Zodl now notices the phone is offline and waits.
+  It also counts as offline while an always-on VPN that blocks connections without it is down or reconnecting.
 - [MOB-3000] When your Ledger is still showing an earlier request, Zodl now asks you to answer it on your Ledger and
   try again, instead of asking you to unlock a Ledger that is already unlocked.
 - [MOB-1988] Pay Max no longer accepts a re-quote at Review that is still above what the wallet can spend; it shows

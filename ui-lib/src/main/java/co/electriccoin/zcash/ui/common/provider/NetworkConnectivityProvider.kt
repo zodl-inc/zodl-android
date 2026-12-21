@@ -37,6 +37,11 @@ class NetworkConnectivityProviderImpl(
      * racy there), which left this flow at `true` with Wi-Fi off and no other network (MOB-3048). The first value
      * is read outside a callback; from API 26 every `onAvailable` is followed by `onCapabilitiesChanged`, so the
      * callbacks below are enough after it.
+     *
+     * A default network that Android blocks for this app counts as offline, as `activeNetwork` (null then) made it
+     * before: with an always-on VPN set to block connections without it, a validated Wi-Fi is blocked while the VPN
+     * is down or reconnecting. From API 29 Android reports that through `onBlockedStatusChanged`, right after
+     * `onCapabilitiesChanged` for each new default network.
      */
     override fun observeOnline(): Flow<Boolean> =
         callbackFlow {
@@ -54,6 +59,13 @@ class NetworkConnectivityProviderImpl(
                         networkCapabilities: NetworkCapabilities
                     ) {
                         trySend(state.onCapabilitiesChanged(network, networkCapabilities.isOnline()))
+                    }
+
+                    override fun onBlockedStatusChanged(
+                        network: Network,
+                        blocked: Boolean
+                    ) {
+                        trySend(state.onBlockedStatusChanged(network, blocked))
                     }
 
                     override fun onLost(network: Network) {
@@ -84,28 +96,46 @@ private fun NetworkCapabilities.isOnline() =
 
 /**
  * Whether the default network is online, from the default-network callbacks alone ([N] is the network handle).
+ * Online means the default network has validated internet access and Android does not block it for this app.
  * A loss counts only for the network it names: when the default moves from Wi-Fi to cellular, a late `onLost` for
  * Wi-Fi must not turn a working cellular connection into "offline".
  */
 internal class DefaultNetworkOnlineState<N : Any> {
     private var current: N? = null
-    private var online = false
+    private var hasValidatedInternet = false
+    private val blocked = mutableSetOf<N>()
 
-    /** The default network is [network], and [isOnline] says whether it is online. Returns the new state. */
+    private val online: Boolean
+        get() = current?.let { hasValidatedInternet && it !in blocked } ?: false
+
+    /**
+     * The default network is [network], and [isOnline] says whether it has validated internet. Returns the new
+     * state.
+     */
     fun onCapabilitiesChanged(
         network: N,
         isOnline: Boolean
     ): Boolean {
         current = network
-        online = isOnline
+        hasValidatedInternet = isOnline
+        return online
+    }
+
+    /** Android blocks [network] for this app, or no longer does. Returns the new state. */
+    fun onBlockedStatusChanged(
+        network: N,
+        isBlocked: Boolean
+    ): Boolean {
+        if (isBlocked) blocked += network else blocked -= network
         return online
     }
 
     /** [network] is gone. Returns the new state: offline when it was the default network, unchanged otherwise. */
     fun onLost(network: N): Boolean {
+        blocked -= network
         if (current == null || network == current) {
             current = null
-            online = false
+            hasValidatedInternet = false
         }
         return online
     }
