@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.usecase.CompleteLedgerPairingResult
 import co.electriccoin.zcash.ui.common.usecase.CompleteLedgerPairingUseCase
 import co.electriccoin.zcash.ui.common.usecase.LedgerExpectedAddresses
 import co.electriccoin.zcash.ui.common.usecase.VerifyLedgerAddressUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.neworactive.HWNewOrActiveArgs
@@ -39,6 +40,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -261,7 +263,7 @@ class LedgerVerifyAddressVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value.onBack()
+            assertIs<BackNavigation.BackHandler>(vm.state.value.back).onBack()
             runCurrent()
 
             verify(exactly = 1) { verify.discard() }

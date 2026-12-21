@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.provider.PreferredFiatProvider
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectFiatCurrencyUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByFiatDisplayName
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,8 @@ internal class ExchangeRateSettingsVM(
     private val preferredFiatProvider: PreferredFiatProvider,
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var isOptedInOriginal = false
 
     private var selectedCurrencyOriginal: FiatCurrency? = null
@@ -87,7 +90,7 @@ internal class ExchangeRateSettingsVM(
                 isEnabled = isOptedIn != isOptedInOriginal || selectedCurrency != selectedCurrencyOriginal,
                 hapticFeedbackType = HapticFeedbackType.Confirm
             ),
-        onBack = ::onBack,
+        back = predictiveBack,
         info =
             when {
                 !VersionInfo.IS_CMC_AVAILABLE -> null

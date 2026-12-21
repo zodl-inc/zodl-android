@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.design.component.colorpicker.channel
 import co.electriccoin.zcash.ui.design.component.colorpicker.spectrumPosition
 import co.electriccoin.zcash.ui.design.component.colorpicker.toHex
 import co.electriccoin.zcash.ui.design.component.colorpicker.withChannel
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -105,7 +106,7 @@ internal data class ColorPickerState(
     val content: ColorPickerContentState,
     val picked: Color,
     val swatches: List<ColorSwatchState>,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         private val TABS =
@@ -136,7 +137,7 @@ internal data class ColorPickerState(
             onSpectrumPick: (Offset) -> Unit,
             onChannelChange: (ColorChannel, Float) -> Unit,
             onFieldChange: (ColorPickerField, String) -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ): ColorPickerState {
             val color = selection.color
             return ColorPickerState(
@@ -145,7 +146,7 @@ internal data class ColorPickerState(
                     IconButtonState(
                         icon = R.drawable.ic_close,
                         contentDescription = stringRes(R.string.colorPicker_done),
-                        onClick = onBack
+                        onClick = back.onBack
                     ),
                 tabs =
                     TABS.map { (tab, label) ->
@@ -202,7 +203,7 @@ internal data class ColorPickerState(
                             onClick = onColorSelect
                         )
                     },
-                onBack = onBack
+                back = back
             )
         }
 
@@ -217,7 +218,7 @@ internal data class ColorPickerState(
                 onSpectrumPick = {},
                 onChannelChange = { _, _ -> },
                 onFieldChange = { _, _ -> },
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
 
         private const val MAX_CHANNEL = 255f

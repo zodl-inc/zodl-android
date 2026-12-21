@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
@@ -29,7 +30,7 @@ fun SwapRefundWarningView(
     sheetState: SheetState = rememberScreenModalBottomSheetState(),
 ) {
     ZodlInfoBottomSheetView(
-        onBack = state.onBack,
+        state = state,
         primaryButton = state.continueButton,
         secondaryButton = state.cancelButton,
         sheetState = sheetState,
@@ -72,7 +73,7 @@ private fun Preview() =
                     cancelButton =
                         ButtonState(text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel)),
                     continueButton = ButtonState(text = stringRes(R.string.swap_refund_warning_continue)),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

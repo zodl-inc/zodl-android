@@ -14,6 +14,21 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.23.0 (4446)] - 2026-12-18
+
+### Added:
+
+- We added full NU8 support with Post Quantum (PQ) transparent addresses. In More → Post Quantum, choose which funds to move from each pool. PQ transparent funds are public, and Zodl warns before a payment uses them.
+- We added post-quantum encryption to Private connection.
+
+### Changed:
+
+- New shielded addresses no longer include a Sapling receiver.
+
+### Fixed:
+
+- We fixed sending from a Ledger and made its messages clearer. Update its Zcash app to 3.12.0 or later.
+
 ## [3.23.0 (4116)] - 2026-12-08
 
 ### Added:

@@ -36,7 +36,10 @@ class NavigatorImpl(
 ) : Navigator {
     override suspend fun executeCommand(command: NavigationCommand) {
         keyboardManager.close()
+        execute(command)
+    }
 
+    private suspend fun execute(command: NavigationCommand) {
         when (command) {
             is NavigationCommand.Forward -> forward(command)
             is NavigationCommand.Replace -> replace(command)
@@ -44,6 +47,7 @@ class NavigatorImpl(
             is NavigationCommand.ReplaceFrom -> replaceFrom(command)
             NavigationCommand.Back -> navController.popBackStack()
             is NavigationCommand.BackTo -> backTo(command)
+            is NavigationCommand.BackToAndForward -> backToAndForward(command)
             NavigationCommand.BackToRoot -> backToRoot()
         }
     }
@@ -63,6 +67,14 @@ class NavigatorImpl(
             destinationId = command.route.serializer().generateHashCode(),
             inclusive = command.inclusive
         )
+    }
+
+    @SuppressLint("RestrictedApi")
+    @OptIn(InternalSerializationApi::class)
+    private suspend fun backToAndForward(command: NavigationCommand.BackToAndForward) {
+        val routeId = command.route.serializer().generateHashCode()
+        val isRouteOnBackStack = navController.currentBackStack.value.any { it.destination.id == routeId }
+        execute(command.toReplacement(isRouteOnBackStack))
     }
 
     private fun backToRoot() {
@@ -263,3 +275,14 @@ class NavigatorImpl(
             .open(activity)
     }
 }
+
+/**
+ * What [NavigationRouter.backToAndForward] does: it opens the routes on top of the route to go back to, which is kept,
+ * when that [isRouteOnBackStack], and otherwise in place of the screen that navigated.
+ */
+internal fun NavigationCommand.BackToAndForward.toReplacement(isRouteOnBackStack: Boolean): NavigationCommand =
+    if (isRouteOnBackStack) {
+        NavigationCommand.ReplaceFrom(route = route, routes = routes, inclusive = false)
+    } else {
+        NavigationCommand.Replace(routes)
+    }

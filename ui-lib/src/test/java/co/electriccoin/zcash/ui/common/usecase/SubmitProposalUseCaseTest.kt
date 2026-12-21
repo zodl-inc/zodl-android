@@ -1,8 +1,10 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavigator
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
@@ -13,14 +15,17 @@ import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
+import co.electriccoin.zcash.ui.common.repository.BiometricRequest
 import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionArgs
 import co.electriccoin.zcash.ui.screen.transactionprogress.TransactionProgressArgs
+import io.mockk.MockKMatcherScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -217,6 +222,37 @@ class SubmitProposalUseCaseTest {
             coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
             verify(exactly = 1) { fx.prefillSend.clear() }
+        }
+
+    @Test
+    fun aTPQMigrationAsksTheBiometricPromptToMoveFunds() =
+        runTest {
+            val fx = useCase()
+            fx.givenZashi(TPQMigrationTransactionProposal(mockk()))
+
+            fx.useCase()
+
+            coVerify(exactly = 1) {
+                fx.biometricRepository.requestBiometrics(promptFor(R.string.authentication_use_case_move_funds))
+            }
+        }
+
+    @Test
+    fun aSendAsksTheBiometricPromptToSendFunds() =
+        runTest {
+            val fx = useCase()
+            fx.givenZashi(mockk<TransactionProposal>())
+
+            fx.useCase()
+
+            coVerify(exactly = 1) {
+                fx.biometricRepository.requestBiometrics(promptFor(R.string.authentication_use_case_send_funds))
+            }
+        }
+
+    private fun MockKMatcherScope.promptFor(useCase: Int) =
+        match<BiometricRequest> {
+            it.message == stringRes(R.string.authentication_system_ui_subtitle, stringRes(useCase))
         }
 
     @Test

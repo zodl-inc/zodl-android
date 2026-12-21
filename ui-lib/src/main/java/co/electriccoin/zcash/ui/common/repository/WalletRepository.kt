@@ -21,7 +21,6 @@ import co.electriccoin.zcash.ui.common.datasource.resolveIsServerSelectionAutoma
 import co.electriccoin.zcash.ui.common.model.FastestServersState
 import co.electriccoin.zcash.ui.common.model.OnboardingState
 import co.electriccoin.zcash.ui.common.model.WalletRestoringState
-import co.electriccoin.zcash.ui.common.provider.IsIronwoodAnnouncementShownStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProvider
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
 import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
@@ -61,15 +60,11 @@ import kotlinx.coroutines.sync.withLock
 interface WalletRepository {
     val secretState: StateFlow<SecretState>
 
-    val isIronwoodAnnouncementShown: StateFlow<Boolean?>
-
     val fastestEndpoints: StateFlow<FastestServersState>
 
     val walletRestoringState: StateFlow<WalletRestoringState>
 
     fun createNewWallet()
-
-    suspend fun markIronwoodAnnouncementShown()
 
     fun restoreWallet(
         network: ZcashNetwork,
@@ -128,7 +123,6 @@ class WalletRepositoryImpl(
     private val restoreTimestampDataSource: RestoreTimestampDataSource,
     private val walletRestoringStateProvider: WalletRestoringStateProvider,
     private val walletBackupFlagStorageProvider: WalletBackupFlagStorageProvider,
-    private val isIronwoodAnnouncementShownStorageProvider: IsIronwoodAnnouncementShownStorageProvider,
     private val sdkEncryptedPreferenceRecoveryProvider: SdkEncryptedPreferenceRecoveryProvider,
     private val isServerSelectionAutomaticProvider: IsServerSelectionAutomaticProvider,
     private val isPublicConnectionProvider: IsPublicConnectionProvider,
@@ -208,15 +202,6 @@ class WalletRepositoryImpl(
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
             initialValue = SecretState.LOADING
         )
-
-    override val isIronwoodAnnouncementShown: StateFlow<Boolean?> =
-        isIronwoodAnnouncementShownStorageProvider
-            .observe()
-            .stateIn(
-                scope = sharingScope,
-                started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-                initialValue = null
-            )
 
     private var previousFastestEndpoints: FastestServersState? = null
 
@@ -478,10 +463,6 @@ class WalletRepositoryImpl(
                 persistOnboardingStateInternal(OnboardingState.READY)
             }
         }
-    }
-
-    override suspend fun markIronwoodAnnouncementShown() {
-        isIronwoodAnnouncementShownStorageProvider.store(true)
     }
 
     private suspend fun persistOnboardingStateInternal(onboardingState: OnboardingState) {

@@ -2,14 +2,26 @@ package co.electriccoin.zcash.ui.screen.send.model
 
 import androidx.compose.runtime.saveable.mapSaver
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 
+/**
+ * @property isTPQ true when [address] is a PQ-only address, paid through a post-quantum (ZIP 333) output
+ * (see [cash.z.ecc.android.sdk.Synchronizer.isTPQAddress]). Its [type] is still [AddressType.Unified], but it
+ * follows the transparent rules: no memo, no zero amount.
+ */
 data class RecipientAddressState(
     val address: String,
-    val type: AddressType?
+    val type: AddressType?,
+    val isTPQ: Boolean = false
 ) {
+    /** Whether this recipient is paid to a transparent-like output: no memo, no zero amount. */
+    val isTransparentLike: Boolean
+        get() = type.isTransparentLike(isTPQ)
+
     companion object {
         private const val KEY_ADDRESS = "address" // $NON-NLS
         private const val KEY_TYPE = "type" // $NON-NLS
+        private const val KEY_TPQ = "pq_transparent"
         private const val KEY_INVALID_REASON = "invalid_reason" // $NON-NLS
         private const val TYPE_INVALID = "invalid" // $NON-NLS
         private const val TYPE_SHIELDED = "shielded" // $NON-NLS
@@ -19,8 +31,9 @@ data class RecipientAddressState(
 
         fun new(
             address: String,
-            type: AddressType? = null
-        ): RecipientAddressState = RecipientAddressState(address, type)
+            type: AddressType? = null,
+            isTPQ: Boolean = false
+        ): RecipientAddressState = RecipientAddressState(address, type, isTPQ)
 
         internal val Saver
             get() =
@@ -61,7 +74,8 @@ data class RecipientAddressState(
                                         else -> {
                                             null
                                         }
-                                    }
+                                    },
+                                    it[KEY_TPQ] as Boolean? ?: false
                                 )
                             }
                         }
@@ -72,6 +86,7 @@ data class RecipientAddressState(
             val saverMap = HashMap<String, Any>()
 
             saverMap[KEY_ADDRESS] = this.address
+            saverMap[KEY_TPQ] = this.isTPQ
 
             if (this.type != null) {
                 saverMap[KEY_TYPE] =

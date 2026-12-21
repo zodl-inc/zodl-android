@@ -33,6 +33,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -136,7 +137,7 @@ private fun AppBar(
         title = state.title.getValue(),
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -157,7 +158,7 @@ private fun ResyncConfirmPreview() =
                     title = stringRes(R.string.resyncWallet_title),
                     subtitle = stringRes(R.string.resyncWallet_confirmTitle),
                     message = stringRes(R.string.confirm_resync_subtitle),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     confirm = ButtonState(stringRes("Confirm")) {},
                     change = ButtonState(stringRes("Change")) {},
                     changeInfo =

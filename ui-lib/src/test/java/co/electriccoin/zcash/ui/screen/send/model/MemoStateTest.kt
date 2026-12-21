@@ -14,38 +14,53 @@ import kotlin.test.assertTrue
 class MemoStateTest {
     private val tooLong = MemoState.new("x".repeat(Memo.MAX_MEMO_LENGTH_BYTES + 1))
 
+    private fun recipient(
+        type: AddressType?,
+        isTPQ: Boolean = false
+    ) = RecipientAddressState("addr", type, isTPQ)
+
     @Test
     fun texDropsMemo() {
-        assertEquals("", MemoState.new("hello").textToSend(AddressType.Tex))
+        assertEquals("", MemoState.new("hello").textToSend(recipient(AddressType.Tex)))
     }
 
     @Test
     fun transparentDropsMemo() {
-        assertEquals("", MemoState.new("hello").textToSend(AddressType.Transparent))
+        assertEquals("", MemoState.new("hello").textToSend(recipient(AddressType.Transparent)))
     }
 
     @Test
     fun shieldedCapableRecipientsKeepTheMemo() {
-        assertEquals("hello", MemoState.new("hello").textToSend(AddressType.Unified))
-        assertEquals("hello", MemoState.new("hello").textToSend(AddressType.Shielded))
+        assertEquals("hello", MemoState.new("hello").textToSend(recipient(AddressType.Unified)))
+        assertEquals("hello", MemoState.new("hello").textToSend(recipient(AddressType.Shielded)))
     }
 
     @Test
     fun aTooLongMemoDoesNotBlockSendingToTex() {
         assertTrue(tooLong is MemoState.TooLong)
-        assertTrue(tooLong.allowsSendTo(AddressType.Tex))
-        assertTrue(tooLong.allowsSendTo(AddressType.Transparent))
+        assertTrue(tooLong.allowsSendTo(recipient(AddressType.Tex)))
+        assertTrue(tooLong.allowsSendTo(recipient(AddressType.Transparent)))
     }
 
     @Test
     fun aTooLongMemoBlocksSendingToAShieldedCapableRecipient() {
-        assertFalse(tooLong.allowsSendTo(AddressType.Unified))
-        assertFalse(tooLong.allowsSendTo(null))
+        assertFalse(tooLong.allowsSendTo(recipient(AddressType.Unified)))
+        assertFalse(tooLong.allowsSendTo(recipient(null)))
     }
 
     @Test
     fun aCorrectMemoAllowsSendingAnywhere() {
-        assertTrue(MemoState.new("hello").allowsSendTo(AddressType.Unified))
-        assertTrue(MemoState.new("hello").allowsSendTo(AddressType.Tex))
+        assertTrue(MemoState.new("hello").allowsSendTo(recipient(AddressType.Unified)))
+        assertTrue(MemoState.new("hello").allowsSendTo(recipient(AddressType.Tex)))
+    }
+
+    @Test
+    fun aTPQOnlyRecipientDropsTheMemo() {
+        assertEquals("", MemoState.new("hello").textToSend(recipient(AddressType.Unified, isTPQ = true)))
+    }
+
+    @Test
+    fun aTooLongMemoDoesNotBlockSendingToATPQOnlyRecipient() {
+        assertTrue(tooLong.allowsSendTo(recipient(AddressType.Unified, isTPQ = true)))
     }
 }

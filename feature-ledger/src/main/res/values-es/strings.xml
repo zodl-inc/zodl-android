@@ -47,6 +47,8 @@
     <string name="ledger_scan_advanced_message">Déjalo en 0 a menos que hayas usado otro número de cuenta de este Ledger en otra billetera.</string>
     <string name="ledger_scan_accountIndex_label">Índice de cuenta</string>
     <string name="ledger_scan_accountIndex_hint">Introduce un número del %1$d al %2$d</string>
+    <!-- MOB-2998: needs translation review. The device labels stay in English: the Ledger app shows them in English. -->
+    <string name="ledger_scan_accountIndex_numbering">Tu Ledger numera las cuentas a partir de 1: el índice 0 aparece en él como “1st Account” y el índice 1 como “2nd Account”.</string>
 
     <!-- Approve on device -->
     <string name="ledger_handshake_waiting_title">Esperando la aprobación</string>
@@ -102,7 +104,8 @@
     <string name="ledger_error_bluetoothOff_inlineTitle">El Bluetooth está desactivado en tu dispositivo</string>
     <string name="ledger_error_bluetoothOff_message">Activa el Bluetooth en Ajustes para conectarte a tu Ledger.</string>
     <string name="ledger_error_appTooOld_title">Actualiza la aplicación Zcash</string>
-    <string name="ledger_error_appTooOld_message">La aplicación Zcash de tu Ledger está desactualizada. Actualízala a la versión %1$s o posterior con Ledger Live e inténtalo de nuevo.</string>
+    <!-- MOB-2984: needs translation review -->
+    <string name="ledger_error_appTooOld_message">Actualiza la aplicación Zcash de tu Ledger a la versión %1$s o posterior en Ledger Live e inténtalo de nuevo.</string>
     <string name="ledger_error_appNotInstalled_title">Instala la aplicación Zcash</string>
     <string name="ledger_error_appNotInstalled_message">La aplicación Zcash no está instalada en tu Ledger. Instálala con Ledger Live e inténtalo de nuevo.</string>
     <string name="ledger_error_openAppRejected_title">Abre la aplicación Zcash</string>
@@ -125,17 +128,26 @@
     <string name="ledger_sign_streaming">Enviando los detalles a tu Ledger</string>
     <string name="ledger_sign_awaitingReview">Revisa y aprueba en tu Ledger</string>
     <string name="ledger_sign_signing">Firmando tu transacción</string>
+    <string name="ledger_sign_recipient_title">Dirección del destinatario</string>
+    <string name="ledger_sign_recipient_hint">Comprueba que la dirección completa en tu Ledger coincide con esta.</string>
+    <!-- MOB-2984: needs translation review -->
+    <string name="ledger_sign_shielding_address_note">Al blindar, tu Ledger muestra que los fondos van a tu propia cuenta, nombrada por su número, como “1st Account”. Es lo esperado.</string>
 
     <!-- Signing error sheets -->
-    <string name="ledger_sign_error_rejected_title">Transacción rechazada</string>
-    <string name="ledger_sign_error_rejected_message">Rechazaste la transacción en tu Ledger. Inténtalo de nuevo para revisarla en tu dispositivo.</string>
+    <string name="ledger_sign_error_rejected_title">Transacción no aprobada</string>
+    <string name="ledger_sign_error_rejected_message">La transacción fue rechazada en tu Ledger, o tu Ledger no pudo verificarla. Inténtalo de nuevo para revisarla en tu dispositivo.</string>
     <string name="ledger_sign_error_openAppRejected_title">No se abrió la app de Zcash</string>
     <string name="ledger_sign_error_openAppRejected_message">Rechazaste abrir la app de Zcash en tu Ledger. Inténtalo de nuevo y confirma “Open Zcash” en tu dispositivo.</string>
     <string name="ledger_sign_error_disconnected_message">Tu Ledger se desconectó antes de firmar la transacción. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="ledger_sign_error_wrongDevice_title">Ledger incorrecto</string>
     <string name="ledger_sign_error_wrongDevice_message">Este no es el Ledger con el que se conectó esta cuenta. Conecta ese Ledger e inténtalo de nuevo.</string>
     <string name="ledger_sign_error_notSignable_title">No se puede firmar esta transacción</string>
-    <string name="ledger_sign_error_notSignable_message">Tu Ledger no puede firmar esta transacción. No se envió nada.</string>
+    <!-- MOB-2984: needs translation review -->
+    <string name="ledger_sign_error_notSignable_message">Tu Ledger no puede firmar una transacción armada de esta forma, así que no se envió nada y tus fondos no se movieron. Volver a intentarlo no lo cambiará.</string>
+    <string name="ledger_sign_error_userAddressRefused_title">No se puede comprobar la dirección</string>
+    <string name="ledger_sign_error_userAddressRefused_message">Tu Ledger no puede comprobar la dirección de este pago. No se envió nada. Cancela y revisa el pago de nuevo.</string>
+    <string name="ledger_sign_error_outputNotReviewable_title">Actualiza la app de Zcash</string>
+    <string name="ledger_sign_error_outputNotReviewable_message">La app de Zcash en tu Ledger no puede mostrar una parte de esta transacción. No se envió nada. Actualiza la app de Zcash en Ledger Live y vuelve a intentarlo.</string>
     <string name="ledger_sign_error_unbound_title">Ledger no vinculado</string>
     <string name="ledger_sign_error_unbound_message">Esta cuenta no está vinculada con un Ledger en este teléfono. Vincula tu Ledger para firmar esta transacción.</string>
     <string name="ledger_sign_error_unbound_cta">Vincular Ledger</string>

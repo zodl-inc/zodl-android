@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.migration.MigrationHomeMessageSource
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.usecase.GetHomeMessageUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsRestoreSuccessDialogVisibleUseCase
@@ -23,7 +24,6 @@ import co.electriccoin.zcash.ui.common.usecase.ShieldFundsFromMessageUseCase
 import co.electriccoin.zcash.ui.common.voting.VotingHomeHooks
 import co.electriccoin.zcash.ui.design.component.BigIconButtonState
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.exchangerate.optin.ExchangeRateOptInArgs
@@ -45,6 +45,7 @@ import co.electriccoin.zcash.ui.screen.home.resyncing.WalletResyncingMessageStat
 import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingInfo
 import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingMessageState
 import co.electriccoin.zcash.ui.screen.home.tor.EnableTorMessageState
+import co.electriccoin.zcash.ui.screen.home.tpqmigration.TPQMigrationMessageState
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingInfo
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingMessageState
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenArgs
@@ -79,6 +80,7 @@ class HomeVM(
     private val navigateToVoting: NavigateToVotingUseCase,
     private val votingHomeHooks: VotingHomeHooks,
     private val migrationHomeMessageSource: MigrationHomeMessageSource,
+    private val tpqMigrationEntry: TPQMigrationEntry,
     private val homeMessageMapper: HomeMessageMapper,
     walletSnapshotDataSource: WalletSnapshotDataSource,
     getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
@@ -241,8 +243,9 @@ class HomeVM(
                 )
             }
 
-            HomeMessageData.Disconnected -> {
-                WalletDisconnectedMessageState(
+            is HomeMessageData.Disconnected -> {
+                WalletDisconnectedMessageState.create(
+                    problem = data.problem,
                     onClick = ::onWalletDisconnectedMessageClick
                 )
             }
@@ -269,6 +272,10 @@ class HomeVM(
                     onClick = ::onEnableTorClick,
                     onButtonClick = ::onEnableTorClick
                 )
+            }
+
+            HomeMessageData.TPQMigration -> {
+                TPQMigrationMessageState.create(onView = tpqMigrationEntry::navigateToAnnouncement)
             }
 
             HomeMessageData.CoinholderPolling -> {

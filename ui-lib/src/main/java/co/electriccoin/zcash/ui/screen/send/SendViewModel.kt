@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.send
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.spackle.Twig
@@ -9,6 +10,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.isProposalTooLarge
 import co.electriccoin.zcash.ui.common.model.maxChipState
+import co.electriccoin.zcash.ui.common.model.recipientRefusalMessage
 import co.electriccoin.zcash.ui.common.model.spendability
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
@@ -340,7 +342,7 @@ class SendViewModel(
         val target =
             when {
                 type != null && type.isNotValid == false -> {
-                    MaxSendTarget.Recipient(recipient.address, type, memoText.value)
+                    MaxSendTarget.Recipient(recipient.address, type, memoText.value, recipient.isTPQ)
                 }
 
                 recipient.address.isEmpty() -> {
@@ -394,7 +396,13 @@ class SendViewModel(
                         if (e.isProposalTooLarge()) {
                             SendStage.TooManyNotes
                         } else {
-                            SendStage.SendFailure(e.cause?.message ?: e.message ?: "")
+                            SendStage.SendFailure(
+                                error = e.cause?.message ?: e.message ?: "",
+                                reason =
+                                    e.recipientRefusalMessage(
+                                        isTPQRecipient = newZecSend.destination is WalletAddress.TPQ
+                                    )
+                            )
                         }
                     )
                     Twig.error(e) { "Error creating proposal" }

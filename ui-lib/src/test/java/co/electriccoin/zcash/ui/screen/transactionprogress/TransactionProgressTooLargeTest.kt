@@ -55,7 +55,7 @@ class TransactionProgressTooLargeTest {
             val sheet = assertNotNull(result.tooManyNotesSheet(isDismissed = false) { dismissed++ })
 
             sheet.ok.onClick()
-            sheet.onBack()
+            sheet.back.onBack()
 
             assertEquals(2, dismissed)
         }

@@ -4,14 +4,16 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.R as DesignR
 
 /**
  * The selected account cannot perform the requested operation, and the path fails fast with this
  * instead of reaching signing code that cannot run for it.
  *
  * [Kind.LEDGER]: the operation (voting, migrating, the ephemeral gap-limit flow) is not implemented
- * for a [LedgerAccount] yet. [Kind.VIEW_ONLY]: the account is a [ViewOnlyAccount], which holds no
- * spend authority at all, so every spend, shield, swap, vote and migration is refused.
+ * for a [LedgerAccount] yet. [Kind.KEYSTONE]: the same for a [KeystoneAccount] (the PQ migration).
+ * [Kind.VIEW_ONLY]: the account is a [ViewOnlyAccount], which holds no spend authority at all, so every spend, shield,
+ * swap, vote and migration is refused.
  *
  * The error mapping renders it with the copy of its [kind], [errorCopy]; it is never shown as a
  * stack trace.
@@ -21,16 +23,20 @@ class AccountOperationUnsupportedException(
 ) : Exception(
         when (kind) {
             Kind.LEDGER -> "This action is not available for a Ledger wallet yet."
+            Kind.KEYSTONE -> "This action is not available for Keystone yet."
             Kind.VIEW_ONLY -> "This action is not available for a view-only account."
         }
     ) {
     enum class Kind {
         LEDGER,
+        KEYSTONE,
         VIEW_ONLY
     }
 
     companion object {
         fun ledger() = AccountOperationUnsupportedException(Kind.LEDGER)
+
+        fun keystone() = AccountOperationUnsupportedException(Kind.KEYSTONE)
 
         fun viewOnly() = AccountOperationUnsupportedException(Kind.VIEW_ONLY)
     }
@@ -45,7 +51,7 @@ internal data class UnsupportedOperationCopy(
 )
 
 /**
- * The copy for this kind: the Ledger one from ui-lib, the view-only one from the view-only feature
+ * The copy for this kind: the Ledger and Keystone ones from the app, the view-only one from the view-only feature
  * through [viewOnlyContent], so every error surface words the limitation the same way.
  */
 internal fun AccountOperationUnsupportedException.Kind.errorCopy(viewOnlyContent: ViewOnlyContent) =
@@ -54,6 +60,13 @@ internal fun AccountOperationUnsupportedException.Kind.errorCopy(viewOnlyContent
             UnsupportedOperationCopy(
                 title = stringRes(R.string.ledger_unsupported_title),
                 message = stringRes(R.string.ledger_unsupported_message),
+            )
+        }
+
+        AccountOperationUnsupportedException.Kind.KEYSTONE -> {
+            UnsupportedOperationCopy(
+                title = stringRes(DesignR.string.keystone_unsupported_title),
+                message = stringRes(DesignR.string.keystone_unsupported_message),
             )
         }
 

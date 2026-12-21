@@ -1,21 +1,24 @@
 package co.electriccoin.zcash.ui
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import co.electriccoin.zcash.ui.common.compose.LocalActivity
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.common.migration.MigrationAppHooks
 import co.electriccoin.zcash.ui.common.provider.AppearanceModeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStore
-import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.SecretState
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.design.LocalKeyboardManager
+import co.electriccoin.zcash.ui.design.animation.LocalNavigationDirection
+import co.electriccoin.zcash.ui.design.animation.NavigationDirection
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.enterTransition
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.exitTransition
 import co.electriccoin.zcash.ui.design.animation.ScreenAnimation.popEnterTransition
@@ -30,6 +33,9 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
+ * Reports every back stack change to [NavigationRouter.onBackStackChanged], including the pops navigation-compose
+ * makes by itself on a completed predictive back gesture.
+ *
  * Also opens the gift card scanner for a gift card link that arrived from outside the app. Such a link can arrive
  * before there is a wallet, or before the wallet graph is shown (cold start, onboarding); MainActivity only records
  * that one arrived (the link itself is discarded), and the scanner opens once the wallet graph is up, so the user
@@ -48,8 +54,7 @@ fun RootNavGraph(
     val appearanceModeStorageProvider = koinInject<AppearanceModeStorageProvider>()
     val isOledEnabledStorageProvider = koinInject<IsOledEnabledStorageProvider>()
     val migrationAppHooks = koinInject<MigrationAppHooks>()
-    val giftCardLinkStore = koinInject<GiftCardLinkStore>()
-    val navigateToRedeemGiftCard = koinInject<NavigateToRedeemGiftCardUseCase>()
+    val giftAppHooks = koinInject<GiftAppHooks>()
     val navController = LocalNavController.current
     val activity = LocalActivity.current
     val navigator: Navigator =
@@ -82,26 +87,48 @@ fun RootNavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = OnboardingGraph,
-        modifier = Modifier.fillMaxSize(),
-        enterTransition = { enterTransition() },
-        exitTransition = { exitTransition() },
-        popEnterTransition = { popEnterTransition() },
-        popExitTransition = { popExitTransition() }
-    ) {
-        this.onboardingNavGraph(
-            activity = activity,
-            navigationRouter = navigationRouter,
-            walletViewModel = walletViewModel
-        )
+    @SuppressLint("RestrictedApi")
+    LaunchedEffect(navController) {
+        navController.currentBackStack.collect { entries ->
+            navigationRouter.onBackStackChanged(entries.map { it.destination.route })
+        }
+    }
 
-        this.walletNavGraph(
-            storageCheckViewModel = storageCheckViewModel,
-            walletViewModel = walletViewModel,
-            navigationRouter = navigationRouter
-        )
+    val navigationDirection = remember { NavigationDirection() }
+
+    CompositionLocalProvider(LocalNavigationDirection provides navigationDirection) {
+        NavHost(
+            navController = navController,
+            startDestination = OnboardingGraph,
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                navigationDirection.isPop = false
+                enterTransition()
+            },
+            exitTransition = {
+                navigationDirection.isPop = false
+                exitTransition()
+            },
+            popEnterTransition = {
+                navigationDirection.isPop = true
+                popEnterTransition()
+            },
+            popExitTransition = {
+                navigationDirection.isPop = true
+                popExitTransition()
+            }
+        ) {
+            this.onboardingNavGraph(
+                activity = activity,
+                navigationRouter = navigationRouter,
+                walletViewModel = walletViewModel
+            )
+
+            this.walletNavGraph(
+                storageCheckViewModel = storageCheckViewModel,
+                navigationRouter = navigationRouter
+            )
+        }
     }
 
     LaunchedEffect(secretState, navController) {
@@ -137,8 +164,8 @@ fun RootNavGraph(
         navController.currentBackStackEntryFlow.first {
             it.destination.parent?.route == MainAppGraph::class.qualifiedName
         }
-        giftCardLinkStore.isInAppScanRequested.filter { it }.collect {
-            navigateToRedeemGiftCard.openRequestedInAppScan()
+        giftAppHooks.isInAppScanRequested.filter { it }.collect {
+            giftAppHooks.openRequestedInAppScan()
         }
     }
 }

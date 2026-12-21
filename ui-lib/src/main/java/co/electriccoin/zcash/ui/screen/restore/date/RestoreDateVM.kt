@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.fixture.WalletFixture
 import co.electriccoin.zcash.ui.screen.common.BirthdayPickerState
@@ -32,6 +33,8 @@ class RestoreDateVM(
     private val application: Application,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     @Suppress("MagicNumber")
     private val selection = MutableStateFlow(WalletFixture.SAPLING_ACTIVATION_YEAR_MONTH)
     private val estimateLce = mutableLce<Unit>()
@@ -59,7 +62,7 @@ class RestoreDateVM(
                     icon = R.drawable.ic_help,
                     onClick = ::onInfoButtonClick,
                 ),
-            onBack = ::onBack,
+            back = predictiveBack,
             onYearMonthChange = ::onYearMonthChange,
             selection = selection
         )

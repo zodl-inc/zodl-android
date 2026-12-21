@@ -2,7 +2,7 @@ package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.AddressBookContact
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -10,7 +10,7 @@ import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.GiftCardSecretFixture
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
-import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -30,7 +30,7 @@ import kotlin.time.Instant
  * disabled. So does a saved contact whose address is a gift card link.
  */
 class ExactOutputVMMapperGiftCardLinkTest {
-    private val mapper = ExactOutputVMMapper()
+    private val mapper = ExactOutputVMMapper(FakeGiftResources)
 
     /** An account that can spend any amount, so only the address decides whether the button is enabled. */
     private val account =
@@ -55,9 +55,9 @@ class ExactOutputVMMapperGiftCardLinkTest {
     @Test
     fun giftCardLinkShowsErrorAndDisablesReview() {
         GiftCardSecretFixture.all.forEach { (name, link) ->
-            val state = mapper.createState(internalState(address = link), callbacks)
+            val state = mapper.createState(internalState(address = link), callbacks, BackNavigation.PredictiveBack {})
 
-            assertEquals(stringRes(R.string.swap_error_giftCardLink), state.address.error, name)
+            assertEquals(FakeGiftResources.swapLinkError(), state.address.error, name)
             assertFalse(state.primaryButton?.isEnabled ?: true, name)
         }
     }
@@ -65,7 +65,12 @@ class ExactOutputVMMapperGiftCardLinkTest {
     @Test
     fun ordinaryAddressKeepsReviewEnabled() {
         GiftCardSecretFixture.ordinaryAddresses.forEach { address ->
-            val state = mapper.createState(internalState(address = address), callbacks)
+            val state =
+                mapper.createState(
+                    internalState(address = address),
+                    callbacks,
+                    BackNavigation.PredictiveBack {}
+                )
 
             assertNull(state.address.error, address)
             assertTrue(state.primaryButton?.isEnabled == true, address)
@@ -87,7 +92,12 @@ class ExactOutputVMMapperGiftCardLinkTest {
                     blockchain = SwapAssetTestFixture.blockchain("btc")
                 )
 
-            val state = mapper.createState(internalState(address = "", selectedABContact = contact), callbacks)
+            val state =
+                mapper.createState(
+                    internalState(address = "", selectedABContact = contact),
+                    callbacks,
+                    BackNavigation.PredictiveBack {}
+                )
 
             assertFalse(state.primaryButton?.isEnabled ?: true, name)
         }
@@ -112,7 +122,6 @@ class ExactOutputVMMapperGiftCardLinkTest {
 
     private val callbacks =
         ExactOutputStateCallbacks(
-            onBack = {},
             onSwapInfoClick = {},
             onSwapAssetPickerClick = {},
             onSlippageClick = {},

@@ -24,9 +24,8 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -141,12 +140,16 @@ class TransactionDetailVMSwapStatusTest {
         SwapQuoteStatusData(status = status, isLoading = false, metadata = metadata)
     }
 
-    private fun TestScope.swapInfo(
+    private suspend fun swapInfo(
         swap: (TransactionSwapMetadata) -> SwapQuoteStatusData,
         savedRefundedAmount: BigDecimal? = null,
     ): SendSwapState = assertIs<SendSwapState>(detailState(swap, savedRefundedAmount).info)
 
-    private fun TestScope.detailState(
+    /**
+     * Awaits the first state built from the transaction rather than reading `state.value` once, so the result does
+     * not depend on whether the state was built before the read.
+     */
+    private suspend fun detailState(
         swap: (TransactionSwapMetadata) -> SwapQuoteStatusData,
         savedRefundedAmount: BigDecimal? = null,
     ): TransactionDetailState {
@@ -200,8 +203,7 @@ class TransactionDetailVMSwapStatusTest {
                 mapper = mockk<CommonTransactionDetailMapper>(relaxed = true),
                 getSwapMessage = SwapSupportMapper(),
             )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect { } }
-        return vm.state.value
+        return vm.state.first { it.info != null }
     }
 }
 

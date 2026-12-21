@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.appbar
 
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.DistributionDimension
@@ -229,6 +230,7 @@ class ZashiTopAppBarVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = isSelected,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystone(isSelected: Boolean) =

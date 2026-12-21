@@ -2,19 +2,25 @@ package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cash.z.ecc.android.sdk.model.WalletAddress
+import cash.z.ecc.android.sdk.model.TransactionPool
+import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.usecase.CancelProposalFlowUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetExchangeRateUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetWalletAccountsUseCase
@@ -28,10 +34,12 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ChipButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Ellipsize
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.util.Quintuple
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,16 +61,25 @@ class ReviewTransactionVM(
     getWalletAccounts: GetWalletAccountsUseCase,
     observeContactByAddress: ObserveContactByAddressUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
-    observeProposal: ObserveProposalUseCase,
+    private val observeProposal: ObserveProposalUseCase,
     observeAccountIcon: ObserveAccountIconUseCase,
     private val cancelProposalFlow: CancelProposalFlowUseCase,
     private val getExchangeRate: GetExchangeRateUseCase,
     private val navigationRouter: NavigationRouter,
     private val submitProposal: SubmitProposalUseCase,
+    private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    /**
+     * Cancels the proposal. It also serves the moment before [state] has a value, which never ends without a
+     * proposal.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
+
     private val isReceiverExpanded = MutableStateFlow(false)
 
     private val orchardWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
+
+    private val isTPQAcknowledged = MutableStateFlow(false)
 
     private val exchangeRate =
         flow {
@@ -80,13 +97,17 @@ class ReviewTransactionVM(
             combine(observeSelectedWalletAccount.require(), observeAccountIcon.observeAll()) { wallet, colors ->
                 wallet to observeAccountIcon.iconOf(colors, wallet)
             },
-            observeProposal.filterSend(),
+            observeProposal.filterReview(),
             isReceiverExpanded,
             exchangeRate,
             getWalletAccounts.observe()
         ) { wallet, zecSend, isReceiverExpanded, exchangeRate, accounts ->
             Quintuple(wallet, zecSend, isReceiverExpanded, exchangeRate, accounts)
         }.flatMapLatest { (selected, proposal, isReceiverExpanded, exchangeRate, accounts) ->
+            if (proposal is TPQMigrationTransactionProposal) {
+                return@flatMapLatest isTPQAcknowledged.map { createTPQMigrationState(proposal, it) }
+            }
+            proposal as SendTransactionProposal
             val (selectedWallet, selectedWalletIcon) = selected
             observeContactByAddress(
                 if (proposal is ExactOutputSwapTransactionProposal) {
@@ -137,13 +158,22 @@ class ReviewTransactionVM(
         // resubscribe (see the LCE/side-effects convention). Suspends until the first send proposal
         // that spends Orchard notes, then shows the warning sheet once for this screen entry.
         viewModelScope.launch {
-            observeProposal.filterSend().first { it.proposal.usesOrchardInputs() }
-            orchardWarningSheet.value =
-                orchardWarningSheetState(
+            val send =
+                observeProposal.filterSend().first {
+                    it.proposal.usesOrchardInputs() || it.sendTPQSpendUse() != null
+                }
+            orchardWarningSheet.update {
+                tpqSpendingWarningSheetState(
+                    flow = TPQSpendFlow.SEND,
+                    use = send.sendTPQSpendUse(),
+                    onContinue = ::onTPQWarningDismiss,
+                    onCancel = ::onTPQWarningDismiss,
+                ) ?: orchardWarningSheetState(
                     usesOrchardInputs = true,
                     onContinue = ::onOrchardWarningContinue,
                     onCancel = ::onOrchardWarningCancel,
                 )
+            }
         }
     }
 
@@ -194,12 +224,12 @@ class ReviewTransactionVM(
                             title = stringRes(R.string.send_message),
                             message = stringRes(it.value)
                         )
-                    }?.takeIf { transactionProposal.destination !is WalletAddress.Transparent },
+                    }?.takeIf { !transactionProposal.destination.isTransparentLike() },
                 MessagePlaceholderState(
                     title = stringRes(R.string.send_message),
                     message = stringRes(R.string.send_info_memo),
                     icon = R.drawable.ic_confirmation_message_info,
-                ).takeIf { transactionProposal.destination is WalletAddress.Transparent },
+                ).takeIf { transactionProposal.destination.isTransparentLike() },
                 orchardPrivacyWarningState(transactionProposal.proposal.usesOrchardInputs()),
             ),
         primaryButton =
@@ -214,7 +244,7 @@ class ReviewTransactionVM(
                 style = orchardPrivacyWarningButtonStyle(transactionProposal.proposal.usesOrchardInputs()),
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = back,
     )
 
     private fun createZip321State(
@@ -288,24 +318,64 @@ class ReviewTransactionVM(
                     },
                 onClick = ::onConfirmClick
             ),
-        onBack = ::onBack,
+        back = back,
+    )
+
+    /**
+     * The shielded row is what leaves the shielded pools in total, not the value of the notes the proposal spends: real
+     * note-level inputs can be far larger than the amount moved and the rest returns as change, so summing the inputs
+     * would show a figure that does not add up with the fee and the amount received.
+     */
+    private fun createTPQMigrationState(
+        migration: TPQMigrationTransactionProposal,
+        isAcknowledged: Boolean
+    ) = ReviewTransactionState.createTPQMigration(
+        shieldedMoved = migration.shieldedMoved(),
+        transparentMoved = migration.proposal.amountDrawnFrom(TransactionPool.TRANSPARENT),
+        fee = migration.fee,
+        amountReceived = migration.amountReceived,
+        isAcknowledged = isAcknowledged,
+        onHelp = tpqMigrationEntry::navigateToHelp,
+        onAcknowledge = { isTPQAcknowledged.update { !it } },
+        onConfirm = ::onConfirmClick,
+        back = back,
     )
 
     private fun onExpandReceiverClick() = isReceiverExpanded.update { !it }
 
-    private fun onBack() = viewModelScope.launch { cancelProposalFlow(clearSendForm = false) }
+    /**
+     * Without a proposal (e.g. after process death) there is nothing to cancel and [cancelProposalFlow] would wait for
+     * one forever, so the screen is only popped, and only while it is on top: the proposal is also gone on a second
+     * back that comes before the cancellation has popped the screen.
+     */
+    private fun onBack() =
+        viewModelScope.launch {
+            if (observeProposal.observeNullable().first() != null) {
+                cancelProposalFlow(clearSendForm = false)
+            } else {
+                navigationRouter.ifOnTop(ReviewTransactionArgs::class, NavigationCommand.Back)
+            }
+        }
 
     // "Continue anyway": dismiss the sheet and stay on the review screen; the user still has to tap
     // the primary button to broadcast, exactly as without the warning.
     private fun onOrchardWarningContinue() {
-        orchardWarningSheet.value = null
+        orchardWarningSheet.update { null }
     }
 
     // "Cancel" (and back gesture / scrim tap): dismiss the sheet and leave the review screen back to
     // Send, reusing the screen's existing cancel-proposal-flow action.
     private fun onOrchardWarningCancel() {
-        orchardWarningSheet.value = null
+        orchardWarningSheet.update { null }
         onBack()
+    }
+
+    /**
+     * PQ spending warning: both buttons only close the sheet. Cancel leaves the user on this confirmation screen
+     * (MOB-2986), unlike the Orchard warning, whose Cancel goes back to Send.
+     */
+    private fun onTPQWarningDismiss() {
+        orchardWarningSheet.update { null }
     }
 
     private fun onConfirmClick() {
@@ -321,6 +391,17 @@ class ReviewTransactionVM(
 // Checked once the proposal already exists (rather than eagerly re-proposing on every keystroke in
 // the Send form itself) — this is still shown "before they proceed with the send" per the spec,
 // since the user still has to tap Confirm/Send on this screen to actually broadcast.
+
+/**
+ * How a review proposal uses PQ transparent funds, for the warning on the Send confirmation screen. It follows the
+ * transparent draw of the proposal (see [tpqSpendUse]) and wins over the Orchard warning when both apply, because
+ * spending PQ funds makes the amount and the PQ address public. A Pay or Swap
+ * proposal never warns here: its input screen already asked when the user tapped Review or Get a Quote, so the
+ * warning appears once per transaction (MOB-2986).
+ */
+internal fun SendTransactionProposal.sendTPQSpendUse(): TPQSpendUse? =
+    if (this is SwapTransactionProposal) null else proposal.tpqSpendUse()
+
 internal fun orchardPrivacyWarningState(usesOrchardInputs: Boolean): OrchardPrivacyWarningState? =
     OrchardPrivacyWarningState(
         title = "This send requires spending Orchard funds",
@@ -356,5 +437,14 @@ internal fun orchardWarningSheetState(
                 style = ButtonStyle.PRIMARY,
                 onClick = onCancel,
             ),
-        onBack = onCancel,
+        back = BackNavigation.PredictiveBack(onCancel),
     ).takeIf { usesOrchardInputs }
+
+/**
+ * What leaves the shielded pools: everything that lands on the PQ address plus the fee, less what the legacy
+ * transparent inputs cover. Change returned to the shielded pools is not counted.
+ */
+private fun TPQMigrationTransactionProposal.shieldedMoved(): Zatoshi {
+    val transparent = proposal.amountDrawnFrom(TransactionPool.TRANSPARENT).value
+    return Zatoshi((amountReceived.value + fee.value - transparent).coerceAtLeast(0L))
+}

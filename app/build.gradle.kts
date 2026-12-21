@@ -242,8 +242,10 @@ dependencies {
     implementation(projects.preferenceImplAndroidLib)
     implementation(projects.spackleAndroidLib)
     implementation(projects.uiLib)
+    implementation(projects.featureGift)
     implementation(projects.featureLedger)
     implementation(projects.featureMigration)
+    implementation(projects.featurePqMigration)
     implementation(projects.featureViewingKey)
     implementation(projects.featureVoting)
 

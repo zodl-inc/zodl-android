@@ -4,7 +4,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.model.TransactionPool
-import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zip318Kind
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -21,10 +20,13 @@ import co.electriccoin.zcash.ui.common.model.SwapStatus.PENDING
 import co.electriccoin.zcash.ui.common.model.SwapStatus.PROCESSING
 import co.electriccoin.zcash.ui.common.model.SwapStatus.REFUNDED
 import co.electriccoin.zcash.ui.common.model.SwapStatus.SUCCESS
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 import co.electriccoin.zcash.ui.common.repository.ReceiveTransaction
 import co.electriccoin.zcash.ui.common.repository.SendTransaction
 import co.electriccoin.zcash.ui.common.repository.ShieldTransaction
+import co.electriccoin.zcash.ui.common.repository.Transaction
 import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
+import co.electriccoin.zcash.ui.common.repository.isTPQMove
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.DetailedTransactionData
 import co.electriccoin.zcash.ui.common.usecase.FlipTransactionBookmarkUseCase
@@ -34,6 +36,7 @@ import co.electriccoin.zcash.ui.common.usecase.SendTransactionAgainUseCase
 import co.electriccoin.zcash.ui.common.usecase.SwapQuoteStatusData
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -57,7 +60,6 @@ import co.electriccoin.zcash.ui.screen.transactiondetail.info.TransactionDetailM
 import co.electriccoin.zcash.ui.screen.transactionnote.TransactionNote
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
 import co.electriccoin.zcash.ui.util.loggableNot
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -66,7 +68,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Suppress("TooManyFunctions")
 class TransactionDetailVM(
@@ -80,6 +81,8 @@ class TransactionDetailVM(
     private val mapper: CommonTransactionDetailMapper,
     private val getSwapMessage: SwapSupportMapper,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val log = loggableNot("TransactionDetailVM")
     private val transaction =
         getTransactionDetailById
@@ -97,7 +100,7 @@ class TransactionDetailVM(
             .mapLatest { transaction ->
                 var info = createTransactionInfoState(transaction)
                 TransactionDetailState(
-                    onBack = ::onBack,
+                    back = predictiveBack,
                     info = info,
                     header = createTransactionHeaderState(transaction, info),
                     primaryButton = createPrimaryButtonState(transaction),
@@ -131,18 +134,16 @@ class TransactionDetailVM(
 
     init {
         viewModelScope.launch {
-            withContext(Dispatchers.Default) {
-                val transaction = transaction.filterNotNull().first()
-                if (transaction.transaction.memoCount > 0) {
-                    markTxMemoAsRead(transactionDetailArgs.transactionId)
-                }
+            val transaction = transaction.filterNotNull().first()
+            if (transaction.transaction.memoCount > 0) {
+                markTxMemoAsRead(transactionDetailArgs.transactionId)
             }
         }
     }
 
     private fun createEmptyState(): TransactionDetailState =
         TransactionDetailState(
-            onBack = ::onBack,
+            back = predictiveBack,
             bookmarkButton = null,
             header =
                 TransactionDetailHeaderState(
@@ -255,7 +256,7 @@ class TransactionDetailVM(
                         )
                     }
 
-                    transaction.recipient is WalletAddress.Transparent -> {
+                    transaction.recipient?.isTransparentLike() == true -> {
                         SendTransparentState(
                             contact = transaction.contact?.let { stringRes(it.name) },
                             address = stringRes(transaction.recipient.address),
@@ -512,7 +513,9 @@ class TransactionDetailVM(
                     }
 
                     is SendTransaction -> {
-                        if (data.metadata.swapMetadata == null) {
+                        if (transaction.isTPQMove(data.metadata)) {
+                            tpqMoveTitle(transaction)
+                        } else if (data.metadata.swapMetadata == null) {
                             when (transaction.overview.zip318Kind) {
                                 Zip318Kind.PREPARATION -> {
                                     when (transaction) {
@@ -631,12 +634,19 @@ class TransactionDetailVM(
                         listOf(
                             imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_zec),
                             imageRes(
-                                when (data.transaction.overview.zip318Kind) {
-                                    Zip318Kind.PREPARATION,
-                                    Zip318Kind.TRANSFER -> R.drawable.ic_transaction_migration
+                                when {
+                                    data.transaction.isTPQMove(data.metadata) -> {
+                                        tpqMoveIcon(data.transaction)
+                                    }
 
-                                    Zip318Kind.NOT_CLASSIFIED,
-                                    Zip318Kind.NONCONFORMING -> R.drawable.ic_transaction_sent
+                                    data.transaction.overview.zip318Kind == Zip318Kind.PREPARATION ||
+                                        data.transaction.overview.zip318Kind == Zip318Kind.TRANSFER -> {
+                                        R.drawable.ic_transaction_migration
+                                    }
+
+                                    else -> {
+                                        R.drawable.ic_transaction_sent
+                                    }
                                 }
                             )
                         )
@@ -650,6 +660,22 @@ class TransactionDetailVM(
                     }
                 },
         )
+
+    /** The title of a move to our PQ transparent address, as its Activity row shows it. */
+    private fun tpqMoveTitle(transaction: SendTransaction) =
+        when (transaction) {
+            is SendTransaction.Success -> stringRes(R.string.transaction_movedToPq)
+            is SendTransaction.Pending -> stringRes(R.string.transaction_history_movingToPq)
+            is SendTransaction.Failed -> stringRes(R.string.transaction_movingToPqFailed)
+        }
+
+    /** The icon of a move to our PQ transparent address, as its Activity row shows it. */
+    private fun tpqMoveIcon(transaction: Transaction) =
+        when (transaction) {
+            is SendTransaction.Pending -> R.drawable.ic_transaction_pq_move_pending
+            is SendTransaction.Failed -> R.drawable.ic_transaction_pq_move_failed
+            else -> R.drawable.ic_transaction_pq_move
+        }
 
     private fun onBack() = navigationRouter.back()
 

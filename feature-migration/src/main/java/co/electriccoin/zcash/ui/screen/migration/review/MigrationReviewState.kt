@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.common.model.migration.MigrationKeystoneRound
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.migration.MigrationPreparationDetails
 import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class MigrationReviewPreparationState(
@@ -39,7 +40,7 @@ data class MigrationReviewState(
     val fee: StringResource? = null,
     val isConfirming: Boolean = false,
     val onConfirm: () -> Unit,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     // Set for AUTOMATIC + MANUAL delivery, where confirming sends transfer #1 synchronously in
     // the foreground and can fail right here on this screen, and for IMMEDIATE, where confirming
     // is now a single inline sign+submit action with no separate Sending-screen hand-off.

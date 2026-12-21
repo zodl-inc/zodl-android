@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.provider.getOrSystem
 import co.electriccoin.zcash.ui.common.usecase.SetAppearanceModeUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.theme.AppearanceMode
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.theme.darklook.ThemeDarkLookArgs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ internal class ThemeSettingsVM(
     private val appearanceModeStorageProvider: AppearanceModeStorageProvider,
     private val setAppearanceMode: SetAppearanceModeUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var storedMode = AppearanceMode.SYSTEM
 
     private val selectedMode = MutableStateFlow<AppearanceMode?>(null)
@@ -64,7 +67,7 @@ internal class ThemeSettingsVM(
                     isEnabled = selectedMode != storedMode,
                     hapticFeedbackType = HapticFeedbackType.Confirm
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun onBack() = navigationRouter.back()

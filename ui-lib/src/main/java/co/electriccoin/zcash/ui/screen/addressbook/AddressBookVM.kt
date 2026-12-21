@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetABContactsUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -28,6 +29,8 @@ class AddressBookVM(
     private val navigationRouter: NavigationRouter,
     private val navigateToScanGenericAddressUseCase: NavigateToScanGenericAddressUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         getAddressBookContacts
             .observe(zcashContactsOnly = false)
@@ -56,7 +59,7 @@ class AddressBookVM(
                             )
                         )
                     }.orEmpty(),
-            onBack = ::onBack,
+            back = predictiveBack,
             manualButton =
                 ButtonState(
                     onClick = ::onAddContactManuallyClick,
@@ -98,7 +101,7 @@ class AddressBookVM(
         viewModelScope.launch {
             val contact = navigateToScanGenericAddressUseCase()
             if (contact != null) {
-                navigationRouter.replace(AddGenericABContactArgs(address = contact.address))
+                navigateToScanGenericAddressUseCase.replaceScanner(AddGenericABContactArgs(address = contact.address))
             }
         }
 }

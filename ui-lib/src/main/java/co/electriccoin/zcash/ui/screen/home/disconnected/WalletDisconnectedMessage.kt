@@ -8,12 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.design.component.BlankSurface
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.design.util.getValue
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.home.HomeMessageState
 import co.electriccoin.zcash.ui.screen.home.HomeMessageWrapper
 
@@ -37,12 +40,12 @@ fun WalletDisconnectedMessage(
         },
         title = {
             Text(
-                stringResource(R.string.smartBanner_content_disconnected_title),
+                state.title.getValue(),
             )
         },
         subtitle = {
             Text(
-                text = stringResource(R.string.smartBanner_content_disconnected_info),
+                text = state.subtitle.getValue(),
             )
         },
         end = null
@@ -50,8 +53,34 @@ fun WalletDisconnectedMessage(
 }
 
 class WalletDisconnectedMessageState(
+    val title: StringResource,
+    val subtitle: StringResource,
     val onClick: () -> Unit
-) : HomeMessageState
+) : HomeMessageState {
+    companion object {
+        /** Offline keeps the Wallet Disconnected banner; a server that doesn't answer reads Can't Reach the Server. */
+        fun create(
+            problem: ConnectionProblem,
+            onClick: () -> Unit
+        ) = when (problem) {
+            ConnectionProblem.OFFLINE -> {
+                WalletDisconnectedMessageState(
+                    title = stringRes(R.string.smartBanner_content_disconnected_title),
+                    subtitle = stringRes(R.string.smartBanner_content_disconnected_info),
+                    onClick = onClick
+                )
+            }
+
+            ConnectionProblem.SERVER_UNREACHABLE -> {
+                WalletDisconnectedMessageState(
+                    title = stringRes(R.string.smartBanner_content_serverUnreachable_title),
+                    subtitle = stringRes(R.string.smartBanner_content_serverUnreachable_info),
+                    onClick = onClick
+                )
+            }
+        }
+    }
+}
 
 @PreviewScreens
 @Composable
@@ -61,7 +90,8 @@ private fun Preview() =
             WalletDisconnectedMessage(
                 contentPadding = PaddingValues(16.dp),
                 state =
-                    WalletDisconnectedMessageState(
+                    WalletDisconnectedMessageState.create(
+                        problem = ConnectionProblem.SERVER_UNREACHABLE,
                         onClick = {}
                     )
             )

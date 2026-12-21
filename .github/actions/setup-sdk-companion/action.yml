@@ -178,7 +178,10 @@ runs:
       env:
         SLIPSTREAM_TOKEN: ${{ steps.slipstream-token.outputs.token }}
       run: |
+        # insteadOf is multi-valued: the companion SDK's Cargo patch names slipstream-internal by its ssh:// URL, so
+        # both the https:// and the ssh:// form of a zodl-inc URL go to the token URL.
         git config --global url."https://x-access-token:${SLIPSTREAM_TOKEN}@github.com/zodl-inc/".insteadOf "https://github.com/zodl-inc/"
+        git config --global --add url."https://x-access-token:${SLIPSTREAM_TOKEN}@github.com/zodl-inc/".insteadOf "ssh://git@github.com/zodl-inc/"
         echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
     - name: Free the runner tool cache before companion SDK Rust build
       if: steps.pin.outputs.commit != ''

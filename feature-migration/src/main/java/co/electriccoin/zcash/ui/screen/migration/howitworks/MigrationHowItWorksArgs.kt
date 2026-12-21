@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.howitworks
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +34,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -54,7 +55,7 @@ fun MigrationHowItWorksScreen() {
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { s ->
-        BackHandler { s.onBack() }
+        ScreenBack(s.back)
         MigrationHowItWorksView(s)
     }
 }
@@ -73,7 +74,7 @@ fun MigrationHowItWorksView(state: MigrationHowItWorksState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
                 regularActions = {},
             )
         }
@@ -188,6 +189,6 @@ private fun HowItWorksStep(icon: Int, title: String, description: String) {
 private fun Preview() =
     ZcashTheme {
         MigrationHowItWorksView(
-            state = MigrationHowItWorksState(onContinue = {}, onBack = {})
+            state = MigrationHowItWorksState(onContinue = {}, back = BackNavigation.PredictiveBack {})
         )
     }

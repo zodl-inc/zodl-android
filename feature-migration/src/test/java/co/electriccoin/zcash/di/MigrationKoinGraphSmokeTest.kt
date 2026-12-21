@@ -30,8 +30,11 @@ package co.electriccoin.zcash.di
 import android.content.Context
 import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
+import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
+import co.electriccoin.zcash.ui.common.migration.MigrationNavigator
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.HasLockedOrchardDustStorageProvider
@@ -162,6 +165,8 @@ class MigrationKoinGraphSmokeTest {
                 // DataSources
                 single<ZashiSpendingKeyDataSource> { mockk(relaxed = true) }
                 single<ProposalDataSource> { mockk(relaxed = true) }
+                single<AccountDataSource> { mockk(relaxed = true) }
+                single<WalletSnapshotDataSource> { mockk(relaxed = true) }
 
                 // Providers
                 single<SynchronizerProvider> { mockk(relaxed = true) }
@@ -295,5 +300,15 @@ class MigrationKoinGraphSmokeTest {
     @Test
     fun migrationTransferInvalidVM_resolvesFromKoin() {
         koin.koin.get<MigrationTransferInvalidVM>()
+    }
+
+    /**
+     * MigrationNavigatorImpl injects the concrete MigrationHomeMessageSourceImpl, which resolves only
+     * because [featureMigrationModule] registers the implementation class itself. Re-registering it
+     * interface-only would break the navigator when the PQ Edit Amount drawer opens.
+     */
+    @Test
+    fun migrationNavigator_resolvesFromKoin() {
+        koin.koin.get<MigrationNavigator>()
     }
 }

@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionPropo
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.MigrationSweepTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ShieldTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.migration.MigrationNavigator
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
@@ -62,6 +63,10 @@ class CancelProposalFlowUseCase(
                 // the `else` branch's `backTo(Send::class)` would silently no-op (no matching
                 // destination to pop to), leaving the user stuck on the Sign/reject sheet.
                 migrationNavigator.backToMigrationReview()
+            }
+
+            is TPQMigrationTransactionProposal -> {
+                navigationRouter.back()
             }
 
             is ShieldTransactionProposal -> {

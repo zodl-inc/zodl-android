@@ -826,7 +826,11 @@ class RequestSwapQuoteUseCaseTest {
             MutableStateFlow(SwapAssetsData(data = listOf(btc), zecAsset = zec))
 
         val shieldedAddress = "deposit"
-        val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        val synchronizer =
+            mockk<Synchronizer> {
+                coEvery { validateAddress(any()) } returns AddressType.Unified
+                coEvery { isTPQAddress(any()) } returns false
+            }
         val synchronizerProvider = mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns synchronizer }
         coEvery { accountDataSource.requestNextShieldedAddress() } returns shieldedAddress
         coEvery { accountDataSource.getSelectedAccount() } returns selectedAccount

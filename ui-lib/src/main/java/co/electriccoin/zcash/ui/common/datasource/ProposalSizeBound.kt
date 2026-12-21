@@ -16,7 +16,8 @@ suspend fun SignerCapabilitiesProvider.sizeBoundFor(
 ): TransactionSizeBound =
     when (proposal) {
         is ShieldTransactionProposal,
-        is MigrationSweepTransactionProposal -> TransactionSizeBound.CONSENSUS
+        is MigrationSweepTransactionProposal,
+        is TPQMigrationTransactionProposal -> TransactionSizeBound.CONSENSUS
 
         is RegularTransactionProposal,
         is Zip321TransactionProposal,

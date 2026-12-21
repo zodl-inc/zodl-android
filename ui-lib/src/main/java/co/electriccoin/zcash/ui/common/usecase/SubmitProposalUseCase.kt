@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavigator
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
@@ -122,8 +123,9 @@ class SubmitProposalUseCase(
         }
 
     /**
-     * Asks for the biometric prompt, then checks [proposal] against [ExpiredSwapQuoteGuardUseCase] again, because the
-     * user can sit on the prompt past the quote deadline. A cancelled or failed prompt throws.
+     * Asks for the biometric prompt (a PQ migration asks to move funds, anything else to send them), then checks
+     * [proposal] against [ExpiredSwapQuoteGuardUseCase] again, because the user can sit on the prompt past the quote
+     * deadline. A cancelled or failed prompt throws.
      */
     private suspend fun isAuthorized(proposal: TransactionProposal): Boolean {
         biometricRepository.requestBiometrics(
@@ -132,7 +134,13 @@ class SubmitProposalUseCase(
                     message =
                         stringRes(
                             R.string.authentication_system_ui_subtitle,
-                            stringRes(R.string.authentication_use_case_send_funds)
+                            stringRes(
+                                if (proposal is TPQMigrationTransactionProposal) {
+                                    R.string.authentication_use_case_move_funds
+                                } else {
+                                    R.string.authentication_use_case_send_funds
+                                }
+                            )
                         )
                 )
         )

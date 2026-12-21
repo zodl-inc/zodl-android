@@ -1,8 +1,15 @@
+@file:OptIn(ExperimentalPostQuantumOhttp::class)
+
 package co.electriccoin.zcash.ui.common.provider
 
 import cash.z.ecc.android.sdk.Ohttp
+import co.electriccoin.lightwallet.client.ExperimentalPostQuantumOhttp
 import co.electriccoin.lightwallet.client.model.OhttpConfiguration
+import co.electriccoin.lightwallet.client.model.OhttpEnvelopeV2Ed25519Key
+import co.electriccoin.lightwallet.client.model.OhttpEnvelopeV2SlhDsaKey
 import co.electriccoin.lightwallet.client.model.OhttpNetworkConfiguration
+import co.electriccoin.lightwallet.client.model.OhttpPqFloor
+import co.electriccoin.lightwallet.client.model.OhttpRelayWeightsMlDsaKey
 import co.electriccoin.zcash.spackle.Twig
 import java.util.Locale
 
@@ -16,13 +23,6 @@ import java.util.Locale
  */
 object OhttpBuildConfiguration {
     /**
-     * The switch of the post-quantum path: the version 2 signed key configuration, the post-quantum floor and the
-     * post-quantum relay weights key. Off: no post-quantum value reaches the SDK, whatever the build carries, and
-     * the SDK configuration is the one of a build without them. A build constant, not a user setting.
-     */
-    internal const val POST_QUANTUM_ENABLED = false
-
-    /**
      * The values of one network as the build has them; all empty = OHTTP off for it.
      *
      * @param relayUrl the stable relay (`RELAY_URL_*`)
@@ -31,7 +31,11 @@ object OhttpBuildConfiguration {
      * @param relayWeightsPublicKey the key that signs the relay weights block (`RELAY_WEIGHTS_PUBKEY_*`). Empty: the
      * shares of the relays stay equal.
      * @param postQuantum the post-quantum values of the network ([PostQuantumValues]); all empty by default. They
-     * reach the SDK only with [POST_QUANTUM_ENABLED] on, and never decide on their own whether the network has OHTTP.
+     * reach the SDK only with [postQuantumEnabled] on, and never decide on their own whether the network has OHTTP.
+     * @param postQuantumEnabled the switch of the post-quantum path of the network (the version 2 signed key
+     * configuration, the post-quantum floor and the post-quantum relay weights key), from `app-config`
+     * (`PQ_ENABLED_*`); off by default. Off: no post-quantum value reaches the SDK, whatever the build carries, and
+     * the SDK configuration is the one of a build without them. A build value, not a user setting.
      */
     data class NetworkValues(
         val gatewayHost: String,
@@ -41,6 +45,7 @@ object OhttpBuildConfiguration {
         val relayUrls: String = "",
         val relayWeightsPublicKey: String = "",
         val postQuantum: PostQuantumValues = PostQuantumValues(),
+        val postQuantumEnabled: Boolean = false,
     ) {
         override fun toString() = "NetworkValues(<redacted>)"
 
@@ -56,20 +61,24 @@ object OhttpBuildConfiguration {
                 .joinToString(",")
 
         /**
-         * The post-quantum values that go to the SDK: [postQuantum] normalized, or null when [enabled] is off, the
-         * network has none, or they are not valid ([PostQuantumValues.refusal]). Validation is all or nothing: one
-         * invalid value drops the whole group, with one warning naming the field and the rule, never a value.
+         * The post-quantum values that go to the SDK: [postQuantum] normalized, or null when [postQuantumEnabled] is
+         * off, or when it is on and the network has none or they are not valid ([PostQuantumValues.refusal]).
+         * Validation is all or nothing: one invalid value drops the whole group, with one warning naming the field and
+         * the rule, never a value; the path then stays off for the network.
          */
-        internal fun postQuantumValues(enabled: Boolean = POST_QUANTUM_ENABLED): PostQuantumValues? =
-            postQuantum.normalized().takeIf { enabled && !it.isEmpty() }?.let { values ->
-                val refusal = values.refusal()
+        internal fun postQuantumValues(): PostQuantumValues? =
+            if (!postQuantumEnabled) {
+                null
+            } else {
+                val values = postQuantum.normalized()
+                val refusal = if (values.isEmpty()) NO_POST_QUANTUM_VALUES else values.refusal()
                 if (refusal != null) {
-                    Twig.warn { "OHTTP post-quantum values ignored: $refusal" }
+                    Twig.warn { "OHTTP post-quantum path off: $refusal" }
                 }
                 values.takeIf { refusal == null }
             }
 
-        internal fun toConfiguration(postQuantumEnabled: Boolean = POST_QUANTUM_ENABLED): OhttpNetworkConfiguration? =
+        internal fun toConfiguration(): OhttpNetworkConfiguration? =
             if (
                 listOf(gatewayHost, relayUrl, keysDnsName, signingPublicKey, relayUrls, relayWeightsPublicKey)
                     .all { it.isBlank() }
@@ -84,7 +93,7 @@ object OhttpBuildConfiguration {
                         signingPublicKey = signingPublicKey,
                         relayWeightsPublicKey = relayWeightsPublicKey,
                     )
-                postQuantumValues(postQuantumEnabled)?.let { withPostQuantum(configuration, it) } ?: configuration
+                postQuantumValues()?.let { withPostQuantum(configuration, it) } ?: configuration
             }
     }
 
@@ -181,8 +190,11 @@ object OhttpBuildConfiguration {
             }
         }
 
+        /** The SDK takes the minimum as a Long: a larger decimal is refused rather than lowered. */
         private fun otherRefusal(): String? {
-            val minimumValid = minSigningGeneration.isEmpty() || decimalOf(minSigningGeneration) != null
+            val minimumValid =
+                minSigningGeneration.isEmpty() ||
+                    decimalOf(minSigningGeneration)?.let { it <= Long.MAX_VALUE.toULong() } == true
             val weightsKeyValid =
                 relayWeightsPublicKeyPq.isEmpty() || KeyFormat.ML_DSA.generationOf(relayWeightsPublicKeyPq) != null
             return when {
@@ -227,28 +239,62 @@ object OhttpBuildConfiguration {
     fun onEnterBackground() = Unit
 
     /**
-     * Hands the post-quantum [values] of a network to its SDK [configuration].
-     *
-     * A no-op today: [OhttpNetworkConfiguration] has no post-quantum parameter yet, so [configuration] is returned
-     * as it is. With the SDK release that adds them, this passes the fields of [values] as the SDK parameters of
-     * the same names: `signingPublicKeyV2Ed25519`, `signingPublicKeyPq`, `signingPublicKeyV2Ed25519Next`,
-     * `signingPublicKeyPqNext`, `minSigningGeneration`, `pqFloor` and `relayWeightsPublicKeyPq`.
+     * Hands the post-quantum [values] of a network (already validated) to its SDK [configuration]: the fields of
+     * [values] as the SDK parameters of the same names, `signingPublicKeyV2Ed25519`, `signingPublicKeyPq`,
+     * `signingPublicKeyV2Ed25519Next`, `signingPublicKeyPqNext`, `minSigningGeneration` (decimal, empty = 0),
+     * `pqFloor` (empty = none) and `relayWeightsPublicKeyPq`; an empty key is absent.
      */
-    @Suppress("UNUSED_PARAMETER", "UnusedParameter")
     internal fun withPostQuantum(
         configuration: OhttpNetworkConfiguration,
         values: PostQuantumValues,
-    ): OhttpNetworkConfiguration = configuration
+    ): OhttpNetworkConfiguration =
+        OhttpNetworkConfiguration(
+            gatewayHost = configuration.gatewayHost,
+            relayUrl = configuration.relayUrl,
+            keysDnsName = configuration.keysDnsName,
+            signingPublicKey = configuration.signingPublicKey,
+            relayWeightsPublicKey = configuration.relayWeightsPublicKey,
+            signingPublicKeyV2Ed25519 = values.signingPublicKeyV2Ed25519.orNull()?.let(OhttpEnvelopeV2Ed25519Key::of),
+            signingPublicKeyPq = values.signingPublicKeyPq.orNull()?.let(OhttpEnvelopeV2SlhDsaKey::of),
+            signingPublicKeyV2Ed25519Next =
+                values.signingPublicKeyV2Ed25519Next.orNull()?.let(OhttpEnvelopeV2Ed25519Key::of),
+            signingPublicKeyPqNext = values.signingPublicKeyPqNext.orNull()?.let(OhttpEnvelopeV2SlhDsaKey::of),
+            minSigningGeneration = values.minSigningGeneration.orNull()?.toLong() ?: 0L,
+            pqFloor = OhttpPqFloor.of(values.pqFloor),
+            relayWeightsPublicKeyPq = values.relayWeightsPublicKeyPq.orNull()?.let(OhttpRelayWeightsMlDsaKey::of),
+        )
 
-    /** The SDK configuration of [mainnet] and [testnet], or null when the build has neither. */
+    private fun String.orNull() = ifEmpty { null }
+
+    /** Whether [configuration] carries the version 2 envelope keys (the post-quantum values reached it). */
+    private fun hasPostQuantum(configuration: OhttpNetworkConfiguration?) =
+        configuration?.signingPublicKeyV2Ed25519 != null
+
+    /**
+     * The SDK configuration of [mainnet] and [testnet], or null when the build has neither. Each network's
+     * post-quantum path follows its own [NetworkValues.postQuantumEnabled].
+     *
+     * [envelopeV2StateDirectory] is the app-private directory of the version 2 envelope state. It goes to the SDK
+     * exactly when a network carries post-quantum values: the SDK refuses the whole configuration when a network has
+     * version 2 keys and no directory. Null or blank: no network gets post-quantum values (one warning when a switch
+     * is on), so OHTTP itself stays configured.
+     */
     fun of(
         mainnet: NetworkValues,
         testnet: NetworkValues,
-        postQuantumEnabled: Boolean = POST_QUANTUM_ENABLED,
+        envelopeV2StateDirectory: String? = null,
     ): OhttpConfiguration? {
-        val main = mainnet.toConfiguration(postQuantumEnabled)
-        val test = testnet.toConfiguration(postQuantumEnabled)
-        return if (main == null && test == null) null else OhttpConfiguration(mainnet = main, testnet = test)
+        val withoutDirectory = envelopeV2StateDirectory.isNullOrBlank()
+        if (withoutDirectory && (mainnet.postQuantumEnabled || testnet.postQuantumEnabled)) {
+            Twig.warn { "OHTTP post-quantum path off: no envelope state directory" }
+        }
+        val main = (if (withoutDirectory) mainnet.copy(postQuantumEnabled = false) else mainnet).toConfiguration()
+        val test = (if (withoutDirectory) testnet.copy(postQuantumEnabled = false) else testnet).toConfiguration()
+        return when {
+            main == null && test == null -> null
+            hasPostQuantum(main) || hasPostQuantum(test) -> OhttpConfiguration(main, test, envelopeV2StateDirectory)
+            else -> OhttpConfiguration(mainnet = main, testnet = test)
+        }
     }
 
     /**
@@ -265,16 +311,18 @@ object OhttpBuildConfiguration {
      * is logged and OHTTP stays as it is, so [android.app.Application.onCreate] completes instead of silently
      * crashing the process into a half state.
      *
+     * @param envelopeV2StateDirectory the app-private directory of the version 2 envelope state ([of])
      * @param configure the SDK call, replaced in tests
      */
     fun install(
         mainnet: NetworkValues,
         testnet: NetworkValues,
+        envelopeV2StateDirectory: String? = null,
         configure: (OhttpConfiguration?) -> Unit = Ohttp::configure,
     ) {
         val installed =
             try {
-                of(mainnet, testnet).also(configure)
+                of(mainnet, testnet, envelopeV2StateDirectory).also(configure)
             } catch (e: IllegalArgumentException) {
                 Twig.error { "OHTTP configuration of this build refused, OHTTP stays off: ${e.message}" }
                 configure(null)
@@ -295,6 +343,7 @@ private const val ML_DSA_HEX_LENGTH = 5184
 private const val KEY_PARTS = 3
 private const val BOTH_OR_NEITHER = "the successor pair is both or neither"
 private const val GENERATION_DIFFERS = "generation differs from the Ed25519 key of its pair"
+private const val NO_POST_QUANTUM_VALUES = "switched on, but the build has no post-quantum values for the network"
 private val PQ_FLOORS = setOf("", "none", "pq1")
 
 /** [value] as a decimal number: ASCII digits only, at most 64 bits; null otherwise. */

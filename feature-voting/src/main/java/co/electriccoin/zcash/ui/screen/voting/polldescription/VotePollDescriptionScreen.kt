@@ -4,6 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import kotlinx.serialization.Serializable
@@ -23,7 +24,7 @@ fun VotePollDescriptionScreen(args: VotePollDescriptionArgs) {
                     onDiscussionClick = {
                         args.discussionUrl?.let { navigationRouter.forward(ExternalUrl(it)) }
                     },
-                    onBack = navigationRouter::back,
+                    back = BackNavigation.PredictiveBack(navigationRouter::back),
                 )
             }
     )

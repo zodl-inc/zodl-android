@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LceState
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.groupLce
 import co.electriccoin.zcash.ui.common.model.guardLoading
 import co.electriccoin.zcash.ui.common.model.migration.MIGRATION_RESIDUAL_MIN_ZATOSHI
@@ -38,6 +39,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.lockexplainer.MigrationLockExplainerArgs
@@ -70,6 +72,8 @@ class MigrationCompleteVM(
     private val migrationScheduler: MigrationScheduler,
     private val migrationNotifier: MigrationNotifier,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private data class Summary(
         val totalTransferred: Long,
         val totalCount: Int,
@@ -201,6 +205,7 @@ class MigrationCompleteVM(
             onMigrateAnyway = { migrateAnywayLce.guardLoading(::onMigrateAnyway) },
             onLockBalance = { lockLce.guardLoading(::onLockBalance) },
             onHelp = ::onHelp,
+            back = predictiveBack,
             failureSheet =
                 failure?.let {
                     MigrationTransferFailureState(
@@ -229,6 +234,8 @@ class MigrationCompleteVM(
             is SubmitResult.Partial -> stringRes(DesignR.string.migrationComplete_migrateAnywayFailurePartial)
             is SubmitResult.Success -> error("migrateAnywaySubmitFailureMessage called with a Success result")
         }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onDone() {
         viewModelScope.launch {
@@ -326,11 +333,12 @@ class MigrationCompleteVM(
     }
 
     private suspend fun submitMigrateAnyway(proposal: Proposal, amountZatoshi: Zatoshi) {
-        if (getSelectedWalletAccount() is LedgerAccount) {
+        val account = getSelectedWalletAccount()
+        if (account is LedgerAccount) {
             throw AccountOperationUnsupportedException.ledger()
         }
-        getSelectedWalletAccount().requireSpendable()
-        if (getSelectedWalletAccount() is KeystoneAccount) {
+        account.requireSpendable()
+        if (account is KeystoneAccount) {
             // Keystone can't sign in-process — adopt the already-built send-max proposal into the
             // app's existing generic external-signer pipeline exactly as an ordinary Keystone send
             // does (no migration-specific PCZT/QR machinery — one ordinary PCZT, same as any
@@ -343,10 +351,12 @@ class MigrationCompleteVM(
             navigationRouter.forward(SignKeystoneTransactionArgs)
             return
         }
-        val usk = zashiSpendingKeyDataSource.getZashiSpendingKey()
+        check(account is ZodlAccount) { "Only the Zodl account signs with the wallet seed" }
         val result =
-            withContext(NonCancellable) {
-                proposalDataSource.submitTransaction(proposal, usk, TransactionSizeBound.CONSENSUS)
+            zashiSpendingKeyDataSource.useZashiSeed { seed ->
+                withContext(NonCancellable) {
+                    proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
+                }
             }
         when (result) {
             is SubmitResult.Success -> navigationRouter.forward(MigrationSuccessArgs(result.txIds.lastOrNull()))

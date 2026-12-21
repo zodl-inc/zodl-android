@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.choosehwwallet
 
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -10,7 +11,7 @@ data class ChooseHWWalletState(
     val title: StringResource,
     val subtitle: StringResource,
     val cards: List<HWWalletCardState>,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -26,7 +27,7 @@ data class ChooseHWWalletState(
                         HWWalletCardState.previewKeystone,
                         HWWalletCardState.previewLedger,
                     ),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewLedgerOnly = preview.copy(cards = listOf(HWWalletCardState.previewLedger))

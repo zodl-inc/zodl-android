@@ -47,7 +47,7 @@ fun VoteHowToVoteView(state: VoteHowToVoteState) {
         topBar = {
             VoteAppBar(
                 title = stringResource(AppR.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

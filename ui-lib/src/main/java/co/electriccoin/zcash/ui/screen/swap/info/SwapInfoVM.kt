@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
@@ -19,6 +20,8 @@ class SwapInfoVM(
     private val navigationRouter: NavigationRouter,
     private val swapRepository: SwapRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SwapInfoState> = MutableStateFlow(createState()).asStateFlow()
 
     private fun createState() =
@@ -30,7 +33,7 @@ class SwapInfoVM(
                     .map { it.icon() },
             message = message(),
             onLearnMoreClick = ::onLearnMoreClick,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
 
     private fun message(): StringResource =

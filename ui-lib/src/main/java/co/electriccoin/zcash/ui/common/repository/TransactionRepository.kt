@@ -14,9 +14,9 @@ import cash.z.ecc.android.sdk.model.TransactionState.Pending
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip318Kind
-import cash.z.ecc.android.sdk.type.AddressType
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.model.walletAddressOf
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -387,13 +387,7 @@ class TransactionRepositoryImpl(
     override suspend fun getTransactions(): List<Transaction> = transactions.filterNotNull().first()
 
     override suspend fun resolveWalletAddress(address: String): WalletAddress? =
-        when (synchronizerProvider.getSynchronizer().validateAddress(address)) {
-            AddressType.Shielded -> WalletAddress.Sapling.new(address)
-            AddressType.Tex -> WalletAddress.Tex.new(address)
-            AddressType.Transparent -> WalletAddress.Transparent.new(address)
-            AddressType.Unified -> WalletAddress.Unified.new(address)
-            else -> null
-        }
+        synchronizerProvider.getSynchronizer().walletAddressOf(address)
 
     /**
      * Resolves the wallet's own unified address for [uuid] — the display recipient of a
@@ -555,6 +549,18 @@ sealed interface ShieldTransaction : Transaction {
 
 val Transaction.isPending: Boolean
     get() = this is SendTransaction.Pending || this is ShieldTransaction.Pending || this is ReceiveTransaction.Pending
+
+/**
+ * The amount a move of funds to our own PQ transparent address (MOB-2979) put there, or null when this transaction is
+ * not such a move. The SDK reads it from librustzcash's `v_transactions.pq_received`
+ * ([TransactionOverview.tpqReceived]). Only a send that is not a swap counts, so a payment someone else made
+ * to our PQ address stays a receive.
+ */
+fun Transaction.tpqMoveAmount(metadata: TransactionMetadata): Zatoshi? =
+    (this as? SendTransaction)?.overview?.tpqReceived?.takeIf { metadata.swapMetadata == null }
+
+/** Whether this transaction is a move of funds to our own PQ transparent address; see [tpqMoveAmount]. */
+fun Transaction.isTPQMove(metadata: TransactionMetadata): Boolean = tpqMoveAmount(metadata) != null
 
 internal data class TxDetails(
     val outputs: List<TransactionOutput>,

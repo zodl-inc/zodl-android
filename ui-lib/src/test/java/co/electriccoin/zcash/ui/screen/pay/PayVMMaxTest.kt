@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.ext.toZecExact
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmount
@@ -12,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.near.NearSwapAsset
+import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.usecase.MaxSendTarget
 import co.electriccoin.zcash.ui.common.viewmodel.MaxFeedbackController
@@ -432,6 +434,49 @@ class PayVMMaxTest {
             failMax(harness, MaxSendAmountFailure.OTHER)
 
             assertEquals(MaxFeedback.Error(MaxVariant.SEND), harness.capturedState.maxFeedback)
+        }
+
+    /** A software account that can spend [pq] of PQ transparent funds on top of its [shielded] ones. */
+    private fun pqAccount(shielded: Long, pq: Long = 30_000_000L) =
+        zodlAccount(
+            shielded = shielded,
+            tpq = TPQBalance(spendable = Zatoshi(pq), pending = Zatoshi(0L)),
+            isTPQSpendingEnabled = true
+        )
+
+    /** Max never spends PQ transparent funds, so they must not offset a shielded drop (X <= P and X > P). */
+    @Test
+    fun spendablePqFundsDoNotOffsetAShieldedDrop() =
+        runTest {
+            val harness = maxHarness(account = pqAccount(shielded = maxZatoshi.value + 20_000))
+            harness.collectState(this)
+            harness.onMaxClick()
+            assertEquals(expectedToken, harness.capturedState.amount.amount)
+
+            // X = 10_000_000 < P: the fill drops by all of X
+            harness.account.value = pqAccount(shielded = maxZatoshi.value + 20_000 - 10_000_000)
+            assertEquals(tokenFor(maxZatoshi.value - 10_000_000), harness.capturedState.amount.amount)
+
+            // X = 40_000_000 > P: the fill drops by all of X
+            harness.account.value = pqAccount(shielded = maxZatoshi.value + 20_000 - 40_000_000)
+            assertEquals(tokenFor(maxZatoshi.value - 40_000_000), harness.capturedState.amount.amount)
+        }
+
+    /** The Review cap reads the shielded funds only, so a quote they cannot cover is revised, not passed. */
+    @Test
+    fun theReviewCapIgnoresSpendablePqFunds() =
+        runTest {
+            val harness = maxHarness(account = pqAccount(shielded = maxZatoshi.value + 20_000))
+            harness.collectState(this)
+            harness.onMaxClick()
+            harness.account.value = pqAccount(shielded = maxZatoshi.value + 20_000 - 10_000_000)
+            // The cap is 113_456_789; counting the PQ funds it would be the 123_456_789 baseline and pass the quote
+            quoteWith(harness, amountIn = 120_000_000, secondAmountIn = 119_000_000)
+
+            harness.onRequestSwapQuoteClick(harness.capturedState.amount.amount!!, null, "destination-address")
+
+            assertNotNull(harness.revisedAmounts.first())
+            assertEquals(listOf(false), harness.acceptedRevisions)
         }
 
     @Test
@@ -1098,6 +1143,7 @@ class PayVMMaxTest {
             failMax(harness, MaxSendAmountFailure.TOO_MANY_NOTES)
 
             harness.vm.maxSheetState.value!!
+                .back
                 .onBack()
 
             assertNull(harness.vm.maxSheetState.value)
@@ -1223,6 +1269,7 @@ class PayVMMaxTest {
     private fun account(spendable: Long?, pending: Long?) =
         mockk<WalletAccount> {
             every { spendableShieldedBalance } returns spendable?.let { Zatoshi(it) }
+            every { spendableShieldedOnlyBalance } returns spendable?.let { Zatoshi(it) }
             every { pendingShieldedBalance } returns pending?.let { Zatoshi(it) }
             every { isShieldingAvailable } returns false
             every { isShieldedPending } returns ((pending ?: 0) > 0)

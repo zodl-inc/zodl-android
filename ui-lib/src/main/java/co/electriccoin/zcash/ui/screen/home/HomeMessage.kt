@@ -63,6 +63,8 @@ import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingMessage
 import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingMessageState
 import co.electriccoin.zcash.ui.screen.home.tor.EnableTorMessage
 import co.electriccoin.zcash.ui.screen.home.tor.EnableTorMessageState
+import co.electriccoin.zcash.ui.screen.home.tpqmigration.TPQMigrationMessage
+import co.electriccoin.zcash.ui.screen.home.tpqmigration.TPQMigrationMessageState
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingMessage
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingMessageState
 import kotlinx.coroutines.delay
@@ -213,6 +215,14 @@ fun HomeMessage(
                     EnableTorMessage(
                         innerModifier = innerModifier,
                         state = normalizedState as EnableTorMessageState,
+                        contentPadding = contentPadding
+                    )
+                }
+
+                is TPQMigrationMessageState -> {
+                    TPQMigrationMessage(
+                        innerModifier = innerModifier,
+                        state = normalizedState as TPQMigrationMessageState,
                         contentPadding = contentPadding
                     )
                 }

@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ShieldTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -28,7 +29,10 @@ import co.electriccoin.zcash.ui.common.usecase.ViewTransactionsAfterSuccessfulPr
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
+import co.electriccoin.zcash.ui.design.component.QuantumSafeMedallionStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.loadingImageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -43,12 +47,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
+import co.electriccoin.zcash.ui.design.R as DesignR
 
 class TransactionProgressVM(
-    observeTransactionProposal: ObserveProposalUseCase,
+    private val observeTransactionProposal: ObserveProposalUseCase,
     observeTransactionSubmitState: ObserveTransactionSubmitStateUseCase,
     private val getTransactionProposal: GetProposalUseCase,
     private val viewTransactionsAfterSuccessfulProposal: ViewTransactionsAfterSuccessfulProposalUseCase,
@@ -56,6 +63,15 @@ class TransactionProgressVM(
     private val sendEmail: SendEmailUseCase,
     private val copyToClipboard: CopyToClipboardUseCase
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onCloseClick)
+
+    /**
+     * Back before [state] has a value. With a proposal its submit can be running and [state] is about to follow, so
+     * back is blocked. Without one (e.g. after process death) nothing is being sent and [state] never comes, so back
+     * closes the screen.
+     */
+    val loadingBack: BackNavigation = BackNavigation.BackHandler(::onLoadingBack)
+
     private val isTooLargeSheetDismissed = MutableStateFlow(false)
 
     /**
@@ -121,7 +137,7 @@ class TransactionProgressVM(
 
     private fun createFundsStuckState(result: SubmitResult.Partial): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = ERROR,
             title = stringRes(R.string.transaction_failedSend),
             subtitle = stringRes(R.string.send_confirmation_multiple_trx_failure_text).withStyle(),
@@ -146,9 +162,7 @@ class TransactionProgressVM(
 
     private suspend fun createSendingState(proposal: TransactionProposal?) =
         TransactionProgressState(
-            onBack = {
-                // do nothing
-            },
+            back = BackNavigation.BackHandler {},
             subtitle =
                 when (proposal) {
                     is ShieldTransactionProposal -> {
@@ -163,6 +177,13 @@ class TransactionProgressVM(
                         stringRes("Your ZEC is being migrated to\nIronwood...").withStyle()
                     }
 
+                    is TPQMigrationTransactionProposal -> {
+                        stringRes(
+                            DesignR.string.pqMigration_progress_subtitleWithAmount,
+                            stringRes(proposal.amountReceived).asPrivacySensitive()
+                        ).withStyle()
+                    }
+
                     else -> {
                         styledStringResource(
                             R.string.send_sendingInfo,
@@ -171,31 +192,43 @@ class TransactionProgressVM(
                     }
                 },
             title =
-                if (proposal is ShieldTransactionProposal) {
-                    stringRes(R.string.send_confirmation_sending_title_transparent)
-                } else {
-                    stringRes(R.string.send_confirmation_sending_title)
+                when (proposal) {
+                    is ShieldTransactionProposal -> stringRes(R.string.send_confirmation_sending_title_transparent)
+                    is TPQMigrationTransactionProposal -> stringRes(DesignR.string.pqMigration_progress_title)
+                    else -> stringRes(R.string.send_confirmation_sending_title)
                 },
             middleButton = null,
             primaryButton = null,
             secondaryButton = null,
             background = null,
-            image = loadingImageRes()
+            image = loadingImageRes(),
+            isContentCentered = proposal is TPQMigrationTransactionProposal,
+            medallion = QuantumSafeMedallionStyle.MOVING.takeIf { proposal is TPQMigrationTransactionProposal }
         )
+
+    private val tpqMigrationSuccessTime: ZonedDateTime by lazy { ZonedDateTime.now() }
 
     private suspend fun createSuccessState(
         proposal: TransactionProposal,
         result: SubmitResult.Success
     ): TransactionProgressState {
+        if (proposal is TPQMigrationTransactionProposal) {
+            return TransactionProgressState.createTPQMigrationSuccess(
+                amountReceived = proposal.amountReceived,
+                fee = proposal.fee,
+                time = tpqMigrationSuccessTime,
+                back = backHandler,
+                onViewBalances = viewTransactionsAfterSuccessfulProposal::viewBalances
+            )
+        }
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = SUCCESS,
             title =
-                if (proposal is ShieldTransactionProposal) {
-                    stringRes(R.string.send_successShielding)
-                } else {
-                    stringRes(R.string.send_success)
+                when (proposal) {
+                    is ShieldTransactionProposal -> stringRes(R.string.send_successShielding)
+                    else -> stringRes(R.string.send_success)
                 },
             subtitle =
                 when (proposal) {
@@ -297,7 +330,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = PENDING,
             title =
                 when (proposal) {
@@ -305,6 +338,7 @@ class TransactionProgressVM(
                     // send-max sweep has no destination/memo of its own to show.
                     is Zip321TransactionProposal,
                     is RegularTransactionProposal,
+                    is TPQMigrationTransactionProposal,
                     is MigrationSweepTransactionProposal -> {
                         stringRes(R.string.send_pendingTitle)
                     }
@@ -328,6 +362,7 @@ class TransactionProgressVM(
                         // send-max sweep has no destination/memo of its own to show.
                         is Zip321TransactionProposal,
                         is RegularTransactionProposal,
+                        is TPQMigrationTransactionProposal,
                         is MigrationSweepTransactionProposal -> {
                             stringRes(R.string.send_pendingInfo)
                         }
@@ -407,7 +442,7 @@ class TransactionProgressVM(
         isSheetDismissed: Boolean
     ): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = ERROR,
             sheet =
                 result.tooManyNotesSheet(isDismissed = isSheetDismissed) {
@@ -477,6 +512,11 @@ class TransactionProgressVM(
         val address = (getTransactionProposal() as? SendTransactionProposal)?.destination?.address
         return address?.let { stringResByAddress(it) } ?: stringRes("").withStyle()
     }
+
+    private fun onLoadingBack() =
+        viewModelScope.launch {
+            if (observeTransactionProposal.observeNullable().first() == null) onCloseClick()
+        }
 
     private fun onCloseClick() = viewTransactionsAfterSuccessfulProposal()
 

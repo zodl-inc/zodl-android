@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -32,7 +33,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
         val infoText: StringResource?,
         /** The Breakdown and Comparison tabs; null hides the tabs and shows the breakdown alone. */
         val comparison: SwapQuoteComparisonState? = null,
-        override val onBack: () -> Unit,
+        override val back: BackNavigation,
     ) : SwapQuoteState
 
     data class Error(
@@ -41,7 +42,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
         val subtitle: StringResource,
         val negativeButton: ButtonState,
         val positiveButton: ButtonState,
-        override val onBack: () -> Unit,
+        override val back: BackNavigation,
     ) : SwapQuoteState
 
     @Suppress("MagicNumber")
@@ -100,7 +101,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
                 subtitle = stringRes("Subtitle"),
                 negativeButton = ButtonState(text = stringRes("Negative"), onClick = {}),
                 positiveButton = ButtonState(text = stringRes("Positive"), onClick = {}),
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
 
         private fun preview(comparison: SwapQuoteComparisonState?) =
@@ -153,7 +154,7 @@ internal sealed interface SwapQuoteState : ModalBottomSheetState {
                         subtitle = stringResByDynamicCurrencyNumber(12312, "$").withStyle()
                     ),
                 primaryButton = ButtonState(text = stringRes("Confirm"), onClick = {}),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 rotateIcon = false,
                 providerIcon = imageRes(R.drawable.ic_provider_near),
                 infoText = stringRes("Total amount includes max slippage of 0.5%."),

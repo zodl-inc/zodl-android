@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.voting.results
 import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.common.model.voting.VoteOptionDisplayColor
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -14,7 +15,7 @@ data class VoteResultsState(
     val proposals: List<VoteProposalResultState>,
     val isLoadingResults: Boolean,
     val doneButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onViewMore: (() -> Unit)?,
 ) {
     companion object {
@@ -26,7 +27,7 @@ data class VoteResultsState(
                 proposals = listOf(VoteProposalResultState.preview),
                 isLoadingResults = false,
                 doneButton = ButtonState.preview,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onViewMore = null,
             )
     }

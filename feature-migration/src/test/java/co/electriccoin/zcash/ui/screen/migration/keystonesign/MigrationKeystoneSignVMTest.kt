@@ -9,6 +9,7 @@ import cash.z.ecc.android.sdk.model.Pczt
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.entryOf
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
@@ -17,6 +18,7 @@ import co.electriccoin.zcash.ui.common.repository.PendingKeystoneMigrationPcztsR
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.migration.keystonescan.MigrationKeystoneScanArgs
 import io.mockk.coEvery
@@ -39,6 +41,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -395,6 +398,26 @@ class MigrationKeystoneSignVMTest {
             collectJob.cancel()
         }
 
+    /** The back gesture pops the screen without telling the view model, which lives until the exit ends. */
+    @Test
+    fun aMissingScheduleFoundAfterTheScreenLeftPopsNothingElse() =
+        runTest {
+            val router = FakeNavigationRouter(routeOnTop = MigrationKeystoneScanArgs::class)
+            val vm =
+                vm(
+                    fakeSdk(),
+                    PendingMigrationScheduleRepositoryImpl(),
+                    PendingKeystoneMigrationPcztsRepositoryImpl(),
+                    router
+                )
+            val collectJob = launch { vm.state.collect {} }
+
+            advanceUntilIdle()
+
+            assertEquals(0, router.backCount)
+            collectJob.cancel()
+        }
+
     // -------------------------------------------------------------------------
     // onGetSignature (positive button / "Get Signature")
     // -------------------------------------------------------------------------
@@ -471,8 +494,7 @@ class MigrationKeystoneSignVMTest {
             advanceUntilIdle()
 
             assertNotNull(vm.state.value)
-            // Invoke onBack on the state — which calls onReject.
-            vm.state.value!!
+            assertIs<BackNavigation.BackHandler>(vm.state.value!!.back)
                 .onBack
                 .invoke()
 
@@ -699,7 +721,9 @@ class MigrationKeystoneSignVMTest {
         navigationRouter = router,
     )
 
-    private class FakeNavigationRouter : NavigationRouter {
+    private class FakeNavigationRouter(
+        private val routeOnTop: KClass<*> = MigrationKeystoneSignArgs::class
+    ) : NavigationRouter {
         val forwardedRoutes = mutableListOf<Any>()
         var backCount = 0
             private set
@@ -720,11 +744,19 @@ class MigrationKeystoneSignVMTest {
 
         override fun backTo(route: KClass<*>) = Unit
 
-        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
+        override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
+        override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) {
+            if (block(entryOf(routeOnTop)) == NavigationCommand.Back) back()
+        }
 
         override fun backToRoot() = Unit
 
         override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+        override fun onBackStackChanged(routes: List<String?>) = Unit
+
+        override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
     }
 
     // The title is DesignR.string.migrationKeystoneSign_scanWithKeystone with the round suffix as

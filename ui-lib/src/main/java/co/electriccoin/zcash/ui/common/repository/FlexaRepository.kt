@@ -3,8 +3,10 @@ package co.electriccoin.zcash.ui.common.repository
 import android.app.Application
 import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
 import cash.z.ecc.android.sdk.internal.Twig
+import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.ServerConnectionMode
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.FLEXA_OHTTP_PUBLISHABLE_KEY
 import co.electriccoin.zcash.ui.common.provider.FlexaOhttpInterceptor
 import co.electriccoin.zcash.ui.common.provider.FlexaOhttpTransportImpl
@@ -21,8 +23,8 @@ import com.flexa.identity.buildIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
@@ -62,11 +64,9 @@ class FlexaRepositoryImpl(
             Twig.info { "Flexa initialized" }
 
             accountDataSource.zashiAccount
-                .mapNotNull { account ->
-                    val total = account?.totalShieldedBalance
-                    val available = account?.spendableShieldedBalance
-                    if (total != null && available != null) total to available else null
-                }.collect { (total, available) ->
+                .mapNotNull { it?.flexaBalances() }
+                .distinctUntilChanged()
+                .collect { (total, available) ->
                     val totalZec = total.convertZatoshiToZec().toDouble()
                     val availableZec = available.convertZatoshiToZec().toDouble()
                     Flexa.updateAssetAccounts(
@@ -166,3 +166,15 @@ class FlexaRepositoryImpl(
 }
 
 private const val DEFAULT_BALANCE = .0
+
+/**
+ * The total and available balance Flexa gets, as a pair, or null while either has not loaded. The total counts all PQ
+ * transparent funds and available counts their spendable part while payments may spend them
+ * ([ZodlAccount.isTPQSpendingEnabled]), so available never exceeds total.
+ */
+internal fun ZodlAccount.flexaBalances(): Pair<Zatoshi, Zatoshi>? {
+    val tpq = tpqTotal ?: return null
+    val total = totalShieldedBalance?.plus(tpq)
+    val available = spendableShieldedBalance
+    return if (total != null && available != null) total to available else null
+}

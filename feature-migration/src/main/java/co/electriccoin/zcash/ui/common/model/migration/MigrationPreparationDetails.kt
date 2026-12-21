@@ -1,5 +1,7 @@
 package co.electriccoin.zcash.ui.common.model.migration
 
+import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -16,8 +18,8 @@ data class MigrationPreparationDetails(
     val stepCount: Int,
     val totalAmount: StringResource,
     val steps: List<MigrationPreparationStepDetail>,
-    val onDismiss: () -> Unit,
-)
+    override val back: BackNavigation,
+) : ModalBottomSheetState
 
 /** One row inside the "Preparation Steps" card of [MigrationPreparationDetails]. */
 data class MigrationPreparationStepDetail(

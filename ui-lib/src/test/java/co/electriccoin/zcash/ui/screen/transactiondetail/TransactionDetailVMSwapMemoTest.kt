@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.common.usecase.DetailedTransactionData
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionDetailByIdUseCase
+import co.electriccoin.zcash.ui.common.usecase.MarkTxMemoAsReadUseCase
 import co.electriccoin.zcash.ui.common.usecase.SwapQuoteStatusData
 import co.electriccoin.zcash.ui.screen.transactiondetail.info.SendSwapState
 import io.mockk.every
@@ -45,6 +46,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class TransactionDetailVMSwapMemoTest {
     private val copyToClipboard = mockk<CopyToClipboardUseCase>(relaxed = true)
+    private val markTxMemoAsRead = mockk<MarkTxMemoAsReadUseCase>(relaxed = true)
 
     @BeforeTest
     fun setUp() {
@@ -80,6 +82,22 @@ class TransactionDetailVMSwapMemoTest {
                     .isEmpty()
             )
             assertEquals(emptyList(), swapInfo(memos = emptyList()).memo.memos)
+        }
+
+    @Test
+    fun openingATransactionWithAMemoMarksItsMemoAsRead() =
+        runTest {
+            swapInfo(memos = listOf(MEMO))
+
+            verify(exactly = 1) { markTxMemoAsRead(TX_ID) }
+        }
+
+    @Test
+    fun openingATransactionWithoutAMemoMarksNothingAsRead() =
+        runTest {
+            swapInfo(memos = null)
+
+            verify(exactly = 0) { markTxMemoAsRead(any()) }
         }
 
     /**
@@ -169,7 +187,7 @@ class TransactionDetailVMSwapMemoTest {
             TransactionDetailVM(
                 getTransactionDetailById =
                     mockk<GetTransactionDetailByIdUseCase> { every { observe(TX_ID) } returns flowOf(data) },
-                markTxMemoAsRead = mockk(relaxed = true),
+                markTxMemoAsRead = markTxMemoAsRead,
                 transactionDetailArgs = TransactionDetailArgs(TX_ID),
                 copyToClipboard = copyToClipboard,
                 navigationRouter = mockk(relaxed = true),

@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.ledger.LedgerAccountBinding
 import cash.z.ecc.android.sdk.ledger.LedgerApduTransport
 import cash.z.ecc.android.sdk.ledger.LedgerBluetoothDevice
 import cash.z.ecc.android.sdk.ledger.LedgerDeviceIdentity
+import cash.z.ecc.android.sdk.ledger.LedgerSiblingAccount
 import cash.z.ecc.android.sdk.ledger.LedgerSigningProgress
 import cash.z.ecc.android.sdk.ledger.LedgerZcashApp
 import cash.z.ecc.android.sdk.model.Pczt
@@ -49,6 +50,9 @@ interface LedgerSigningDataSource {
      * failure that needs the device to be found again; it stays open after a refusal that can be
      * repeated over it, such as a rejected review.
      *
+     * [siblingAccounts] are the device's other accounts in the wallet; an output paying one of them
+     * is shown on the device as that account.
+     *
      * @throws LedgerLinkMissingException when no link is open.
      * @throws LedgerBindingUnusableException when the account's stored binding cannot be read.
      * @throws LedgerException for every device failure.
@@ -56,6 +60,7 @@ interface LedgerSigningDataSource {
     suspend fun sign(
         pczt: Pczt,
         account: LedgerAccount,
+        siblingAccounts: List<LedgerSiblingAccount>,
         onProgress: (LedgerSigningProgress) -> Unit,
     ): Pczt
 
@@ -123,6 +128,7 @@ class LedgerSigningDataSourceImpl(
     override suspend fun sign(
         pczt: Pczt,
         account: LedgerAccount,
+        siblingAccounts: List<LedgerSiblingAccount>,
         onProgress: (LedgerSigningProgress) -> Unit,
     ): Pczt =
         mutex.withLock {
@@ -149,6 +155,7 @@ class LedgerSigningDataSourceImpl(
                         accountUuid = account.sdkAccount.accountUuid,
                         binding = binding,
                         transport = link,
+                        siblingAccounts = siblingAccounts,
                         onProgress = onProgress
                     )
                 Twig.info { "Ledger signing: signed" }

@@ -4,6 +4,7 @@ import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
@@ -24,6 +25,7 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapQuote
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.selectSwapQuote
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -317,7 +319,7 @@ class SwapQuoteVMMapperTest {
             .createState(
                 state = state,
                 successQuotes = emptyList(),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onSubmitQuoteClick = {},
                 onNavigateToOnRampSwap = {},
                 onSelectProvider = {}
@@ -393,7 +395,7 @@ class SwapQuoteVMMapperTest {
                     isProposalBuilt = false
                 ),
             successQuotes = successQuotes,
-            onBack = {},
+            back = BackNavigation.PredictiveBack {},
             onSubmitQuoteClick = {},
             onNavigateToOnRampSwap = {},
             onSelectProvider = onSelectProvider
@@ -410,6 +412,7 @@ class SwapQuoteVMMapperTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = isSelected,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystone(isSelected: Boolean = true) =

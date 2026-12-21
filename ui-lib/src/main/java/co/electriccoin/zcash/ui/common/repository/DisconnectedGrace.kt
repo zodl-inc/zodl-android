@@ -32,14 +32,21 @@ internal val DISCONNECTED_GRACE = 20.seconds
  * [grace] after the status became DISCONNECTED and stayed so, and `false` again as soon as it is
  * anything else; equal values are not repeated, so a sustained outage reads as one `false -> true` edge.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 internal fun Flow<Synchronizer.Status>.isDisconnectedFor(grace: Duration = DISCONNECTED_GRACE): Flow<Boolean> =
-    map { it == Synchronizer.Status.DISCONNECTED }
-        .distinctUntilChanged()
-        .transformLatest { disconnected ->
+    map { it == Synchronizer.Status.DISCONNECTED }.isHeldFor(grace)
+
+/**
+ * Whether the condition has been `true` for at least [duration] without interruption, with the same contract as
+ * [isDisconnectedFor]: `false` at once, `true` [duration] after the condition became `true` and stayed so, `false`
+ * again as soon as it is `false`, and no repeated values.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Boolean>.isHeldFor(duration: Duration): Flow<Boolean> =
+    distinctUntilChanged()
+        .transformLatest { held ->
             emit(false)
-            if (disconnected) {
-                delay(grace)
+            if (held) {
+                delay(duration)
                 emit(true)
             }
         }.distinctUntilChanged()

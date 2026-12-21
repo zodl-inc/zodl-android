@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.accountlist
 
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.WalletBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
@@ -532,7 +533,8 @@ class AccountListVMTest {
             val vm = vm(listOf(zodl(id = 1, isSelected = true)), navigationRouter = navigationRouter)
             collect(vm)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }
@@ -644,6 +646,7 @@ class AccountListVMTest {
         ironwoodBalance = balance(balance),
         transparentBalance = balance?.let { Zatoshi(0) },
         isSelected = isSelected,
+        tpqBalance = TPQBalance.ZERO,
     )
 
     private fun keystone(

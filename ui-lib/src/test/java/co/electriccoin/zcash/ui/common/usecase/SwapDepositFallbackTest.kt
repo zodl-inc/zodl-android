@@ -15,8 +15,11 @@ import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.pays
+import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
+import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.LedgerMemoNoteDepositException
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
@@ -95,8 +98,12 @@ class SwapDepositFallbackTest {
     private var account: WalletAccount = mockk<ZodlAccount> { every { isSpendable } returns true }
     private val accountDataSource = mockk<AccountDataSource> { coEvery { getSelectedAccount() } answers { account } }
     private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
+    private val ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true)
     private val walletSynchronizer =
-        mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        mockk<Synchronizer> {
+            coEvery { validateAddress(any()) } returns AddressType.Unified
+            coEvery { isTPQAddress(any()) } returns false
+        }
 
     private val useCase = useCase(aggregator)
 
@@ -107,6 +114,7 @@ class SwapDepositFallbackTest {
             navigateToErrorUseCase = navigateToError,
             zashiProposalRepository = zashiProposalRepository,
             keystoneProposalRepository = keystoneProposalRepository,
+            ledgerProposalPipeline = ledgerProposalPipeline,
             accountDataSource = accountDataSource,
             synchronizerProvider =
                 mockk<SynchronizerProvider> { coEvery { getSynchronizer() } returns walletSynchronizer },
@@ -301,6 +309,102 @@ class SwapDepositFallbackTest {
             }
             assertShown(mayaMemoNote)
             verify(exactly = 0) { navigationRouter.forward(*anyVararg()) }
+        }
+
+    /**
+     * A Ledger never shows Maya's zero-valued memo note, which carries where the swap pays out: Maya's better quote
+     * is skipped before its pipeline is asked for anything, and NEAR's deposit is built with its PCZT instead.
+     */
+    @Test
+    fun aLedgerAccountSkipsTheMemoNoteQuoteForTheNextBestOne() =
+        runBlocking {
+            account = mockk<LedgerAccount> { every { isSpendable } returns true }
+            givenQuotes(maya = memoNoteQuote())
+
+            assertEquals(SwapProposalOutcome.Built, useCase.build(shownQuote()))
+
+            coVerifyOrder {
+                ledgerProposalPipeline.createExactInputSwapProposal(any(), nearQuote)
+                ledgerProposalPipeline.createPCZTFromProposal()
+            }
+            assertShown(nearQuote)
+            assertEquals(listOf(nearQuote), successQuotes())
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /** Every other account still takes Maya's better memo note quote. */
+    @Test
+    fun aZodlAccountStillBuildsTheMemoNoteQuote() =
+        runBlocking {
+            val mayaMemoNote = memoNoteQuote()
+            givenQuotes(maya = mayaMemoNote)
+            assertShown(mayaMemoNote)
+
+            assertEquals(SwapProposalOutcome.Built, useCase.build(mayaMemoNote))
+
+            coVerify(exactly = 1) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), mayaMemoNote) }
+            coVerify(exactly = 0) { zashiProposalRepository.createExactInputSwapProposal(any(), any()) }
+            verify(exactly = 0) { navigateToError(any(), any()) }
+        }
+
+    /**
+     * Maya's memo note quote is the only one: a Ledger account cannot build it, so the swap fails with the Ledger's
+     * own reason rather than any zero-amount copy.
+     */
+    @Test
+    fun aLedgerAccountWithOnlyAMemoNoteQuoteShowsTheLedgerReason() =
+        runBlocking {
+            account = mockk<LedgerAccount> { every { isSpendable } returns true }
+            near.quoteFlow.value = SwapQuoteData.Error(SwapMode.EXACT_INPUT, IllegalStateException("near"))
+            val mayaMemoNote = memoNoteQuote()
+            maya.quoteFlow.value = SwapQuoteData.Success(mayaMemoNote)
+
+            assertEquals(SwapProposalOutcome.Failed, useCase.build(mayaMemoNote))
+
+            verify(exactly = 1) {
+                navigateToError(
+                    match { (it as? ErrorArgs.General)?.exception is LedgerMemoNoteDepositException },
+                    any()
+                )
+            }
+        }
+
+    /**
+     * NEAR's deposit cannot be built either: its own failure says more than the Ledger's refusal of Maya's memo
+     * note, so that is the one shown.
+     */
+    @Test
+    fun anotherQuotesFailureWinsOverTheLedgerMemoNoteRefusal() =
+        runBlocking {
+            account = mockk<LedgerAccount> { every { isSpendable } returns true }
+            val nearFailure = IllegalStateException("near")
+            val tiedNear = quote(SwapProvider.NEAR, amountOut = "10")
+            givenQuotes(near = tiedNear, maya = memoNoteQuote(amountOut = "10"))
+            coEvery { ledgerProposalPipeline.createExactInputSwapProposal(any(), tiedNear) } throws nearFailure
+
+            assertEquals(SwapProposalOutcome.Failed, useCase.build(shownQuote()))
+
+            verify(exactly = 1) { navigateToError(ErrorArgs.General(nearFailure), any()) }
+        }
+
+    /**
+     * The data source's own Ledger refusal arrives wrapped as the cause of a [TransactionProposalNotCreatedException]:
+     * it still ranks behind NEAR's failure, though Maya's quote is tried last.
+     */
+    @Test
+    fun anotherQuotesFailureWinsOverTheWrappedLedgerMemoNoteRefusal() =
+        runBlocking {
+            val nearFailure = IllegalStateException("near")
+            val mayaMemoNote = memoNoteQuote(amountOut = "5")
+            givenQuotes(near = quote(SwapProvider.NEAR, amountOut = "10"), maya = mayaMemoNote)
+            givenBuildFails(SwapProvider.NEAR, nearFailure)
+            coEvery { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), mayaMemoNote) } throws
+                TransactionProposalNotCreatedException(LedgerMemoNoteDepositException())
+
+            assertEquals(SwapProposalOutcome.Failed, useCase.build(shownQuote()))
+
+            coVerify(exactly = 1) { zashiProposalRepository.createExactInputMemoNoteSwapProposal(any(), mayaMemoNote) }
+            verify(exactly = 1) { navigateToError(ErrorArgs.General(nearFailure), any()) }
         }
 
     /**
@@ -562,6 +666,22 @@ class SwapDepositFallbackTest {
             memo = Memo(""),
             proposal = mockk<Proposal>(relaxed = true),
             quote = quote,
+        )
+
+    private fun memoNoteQuote(amountOut: String = "10") =
+        FakeSwapQuote(
+            originAsset = SwapAssetTestFixture.zecAsset(),
+            destinationAsset = SwapAssetTestFixture.asset(),
+            mode = SwapMode.EXACT_INPUT,
+            amountIn = BigDecimal(MEMO_NOTE_AMOUNT),
+            amountInFormatted = BigDecimal("0.002"),
+            amountOutFormatted = BigDecimal(amountOut),
+            depositAddress = VAULT,
+            destinationAddress = "destination",
+            refundAddress = "refund",
+            provider = SwapProvider.MAYA,
+            depositMemo = MEMO,
+            depositMemoAddress = MAYA_UA
         )
 
     private fun quote(provider: SwapProvider, amountOut: String) =

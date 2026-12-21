@@ -31,7 +31,7 @@ import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 @Composable
 fun SwapInfoView(state: SwapInfoState) {
     ZodlInfoBottomSheetView(
-        onBack = state.onBack,
+        state = state,
         primaryButton = state.primaryButton,
         secondaryButton = state.secondaryButton,
     ) {

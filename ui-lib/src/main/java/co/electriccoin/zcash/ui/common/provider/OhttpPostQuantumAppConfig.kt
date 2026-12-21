@@ -6,7 +6,7 @@ import com.zodl.appconfig.AppConfig
 /**
  * Where the post-quantum OHTTP values of this build come from ([OhttpBuildConfiguration.PostQuantumValues]).
  *
- * Each network reads its constants of `AppConfig.Ohttp` (`app-config` 1.3.0 and later), `<NET>` being `MAINNET` or
+ * Each network reads its constants of `AppConfig.Ohttp` (`app-config` 1.4.0 and later), `<NET>` being `MAINNET` or
  * `TESTNET`. An absent value is `""`, so a network whose release carries none has [PostQuantumValues.isEmpty]:
  *
  * - `signingPublicKeyV2Ed25519` = `SIGNING_PUBKEY_V2_ED25519_<NET>`
@@ -17,9 +17,15 @@ import com.zodl.appconfig.AppConfig
  * - `pqFloor` = `PQ_FLOOR_<NET>`
  * - `relayWeightsPublicKeyPq` = `RELAY_WEIGHTS_PUBKEY_PQ_<NET>`
  *
- * The values reach the SDK only with [OhttpBuildConfiguration.POST_QUANTUM_ENABLED] on.
+ * The values reach the SDK only with the switch of the network on, [MAINNET_ENABLED] / [TESTNET_ENABLED]
+ * (`PQ_ENABLED_<NET>`, which `app-config` sets only when the release carries the network's version 2 values), and
+ * only when they are valid ([OhttpBuildConfiguration.NetworkValues.postQuantumValues]).
  */
 object OhttpPostQuantumAppConfig {
+    const val MAINNET_ENABLED: Boolean = AppConfig.Ohttp.PQ_ENABLED_MAINNET
+
+    const val TESTNET_ENABLED: Boolean = AppConfig.Ohttp.PQ_ENABLED_TESTNET
+
     val mainnet: PostQuantumValues =
         PostQuantumValues(
             signingPublicKeyV2Ed25519 = AppConfig.Ohttp.SIGNING_PUBKEY_V2_ED25519_MAINNET,

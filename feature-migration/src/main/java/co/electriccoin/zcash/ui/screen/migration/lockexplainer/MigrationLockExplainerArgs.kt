@@ -34,6 +34,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.serialization.Serializable
@@ -152,6 +153,6 @@ private fun LockExplainerBullet(text: androidx.compose.ui.text.AnnotatedString) 
 private fun Preview() =
     ZcashTheme {
         MigrationLockExplainerView(
-            state = MigrationLockExplainerState(onGotIt = {}, onBack = {})
+            state = MigrationLockExplainerState(onGotIt = {}, back = BackNavigation.PredictiveBack {})
         )
     }

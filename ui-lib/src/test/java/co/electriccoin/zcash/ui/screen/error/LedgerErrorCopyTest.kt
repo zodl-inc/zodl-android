@@ -2,8 +2,11 @@ package co.electriccoin.zcash.ui.screen.error
 
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.LceContent
+import co.electriccoin.zcash.ui.common.model.LedgerMemoNoteDepositException
+import co.electriccoin.zcash.ui.common.model.LedgerZeroValueSendException
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -68,6 +71,65 @@ class LedgerErrorCopyTest {
             vm.state.value.message
                 .resourceId()
         )
+    }
+
+    /**
+     * A refused 0 ZEC send, as the swap and pay flows raise it wrapped in the proposal failure,
+     * shows its reason instead of a stack trace.
+     */
+    @Test
+    fun theErrorDialogShowsTheZeroAmountReasonForARefusedZeroValueSend() {
+        listOf(
+            LedgerZeroValueSendException(),
+            TransactionProposalNotCreatedException(LedgerZeroValueSendException()),
+        ).forEach { exception ->
+            val vm =
+                ErrorVM(
+                    args = ErrorArgs.General(exception),
+                    navigateToErrorBottom = mockk(relaxed = true),
+                    navigationRouter = mockk<NavigationRouter>(relaxed = true),
+                    sendEmailUseCase = mockk(relaxed = true),
+                    viewOnlyContent = mockk(relaxed = true),
+                )
+
+            assertEquals(
+                R.string.send_error_ledgerZeroAmount,
+                vm.state.value.message
+                    .resourceId()
+            )
+        }
+    }
+
+    /**
+     * A swap whose only quote is a memo note deposit a Ledger cannot sign shows the unavailable-quote title with the
+     * Ledger's reason, never the 0 ZEC copy of a send.
+     */
+    @Test
+    fun theErrorDialogShowsTheLedgerReasonForARefusedMemoNoteDeposit() {
+        listOf(
+            LedgerMemoNoteDepositException(),
+            TransactionProposalNotCreatedException(LedgerMemoNoteDepositException()),
+        ).forEach { exception ->
+            val vm =
+                ErrorVM(
+                    args = ErrorArgs.General(exception),
+                    navigateToErrorBottom = mockk(relaxed = true),
+                    navigationRouter = mockk<NavigationRouter>(relaxed = true),
+                    sendEmailUseCase = mockk(relaxed = true),
+                    viewOnlyContent = mockk(relaxed = true),
+                )
+
+            assertEquals(
+                R.string.swapAndPay_quoteUnavailable,
+                vm.state.value.title
+                    .resourceId()
+            )
+            assertEquals(
+                R.string.swap_error_ledgerMemoNoteDeposit,
+                vm.state.value.message
+                    .resourceId()
+            )
+        }
     }
 
     @Test

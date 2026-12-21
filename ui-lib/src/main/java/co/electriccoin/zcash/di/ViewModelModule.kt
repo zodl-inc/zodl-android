@@ -48,6 +48,7 @@ import co.electriccoin.zcash.ui.screen.flexa.FlexaViewModel
 import co.electriccoin.zcash.ui.screen.home.HomeVM
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupDetailViewModel
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupInfoViewModel
+import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfoVM
 import co.electriccoin.zcash.ui.screen.home.reporting.CrashReportOptInViewModel
 import co.electriccoin.zcash.ui.screen.home.restoring.WalletRestoringInfoViewModel
 import co.electriccoin.zcash.ui.screen.home.shieldfunds.ShieldFundsInfoVM
@@ -55,7 +56,6 @@ import co.electriccoin.zcash.ui.screen.hotfix.enhancement.EnhancementHotfixVM
 import co.electriccoin.zcash.ui.screen.hotfix.ephemeral.EphemeralHotfixVM
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsVM
 import co.electriccoin.zcash.ui.screen.integrations.IntegrationsVM
-import co.electriccoin.zcash.ui.screen.ironwood.IronwoodAnnouncementVM
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenVM
 import co.electriccoin.zcash.ui.screen.more.MoreVM
 import co.electriccoin.zcash.ui.screen.ohttpoptin.OhttpOptInVM
@@ -63,9 +63,6 @@ import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableVM
 import co.electriccoin.zcash.ui.screen.pay.PayVM
 import co.electriccoin.zcash.ui.screen.qrcode.QrCodeVM
 import co.electriccoin.zcash.ui.screen.receive.ReceiveVM
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftVM
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardVM
-import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkVM
 import co.electriccoin.zcash.ui.screen.request.viewmodel.RequestVM
 import co.electriccoin.zcash.ui.screen.restore.date.RestoreDateVM
 import co.electriccoin.zcash.ui.screen.restore.estimation.RestoreEstimationVM
@@ -129,7 +126,6 @@ import org.koin.dsl.module
 val viewModelModule =
     module {
         viewModelOf(::WalletViewModel)
-        viewModelOf(::IronwoodAnnouncementVM)
         viewModelOf(::AuthenticationViewModel)
         viewModelOf(::OldHomeViewModel)
         viewModelOf(::StorageCheckViewModel)
@@ -186,6 +182,7 @@ val viewModelModule =
         viewModelOf(::WalletBackupDetailViewModel)
         viewModelOf(::ErrorVM)
         viewModelOf(::SyncErrorVM)
+        viewModelOf(::WalletDisconnectedInfoVM)
         viewModelOf(::SpendableBalanceVM)
         viewModelOf(::BalanceBreakdownVM)
         viewModelOf(::CrashReportOptInViewModel)
@@ -239,6 +236,7 @@ val viewModelModule =
                 navigateToSwapRefundWarning = get(),
                 getMaxSendAmount = get(),
                 navigateToTooManyNotes = get(),
+                tpqSpendWarnings = get(),
             )
         }
         viewModel {
@@ -260,6 +258,7 @@ val viewModelModule =
                 navigateToSwapAssetPicker = get(),
                 navigateToSwapRefundWarning = get(),
                 getMaxSendAmount = get(),
+                tpqSpendWarnings = get(),
             )
         }
         viewModel {
@@ -275,12 +274,11 @@ val viewModelModule =
                 selectSwapProvider = get(),
                 createSwapProposal = get(),
                 navigationRouter = get(),
+                giftResources = get(),
+                tpqSpendWarnings = get(),
             )
         }
         viewModelOf(::ScanGenericAddressVM)
-        viewModelOf(::ScanGiftCardVM)
-        viewModelOf(::PasteGiftCardLinkVM)
-        viewModelOf(::RedeemGiftVM)
         viewModelOf(::SelectSwapABRecipientVM)
         viewModel { (args: SwapBlockchainPickerArgs) ->
             val nearRepository = get<SwapRepository>(named(SwapProvider.NEAR))

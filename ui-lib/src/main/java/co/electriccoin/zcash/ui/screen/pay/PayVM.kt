@@ -9,19 +9,21 @@ import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
-import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
+import co.electriccoin.zcash.ui.common.model.shieldedOnlySpendableOrNull
 import co.electriccoin.zcash.ui.common.model.spendability
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
@@ -41,6 +43,7 @@ import co.electriccoin.zcash.ui.common.usecase.resolve
 import co.electriccoin.zcash.ui.common.viewmodel.MaxAmountRequester
 import co.electriccoin.zcash.ui.common.viewmodel.MaxFeedbackController
 import co.electriccoin.zcash.ui.common.viewmodel.MaxFillPolicy
+import co.electriccoin.zcash.ui.common.viewmodel.TPQSpendWarningGate
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.InnerTextFieldState
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
@@ -48,10 +51,13 @@ import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import co.electriccoin.zcash.ui.screen.pay.info.PayInfoArgs
+import co.electriccoin.zcash.ui.screen.reviewtransaction.TPQSpendFlow
 import co.electriccoin.zcash.ui.screen.swap.SwapCancelState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +97,7 @@ internal class PayVM(
     private val navigateToSwapAssetPicker: NavigateToSwapAssetPickerUseCase,
     private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val getMaxSendAmount: GetMaxSendAmountUseCase,
+    tpqSpendWarnings: TPQSpendWarningRepository,
 ) : ViewModel() {
     // VM-owned state. The externally-observed `swapAssets`/`account`/`isABHintVisible` fields are
     // injected by the `state` combine below, so the VM only ever updates the fields it owns.
@@ -138,11 +145,28 @@ internal class PayVM(
 
     private val isCancelStateVisible = MutableStateFlow(false)
 
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    /**
+     * The back of the base step. [CancelSwapUseCase] returns to the root, which is the same plain pop as the gesture's
+     * because only Home opens this screen; after either, [EndSwapSessionUseCase] ends the swap session.
+     */
+    private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
+
     /** The blocking too-many-notes sheet of a failed Max, null while hidden. */
     val maxSheetState: StateFlow<MaxTooManyNotesSheetState?> = maxFeedback.sheet
 
     /** Emits when the screen should focus the amount field (the sheet's OK). */
     val amountFocusRequests: SharedFlow<Unit> = maxFeedback.focusRequests
+
+    private val tpqSpendWarning =
+        TPQSpendWarningGate(
+            flow = TPQSpendFlow.PAYMENT,
+            warnings = tpqSpendWarnings,
+        )
+
+    /** The PQ spending warning over the form after a Review tap that spends PQ transparent funds, or null. */
+    val tpqSpendingWarning: StateFlow<ZashiConfirmationState?> = tpqSpendWarning.sheet
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val isABHintVisible =
@@ -171,7 +195,7 @@ internal class PayVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        onBack = ::onBack
+                        back = backHandler
                     )
                 } else {
                     null
@@ -185,7 +209,6 @@ internal class PayVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         ExactOutputStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSlippageClick = ::onSlippageClick,
@@ -205,7 +228,8 @@ internal class PayVM(
             getCuratedSwapAssetsUseCase.observe(),
             selectedAccount,
             isABHintVisible,
-        ) { state, swapAssets, account, isABHintVisible ->
+            isCancelStateVisible,
+        ) { state, swapAssets, account, isABHintVisible, isCancelVisible ->
             exactOutputVMMapper.createState(
                 internalState =
                     state.copy(
@@ -213,7 +237,8 @@ internal class PayVM(
                         account = account,
                         isABHintVisible = isABHintVisible
                     ),
-                callbacks = callbacks
+                callbacks = callbacks,
+                back = if (state.isRequestingQuote || isCancelVisible) backHandler else predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -320,20 +345,21 @@ internal class PayVM(
         combine(
             maxAmountRequester.activeBaseline,
             maxAmountRequester.activeReserve,
-            selectedAccount.map { it?.spendability }.distinctUntilChanged(),
+            // Shielded-only: Max never spends PQ transparent funds, so they must not offset a shielded drop
+            selectedAccount.map { it?.shieldedOnlySpendableOrNull() }.distinctUntilChanged(),
             getCuratedSwapAssetsUseCase.observe().map { it.zecAsset?.usdPrice }.distinctUntilChanged(),
             internalState.map { it.asset?.usdPrice to it.isRequestingQuote }.distinctUntilChanged()
-        ) { baseline, reserve, spendability, _, _ -> Triple(baseline, reserve, spendability) }
-            .collect { (baseline, reserve, spendability) ->
+        ) { baseline, reserve, spendable, _, _ -> Triple(baseline, reserve, spendable) }
+            .collect { (baseline, reserve, spendable) ->
                 if (baseline == null) reviewCeiling = null
                 if (baseline != null && reserve != null && !internalState.value.isRequestingQuote) {
-                    refreshMaxFill(baseline, reserve, spendability)
+                    refreshMaxFill(baseline, reserve, spendable)
                 }
             }
     }
 
-    private fun refreshMaxFill(baseline: Zatoshi, reserve: Zatoshi, spendability: Spendability?) {
-        val cap = maxCap(baseline, reserve, spendability?.shieldedSpendableOrNull() ?: return)
+    private fun refreshMaxFill(baseline: Zatoshi, reserve: Zatoshi, spendable: Zatoshi?) {
+        val cap = maxCap(baseline, reserve, spendable ?: return)
         val fill = reviewCeiling?.let { minOf(cap, it) } ?: cap
         if (fill.value == 0L) {
             clearAmount()
@@ -395,7 +421,8 @@ internal class PayVM(
     ): MaxRevision {
         val baseline = maxAmountRequester.activeBaseline.value
         val reserve = maxAmountRequester.activeReserve.value
-        val spendable = selectedAccount.value?.spendability?.shieldedSpendableOrNull()
+        // The Review cap reads the shielded-only balance too: a quote the shielded funds cannot cover must not pass
+        val spendable = selectedAccount.value?.shieldedOnlySpendableOrNull()
         val cap =
             if (baseline == null || reserve == null || spendable == null) {
                 null
@@ -550,7 +577,7 @@ internal class PayVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // Computed once, outside the update {} CAS-retry loop: this re-runs the curated-
                 // assets filter (an O(n*m) scan) on every retry otherwise, duplicating a
                 // computation the VM already produces reactively elsewhere via
@@ -661,7 +688,10 @@ internal class PayVM(
         internalState.update { it.copy(amount = amount, fiatAmount = fiat) }
     }
 
-    /** Gates the quote request behind the refund warning before the CTA starts spinning. */
+    /**
+     * Gates the quote request behind the refund warning and then the PQ spending warning, before the CTA starts
+     * spinning. The PQ check uses the ZEC equivalent of the requested amount at current prices.
+     */
     private fun onRequestSwapQuoteClick(amount: BigDecimal, fiatAmount: BigDecimal?, address: String) =
         viewModelScope.launch {
             // Leaving the form must not let a late Max rewrite the amount that is being quoted.
@@ -669,6 +699,9 @@ internal class PayVM(
             val asset = internalState.value.asset ?: return@launch
             val slippage = internalState.value.slippage
             if (!navigateToSwapRefundWarning(fiatAmount = fiatAmount, mode = SwapMode.EXACT_OUTPUT)) {
+                return@launch
+            }
+            if (!tpqSpendWarning.confirm(selectedAccount.value, zecEquivalentOf(amount)?.let(::Zatoshi))) {
                 return@launch
             }
             var revision: MaxRevision = MaxRevision.None

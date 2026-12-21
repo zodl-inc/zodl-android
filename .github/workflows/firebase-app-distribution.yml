@@ -268,6 +268,13 @@ jobs:
         with:
           name: ${{ format('firebase-{0}', matrix.variant) }}
           path: ${{ steps.variant.outputs.apk_dir }}/*.apk
+      - name: Set up Node.js for firebase-tools
+        # The runner image of this repository has no Node.js, so `npx` was missing and the upload failed with exit code 127
+        # after a successful build.
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        timeout-minutes: 5
+        with:
+          node-version: '22'
       - name: Deploy to Firebase App Distribution
         # Unlike the local deploy.sh this workflow replaces, there is deliberately no
         # check for an already-uploaded release with the same version: re-dispatching

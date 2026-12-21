@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.model.LedgerPairingTimedOutException
 import co.electriccoin.zcash.ui.common.usecase.OpenLedgerZcashAppResult
 import co.electriccoin.zcash.ui.common.usecase.OpenLedgerZcashAppUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerIssueSheetBuilder
 import co.electriccoin.zcash.ui.screen.connectledger.common.toEnrollmentIssue
@@ -57,6 +58,8 @@ class LedgerOpenAppVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     private val internalState =
         MutableStateFlow(
             LedgerOpenAppInternalState(
@@ -92,7 +95,7 @@ class LedgerOpenAppVM(
             errorSheet = if (internal.isSheetShown && issue != null) sheets.sheet(issue) else null,
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = backHandler,
         )
     }
 

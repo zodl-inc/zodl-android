@@ -4,9 +4,10 @@ import androidx.annotation.DrawableRes
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
 data class FeedbackState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val emojiState: FeedbackEmojiState,
     val feedback: TextFieldState,
     val sendButton: ButtonState

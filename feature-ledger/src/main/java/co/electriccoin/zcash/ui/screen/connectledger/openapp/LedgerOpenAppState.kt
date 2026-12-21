@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.connectledger.openapp
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerErrorSheetState
 
@@ -21,7 +22,7 @@ data class LedgerOpenAppState(
      * Bluetooth on; the screen keys its launch effect on it.
      */
     val enableBluetoothRequestNonce: Int,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -30,7 +31,7 @@ data class LedgerOpenAppState(
                 errorSheet = null,
                 permissionRequestNonce = 0,
                 enableBluetoothRequestNonce = 0,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewOpening =

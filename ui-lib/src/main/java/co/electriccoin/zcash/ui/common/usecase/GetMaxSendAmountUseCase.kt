@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import cash.z.ecc.android.sdk.model.BlockHeight
 import cash.z.ecc.android.sdk.model.MemoContent
 import cash.z.ecc.android.sdk.model.MemoException
 import cash.z.ecc.android.sdk.model.RecipientAddress
@@ -15,6 +16,7 @@ import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountFailure
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountUnavailableException
 import co.electriccoin.zcash.ui.common.model.ProposalMemoPolicy
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import kotlinx.coroutines.CancellationException
@@ -23,11 +25,15 @@ import kotlinx.coroutines.CancellationException
  * Where a max amount is sent to.
  */
 sealed interface MaxSendTarget {
-    /** An external recipient, with the memo text currently typed for it. */
+    /**
+     * An external recipient, with the memo text currently typed for it. A PQ-only recipient ([isTPQ]) is
+     * priced without the memo, as it cannot receive one.
+     */
     data class Recipient(
         val address: String,
         val type: AddressType,
-        val memoText: String
+        val memoText: String,
+        val isTPQ: Boolean
     ) : MaxSendTarget
 
     /**
@@ -55,9 +61,20 @@ fun interface MarginalFeeProvider {
     suspend fun get(): Zatoshi
 }
 
-/** Reads the fee from the SDK, which loads it off the main thread on first use and caches it. */
-class SdkMarginalFeeProvider : MarginalFeeProvider {
-    override suspend fun get(): Zatoshi = Zip317.marginalFee()
+/**
+ * Reads the fee from the SDK, which loads it off the main thread on first use. Since ZIP 2009 the fee depends on the
+ * height the transaction is mined at, so it is asked for the block after the chain tip. While no height is known yet,
+ * the first block of Sapling gives the higher fee from before ZIP 2009, which keeps back more than needed.
+ */
+class SdkMarginalFeeProvider(
+    private val synchronizerProvider: SynchronizerProvider,
+) : MarginalFeeProvider {
+    override suspend fun get(): Zatoshi {
+        val synchronizer = synchronizerProvider.getSynchronizer()
+        val tip = synchronizer.latestHeight ?: synchronizer.networkHeight.value
+        val target = tip?.let { BlockHeight.new(it.value + 1) } ?: synchronizer.network.saplingActivationHeight
+        return Zip317.marginalFee(synchronizer.network, target)
+    }
 }
 
 class GetMaxSendAmountUseCase(
@@ -115,7 +132,9 @@ class GetMaxSendAmountUseCase(
         when (target) {
             is MaxSendTarget.Recipient -> {
                 try {
-                    ProposalMemoPolicy.memoFor(target.type, target.memoText)?.let { MemoContent.fromString(it) }
+                    ProposalMemoPolicy
+                        .memoFor(target.type.isTransparentLike(target.isTPQ), target.memoText)
+                        ?.let { MemoContent.fromString(it) }
                 } catch (e: MemoException) {
                     // a memo over 512 bytes is the recipient's data being wrong, not an unknown failure
                     throw MaxSendAmountUnavailableException(MaxSendAmountFailure.INVALID_RECIPIENT, e)

@@ -9,14 +9,17 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
+import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.isBelowThreeDecimalPrecision
@@ -77,17 +80,57 @@ fun StyledBalance(
             }
         }
 
-    val resultModifier =
-        Modifier
-            .basicMarquee()
-            .then(modifier)
+    BalanceText(content = content, textColor = textColor, modifier = modifier)
+}
 
+/**
+ * A balance the ViewModel formatted and styled, such as an amount dimmed in the label colour, drawn in the two parts
+ * of [textStyle] like the [Zatoshi] overload. While [isHideBalances] the placeholder shows without the balance's own
+ * style, so it never tells which balances are styled.
+ */
+@Composable
+fun StyledBalance(
+    balance: StyledStringResource,
+    modifier: Modifier = Modifier,
+    isHideBalances: Boolean = false,
+    hiddenBalancePlaceholder: String = stringResource(id = R.string.general_hideBalancesMost),
+    textStyle: BalanceTextStyle = StyledBalanceDefaults.textStyles(),
+) {
+    val content =
+        if (isHideBalances) {
+            buildAnnotatedString {
+                withStyle(style = textStyle.mostSignificantPart.toSpanStyle()) {
+                    append(hiddenBalancePlaceholder)
+                }
+            }
+        } else {
+            val text = balance.getValue()
+            val cutPosition = cutPosition(text.text)
+            buildAnnotatedString {
+                withStyle(style = textStyle.mostSignificantPart.toSpanStyle()) {
+                    append(text.subSequence(0, cutPosition))
+                }
+                withStyle(style = textStyle.leastSignificantPart.toSpanStyle()) {
+                    append(text.subSequence(cutPosition, text.length))
+                }
+            }
+        }
+
+    BalanceText(content = content, textColor = Color.Unspecified, modifier = modifier)
+}
+
+@Composable
+private fun BalanceText(
+    content: AnnotatedString,
+    textColor: Color,
+    modifier: Modifier,
+) {
     SelectionContainer {
         Text(
             text = content,
             color = textColor,
             maxLines = 1,
-            modifier = resultModifier
+            modifier = Modifier.basicMarquee().then(modifier)
         )
     }
 }
@@ -100,31 +143,24 @@ private fun splitBalance(
     tickerLocation: TickerLocation
 ): Pair<String, String> {
     val balance = stringRes(zatoshi, tickerLocation).getValue()
-    val cutPosition =
-        balance
-            .indexOf(
-                startIndex = 0,
-                char = DecimalFormatSymbols(NUMBER_FORMAT_LOCALE).decimalSeparator,
-                ignoreCase = true
-            ).let { separatorPosition ->
-                if (separatorPosition + CUT_POSITION_OFFSET < balance.length) {
-                    separatorPosition + CUT_POSITION_OFFSET
-                } else {
-                    balance.length
-                }
-            }
-
-    val firstPart =
-        buildString {
-            append(
-                balance.take(cutPosition)
-            )
-        }
-
-    val secondPart = balance.substring(startIndex = cutPosition)
-
-    return Pair(firstPart, secondPart)
+    val cutPosition = cutPosition(balance)
+    return Pair(balance.take(cutPosition), balance.substring(startIndex = cutPosition))
 }
+
+/** Where the least significant part of [balance] starts: three digits past the decimal separator, or its end. */
+private fun cutPosition(balance: String): Int =
+    balance
+        .indexOf(
+            startIndex = 0,
+            char = DecimalFormatSymbols(NUMBER_FORMAT_LOCALE).decimalSeparator,
+            ignoreCase = true
+        ).let { separatorPosition ->
+            if (separatorPosition + CUT_POSITION_OFFSET < balance.length) {
+                separatorPosition + CUT_POSITION_OFFSET
+            } else {
+                balance.length
+            }
+        }
 
 data class BalanceTextStyle(
     val mostSignificantPart: TextStyle,
@@ -132,14 +168,21 @@ data class BalanceTextStyle(
 )
 
 object StyledBalanceDefaults {
+    /**
+     * [fontWeight] applies to both parts and [leastSignificantColor] to the least significant one, so callers can pass
+     * typography tokens as they are; null and [Color.Unspecified] keep the styles' own.
+     */
     @Stable
     @Composable
     fun textStyles(
         mostSignificantPart: TextStyle = ZcashTheme.extendedTypography.balanceWidgetStyles.first,
         leastSignificantPart: TextStyle = ZcashTheme.extendedTypography.balanceWidgetStyles.second,
+        fontWeight: FontWeight? = null,
+        leastSignificantColor: Color = Color.Unspecified,
     ) = BalanceTextStyle(
-        mostSignificantPart = mostSignificantPart,
-        leastSignificantPart = leastSignificantPart
+        mostSignificantPart = mostSignificantPart.merge(TextStyle(fontWeight = fontWeight)),
+        leastSignificantPart =
+            leastSignificantPart.merge(TextStyle(fontWeight = fontWeight, color = leastSignificantColor))
     )
 }
 

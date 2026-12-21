@@ -25,10 +25,13 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.ExternalUrl
+import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.isDefaultVotingConfig
 import co.electriccoin.zcash.ui.screen.voting.polldescription.VotePollDescriptionArgs
+import co.electriccoin.zcash.ui.screen.voting.proposaldetail.bottomsheet.PollEndedSheetState
 import co.electriccoin.zcash.ui.screen.voting.proposallist.VoteProposalListArgs
 import co.electriccoin.zcash.ui.screen.voting.proposallist.VoteProposalListMode
 import co.electriccoin.zcash.ui.screen.voting.results.VoteResultsArgs
@@ -53,6 +56,14 @@ class VoteProposalDetailVM(
     private val precomputeVotingSnapshotBundles: PrecomputeVotingSnapshotBundlesUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val dismissUnverifiedPollWarningBack = BackNavigation.PredictiveBack(::dismissUnverifiedPollWarning)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
+    /** Back of the poll ended sheet, which leaves the whole screen. */
+    private val closePollEndedSheetBack = BackNavigation.PredictiveBack(::onPollEndedClose)
+
+    private val isPollEndedSheetClosed = MutableStateFlow(false)
     private val unansweredSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val unverifiedPollWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     private val selectedAccountUuid: Flow<String> =
@@ -94,9 +105,9 @@ class VoteProposalDetailVM(
                         unverifiedSheet = unverifiedSheet
                     )
                 }
-        }.map { content ->
+        }.combine(isPollEndedSheetClosed) { content, isClosed ->
             LceState(
-                content = content,
+                content = if (isClosed) content?.copy(pollEndedSheet = null) else content,
                 isLoading = content == null
             )
         }.stateIn(this)
@@ -125,9 +136,14 @@ class VoteProposalDetailVM(
             isLocked = args.isReadOnly || pollEnded,
             isEditingFromReview = args.isEditingFromReview,
             unansweredSheet = unansweredSheetState?.takeIf { !pollEnded },
-            showPollEndedSheet = pollEnded && !args.isReadOnly,
+            pollEndedSheet =
+                PollEndedSheetState
+                    .create(
+                        onViewResults = { onPollEndedViewResults(round) },
+                        back = closePollEndedSheetBack,
+                    ).takeIf { pollEnded && !args.isReadOnly },
             unverifiedPollWarningSheet = unverifiedSheet,
-            onBack = ::onBack,
+            back = predictiveBack,
             onNext = { onNext(proposals, proposalIndex, drafts, accountUuid, round) },
             onViewMore = {
                 navigationRouter.forward(
@@ -141,8 +157,6 @@ class VoteProposalDetailVM(
             onForumClick = {
                 proposal.forumUrl?.let { navigationRouter.forward(ExternalUrl(it)) }
             },
-            onPollEndedClose = ::onBack,
-            onPollEndedViewResults = { onPollEndedViewResults(round) },
         )
     }
 
@@ -175,7 +189,12 @@ class VoteProposalDetailVM(
         }
     }
 
-    private fun onBack() = navigationRouter.backTo(VoteProposalListArgs::class)
+    private fun onBack() = navigationRouter.back()
+
+    private fun onPollEndedClose() {
+        isPollEndedSheetClosed.value = true
+        onBack()
+    }
 
     private fun onNext(
         proposals: List<Proposal>,
@@ -274,11 +293,17 @@ class VoteProposalDetailVM(
     private fun navigateToRoundOutcome(round: VotingRound) {
         when (round.status) {
             SessionStatus.TALLYING -> {
-                navigationRouter.forward(VoteTallyingArgs(roundIdHex = round.id))
+                navigationRouter.backToAndForward(
+                    VoteCoinholderPollingArgs::class,
+                    VoteTallyingArgs(roundIdHex = round.id)
+                )
             }
 
             else -> {
-                navigationRouter.forward(VoteResultsArgs(roundIdHex = round.id))
+                navigationRouter.backToAndForward(
+                    VoteCoinholderPollingArgs::class,
+                    VoteResultsArgs(roundIdHex = round.id)
+                )
             }
         }
     }
@@ -318,7 +343,7 @@ class VoteProposalDetailVM(
             unansweredSheet.value = null
             onBack()
         },
-        onBack = { unansweredSheet.value = null },
+        back = BackNavigation.PredictiveBack { unansweredSheet.value = null },
     )
 
     private fun buildNoChoicesSheet() =
@@ -329,7 +354,7 @@ class VoteProposalDetailVM(
             secondaryText = null,
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = { unansweredSheet.value = null },
-            onBack = { unansweredSheet.value = null },
+            back = BackNavigation.PredictiveBack { unansweredSheet.value = null },
         )
 
     private fun buildUnverifiedPollWarningSheet(round: VotingRound) =
@@ -349,7 +374,7 @@ class VoteProposalDetailVM(
                     style = ButtonStyle.SECONDARY,
                     onClick = { proceedFromUnverifiedPollWarning(round) }
                 ),
-            onBack = ::dismissUnverifiedPollWarning,
+            back = dismissUnverifiedPollWarningBack,
             style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING
         )
 

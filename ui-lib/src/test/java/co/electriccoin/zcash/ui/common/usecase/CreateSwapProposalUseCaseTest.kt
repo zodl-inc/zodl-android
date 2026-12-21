@@ -20,15 +20,19 @@ import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.FakeSwapQuote
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.LedgerMemoNoteDepositException
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.TPQRecipientRefusal
+import co.electriccoin.zcash.ui.common.model.TPQRecipientRefusedException
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
+import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorDialog
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.insufficientfunds.InsufficientFundsArgs
@@ -325,21 +329,26 @@ class CreateSwapProposalUseCaseTest {
             coVerify(exactly = 0) { keystoneProposalRepository.createExactInputSwapProposal(any(), any()) }
         }
 
+    /**
+     * A Ledger never shows the zero-valued memo note, which carries where the swap pays out, so a Ledger account
+     * never has a memo note deposit proposed: the quote fails with [LedgerMemoNoteDepositException] before its
+     * pipeline is asked for anything.
+     */
     @Test
-    fun aMemoNoteQuoteOfALedgerAccountIsProposedFromTheTwoPaymentRequestWithItsPczt() =
+    fun aMemoNoteQuoteOfALedgerAccountIsNeverProposed() =
         runBlocking {
             val useCase = useCase(spendable<LedgerAccount>())
 
-            assertTrue(useCase.builds(memoNoteQuote))
+            assertFalse(useCase.builds(memoNoteQuote))
 
-            coVerifyOrder {
-                ledgerProposalPipeline.createExactInputMemoNoteSwapProposal(
-                    match { it.isMemoNoteRequestOf(memoNoteQuote) },
-                    memoNoteQuote
-                )
-                ledgerProposalPipeline.createPCZTFromProposal()
-            }
             coVerify(exactly = 0) { ledgerProposalPipeline.createExactInputSwapProposal(any(), any()) }
+            coVerify(exactly = 0) { ledgerProposalPipeline.createPCZTFromProposal() }
+            verify(exactly = 1) {
+                navigateToErrorUseCase(
+                    match { (it as? ErrorArgs.General)?.exception is LedgerMemoNoteDepositException },
+                    any()
+                )
+            }
         }
 
     /** A quote without a memo note address, such as NEAR's, keeps its single send carrying its memo. */
@@ -528,6 +537,45 @@ class CreateSwapProposalUseCaseTest {
             assertTrue(useCase.isBuilt(memoNoteQuote))
         }
 
+    /**
+     * A PQ-only deposit address reaches the proposal pipelines typed as [WalletAddress.TPQ], so the data
+     * source refuses it on mainnet and for a hardware wallet, and the review shows it as transparent-like.
+     */
+    @Test
+    fun aTPQOnlyDepositAddressIsProposedAsATPQDestination() =
+        runBlocking {
+            val useCase = useCase(spendable<ZodlAccount>(), isTPQOnlyDeposit = true)
+
+            useCase.build(quote)
+
+            coVerify {
+                zashiProposalRepository.createExactInputSwapProposal(
+                    match { it.destination is WalletAddress.TPQ && it.destination.address == "deposit" },
+                    quote
+                )
+            }
+        }
+
+    @Test
+    fun aTPQOnlyDepositRefusedByTheDataSourceShowsTheFailureAndBuildsNothing() =
+        runBlocking {
+            val refusal =
+                TransactionProposalNotCreatedException(TPQRecipientRefusedException(TPQRecipientRefusal.LEDGER))
+            val useCase = useCase(spendable<KeystoneAccount>(), isTPQOnlyDeposit = true)
+            coEvery { keystoneProposalRepository.createExactInputSwapProposal(any(), any()) } throws refusal
+
+            assertFalse(useCase.builds(quote))
+            coVerify(exactly = 0) { keystoneProposalRepository.createPCZTFromProposal() }
+            verify(exactly = 1) {
+                navigateToErrorUseCase(
+                    match {
+                        (it as? ErrorArgs.General)?.exception?.cause is TPQRecipientRefusedException
+                    },
+                    any()
+                )
+            }
+        }
+
     private fun String.isMemoNoteRequestOf(quote: FakeSwapQuote): Boolean =
         SwapMemoNoteDepositRequest.payments(this, ParserContext.MAINNET) ==
             listOf(
@@ -539,9 +587,16 @@ class CreateSwapProposalUseCaseTest {
                 SwapDepositPayment(address = MAYA_UA, amount = Zatoshi(0L), memo = quote.depositMemo),
             )
 
-    private suspend fun useCase(account: WalletAccount): CreateSwapProposalUseCase {
+    private suspend fun useCase(
+        account: WalletAccount,
+        isTPQOnlyDeposit: Boolean = false
+    ): CreateSwapProposalUseCase {
         coEvery { accountDataSource.getSelectedAccount() } returns account
-        val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        val synchronizer =
+            mockk<Synchronizer> {
+                coEvery { validateAddress(any()) } returns AddressType.Unified
+                coEvery { isTPQAddress(any()) } returns isTPQOnlyDeposit
+            }
         return createSwapProposalUseCase(
             swapRepository = swapRepository,
             navigationRouter = navigationRouter,

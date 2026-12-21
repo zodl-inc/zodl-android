@@ -1,9 +1,11 @@
 package co.electriccoin.zcash.ui.screen.swap
 
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
@@ -76,6 +78,42 @@ class SwapVMMaxQuoteRefreshTest {
             account = spendableAccount(Zatoshi(spendableAtTap)),
             reserve = Zatoshi(reserve)
         ).also { it.onMaxClick() }
+
+    /** A software account that can spend [pq] of PQ transparent funds on top of its [shielded] ones. */
+    private fun pqAccount(shielded: Long, pq: Long) =
+        zodlAccount(
+            shielded = shielded,
+            tpq = TPQBalance(spendable = Zatoshi(pq), pending = Zatoshi(0L)),
+            isTPQSpendingEnabled = true
+        )
+
+    /**
+     * Max never spends PQ transparent funds, so they must not offset a shielded drop: the fill falls by the whole drop,
+     * also when it is smaller than the PQ funds (X <= P) and when it is larger (X > P).
+     */
+    @Test
+    fun spendablePqFundsDoNotOffsetAShieldedDrop() =
+        runTest {
+            val pq = 30_000_000L
+            val harness =
+                maxHarness(
+                    max = Zatoshi(100_000_000),
+                    account = pqAccount(shielded = 100_020_000, pq = pq),
+                    reserve = Zatoshi(20_000)
+                ).also { it.onMaxClick() }
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("1").compareTo(harness.fill()))
+
+            // X = 0.1 ZEC < P: the fill drops by all of X, not by X - P (nothing)
+            harness.accountFlow.value = pqAccount(shielded = 90_020_000, pq = pq)
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("0.9").compareTo(harness.fill()))
+
+            // X = 0.4 ZEC > P: the fill drops by all of X, not by X - P
+            harness.accountFlow.value = pqAccount(shielded = 60_020_000, pq = pq)
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("0.6").compareTo(harness.fill()))
+        }
 
     @Test
     fun aBalanceTheScreenReadAtTheTapDoesNotChangeTheReserve() =

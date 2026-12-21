@@ -43,6 +43,7 @@ internal object SwapkitTestFixture {
         mockk {
             coEvery { validateAddress(any()) } returns AddressType.Unified
             coEvery { validateAddress(transparentAddress) } returns AddressType.Transparent
+            coEvery { isTPQAddress(any()) } returns false
         }
 
     fun dataSource(

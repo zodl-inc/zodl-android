@@ -62,6 +62,7 @@ class SendFormMaxChipTest {
                         ),
                     imeAction = ImeAction.Done,
                     isTransparentOrTextRecipient = false,
+                    isTPQRecipient = false,
                     exchangeRateState = ExchangeRateState.OptedOut,
                     setAmountState = {},
                     selectedAccount = account,

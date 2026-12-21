@@ -184,6 +184,7 @@ class AccountDataSourceImpl(
                                             transparentAddress = transparentAddress,
                                             saplingAddress = saplingAddress,
                                             isSelected = isSelected,
+                                            isTPQSpendingEnabled = synchronizer.supportsTPQSpending,
                                         )
                                     },
                                     observeLedgerBinding(sdkAccount),
@@ -530,6 +531,8 @@ class AccountDataSourceImpl(
                     ironwoodBalance = snapshot.balance?.ironwood,
                     transparentBalance = snapshot.balance?.unshielded,
                     isSelected = snapshot.isSelected,
+                    tpqBalance = snapshot.balance?.tpq,
+                    isTPQSpendingEnabled = snapshot.isTPQSpendingEnabled,
                 )
             }
         }
@@ -655,6 +658,7 @@ private data class AccountSnapshot(
     val transparentAddress: String,
     val saplingAddress: String?,
     val isSelected: Boolean,
+    val isTPQSpendingEnabled: Boolean = false,
 )
 
 private const val RETRY_DELAY = 3L

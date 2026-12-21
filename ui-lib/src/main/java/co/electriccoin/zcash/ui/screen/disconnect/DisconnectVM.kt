@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.disconnect
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.component.destructive
@@ -20,8 +21,10 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,10 @@ class DisconnectVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val cancelConfirmationBack = BackNavigation.PredictiveBack(::onCancelConfirmation)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val confirmationDialogFlow = MutableStateFlow<ZashiConfirmationState?>(null)
     private val disconnectLce = mutableLce<Unit>()
 
@@ -59,7 +66,9 @@ class DisconnectVM(
                 } else {
                     getWalletAccounts.require().first().findByKeyId(accountKeyId)
                 }
-            if (account !is HWWalletAccount) navigationRouter.back()
+            if (account !is HWWalletAccount) {
+                navigationRouter.ifOnTop(DisconnectArgs::class, NavigationCommand.Back)
+            }
         }
     }
 
@@ -137,7 +146,7 @@ class DisconnectVM(
                     onClick = { onDisconnectClick(hwAccount) }
                 ),
             confirmationDialog = confirmationDialog,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
 
     /**
@@ -169,7 +178,7 @@ class DisconnectVM(
             primaryText = stringRes(R.string.disconnectHWWallet_button),
             secondaryText = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
             onPrimary = { onConfirmDisconnect(hwAccount) },
-            onBack = ::onCancelConfirmation,
+            back = cancelConfirmationBack,
             primaryStyle = ButtonStyle.DESTRUCTIVE1,
             icon = R.drawable.ic_disconnect_sheet_info,
         )

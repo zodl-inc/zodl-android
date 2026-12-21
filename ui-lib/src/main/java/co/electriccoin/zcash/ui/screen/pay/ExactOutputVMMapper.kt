@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -21,6 +22,7 @@ import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.SendMaxChipState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -38,10 +40,13 @@ import java.math.BigDecimal
 import java.math.MathContext
 
 @Suppress("TooManyFunctions")
-internal class ExactOutputVMMapper {
+internal class ExactOutputVMMapper(
+    private val giftResources: GiftResources,
+) {
     fun createState(
         internalState: InternalState,
         callbacks: ExactOutputStateCallbacks,
+        back: BackNavigation,
     ): PayState {
         val state = ExactOutputInternalState(internalState)
         val amountState = createAmountState(state, callbacks.onTextFieldChange)
@@ -85,7 +90,7 @@ internal class ExactOutputVMMapper {
                     onTryAgainClick = callbacks.onTryAgainClick
                 ),
             isABHintVisible = state.isABHintVisible,
-            onBack = callbacks.onBack,
+            back = back,
             addressPlaceholder =
                 state.asset
                     ?.let {
@@ -432,7 +437,7 @@ internal class ExactOutputVMMapper {
                 when {
                     text.isEmpty() -> null
                     text.isBlank() -> stringRes("")
-                    mayContainGiftCardSecret(text) -> stringRes(R.string.swap_error_giftCardLink)
+                    mayContainGiftCardSecret(text) -> giftResources.swapLinkError()
                     else -> null
                 },
             value = stringRes(text),
@@ -516,11 +521,10 @@ private data class ExactOutputInternalState(
 
 /**
  * The [PayVM] callbacks wired into [PayState]. Bundled into a named type so
- * [ExactOutputVMMapper.createState] stays a 2-arg call — adding/reordering a callback can't silently
+ * [ExactOutputVMMapper.createState] keeps one parameter for them — adding/reordering a callback can't silently
  * misroute the others (the VM tests capture this object and match callbacks by name, not position).
  */
 internal data class ExactOutputStateCallbacks(
-    val onBack: () -> Unit,
     val onSwapInfoClick: () -> Unit,
     val onSwapAssetPickerClick: () -> Unit,
     val onSlippageClick: (BigDecimal?) -> Unit,

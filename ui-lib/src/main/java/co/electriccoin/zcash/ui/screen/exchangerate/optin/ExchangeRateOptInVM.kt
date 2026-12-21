@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.provider.PreferredFiatProvider
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectFiatCurrencyUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByFiatDisplayName
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.CurrencyFieldState
@@ -28,6 +29,8 @@ class ExchangeRateOptInVM(
     private val preferredFiatProvider: PreferredFiatProvider,
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::dismissOptInExchangeRateUsd)
+
     private val selectedCurrency = MutableStateFlow<FiatCurrency?>(null)
 
     val state: StateFlow<ExchangeRateOptInState?> =
@@ -58,7 +61,7 @@ class ExchangeRateOptInVM(
                 } else {
                     null
                 },
-            onBack = ::dismissOptInExchangeRateUsd,
+            back = predictiveBack,
             onEnableClick = ::optInExchangeRateUsd,
             onSkipClick = ::onSkipClick
         )

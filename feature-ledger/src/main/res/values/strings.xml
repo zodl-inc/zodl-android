@@ -47,6 +47,7 @@
     <string name="ledger_scan_advanced_message">Leave this at 0 unless you used another account number on this Ledger in a different wallet.</string>
     <string name="ledger_scan_accountIndex_label">Account index</string>
     <string name="ledger_scan_accountIndex_hint">Enter a number from %1$d to %2$d</string>
+    <string name="ledger_scan_accountIndex_numbering">Your Ledger counts accounts from 1, so index 0 shows on it as “1st Account” and index 1 as “2nd Account”.</string>
 
     <!-- Approve on device -->
     <string name="ledger_handshake_waiting_title">Waiting for approval</string>
@@ -102,7 +103,7 @@
     <string name="ledger_error_bluetoothOff_inlineTitle">Bluetooth is off on your device</string>
     <string name="ledger_error_bluetoothOff_message">Turn on Bluetooth in Settings to connect to your Ledger.</string>
     <string name="ledger_error_appTooOld_title">Update the Zcash App</string>
-    <string name="ledger_error_appTooOld_message">The Zcash app on your Ledger is out of date. Update it to version %1$s or newer with Ledger Live, then try again.</string>
+    <string name="ledger_error_appTooOld_message">Update the Zcash app on your Ledger to version %1$s or later in Ledger Live, then try again.</string>
     <string name="ledger_error_appNotInstalled_title">Install the Zcash App</string>
     <string name="ledger_error_appNotInstalled_message">The Zcash app isn\'t installed on your Ledger. Install it with Ledger Live, then try again.</string>
     <string name="ledger_error_openAppRejected_title">Open the Zcash App</string>
@@ -125,17 +126,24 @@
     <string name="ledger_sign_streaming">Sending the details to your Ledger</string>
     <string name="ledger_sign_awaitingReview">Check and approve on your Ledger</string>
     <string name="ledger_sign_signing">Signing your transaction</string>
+    <string name="ledger_sign_recipient_title">Recipient address</string>
+    <string name="ledger_sign_recipient_hint">Check that the whole address on your Ledger matches this one.</string>
+    <string name="ledger_sign_shielding_address_note">While shielding, your Ledger shows the funds going to your own account, named by its number, such as “1st Account”. That’s expected.</string>
 
     <!-- Signing error sheets -->
-    <string name="ledger_sign_error_rejected_title">Transaction Rejected</string>
-    <string name="ledger_sign_error_rejected_message">You rejected the transaction on your Ledger. Try again to review it on your device.</string>
+    <string name="ledger_sign_error_rejected_title">Transaction Not Approved</string>
+    <string name="ledger_sign_error_rejected_message">The transaction was rejected on your Ledger, or your Ledger couldn’t verify it. Try again to review it on your device.</string>
     <string name="ledger_sign_error_openAppRejected_title">Zcash App Not Opened</string>
     <string name="ledger_sign_error_openAppRejected_message">You declined opening the Zcash app on your Ledger. Try again and confirm “Open Zcash” on your device.</string>
     <string name="ledger_sign_error_disconnected_message">Your Ledger disconnected before the transaction was signed. Check the connection and try again.</string>
     <string name="ledger_sign_error_wrongDevice_title">Wrong Ledger</string>
     <string name="ledger_sign_error_wrongDevice_message">This isn\'t the Ledger this account was connected with. Connect that Ledger and try again.</string>
     <string name="ledger_sign_error_notSignable_title">Can\'t Sign This Transaction</string>
-    <string name="ledger_sign_error_notSignable_message">Your Ledger can\'t sign this transaction. Nothing was sent.</string>
+    <string name="ledger_sign_error_notSignable_message">Your Ledger can’t sign a transaction built this way, so nothing was sent and your funds didn’t move. Trying again won’t change that.</string>
+    <string name="ledger_sign_error_userAddressRefused_title">Address Can’t Be Checked</string>
+    <string name="ledger_sign_error_userAddressRefused_message">Your Ledger can’t check the address of this payment. Nothing was sent. Cancel and review the payment again.</string>
+    <string name="ledger_sign_error_outputNotReviewable_title">Update the Zcash App</string>
+    <string name="ledger_sign_error_outputNotReviewable_message">The Zcash app on your Ledger can’t show part of this transaction. Nothing was sent. Update the Zcash app in Ledger Live, then try again.</string>
     <string name="ledger_sign_error_unbound_title">Ledger Not Paired</string>
     <string name="ledger_sign_error_unbound_message">This account isn\'t paired with a Ledger on this phone. Pair your Ledger to sign this transaction.</string>
     <string name="ledger_sign_error_unbound_cta">Pair Ledger</string>

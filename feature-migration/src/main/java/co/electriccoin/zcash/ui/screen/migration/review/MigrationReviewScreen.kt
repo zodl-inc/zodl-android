@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.review
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +60,8 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -77,11 +78,7 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 fun MigrationReviewScreen(args: MigrationReviewArgs) {
     val vm = koinViewModel<MigrationReviewVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // Hoisted outside LceRenderer (matching MigrationProgressScreen) so back-navigation is always
-    // available, even when state.content is permanently null (e.g. NothingToMigrate on propose —
-    // see the 2026-08-02 stale-banner/dead-end bug: without this, that failure path left the user
-    // on a blank screen with no back arrow and no back gesture).
-    BackHandler { state.content?.onBack?.invoke() ?: vm.navigateBack() }
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         // MOB-1623: the default loading slot is empty, so this screen showed a black frame while
@@ -98,6 +95,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
     // Purely a "is the details sheet open" UI toggle — mirrors MigrationProgressScreen's identical
     // hoisted local state for the same shared sheet.
     var isShowingPreparationDetails by remember { mutableStateOf(false) }
+    val preparationDetailsBack = remember { BackNavigation.PredictiveBack { isShowingPreparationDetails = false } }
     val hazeState = rememberZashiFrostState()
     BlankBgScaffold(
         topBar = {
@@ -110,7 +108,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -150,7 +148,7 @@ fun MigrationReviewView(state: MigrationReviewState) {
         details =
             state.preparationDetails
                 ?.takeIf { isShowingPreparationDetails }
-                ?.copy(onDismiss = { isShowingPreparationDetails = false }),
+                ?.copy(back = preparationDetailsBack),
     )
 }
 
@@ -579,7 +577,7 @@ private fun PreviewImmediate() =
                     isKeystone = false,
                     fee = stringRes("0.0003 ZEC"),
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -633,7 +631,7 @@ private fun PreviewPrivacy() =
                             ),
                         ),
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -689,7 +687,7 @@ private fun PreviewPrivacyWithKeystoneRound() =
                     isKeystone = true,
                     keystoneRound = MigrationKeystoneRound(current = 1, total = 4),
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -748,7 +746,7 @@ private fun PreviewPrivacyWithPreparations() =
                             ),
                         ),
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -791,7 +789,7 @@ private fun PreviewPrivacyWithMultiStepSplitBalance() =
                                         statusLabel = stringRes("Waits on steps 1 & 2"),
                                     ),
                                 ),
-                            onDismiss = {},
+                            back = BackNavigation.PredictiveBack {},
                         ),
                     transfers =
                         listOf(
@@ -832,7 +830,7 @@ private fun PreviewPrivacyWithMultiStepSplitBalance() =
                             ),
                         ),
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 ),
             onShowPreparationDetails = {},
         )

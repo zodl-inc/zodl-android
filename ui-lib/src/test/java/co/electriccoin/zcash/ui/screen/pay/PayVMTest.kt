@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.usecase.ScanResult
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -26,6 +27,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -277,15 +279,42 @@ class PayVMTest {
     // region cancel / back flow
 
     @Test
-    fun backCancelsSwapWhenNoQuotePending() =
+    fun baseStepBackIsPredictivePopWhoseArrowCancelsSwap() =
         runTest {
             val harness = payVmHarness()
             harness.collectState(this)
 
-            harness.onBack()
+            assertIs<BackNavigation.PredictiveBack>(harness.back).onBack()
 
             assertNull(harness.vm.cancelState.value)
-            coVerify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 1) { harness.cancelSwap() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
+        }
+
+    @Test
+    fun backIsBackHandlerWhileRequestingQuote() =
+        runTest {
+            val harness = payVmHarness()
+            harness.collectState(this)
+            harness.makeQuoteHang()
+
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+        }
+
+    @Test
+    fun backStaysBackHandlerWhileCancelSheetIsVisible() =
+        runTest {
+            val harness = payVmHarness()
+            harness.collectState(this)
+            val gate = harness.makeQuoteHang()
+            harness.onRequestSwapQuoteClick(BigDecimal("1"), null, "refund-address")
+            harness.onBack()
+            gate.complete(Unit)
+
+            assertIs<BackNavigation.BackHandler>(harness.back)
+            assertNotNull(harness.vm.cancelState.value)
         }
 
     @Test
@@ -397,7 +426,8 @@ class PayVMTest {
             assertEquals(0, BigDecimal("2.5").compareTo(harness.capturedState.amount.amount))
             assertEquals(baseUsdc, harness.capturedState.asset)
             assertNull(harness.capturedState.selectedABContact)
-            verify { harness.navigationRouter.back() }
+            verify(exactly = 1) { harness.navigateToScanAddress.closeScanner() }
+            verify(exactly = 0) { harness.navigationRouter.back() }
         }
 
     @Test

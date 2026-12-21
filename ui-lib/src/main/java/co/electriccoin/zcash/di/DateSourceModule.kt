@@ -6,8 +6,6 @@ import co.electriccoin.zcash.ui.common.datasource.ExchangeRateDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExchangeRateDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.FiatCurrencyDataSource
 import co.electriccoin.zcash.ui.common.datasource.FiatCurrencyDataSourceImpl
-import co.electriccoin.zcash.ui.common.datasource.GiftCardDataSource
-import co.electriccoin.zcash.ui.common.datasource.GiftCardDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountDataSource
 import co.electriccoin.zcash.ui.common.datasource.MaxSendAmountDataSourceImpl
 import co.electriccoin.zcash.ui.common.datasource.MessageAvailabilityDataSource
@@ -62,5 +60,4 @@ val dataSourceModule =
         }
         singleOf(::ExchangeRateDataSourceImpl) bind ExchangeRateDataSource::class
         single<FiatCurrencyDataSource> { FiatCurrencyDataSourceImpl(cmcApiProvider = get()) }
-        singleOf(::GiftCardDataSourceImpl) bind GiftCardDataSource::class
     }

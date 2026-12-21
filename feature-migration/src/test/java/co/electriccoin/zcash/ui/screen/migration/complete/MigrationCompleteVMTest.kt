@@ -4,9 +4,9 @@ import androidx.navigation.NavBackStackEntry
 import cash.z.ecc.android.sdk.MigrationState
 import cash.z.ecc.android.sdk.MigrationSummary
 import cash.z.ecc.android.sdk.OrchardMigrationSdk
+import cash.z.ecc.android.sdk.model.FirstClassByteArray
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
-import cash.z.ecc.android.sdk.model.UnifiedSpendingKey
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
@@ -260,22 +260,29 @@ class MigrationCompleteVMTest {
             val router = FakeNavigationRouter()
             val proposalDataSource = mockk<ProposalDataSource>(relaxed = true)
             val proposal = mockk<Proposal>(relaxed = true)
-            val usk = mockk<UnifiedSpendingKey>(relaxed = true)
+            val account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true }
+            val seed = FirstClassByteArray(byteArrayOf(1, 2, 3))
             val sdk =
                 mockk<OrchardMigrationSdk> {
                     coEvery { proposeImmediateMigration() } returns proposal
                     coEvery { getMigrationSummary() } returns null
                 }
-            coEvery { proposalDataSource.submitTransaction(proposal, usk, TransactionSizeBound.CONSENSUS) } returns
-                SubmitResult.Success(listOf("txid"))
+            coEvery {
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
+            } returns SubmitResult.Success(listOf("txid"))
 
             val vm =
                 vm(
-                    account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+                    account = account,
                     orchardBalanceZatoshi = 500_000L,
                     router = router,
                     getOrchardMigrationSdk = mockk { coEvery { this@mockk() } returns sdk },
-                    zashiSpendingKeyDataSource = mockk { coEvery { getZashiSpendingKey() } returns usk },
+                    zashiSpendingKeyDataSource =
+                        mockk {
+                            coEvery { useZashiSeed<SubmitResult>(any()) } coAnswers {
+                                firstArg<suspend (FirstClassByteArray) -> SubmitResult>().invoke(seed)
+                            }
+                        },
                     proposalDataSource = proposalDataSource,
                 )
 
@@ -284,7 +291,7 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
-                proposalDataSource.submitTransaction(proposal, usk, TransactionSizeBound.CONSENSUS)
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
             }
             assertEquals(listOf<Any>(MigrationSuccessArgs("txid")), router.forwardedRoutes)
         }
@@ -319,7 +326,7 @@ class MigrationCompleteVMTest {
             coVerify(exactly = 1) { keystoneProposalRepository.setMigrationSweepProposal(proposal, Zatoshi(500_000L)) }
             coVerify(exactly = 1) { keystoneProposalRepository.createPCZTFromProposal() }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any<UnifiedSpendingKey>(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any())
             }
             assertEquals(1, router.forwardedRoutes.count { it == SignKeystoneTransactionArgs })
         }
@@ -521,9 +528,9 @@ class MigrationCompleteVMTest {
                 AccountOperationUnsupportedException.Kind.VIEW_ONLY,
                 assertIs<AccountOperationUnsupportedException>(error.cause).kind
             )
-            coVerify(exactly = 0) { zashiSpendingKeyDataSource.getZashiSpendingKey() }
+            coVerify(exactly = 0) { zashiSpendingKeyDataSource.useZashiSeed<Any?>(any()) }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any<UnifiedSpendingKey>(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any())
             }
             coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
             coVerify(exactly = 0) { keystoneProposalRepository.createPCZTFromProposal() }
@@ -612,6 +619,8 @@ class MigrationCompleteVMTest {
 
         override fun backTo(route: KClass<*>) = Unit
 
+        override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
         override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
         override fun backToRoot() {
@@ -619,5 +628,9 @@ class MigrationCompleteVMTest {
         }
 
         override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+        override fun onBackStackChanged(routes: List<String?>) = Unit
+
+        override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
     }
 }

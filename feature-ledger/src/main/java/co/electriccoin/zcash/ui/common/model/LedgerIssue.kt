@@ -60,6 +60,19 @@ enum class LedgerIssueKind(
     REJECTED,
     DISCONNECTED,
     NOT_SIGNABLE,
+
+    /**
+     * An address recorded in the transaction does not match the address being paid, so nothing was sent to the
+     * device. The transaction has to be built again from the payment request: neither retrying nor updating the
+     * app helps, and Cancel Transaction is the way out. The copy never names an address.
+     */
+    USER_ADDRESS_REFUSED,
+
+    /**
+     * The connected Zcash app version cannot show an output of the transaction, so nothing was sent to the
+     * device. Updating the app makes it signable; Try again looks for the device again once it has been updated.
+     */
+    OUTPUT_NOT_REVIEWABLE,
     UNBOUND,
     UNKNOWN,
 }
@@ -340,6 +353,24 @@ fun LedgerException.toLedgerIssue(context: LedgerIssueContext): LedgerIssue =
             notSignable(context)
         }
 
+        is LedgerException.UserAddressRefused -> {
+            issue(
+                LedgerIssueKind.USER_ADDRESS_REFUSED,
+                LedgerIssueRetry.NONE,
+                R.string.ledger_sign_error_userAddressRefused_title,
+                R.string.ledger_sign_error_userAddressRefused_message
+            )
+        }
+
+        is LedgerException.OutputNotReviewable -> {
+            issue(
+                LedgerIssueKind.OUTPUT_NOT_REVIEWABLE,
+                LedgerIssueRetry.RECONNECT,
+                R.string.ledger_sign_error_outputNotReviewable_title,
+                R.string.ledger_sign_error_outputNotReviewable_message
+            )
+        }
+
         is LedgerException.BluetoothUnavailable -> {
             bluetoothUnavailable(scanErrorCode)
         }
@@ -548,10 +579,11 @@ private fun disconnected(context: LedgerIssueContext) =
     }
 
 /**
- * The oldest Zcash app on the Ledger that can sign PCZTs; the SDK refuses an older one with
- * [LedgerException.AppTooOld].
+ * The oldest Zcash app on the Ledger the SDK pairs with and signs with, the first that accepts the
+ * NU8 consensus branch; the SDK refuses an older one with [LedgerException.AppTooOld], at pairing
+ * and at signing.
  */
-internal const val LEDGER_ZCASH_APP_MIN_VERSION = "3.6.0"
+internal const val LEDGER_ZCASH_APP_MIN_VERSION = "3.12.0"
 
 private fun issue(
     kind: LedgerIssueKind,

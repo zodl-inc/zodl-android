@@ -4,6 +4,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.VKType
@@ -16,7 +17,9 @@ import co.electriccoin.zcash.ui.common.usecase.GetVKUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -35,6 +38,8 @@ internal class VKDetailVM(
     private val biometricRepository: BiometricRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val key = MutableStateFlow<String?>(null)
 
     private val isRevealed = MutableStateFlow(false)
@@ -54,7 +59,7 @@ internal class VKDetailVM(
         viewModelScope.launch {
             val loaded = getVK.observe(args.type).first()
             if (loaded == null) {
-                navigationRouter.back()
+                navigationRouter.ifOnTop(VKDetailArgs::class, NavigationCommand.Back)
             } else {
                 key.update { loaded }
             }
@@ -81,7 +86,7 @@ internal class VKDetailVM(
             disclaimer = stringRes(disclaimerRes(tab)),
             secondaryButton = createShareButton(isRevealed),
             primaryButton = createRevealButton(isRevealed),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun createContent(

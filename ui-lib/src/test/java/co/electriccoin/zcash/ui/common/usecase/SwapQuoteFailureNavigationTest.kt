@@ -143,7 +143,11 @@ class SwapQuoteFailureNavigationTest {
 
     private fun useCase(): CreateSwapProposalUseCase {
         val account = mockk<ZodlAccount> { every { isSpendable } returns true }
-        val synchronizer = mockk<Synchronizer> { coEvery { validateAddress(any()) } returns AddressType.Unified }
+        val synchronizer =
+            mockk<Synchronizer> {
+                coEvery { validateAddress(any()) } returns AddressType.Unified
+                coEvery { isTPQAddress(any()) } returns false
+            }
         return createSwapProposalUseCase(
             navigationRouter = router,
             navigateToErrorUseCase = NavigateToErrorUseCase(router),

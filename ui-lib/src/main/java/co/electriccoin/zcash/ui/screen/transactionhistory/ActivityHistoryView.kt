@@ -67,6 +67,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.asScaffoldScrollPaddingValues
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -422,7 +423,7 @@ private fun TransactionHistoryAppBar(
     ZashiSmallTopAppBar(
         title = stringResource(R.string.general_activity),
         navigationAction = {
-            ZashiTopAppBarBackNavigation(onBack = state.onBack)
+            ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
         },
         colors =
             ZcashTheme.colors.topAppBarColors.copyColors(
@@ -446,7 +447,7 @@ private fun DataPreview() =
         ActivityHistoryView(
             state =
                 ActivityHistoryState.Data(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     filterButton =
                         IconButtonState(
                             icon = R.drawable.ic_transaction_filters,
@@ -475,7 +476,7 @@ private fun EmptyPreview() =
         ActivityHistoryView(
             state =
                 ActivityHistoryState.Empty(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     filterButton =
                         IconButtonState(
                             icon = R.drawable.ic_transaction_filters,
@@ -495,7 +496,7 @@ private fun LoadingPreview() =
         ActivityHistoryView(
             state =
                 ActivityHistoryState.Loading(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     filterButton =
                         IconButtonState(
                             icon = R.drawable.ic_transaction_filters,
