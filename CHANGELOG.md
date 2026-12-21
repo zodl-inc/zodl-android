@@ -20,6 +20,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
+- [MOB-3048] Losing the network with Zodl open (Wi-Fi turned off and no other connection) no longer opens "Private
+  connection unavailable" and its offer to switch to public servers. Zodl now notices the phone is offline and waits.
+  It also counts as offline while an always-on VPN that blocks connections without it is down or reconnecting.
 - Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
   sliding over it, and rounds that screen's corners to match the display while it slides.
 - Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
@@ -115,9 +118,6 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
-- [MOB-3048] Losing the network with Zodl open (Wi-Fi turned off and no other connection) no longer opens "Private
-  connection unavailable" and its offer to switch to public servers. Zodl now notices the phone is offline and waits.
-  It also counts as offline while an always-on VPN that blocks connections without it is down or reconnecting.
 - [MOB-3000] When your Ledger is still showing an earlier request, Zodl now asks you to answer it on your Ledger and
   try again, instead of asking you to unlock a Ledger that is already unlocked.
 - Quantum Safe: the Receive card, the More row and the Pool Balances tile no longer disappear while the server can't be
