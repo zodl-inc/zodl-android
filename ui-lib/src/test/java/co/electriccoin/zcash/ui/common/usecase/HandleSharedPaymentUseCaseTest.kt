@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.scan.ImageToQrCodeResult
 import co.electriccoin.zcash.ui.screen.scan.ImageUriToQrCodeConverter
 import co.electriccoin.zcash.ui.screen.send.Send
+import co.electriccoin.zcash.ui.screen.send.model.RecipientAddressState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -46,7 +47,7 @@ class HandleSharedPaymentUseCaseTest {
     private val imageUriToQrCodeConverter = mockk<ImageUriToQrCodeConverter>()
     private val synchronizerProvider = mockk<SynchronizerProvider>()
     private val zip321 = mockk<Zip321ParseUriValidationUseCase>()
-    private val validateAddress = mockk<ValidateAddressUseCase>()
+    private val resolveRecipientAddress = mockk<ResolveRecipientAddressUseCase>()
     private val rejectIfSelectedAccountCannotSpend = mockk<RejectIfSelectedAccountCannotSpendUseCase>()
     private val giftCardLinkStore = mockk<GiftCardLinkStore>(relaxed = true)
     private val router = FakeNavigationRouter()
@@ -54,6 +55,8 @@ class HandleSharedPaymentUseCaseTest {
 
     private val tried = mutableListOf<String>()
     private val accepted = mutableMapOf<String, Zip321ParseUriValidation>()
+    private val addressTypes = mutableMapOf<String, AddressType>()
+    private val tpqAddresses = mutableSetOf<String>()
 
     private val useCase =
         HandleSharedPaymentUseCase(
@@ -61,7 +64,7 @@ class HandleSharedPaymentUseCaseTest {
             imageUriToQrCodeConverter = imageUriToQrCodeConverter,
             synchronizerProvider = synchronizerProvider,
             zip321ParseUriValidationUseCase = zip321,
-            validateAddress = validateAddress,
+            resolveRecipientAddress = resolveRecipientAddress,
             rejectIfSelectedAccountCannotSpend = rejectIfSelectedAccountCannotSpend,
             giftCardLinkStore = giftCardLinkStore,
             navigationRouter = router,
@@ -76,7 +79,14 @@ class HandleSharedPaymentUseCaseTest {
             tried += candidate
             accepted[candidate] ?: Zip321ParseUriValidation.Invalid
         }
-        coEvery { validateAddress(any()) } returns AddressType.Invalid()
+        coEvery { resolveRecipientAddress(any()) } answers {
+            val address = firstArg<String>()
+            RecipientAddressState.new(
+                address = address,
+                type = addressTypes[address] ?: AddressType.Invalid(),
+                isTPQ = address in tpqAddresses
+            )
+        }
         coEvery { rejectIfSelectedAccountCannotSpend(any()) } returns false
     }
 
@@ -149,7 +159,7 @@ class HandleSharedPaymentUseCaseTest {
     fun zip321UriOpensSendWithItsAmountAndMemo() =
         runTest {
             accepted[ZIP321_URI_WITH_MEMO] = zip321Valid(amount = "0.0001", memo = "hello")
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Transparent
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Transparent
 
             useCase(ZIP321_URI_WITH_MEMO)
 
@@ -172,7 +182,7 @@ class HandleSharedPaymentUseCaseTest {
             useCase(ZIP321_URI)
 
             assertEquals(emptyList(), router.commands)
-            coVerify(exactly = 0) { validateAddress(any()) }
+            coVerify(exactly = 0) { resolveRecipientAddress(any()) }
             verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
         }
 
@@ -180,7 +190,7 @@ class HandleSharedPaymentUseCaseTest {
     fun bareAddressOpensSendOverHomeWithoutAmountOrMemo() =
         runTest {
             accepted[TRANSPARENT_ADDRESS] = Zip321ParseUriValidation.SingleAddress(TRANSPARENT_ADDRESS)
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Transparent
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Transparent
 
             useCase(TRANSPARENT_ADDRESS)
 
@@ -192,11 +202,23 @@ class HandleSharedPaymentUseCaseTest {
     @Test
     fun addressTheParserRejectsIsStillValidatedByTheSdk() =
         runTest {
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Tex
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Tex
 
             useCase(TRANSPARENT_ADDRESS)
 
             val send = Send(recipientAddress = TRANSPARENT_ADDRESS, recipientAddressType = RouteAddressType.TEX)
+            assertEquals(listOf<BaseNavigationCommand>(NavigationCommand.ReplaceAll(listOf(send))), router.commands)
+        }
+
+    @Test
+    fun pqOnlyUnifiedAddressOpensSendAsTpq() =
+        runTest {
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Unified
+            tpqAddresses += TRANSPARENT_ADDRESS
+
+            useCase(TRANSPARENT_ADDRESS)
+
+            val send = Send(recipientAddress = TRANSPARENT_ADDRESS, recipientAddressType = RouteAddressType.TPQ)
             assertEquals(listOf<BaseNavigationCommand>(NavigationCommand.ReplaceAll(listOf(send))), router.commands)
         }
 
@@ -215,7 +237,7 @@ class HandleSharedPaymentUseCaseTest {
     fun requestForSeveralPaymentsIsRejected() =
         runTest {
             accepted[ZIP321_URI] = zip321Valid(amount = "0.0001", memo = null, payments = 2)
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Transparent
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Transparent
 
             useCase(ZIP321_URI)
 
@@ -267,7 +289,7 @@ class HandleSharedPaymentUseCaseTest {
         runTest {
             coEvery { rejectIfSelectedAccountCannotSpend(any()) } returns true
             accepted[TRANSPARENT_ADDRESS] = Zip321ParseUriValidation.SingleAddress(TRANSPARENT_ADDRESS)
-            coEvery { validateAddress(TRANSPARENT_ADDRESS) } returns AddressType.Transparent
+            addressTypes[TRANSPARENT_ADDRESS] = AddressType.Transparent
 
             useCase(TRANSPARENT_ADDRESS)
 
@@ -327,7 +349,7 @@ class HandleSharedPaymentUseCaseTest {
 
     private fun assertInvalidContentWithoutValidation() {
         assertEquals(emptyList(), tried)
-        coVerify(exactly = 0) { validateAddress(any()) }
+        coVerify(exactly = 0) { resolveRecipientAddress(any()) }
         assertEquals(emptyList(), router.commands)
         verify { showError(stringRes(R.string.scan_sharedContentInvalid)) }
     }

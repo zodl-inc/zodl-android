@@ -36,7 +36,7 @@ class HandleSharedPaymentUseCase(
     private val imageUriToQrCodeConverter: ImageUriToQrCodeConverter,
     private val synchronizerProvider: SynchronizerProvider,
     private val zip321ParseUriValidationUseCase: Zip321ParseUriValidationUseCase,
-    private val validateAddress: ValidateAddressUseCase,
+    private val resolveRecipientAddress: ResolveRecipientAddressUseCase,
     private val rejectIfSelectedAccountCannotSpend: RejectIfSelectedAccountCannotSpendUseCase,
     private val giftCardLinkStore: GiftCardLinkStore,
     private val navigationRouter: NavigationRouter,
@@ -81,32 +81,28 @@ class HandleSharedPaymentUseCase(
     /** The Send route for [candidate], or null when it is not a payment to a valid address. */
     private suspend fun resolve(candidate: String): Send? {
         val (address, payment) = recipientOf(candidate) ?: return null
-        return when (val addressType = validateAddress(address)) {
+        val recipient = resolveRecipientAddress(address)
+        return when (val addressType = recipient.type) {
             is AddressType.Valid -> {
                 Send(
                     recipientAddress = address,
-                    recipientAddressType = routeAddressType(address, addressType),
+                    // A PQ-only unified address opens Send as TPQ, so the form applies the transparent rules to it.
+                    recipientAddressType =
+                        if (recipient.isTPQ) {
+                            cash.z.ecc.sdk.model.AddressType.TPQ
+                        } else {
+                            addressType.toRouteAddressType()
+                        },
                     amount = payment?.zatoshi()?.value,
                     memo = payment?.memo?.data?.decodeToString()
                 )
             }
 
-            is AddressType.Invalid -> {
+            else -> {
                 null
             }
         }
     }
-
-    /** A PQ-only unified address opens Send as TPQ, so the form applies the transparent rules to it. */
-    private suspend fun routeAddressType(
-        address: String,
-        addressType: AddressType.Valid
-    ): cash.z.ecc.sdk.model.AddressType =
-        if (addressType == AddressType.Unified && synchronizerProvider.getSynchronizer().isTPQAddress(address)) {
-            cash.z.ecc.sdk.model.AddressType.TPQ
-        } else {
-            addressType.toRouteAddressType()
-        }
 
     /** The address [candidate] pays and, for a ZIP 321 URI, the rest of the request; null when Send cannot show it. */
     private suspend fun recipientOf(candidate: String): Pair<String, Payment?>? =
