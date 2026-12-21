@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.OldHomeViewModel
+import co.electriccoin.zcash.ui.common.viewmodel.SharedPaymentViewModel
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.screen.ScreenTimeoutVM
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListVM
@@ -131,6 +132,7 @@ val viewModelModule =
         viewModelOf(::WalletViewModel)
         viewModelOf(::AuthenticationViewModel)
         viewModelOf(::OldHomeViewModel)
+        viewModelOf(::SharedPaymentViewModel)
         viewModelOf(::StorageCheckViewModel)
         viewModelOf(::RestoreSeedVM)
         viewModelOf(::MoreVM)

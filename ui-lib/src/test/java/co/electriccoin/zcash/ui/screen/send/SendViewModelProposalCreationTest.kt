@@ -216,6 +216,7 @@ class SendViewModelProposalCreationTest {
 
     private fun vm(createProposal: CreateProposalUseCase = this.createProposal) =
         SendViewModel(
+            args = Send(),
             exchangeRateRepository = mockk(relaxed = true),
             observeContactByAddress = mockk(relaxed = true),
             observeContactPicked = mockk(relaxed = true),

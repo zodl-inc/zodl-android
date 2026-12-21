@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.screen.scan.ScanFlow.ADDRESS_BOOK
 import co.electriccoin.zcash.ui.screen.scan.ScanFlow.HOMEPAGE
 import co.electriccoin.zcash.ui.screen.scan.ScanFlow.SEND
 import co.electriccoin.zcash.ui.screen.send.Send
+import co.electriccoin.zcash.ui.screen.send.toRouteAddressType
 
 class OnAddressScannedUseCase(
     private val navigationRouter: NavigationRouter,
@@ -43,12 +44,10 @@ class OnAddressScannedUseCase(
                 navigationRouter.replace(
                     Send(
                         address,
-                        when (addressType) {
-                            AddressType.Shielded -> cash.z.ecc.sdk.model.AddressType.UNIFIED
-                            AddressType.Tex -> cash.z.ecc.sdk.model.AddressType.TEX
-                            AddressType.Transparent -> cash.z.ecc.sdk.model.AddressType.TRANSPARENT
-                            AddressType.Unified -> unifiedOrTPQ(address)
-                            else -> cash.z.ecc.sdk.model.AddressType.UNIFIED
+                        if (addressType == AddressType.Unified) {
+                            unifiedOrTPQ(address)
+                        } else {
+                            addressType.toRouteAddressType()
                         }
                     )
                 )

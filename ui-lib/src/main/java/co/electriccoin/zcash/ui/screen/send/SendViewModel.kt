@@ -62,6 +62,7 @@ import kotlin.time.Duration.Companion.seconds
 
 @Suppress("TooManyFunctions")
 class SendViewModel(
+    args: Send,
     exchangeRateRepository: ExchangeRateRepository,
     private val observeContactByAddress: ObserveContactByAddressUseCase,
     private val observeContactPicked: ObserveABContactPickedUseCase,
@@ -73,7 +74,14 @@ class SendViewModel(
     private val navigationRouter: NavigationRouter,
     private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
 ) : ViewModel() {
-    val recipientAddressState = MutableStateFlow(RecipientAddressState.new("", null))
+    val recipientAddressState =
+        MutableStateFlow(
+            RecipientAddressState.new(
+                address = args.recipientAddress.orEmpty(),
+                type = args.recipientAddressType?.toSdkAddressType(),
+                isTPQ = args.recipientAddressType == cash.z.ecc.sdk.model.AddressType.TPQ
+            )
+        )
 
     private var onCreateZecSendClickJob: Job? = null
 
