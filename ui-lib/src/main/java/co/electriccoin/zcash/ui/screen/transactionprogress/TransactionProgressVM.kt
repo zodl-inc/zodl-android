@@ -1,9 +1,11 @@
 package co.electriccoin.zcash.ui.screen.transactionprogress
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
 import cash.z.ecc.android.sdk.model.SubmitRejection
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
@@ -174,7 +176,8 @@ class TransactionProgressVM(
                     }
 
                     is MigrationSweepTransactionProposal -> {
-                        stringRes("Your ZEC is being migrated to\nIronwood...").withStyle()
+                        proposal.saplingSweepSubtitle(DesignR.string.saplingMigration_progress_sendingWithAmount)
+                            ?: stringRes(DesignR.string.migrationSending_subtitle).withStyle()
                     }
 
                     is TPQMigrationTransactionProposal -> {
@@ -245,7 +248,8 @@ class TransactionProgressVM(
                     }
 
                     is MigrationSweepTransactionProposal -> {
-                        stringRes("Your ZEC was successfully\nmigrated to Ironwood.").withStyle()
+                        proposal.saplingSweepSubtitle(DesignR.string.saplingMigration_progress_successWithAmount)
+                            ?: stringRes(DesignR.string.migrationSuccess_subtitle).withStyle()
                     }
 
                     else -> {
@@ -521,6 +525,20 @@ class TransactionProgressVM(
     private fun onCloseClick() = viewTransactionsAfterSuccessfulProposal()
 
     private fun onViewTransactionDetailClick(txId: String) = viewTransactionDetailAfterSuccessfulProposal(txId)
+}
+
+/**
+ * Sapling → Ironwood copy for a sweep that draws from Sapling, naming only the amount this transaction moves
+ * ([cash.z.ecc.android.sdk.model.Proposal.totalPaymentAmount], after the fee) and hidden under Hide Balances;
+ * never the whole Sapling balance, which may take several sweeps. Null for an Orchard sweep, so the caller keeps
+ * its generic Orchard → Ironwood copy.
+ */
+internal fun MigrationSweepTransactionProposal.saplingSweepSubtitle(
+    @StringRes resource: Int
+): StyledStringResource? {
+    if (proposal.amountDrawnFrom(TransactionPool.SAPLING).value <= 0L) return null
+    val moved = proposal.totalPaymentAmount()
+    return stringRes(resource, stringRes(moved).asPrivacySensitive()).withStyle()
 }
 
 /**

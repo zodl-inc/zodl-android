@@ -7,8 +7,18 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- [MOB-3034] Sapling funds can be moved to Ironwood with a single immediate transfer. Home offers the move to software
+  wallets once they are synced and have spendable Sapling funds, and the review shows the amount, the fee and whatever
+  stays in Sapling. A balance made of too many notes for one transaction is not sent, and there is no scheduled
+  (private) option for Sapling funds yet.
+
 ### Changed:
 
+- [MOB-3034] Immediate migration now requires Tor when Tor or the migration Tor option is on, including with a custom
+  server, and fails instead of connecting directly. A new immediate migration waits until the previous one is mined or
+  expires.
 - The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
   the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
   back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back

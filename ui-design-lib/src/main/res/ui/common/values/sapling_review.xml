@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saplingReview_title">Review Transfer</string>
+    <string name="saplingReview_body">Your available Sapling balance will be transferred to Ironwood in a single on-chain transfer. Once confirmed, this transfer cannot be cancelled.</string>
+    <string name="saplingReview_fullBalanceBody">Your full Sapling balance will be transferred to Ironwood in a single on-chain transfer. Once confirmed, this transfer cannot be cancelled.</string>
+    <string name="saplingReview_amountLabel">Amount</string>
+    <string name="saplingReview_remainingLabel">Remaining in Sapling</string>
+    <string name="saplingReview_remainingNote">Some Sapling funds can\'t be moved yet, for example because they are still confirming or already in use. They stay in Sapling for now.</string>
+    <string name="saplingReview_onChainWarning">This transfer is recorded on-chain. The amount moved between pools is publicly visible.</string>
+    <string name="saplingReview_tooManyNotesTitle">Too Large for One Transfer</string>
+    <string name="saplingReview_tooManyNotesBody">Your Sapling balance is spread across too many notes to move in a single transfer. Migrate with Privacy, which moves funds over several transfers, will be available for Sapling in a later update.</string>
+    <string name="saplingReview_goBack">Go back</string>
+</resources>

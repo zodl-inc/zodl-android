@@ -1177,11 +1177,11 @@
     <string name="migrationKeystoneScan_firmwareUnsupported">El firmware de tu Keystone todavía no admite la migración. Actualiza tu dispositivo Keystone y vuelve a intentarlo.</string>
 
     <string name="migrationSuccess_title">¡Enviado!</string>
-    <string name="migrationSuccess_subtitle">Tus ZEC se migraron\ncorrectamente a Ironwood.</string>
+    <string name="migrationSuccess_subtitle">Tu ZEC se migró\ncorrectamente a Ironwood.</string>
     <string name="migrationSuccess_viewTransaction">Ver transacción</string>
 
-    <string name="migrationSending_title">Enviando...</string>
-    <string name="migrationSending_subtitle">Tus ZEC se están migrando a\nIronwood...</string>
+    <string name="migrationSending_title">Enviando…</string>
+    <string name="migrationSending_subtitle">Tu ZEC se está migrando a\nIronwood…</string>
 
     <string name="migrationProgress_subtitleComplete">Las %1$d transferencias están completas.</string>
     <string name="migrationProgress_subtitlePreStart">Tu saldo se divide en %1$d transferencias a lo largo de %2$s. Quedan %3$d transferencias.</string>
@@ -1236,17 +1236,17 @@
     <string name="migrationTorFailure_body">No pudimos establecer una conexión Tor. Puedes continuar sin la protección de Tor, o cancelar e intentarlo de nuevo.</string>
     <string name="migrationTorFailure_riskBody">Sin Tor, tu dirección IP queda expuesta al servidor y podría vincularse con los montos de la migración.</string>
 
-    <string name="migrationSetup_title">Mover a Ironwood</string>
-    <string name="migrationSetup_bodyPrefix">"La última actualización de la red Zcash requiere mover tu "</string>
+    <string name="migrationSetup_title">Migrar a Ironwood</string>
+    <string name="migrationSetup_bodyPrefix">"La última actualización de la red Zcash requiere mover tus "</string>
     <string name="migrationSetup_bodyFiatSuffix">" (%1$s)"</string>
-    <string name="migrationSetup_bodySuffix">" del pool de Orchard al nuevo pool de Ironwood. Tus fondos están seguros."</string>
+    <string name="migrationSetup_bodySuffix">" del pool Orchard al nuevo pool Ironwood. Tus fondos están seguros."</string>
     <string name="migrationSetup_findOutMore">Más información</string>
-    <string name="migrationSetup_immediateWarning">Todos los fondos transferidos en esta transacción se revelarán en la cadena de bloques.</string>
-    <string name="migrationSetup_automaticWarning">El monto de cada transferencia individual entre pools se revela en la cadena de bloques.</string>
+    <string name="migrationSetup_immediateWarning">Todos los fondos transferidos en esta transacción se revelarán en la cadena.</string>
+    <string name="migrationSetup_automaticWarning">El monto de cada transferencia individual entre pools se revela en la cadena.</string>
     <string name="migrationSetup_automaticTitle">Migrar con privacidad</string>
     <string name="migrationSetup_automaticSubtitle">Transferencias divididas en el tiempo · Programadas en segundo plano · Máxima privacidad</string>
-    <string name="migrationSetup_immediateTitle">Migrar de inmediato</string>
-    <string name="migrationSetup_immediateSubtitle">Transferencia única · Se envía ahora · Menor privacidad</string>
+    <string name="migrationSetup_immediateTitle">Migrar inmediatamente</string>
+    <string name="migrationSetup_immediateSubtitle">Transferencia única · Se envía ahora · Menos privacidad</string>
 
     <string name="migrationLockExplainer_title">¿Qué hace el bloqueo?</string>
     <string name="migrationLockExplainer_bullet1Prefix">Bloquear marca este saldo como </string>
@@ -1293,10 +1293,10 @@
     <string name="migrationHowItWorks_disclaimer">Elegir esta opción puede requerir dejar una pequeña cantidad (menos de 0.01 ZEC) en el pool de Orchard, que no se transferirá.</string>
 
     <string name="migrationReview_title">Revisar transferencia</string>
-    <string name="migrationReview_immediateBody">Todo tu saldo de Orchard se transferirá a Ironwood en una sola transferencia en cadena. Una vez confirmada, esta transferencia no se puede cancelar.</string>
-    <string name="migrationReview_feeLabel">Comisión</string>
+    <string name="migrationReview_immediateBody">Tu saldo completo de Orchard se transferirá a Ironwood en una única transferencia en cadena. Una vez confirmada, esta transferencia no se puede cancelar.</string>
+    <string name="migrationReview_feeLabel">Tarifa</string>
     <string name="migrationReview_amountLabel">Monto</string>
-    <string name="migrationReview_signing">Firmando...</string>
+    <string name="migrationReview_signing">Firmando…</string>
     <string name="migrationReview_confirm">Confirmar</string>
     <string name="migrationReview_confirmTransferPlanTitle">Confirmar plan de transferencias</string>
     <string name="migrationReview_privacyBody">Tu saldo se divide en %1$d transferencias a lo largo de %2$s. Apruébalo una vez y nosotros nos encargamos del resto: solo mantén la app ejecutándose en segundo plano. Los montos se aleatorizan por privacidad. Si se pierde una ventana de envío, Zodl te avisará la próxima vez que abras la app.</string>
@@ -1337,7 +1337,7 @@
     <string name="migrationScheduled_transfersProgressPending">0 de %1$d</string>
 
     <string name="migrationHome_completeTitle">Migración completa</string>
-    <string name="migrationHome_requiredTitle">Migración necesaria</string>
+    <string name="migrationHome_requiredTitle">Migración requerida</string>
     <string name="migrationHome_readyToSendTitle">Transferencia lista</string>
     <string name="migrationHome_attentionTitle">El plan de migración necesita actualización</string>
     <string name="migrationHome_defaultSubtitle">Mueve tus fondos a Ironwood.</string>
@@ -1345,8 +1345,8 @@
     <string name="migrationHome_residueSubtitle">Toca para decidir qué hacer con él</string>
     <string name="coinVote_confirmSubmission_detailExcludedWeight">Excluido de esta votación</string>
 
-    <string name="migrationSetup_automaticPausedSubtitle">Disponible después de la actualización de la red, alrededor del %1$s</string>
-    <string name="migrationSetup_automaticPausedSubtitleNoDate">Disponible después de la actualización de la red</string>
+    <string name="migrationSetup_automaticPausedSubtitle">Disponible después de la actualización de la red, alrededor del %1$s.</string>
+    <string name="migrationSetup_automaticPausedSubtitleNoDate">Disponible después de la actualización de la red.</string>
     <string name="migrationUpgradePaused_title">La migración está en pausa</string>
     <string name="migrationUpgradePaused_message">Una migración programada no puede iniciarse antes de la actualización de la red. Inténtalo de nuevo después.</string>
     <string name="migrationTipUnavailable_title">Zodl sigue sincronizando</string>

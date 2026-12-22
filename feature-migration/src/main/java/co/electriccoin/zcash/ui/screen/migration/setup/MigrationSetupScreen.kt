@@ -71,11 +71,18 @@ import co.electriccoin.zcash.ui.screen.common.LceRenderer
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIcons
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIconsState
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 import co.electriccoin.zcash.ui.design.R as DesignR
 
+/** [saplingAccountKeyId] non-null opens the Sapling→Ironwood move for that account instead of the Orchard one. */
 @Composable
-fun MigrationSetupScreen() {
-    val vm = koinViewModel<MigrationSetupVM>()
+fun MigrationSetupScreen(saplingAccountKeyId: String? = null) {
+    val vm =
+        if (saplingAccountKeyId == null) {
+            koinViewModel<MigrationSetupVM>()
+        } else {
+            koinViewModel<MigrationSetupVM> { parametersOf(saplingAccountKeyId) }
+        }
     val state by vm.state.collectAsStateWithLifecycle()
     LceRenderer(
         state = state,
@@ -137,6 +144,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                         buildMigrationBodyText(
                             zecAmount = state.orchardBalance.getValue(),
                             fiatAmount = state.fiatBalance?.getValue(),
+                            isSapling = state.isSapling,
                             emphasisColor = ZashiColors.Text.textPrimary,
                         ),
                     style = ZashiTypography.textSm,
@@ -178,6 +186,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                         ButtonState(
                             text = stringRes(DesignR.string.general_next),
                             onClick = state.onConfirm,
+                            isLoading = state.isConfirmLoading,
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -192,11 +201,15 @@ fun MigrationSetupView(state: MigrationSetupState) {
 private fun buildMigrationBodyText(
     zecAmount: String,
     fiatAmount: String?,
+    isSapling: Boolean,
     emphasisColor: Color
 ): androidx.compose.ui.text.AnnotatedString {
     val prefix = stringRes(DesignR.string.migrationSetup_bodyPrefix).getValue()
     val fiatSuffix = fiatAmount?.let { stringRes(DesignR.string.migrationSetup_bodyFiatSuffix, it).getValue() }
-    val suffix = stringRes(DesignR.string.migrationSetup_bodySuffix).getValue()
+    val suffix =
+        stringRes(
+            if (isSapling) DesignR.string.migrationSetup_saplingBodySuffix else DesignR.string.migrationSetup_bodySuffix
+        ).getValue()
     return buildAnnotatedString {
         append(prefix)
         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = emphasisColor)) {
