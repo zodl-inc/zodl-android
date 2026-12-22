@@ -186,6 +186,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                         ButtonState(
                             text = stringRes(DesignR.string.general_next),
                             onClick = state.onConfirm,
+                            isLoading = state.isConfirmLoading,
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )

@@ -4,6 +4,7 @@ import cash.z.ecc.android.sdk.MigrationState
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.TPQBalance
+import cash.z.ecc.android.sdk.model.WalletBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.migration.MigrationNavigatorImpl
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -100,6 +101,23 @@ class MigrationEntryResolutionTest {
         }
 
     @Test
+    fun theOrchardStartOfferIsHeldWhileTheSaplingBalanceIsUnloaded() =
+        runTest {
+            val source =
+                source(
+                    zodl(saplingBalance = null),
+                    MutableStateFlow(Zatoshi(ORCHARD)),
+                    MigrationState.NotStarted,
+                    getOrchardMigrationSdk = mockk(),
+                )
+            val emissions = mutableListOf<MigrationHomeMessage?>()
+            backgroundScope.launch { source.observe().toList(emissions) }
+            runCurrent()
+
+            assertNull(emissions.last())
+        }
+
+    @Test
     fun aRunningMigrationKeepsItsBannerWhilePending() =
         runTest {
             val running = MigrationState.InProgress(mockk(relaxed = true))
@@ -193,14 +211,14 @@ class MigrationEntryResolutionTest {
             },
     )
 
-    private fun zodl() =
+    private fun zodl(saplingBalance: WalletBalance? = WalletBalance(Zatoshi(0), Zatoshi(0), Zatoshi(0))) =
         ZodlAccount(
             sdkAccount = sdkAccount,
             unifiedAddress = "u",
             transparentAddress = "t",
             saplingAddress = "s",
             orchardBalance = null,
-            saplingBalance = null,
+            saplingBalance = saplingBalance,
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,

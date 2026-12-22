@@ -5,8 +5,10 @@ package co.electriccoin.zcash.ui.common.repository
  *
  * @param accountKeyId The account's storage key id, carried into the Sapling setup screen.
  * @param availableZatoshi The AVAILABLE Sapling balance the offer was decided on.
+ * @param isActionable False while the wallet is not synced: the banner stays, but the move cannot be opened.
  */
 data class SaplingMigrationHomeMessageData(
     val accountKeyId: String,
     val availableZatoshi: Long,
+    val isActionable: Boolean = true,
 ) : MigrationHomeMessage()

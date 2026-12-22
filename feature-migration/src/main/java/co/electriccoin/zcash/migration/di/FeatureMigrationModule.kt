@@ -171,6 +171,7 @@ val featureMigrationModule =
                 migrationUpgradeNotice = get(),
                 saplingGuard = get<SaplingMigrationGuard>(),
                 saplingAccountKeyId = parameters.getOrNull<String>(),
+                walletSnapshotDataSource = get(),
             )
         }
         viewModelOf(::MigrationHowItWorksVM)
