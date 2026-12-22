@@ -450,7 +450,7 @@
     <string name="smartBanner_help_backup_title">Backup Required</string>
     <string name="smartBanner_help_backup_info1">Prevent potential loss of funds by securely backing up your wallet.</string>
     <string name="smartBanner_help_backup_info2">Back up access to your funds by backing up:</string>
-    <string name="smartBanner_help_backup_point1">Secret Recovery Phrase (a unique set of 24 words in a precise
+    <string name="smartBanner_help_backup_point1">Secret Recovery Phrase (a unique set of words in a precise
         order)</string>
     <string name="smartBanner_help_backup_point2">Wallet Birthday Height (block height at which your wallet was
         created)</string>
@@ -680,9 +680,9 @@
     <!-- ===== restore ===== -->
     <string name="root_existingWallet_restore">Restore</string>
     <string name="restore_subtitle">Seed Recovery Phrase</string>
-    <string name="restoreWallet_info">Please type in your 24-word secret recovery phrase in the correct order.</string>
+    <string name="restoreWallet_info">Please type in your secret recovery phrase in the correct order. You can leave the remaining fields empty.</string>
     <string name="restore_dialog_message_1_bold_part">The Secret Recovery Phrase</string>
-    <string name="restore_dialog_message_1">is a unique set of 24 words, appearing in a
+    <string name="restore_dialog_message_1">is a unique set of words, appearing in a
         precise order. It can be used to gain full control of your funds from any device via any Zcash wallet app.
         Think of it as the master key to your wallet. It is stored in Zodl’s Advanced Settings.</string>
     <string name="restore_dialog_message_2_bold_part">The Wallet Birthday Height</string>
@@ -752,7 +752,7 @@
         a safe place.</string>
     <string name="wallet_backup_title">Wallet backup</string>
     <string name="recoveryPhraseDisplay_warningTitle">Your Secret Recovery Phrase</string>
-    <string name="recoveryPhraseDisplay_warningInfo">Your secret recovery phrase is a unique set of 24 words, appearing in a precise order. It protects access to your funds.</string>
+    <string name="recoveryPhraseDisplay_warningInfo">Your secret recovery phrase is a unique set of words, appearing in a precise order. It protects access to your funds.</string>
     <string name="recoveryPhraseDisplay_proceedWarning">Keep this phrase securely hidden. Don’t take screenshots of it or store it on your phone!</string>
     <string name="recoveryPhraseDisplay_warningControl_title">Control your wallet</string>
     <string name="recoveryPhraseDisplay_warningKeep_title">Keep it private</string>

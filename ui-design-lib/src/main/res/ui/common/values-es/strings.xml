@@ -425,7 +425,7 @@
     <string name="smartBanner_help_backup_title">Respaldo Requerido</string>
     <string name="smartBanner_help_backup_info1">Evita la posible pérdida de fondos respaldando tu wallet de forma segura.</string>
     <string name="smartBanner_help_backup_info2">Respalda el acceso a tus fondos guardando:</string>
-    <string name="smartBanner_help_backup_point1">Frase Secreta de Recuperación (un conjunto único de 24 palabras en un orden exacto)</string>
+    <string name="smartBanner_help_backup_point1">Frase Secreta de Recuperación (un conjunto único de palabras en un orden exacto)</string>
     <string name="smartBanner_help_backup_point2">Altura de Bloque de Nacimiento de la Wallet (el bloque en el que se creó tu wallet)</string>
     <string name="smartBanner_help_backup_info3">En caso de perder acceso a la app o al dispositivo, conocer la Frase Secreta de Recuperación es la única forma de recuperar tus fondos. Nosotros no podemos verla ni ayudarte a recuperarla.</string>
     <string name="smartBanner_help_backup_info4">Cualquiera con acceso a tu Frase Secreta de Recuperación tendrá control total de tu wallet, así que guárdala de forma segura y nunca la compartas.</string>
@@ -645,9 +645,9 @@
 
     <!-- ===== restore ===== -->
     <string name="restore_subtitle">Frase de Recuperación</string>
-    <string name="restoreWallet_info">Por favor, ingresa tu frase secreta de recuperación de 24 palabras en el orden correcto.</string>
+    <string name="restoreWallet_info">Por favor, ingresa tu frase secreta de recuperación en el orden correcto. Puedes dejar vacíos los campos restantes.</string>
     <string name="restore_dialog_message_1_bold_part">La Frase Secreta de Recuperación</string>
-    <string name="restore_dialog_message_1">es un conjunto único de 24 palabras que aparecen en un orden preciso. Puede usarse para obtener control total de tus fondos desde cualquier dispositivo a través de cualquier app de billetera Zcash. Piénsala como la llave maestra de tu billetera. Está guardada en la Configuración Avanzada de Zodl.</string>
+    <string name="restore_dialog_message_1">es un conjunto único de palabras que aparecen en un orden preciso. Puede usarse para obtener control total de tus fondos desde cualquier dispositivo a través de cualquier app de billetera Zcash. Piénsala como la llave maestra de tu billetera. Está guardada en la Configuración Avanzada de Zodl.</string>
     <string name="restore_dialog_message_2_bold_part">La Altura de Cumpleaños de la Billetera</string>
     <string name="restore_dialog_message_2">es la altura de bloque (número de bloque en la cadena de bloques) en la que se creó tu billetera. Si alguna vez pierdes acceso a tu app de Zodl y necesitas recuperar tus fondos, proporcionar esta altura junto con tu frase de recuperación puede acelerar significativamente el proceso.</string>
     <string name="restoreWallet_birthday_estimate">Estimar mi altura de bloque</string>
@@ -712,7 +712,7 @@
     <string name="seed_recovery_bday_tooltip_message">La Altura de Cumpleaños de la Billetera determina la altura (cadena) de nacimiento de tu billetera y facilita un proceso de restauración más rápido. Guarda este número junto con tu frase de recuperación en un lugar seguro.</string>
     <string name="wallet_backup_title">Respaldo de la Billetera</string>
     <string name="recoveryPhraseDisplay_warningTitle">Tu Frase Secreta de Recuperación</string>
-    <string name="recoveryPhraseDisplay_warningInfo">Tu frase secreta de recuperación es un conjunto único de 24 palabras, que aparecen en un orden preciso. Protege el acceso a tus fondos.</string>
+    <string name="recoveryPhraseDisplay_warningInfo">Tu frase secreta de recuperación es un conjunto único de palabras, que aparecen en un orden preciso. Protege el acceso a tus fondos.</string>
     <string name="recoveryPhraseDisplay_proceedWarning">¡Mantén esta frase de forma segura! No tomes capturas de pantalla ni la guardes en tu teléfono.</string>
     <string name="recoveryPhraseDisplay_warningControl_title">Controla tu billetera</string>
     <string name="recoveryPhraseDisplay_warningKeep_title">Manténla privada</string>
