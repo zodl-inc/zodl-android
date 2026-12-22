@@ -7,6 +7,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- [PRO-218] Restoring a wallet now accepts 12- and 18-word recovery phrases made by other wallets and devices, as well
+  as 24-word ones. New wallets still get a 24-word phrase.
+
 ### Changed:
 
 - The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when

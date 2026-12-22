@@ -191,13 +191,11 @@ class RestoreSeedVM(
     }
 
     private fun prefillSeed(seed: SeedPhrase) {
-        seedWords.update {
-            val newSeedWords = it.toMutableList()
-            seed.split.forEachIndexed { index, word ->
-                val oldState = newSeedWords[index]
-                newSeedWords[index] = oldState.copy(innerState = oldState.innerState.copy(value = word))
+        seedWords.update { fields ->
+            // A phrase shorter than the form clears the fields after it, so no earlier words stay behind it.
+            fields.mapIndexed { index, field ->
+                field.copy(innerState = field.innerState.copy(value = seed.split.getOrElse(index) { "" }))
             }
-            newSeedWords.toList()
         }
     }
 }
