@@ -7,7 +7,7 @@ class ValidateSeedUseCase {
     @Suppress("TooGenericExceptionCaught")
     operator fun invoke(words: List<String>): SeedPhrase? =
         try {
-            val seed = words.joinToString(" ") { it.trim() }
+            val seed = words.dropLastWhile { it.isBlank() }.joinToString(" ") { it.trim() }
             Mnemonics.MnemonicCode(seed).validate()
             SeedPhrase.new(seed)
         } catch (_: Mnemonics.InvalidWordException) {
