@@ -213,6 +213,24 @@ class SaplingMigrationReviewVMTest {
         }
 
     @Test
+    fun backOnTooManyNotesStepsAsideAndExitsHomeLikeGoBack() =
+        runTest {
+            val sdk =
+                mockk<OrchardMigrationSdk>(relaxed = true) {
+                    coEvery { proposeImmediateMigration(any(), any()) } throws
+                        TransactionEncoderException.ProposalTooLargeException(RuntimeException("too many notes"))
+                }
+
+            val content = assertNotNull(collectContent(vm(sdk)))
+            assertIs<BackNavigation.BackHandler>(content.back).onBack()
+
+            verify(exactly = 1) { guard.stepAside(keyId, 1_000_000L) }
+            assertEquals(1, router.backToRootCount)
+            assertEquals(emptyList(), router.forwardedRoutes)
+            coVerify(exactly = 0) { submitProposal() }
+        }
+
+    @Test
     fun reEnteringWithAResidueThatIsTooLargeOffersOnlyGoBackAndSendsNothing() =
         runTest {
             val sdk = sdkProposing(saplingProposal())

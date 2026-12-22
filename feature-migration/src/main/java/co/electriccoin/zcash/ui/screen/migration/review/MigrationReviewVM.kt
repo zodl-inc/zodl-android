@@ -169,6 +169,8 @@ class MigrationReviewVM(
         rateHeight: Long = rateReferenceTip ?: fromHeight,
     ): Long = estimatedSecondsBetweenHeights(fromHeight, toHeight, secondsPerBlock, nu7ActivationHeight, rateHeight)
 
+    private var hasLeftSaplingTooLarge = false
+
     private val proposeLce = mutableLce<ReviewProposal>()
     private val confirmLce = mutableLce<Unit>()
     private val isKeystoneAccount = getSelectedWalletAccount.observe().map { it is KeystoneAccount }
@@ -431,7 +433,10 @@ class MigrationReviewVM(
         )
     }
 
+    // The button, the sheet's dismissals and system back all end here; only the first one leaves the flow.
     private fun onSaplingTooLargeGoBack(proposal: ReviewProposal.SaplingTooLarge) {
+        if (hasLeftSaplingTooLarge) return
+        hasLeftSaplingTooLarge = true
         checkNotNull(saplingGuard).stepAside(proposal.accountKeyId, proposal.availableZatoshi)
         navigationRouter.backToRoot()
     }

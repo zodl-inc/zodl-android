@@ -4,9 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.activity.ComponentDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -30,10 +32,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import co.electriccoin.zcash.ui.design.R as DesignR
 
@@ -175,11 +181,19 @@ class SaplingScreenshotEvidenceTest {
             string(DesignR.string.migrationReview_confirm),
             string(DesignR.string.migrationReview_signing),
             string(DesignR.string.migrationReview_feeLabel),
+            string(DesignR.string.migrationSetup_automaticTitle),
             AMOUNT,
             FEE,
         )
 
-        capture(name)
+        // The sheet lives in its own dialog window, which the activity's view tree does not draw.
+        val dialog = assertIs<ComponentDialog>(ShadowDialog.getLatestDialog())
+        assertTrue(dialog.isShowing, "The sheet of $name is not shown")
+        val title = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesTitle))
+        val sheetView = requireNotNull(dialog.window).decorView
+        assertSame(sheetView, assertIs<ViewRootForTest>(title.fetchSemanticsNode().root).view.rootView)
+
+        capture(name, sheetView)
     }
 
     private fun setup(name: String) {
@@ -243,9 +257,15 @@ class SaplingScreenshotEvidenceTest {
     private fun assertAbsent(vararg texts: String) =
         texts.forEach { composeTestRule.onAllNodesWithText(it).assertCountEquals(0) }
 
-    private fun capture(name: String) {
-        val bitmap = render()
+    private fun capture(
+        name: String,
+        sheetView: View? = null,
+    ) {
+        val bitmap = render(sheetView)
         assertTrue(distinctColors(bitmap) > MINIMUM_COLORS, "Render of $name looks blank")
+        if (sheetView != null) {
+            assertFalse(bitmap.sameAs(render()), "The sheet is missing from the render of $name")
+        }
 
         val directory = requireNotNull(outputDirectory)
         if (!directory.exists()) {
@@ -255,15 +275,26 @@ class SaplingScreenshotEvidenceTest {
             )
         }
         val file = File(directory, "$name.png")
+        require(!file.exists()) { "$file already exists; originals are never overwritten" }
         file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-------"))
     }
 
-    /** Draws the window's view tree; `captureToImage` times out waiting for a redraw under Robolectric. */
-    private fun render(): Bitmap =
+    /**
+     * Draws the window's view tree, then the sheet's dialog window over it; `captureToImage` times out waiting for a
+     * redraw under Robolectric. The window manager's dim behind a dialog is not a view, so it is not in the render.
+     */
+    private fun render(sheetView: View? = null): Bitmap =
         composeTestRule.runOnIdle {
             val bitmap = Bitmap.createBitmap(rootView.width, rootView.height, Bitmap.Config.ARGB_8888)
-            rootView.draw(Canvas(bitmap))
+            val canvas = Canvas(bitmap)
+            rootView.draw(canvas)
+            sheetView?.let {
+                val screen = IntArray(2).also(rootView::getLocationOnScreen)
+                val sheet = IntArray(2).also(it::getLocationOnScreen)
+                canvas.translate((sheet[0] - screen[0]).toFloat(), (sheet[1] - screen[1]).toFloat())
+                it.draw(canvas)
+            }
             bitmap
         }
 

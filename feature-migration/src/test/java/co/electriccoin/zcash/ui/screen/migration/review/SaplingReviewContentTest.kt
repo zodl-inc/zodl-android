@@ -1,17 +1,24 @@
 package co.electriccoin.zcash.ui.screen.migration.review
 
 import android.content.Context
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performSemanticsAction
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.util.BackNavigation
@@ -21,13 +28,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import co.electriccoin.zcash.ui.design.R as DesignR
 
 /**
- * The Sapling review shows the fee, what stays behind and the public amount warning next to a Confirm action, and an
- * oversize proposal shows only the error with a way back, never a way to confirm.
+ * The Sapling review shows the fee, what stays behind and the public amount warning next to a Confirm action. An
+ * oversize proposal shows a bottom sheet over the review whose only action goes back, never a way to confirm.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -53,6 +64,8 @@ class SaplingReviewContentTest {
         composeTestRule.onNodeWithText(REMAINING).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_remainingNote)).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_onChainWarning)).assertExists()
+        assertAbsent(string(DesignR.string.saplingReview_tooManyNotesTitle))
+        assertNull(ShadowDialog.getLatestDialog())
 
         composeTestRule
             .onNodeWithText(string(DesignR.string.migrationReview_confirm))
@@ -68,36 +81,85 @@ class SaplingReviewContentTest {
         show(MigrationSaplingReviewState.Ready(remaining = null))
 
         composeTestRule.onNodeWithText(FEE).assertExists()
-        composeTestRule
-            .onAllNodesWithText(string(DesignR.string.saplingReview_remainingLabel))
-            .assertCountEquals(0)
-        composeTestRule
-            .onAllNodesWithText(string(DesignR.string.saplingReview_remainingNote))
-            .assertCountEquals(0)
+        assertAbsent(
+            string(DesignR.string.saplingReview_remainingLabel),
+            string(DesignR.string.saplingReview_remainingNote),
+        )
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_onChainWarning)).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.migrationReview_confirm)).assertHasClickAction()
     }
 
     @Test
-    fun tooManyNotesShowsErrorWithoutConfirmAndGoBackExits() {
-        show(MigrationSaplingReviewState.TooManyNotes(onGoBack = { goBacks++ }))
+    fun tooManyNotesIsABottomSheetWithOnlyGoBack() {
+        showTooManyNotes()
 
-        composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesTitle)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesBody)).assertExists()
-        composeTestRule.onAllNodesWithText(string(DesignR.string.migrationReview_confirm)).assertCountEquals(0)
-        composeTestRule.onAllNodesWithText(string(DesignR.string.migrationReview_signing)).assertCountEquals(0)
-        composeTestRule.onAllNodesWithText(FEE).assertCountEquals(0)
-
+        val title = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesTitle))
+        title.assertIsDisplayed()
+        assertEquals("Too much for one transfer", string(DesignR.string.saplingReview_tooManyNotesTitle))
+        assertInSheet(title)
+        val body = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesBody))
+        body.assertIsDisplayed()
+        assertInSheet(body)
+        assertAbsent(
+            string(DesignR.string.migrationReview_confirm),
+            string(DesignR.string.migrationReview_signing),
+            string(DesignR.string.migrationReview_startMigration),
+            string(DesignR.string.migrationSetup_automaticTitle),
+            string(DesignR.string.migrationReview_feeLabel),
+            string(DesignR.string.saplingReview_amountLabel),
+            AMOUNT,
+            FEE,
+        )
+        // The sheet's single labelled action; the review header's back button has no text.
         composeTestRule
-            .onNodeWithText(string(DesignR.string.saplingReview_goBack))
-            .assertHasClickAction()
-            .performClick()
+            .onAllNodes(hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+            .assertCountEquals(1)
+
+        val goBack = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_goBack))
+        assertInSheet(goBack)
+        goBack.assertIsDisplayed().assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
 
         assertEquals(1, goBacks)
         assertEquals(0, confirmations)
     }
 
-    private fun show(sapling: MigrationSaplingReviewState) {
+    @Test
+    fun systemBackOnTheTooManyNotesSheetGoesBackOnce() {
+        showTooManyNotes()
+
+        composeTestRule.runOnUiThread {
+            assertIs<ComponentDialog>(ShadowDialog.getLatestDialog()).onBackPressedDispatcher.onBackPressed()
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, goBacks)
+        assertEquals(0, confirmations)
+    }
+
+    @Test
+    fun dismissingTheTooManyNotesSheetGoesBackOnce() {
+        showTooManyNotes()
+
+        composeTestRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .onFirst()
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, goBacks)
+        assertEquals(0, confirmations)
+    }
+
+    private fun showTooManyNotes() {
+        val onGoBack: () -> Unit = { goBacks++ }
+        show(MigrationSaplingReviewState.TooManyNotes(onGoBack), BackNavigation.BackHandler(onGoBack))
+    }
+
+    private fun show(
+        sapling: MigrationSaplingReviewState,
+        back: BackNavigation = BackNavigation.BackHandler {},
+    ) {
         val state =
             MigrationReviewState(
                 mode = MigrationMode.IMMEDIATE,
@@ -106,15 +168,25 @@ class SaplingReviewContentTest {
                 transfers = emptyList(),
                 fee = stringRes(FEE),
                 onConfirm = { confirmations++ },
-                back = BackNavigation.BackHandler {},
+                back = back,
                 sapling = sapling,
             )
         composeTestRule.setContent {
             context = LocalContext.current
-            ZcashTheme { SaplingReviewContent(state, sapling, PaddingValues(0.dp)) }
+            ZcashTheme { MigrationReviewView(state) }
         }
         composeTestRule.waitForIdle()
     }
+
+    /** The node is laid out in the shown dialog window of the modal sheet, not in the screen behind it. */
+    private fun assertInSheet(node: SemanticsNodeInteraction) {
+        val dialog = assertIs<ComponentDialog>(ShadowDialog.getLatestDialog())
+        val root = assertIs<ViewRootForTest>(node.fetchSemanticsNode().root)
+        assertSame(dialog.window?.decorView, root.view.rootView)
+    }
+
+    private fun assertAbsent(vararg texts: String) =
+        texts.forEach { composeTestRule.onAllNodesWithText(it).assertCountEquals(0) }
 
     private fun string(id: Int) = context.getString(id)
 }
