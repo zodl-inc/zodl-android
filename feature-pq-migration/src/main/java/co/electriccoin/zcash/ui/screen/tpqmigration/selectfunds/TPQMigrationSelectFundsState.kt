@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -28,7 +29,7 @@ data class TPQMigrationSelectFundsState(
     val reviewButton: ButtonState,
     /** The "?" in the app bar; opens the help sheet. */
     val helpButton: IconButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview = preview(transparentChecked = true, shieldedChecked = false)
@@ -64,7 +65,7 @@ data class TPQMigrationSelectFundsState(
             onEditAmountClick: () -> Unit,
             onReviewClick: () -> Unit,
             onHelpClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = TPQMigrationSelectFundsState(
             appBarTitle = stringRes(R.string.pqMigration_selectFunds_appBarTitle),
             title = stringRes(R.string.pqMigration_selectFunds_title),
@@ -130,7 +131,7 @@ data class TPQMigrationSelectFundsState(
                     onClick = onReviewClick
                 ),
             helpButton = IconButtonState(UiR.drawable.ic_help, onClick = onHelpClick),
-            onBack = onBack
+            back = back
         )
 
         @Suppress("LongParameterList")
@@ -164,7 +165,7 @@ data class TPQMigrationSelectFundsState(
             onEditAmountClick = {},
             onReviewClick = {},
             onHelpClick = {},
-            onBack = {}
+            back = BackNavigation.PredictiveBack {}
         )
     }
 }

@@ -82,7 +82,7 @@ class TPQSpendWarningGateTest {
             assertNull(gate.sheet.value)
 
             val backed = async(UnconfinedTestDispatcher(testScheduler)) { gate.confirm(shieldedPlusTPQ, amount) }
-            assertNotNull(gate.sheet.value).onBack()
+            assertNotNull(gate.sheet.value).back.onBack()
             assertFalse(backed.await())
             assertNull(gate.sheet.value)
         }
@@ -133,7 +133,7 @@ class TPQSpendWarningGateTest {
 
             val cancelled = async(UnconfinedTestDispatcher(testScheduler)) { gate.confirm(tpqOnly, amount) }
             assertFalse(warnings.isWarned.value)
-            assertNotNull(gate.sheet.value).onBack()
+            assertNotNull(gate.sheet.value).back.onBack()
             assertFalse(cancelled.await())
             assertFalse(warnings.isWarned.value)
 

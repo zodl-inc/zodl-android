@@ -87,11 +87,11 @@ fun VoteChainConfigView(state: VoteChainConfigState?) {
     ZashiConfirmationBottomSheet(state = state.errorSheet)
     state.editor?.let { editor ->
         ZashiScreenModalBottomSheet(
-            onDismissRequest = editor.cancelButton.onClick,
+            state = editor,
             dragHandle = null
-        ) { contentPadding ->
+        ) { editorState, contentPadding ->
             EditorSheet(
-                state = editor,
+                state = editorState,
                 contentPadding = contentPadding
             )
         }
@@ -101,7 +101,7 @@ fun VoteChainConfigView(state: VoteChainConfigState?) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_configSettings_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

@@ -33,7 +33,7 @@ import co.electriccoin.zcash.ui.design.util.getValue
 
 @Composable
 internal fun ImportVKView(state: ImportVKState) {
-    AccountFormView(state = state.form, onBack = state.onBack) {
+    AccountFormView(state = state.form, onBack = state.back.onBack) {
         KeyField(state)
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(24.dp))

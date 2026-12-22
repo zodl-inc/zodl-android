@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.ohttpoptin
 
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -13,7 +14,7 @@ data class OhttpOptInState(
     val turnOnText: StringResource,
     val onTurnOn: () -> Unit,
     val onNotNow: () -> Unit,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -32,7 +33,7 @@ data class OhttpOptInState(
                 turnOnText = stringRes(R.string.ohttpOptIn_turnOn),
                 onTurnOn = {},
                 onNotNow = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

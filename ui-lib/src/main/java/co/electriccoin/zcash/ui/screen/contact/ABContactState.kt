@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class ABContactState(
@@ -14,5 +15,5 @@ data class ABContactState(
     val chain: PickerState?,
     val negativeButton: ButtonState?,
     val positiveButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

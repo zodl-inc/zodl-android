@@ -5,6 +5,7 @@ import cash.z.ecc.android.sdk.ext.Conversions.ZEC_FORMATTER
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.Spendability
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapDirection
@@ -27,6 +28,7 @@ import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.SendMaxChipState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.SimpleListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -48,10 +50,13 @@ import java.math.MathContext
 import kotlin.math.absoluteValue
 
 @Suppress("TooManyFunctions")
-internal class SwapVMMapper {
+internal class SwapVMMapper(
+    private val giftResources: GiftResources,
+) {
     fun createState(
         internalState: InternalState,
         callbacks: SwapStateCallbacks,
+        back: BackNavigation,
     ): SwapState {
         val state = SwapInternalState(internalState)
         val textFieldState =
@@ -86,7 +91,7 @@ internal class SwapVMMapper {
                     state = state,
                     onAddressChange = callbacks.onAddressChange
                 ),
-            onBack = callbacks.onBack,
+            back = back,
             swapInfoButton =
                 IconButtonState(
                     co.electriccoin.zcash.ui.design.R.drawable.ic_info,
@@ -507,7 +512,7 @@ internal class SwapVMMapper {
                 when {
                     text.isEmpty() -> null
                     text.isBlank() -> stringRes("")
-                    mayContainGiftCardSecret(text) -> stringRes(R.string.swap_error_giftCardLink)
+                    mayContainGiftCardSecret(text) -> giftResources.swapLinkError()
                     else -> null
                 },
             value = stringRes(text),
@@ -686,11 +691,10 @@ internal fun BigDecimal.convertZecToZatoshi(): Zatoshi =
 
 /**
  * The [SwapVM] callbacks wired into [SwapState]. Bundled into a named type so [SwapVMMapper.createState]
- * stays a 2-arg call — adding/reordering a callback can't silently misroute the others (the VM tests
+ * keeps one parameter for them — adding/reordering a callback can't silently misroute the others (the VM tests
  * capture this object and match callbacks by name, not positional index).
  */
 internal data class SwapStateCallbacks(
-    val onBack: () -> Unit,
     val onSwapInfoClick: () -> Unit,
     val onSwapAssetPickerClick: () -> Unit,
     val onSwapCurrencyTypeClick: (BigDecimal?) -> Unit,

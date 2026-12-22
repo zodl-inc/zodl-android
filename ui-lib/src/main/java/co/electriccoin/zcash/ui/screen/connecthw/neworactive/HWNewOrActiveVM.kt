@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.CreateHWWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.screen.connecthw.brandingOf
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,8 @@ class HWNewOrActiveVM(
     private val errorStateMapper: ErrorMapperUseCase,
     viewOnlyContent: ViewOnlyContent,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val branding = brandingOf(args.enrollment, viewOnlyContent)
     private val newOrActive = branding.newOrActive
     private val createAccountLce = mutableLce<Unit>()
@@ -58,7 +61,7 @@ class HWNewOrActiveVM(
                             ),
                         newDeviceTestTag = it.newDeviceTestTag,
                         activeDeviceTestTag = it.activeDeviceTestTag,
-                        onBack = ::onBack,
+                        back = blockableBack.blockedWhile(lce.loading),
                     )
                 }
             }.withLce(createAccountLce, errorStateMapper::mapToState)

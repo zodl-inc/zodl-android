@@ -1,35 +1,46 @@
 package co.electriccoin.zcash.ui.screen.reviewtransaction
 
 import androidx.compose.ui.graphics.Color
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.serialization.generateHashCode
 import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.NavigationCommand
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.metadata.MetadataV3
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.usecase.AccountIconFixtures
+import co.electriccoin.zcash.ui.common.usecase.CancelProposalFlowUseCase
 import co.electriccoin.zcash.ui.common.usecase.EditAccountFixtures
 import co.electriccoin.zcash.ui.common.usecase.ObserveContactByAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.R
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -45,6 +56,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -180,6 +192,52 @@ class ReviewTransactionVMTest {
             assertTrue(state.pinnedItems.isEmpty())
         }
 
+    @Test
+    fun backBeforeTheFirstStateCancelsTheProposal() =
+        runTest {
+            val cancelProposalFlow = mockk<CancelProposalFlowUseCase>(relaxed = true)
+            val router = mockk<NavigationRouter>(relaxed = true)
+            val vm =
+                vm(
+                    metadata = emptyMap(),
+                    currentProposal = flowOf(proposal()),
+                    cancelProposalFlow = cancelProposalFlow,
+                    navigationRouter = router
+                )
+
+            assertNull(vm.state.value)
+            assertIs<BackNavigation.BackHandler>(vm.back).onBack()
+            runCurrent()
+
+            coVerify(exactly = 1) { cancelProposalFlow(clearSendForm = false) }
+            verify(exactly = 0) { router.custom(any()) }
+        }
+
+    /** After process death the proposal is gone and the state never comes: back still leaves the screen. */
+    @Test
+    fun backWithoutAProposalPopsOnlyTheReviewScreen() =
+        runTest {
+            val cancelProposalFlow = mockk<CancelProposalFlowUseCase>(relaxed = true)
+            val block = slot<(NavBackStackEntry?) -> NavigationCommand?>()
+            val router = mockk<NavigationRouter> { every { custom(capture(block)) } returns Unit }
+            val vm =
+                vm(
+                    metadata = emptyMap(),
+                    currentProposal = flowOf(null),
+                    cancelProposalFlow = cancelProposalFlow,
+                    navigationRouter = router
+                )
+
+            vm.back.onBack()
+            runCurrent()
+
+            assertEquals(NavigationCommand.Back, block.captured(entryOf(REVIEW_ROUTE_ID)))
+            assertNull(block.captured(entryOf(REVIEW_ROUTE_ID + 1)))
+            coVerify(exactly = 0) { cancelProposalFlow(any()) }
+        }
+
+    private fun entryOf(routeId: Int) = mockk<NavBackStackEntry> { every { destination.id } returns routeId }
+
     private fun tpqMigrationProposal() =
         TPQMigrationTransactionProposal(
             mockk<Proposal> {
@@ -222,7 +280,10 @@ class ReviewTransactionVMTest {
 
     private suspend fun vm(
         metadata: Map<AccountUuid, MetadataV3>,
-        sendProposal: SendTransactionProposal? = null
+        sendProposal: SendTransactionProposal? = null,
+        currentProposal: Flow<TransactionProposal?> = emptyFlow(),
+        cancelProposalFlow: CancelProposalFlowUseCase = mockk(relaxed = true),
+        navigationRouter: NavigationRouter = mockk(relaxed = true)
     ): ReviewTransactionVM {
         val proposal = sendProposal ?: proposal()
         return ReviewTransactionVM(
@@ -235,11 +296,12 @@ class ReviewTransactionVMTest {
                 mockk<ObserveProposalUseCase> {
                     every { filterReview() } returns MutableStateFlow(proposal)
                     every { filterSend() } returns MutableStateFlow(proposal)
+                    every { observeNullable() } returns currentProposal
                 },
             observeAccountIcon = AccountIconFixtures.useCase(MutableStateFlow(metadata)),
-            cancelProposalFlow = mockk(relaxed = true),
+            cancelProposalFlow = cancelProposalFlow,
             getExchangeRate = mockk(relaxed = true),
-            navigationRouter = mockk(relaxed = true),
+            navigationRouter = navigationRouter,
             submitProposal = mockk(relaxed = true),
             tpqMigrationEntry = mockk(relaxed = true),
         )
@@ -331,5 +393,6 @@ class ReviewTransactionVMTest {
     private companion object {
         const val RECIPIENT = "recipient"
         const val COLOR = 0xFFBE38F3
+        val REVIEW_ROUTE_ID = ReviewTransactionArgs.serializer().generateHashCode()
     }
 }

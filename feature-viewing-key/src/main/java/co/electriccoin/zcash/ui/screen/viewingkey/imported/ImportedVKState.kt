@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import co.electriccoin.zcash.ui.common.compose.AccountFormHeaderState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.viewingkey.vkAvatar
 import co.electriccoin.zcash.viewingkey.R
@@ -13,16 +14,16 @@ import co.electriccoin.zcash.viewingkey.R
 internal data class ImportedVKState(
     val header: AccountFormHeaderState,
     val doneButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
-        val preview: ImportedVKState = create(color = null, onDoneClick = {}, onBack = {})
+        val preview: ImportedVKState = create(color = null, onDoneClick = {}, back = BackNavigation.PredictiveBack {})
 
         /** The success screen with the new account's avatar in [color], the default one without. */
         fun create(
             color: Color?,
             onDoneClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = ImportedVKState(
             header =
                 AccountFormHeaderState(
@@ -36,7 +37,7 @@ internal data class ImportedVKState(
                     style = ButtonStyle.PRIMARY,
                     onClick = onDoneClick,
                 ),
-            onBack = onBack,
+            back = back,
         )
     }
 }

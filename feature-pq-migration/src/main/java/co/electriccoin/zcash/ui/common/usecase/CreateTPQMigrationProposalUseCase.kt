@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.Account
 import co.electriccoin.zcash.spackle.Twig
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
@@ -14,9 +15,11 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.TPQMigrationSelectionRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.common.repository.isMovable
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.reviewtransaction.ReviewTransactionArgs
+import co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds.TPQMigrationSelectFundsArgs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -28,6 +31,9 @@ import kotlinx.coroutines.flow.flowOf
  * A ticked total that the live balances put below the minimum of exactly these sources (the PQ coin spend fee plus the
  * SDK's move fee), or that the SDK cannot price, proposes nothing: Select Funds recomputes from the same balances and
  * disables Review.
+ *
+ * The result navigates only while Select Funds is still on top, and the proposal is adopted only together with that
+ * navigation: an adopted proposal counts as a running transaction for the rest of the app.
  */
 class CreateTPQMigrationProposalUseCase(
     private val synchronizerProvider: SynchronizerProvider,
@@ -50,15 +56,15 @@ class CreateTPQMigrationProposalUseCase(
             }
 
             is ViewOnlyAccount -> {
-                navigateToError(ErrorArgs.General(AccountOperationUnsupportedException.viewOnly()))
+                showError(AccountOperationUnsupportedException.viewOnly())
             }
 
             is LedgerAccount -> {
-                navigateToError(ErrorArgs.General(AccountOperationUnsupportedException.ledger()))
+                showError(AccountOperationUnsupportedException.ledger())
             }
 
             is KeystoneAccount -> {
-                navigateToError(ErrorArgs.General(AccountOperationUnsupportedException.keystone()))
+                showError(AccountOperationUnsupportedException.keystone())
             }
         }
     }
@@ -85,16 +91,24 @@ class CreateTPQMigrationProposalUseCase(
                 return
             }
             val synchronizer = synchronizerProvider.getSynchronizer()
-            zashiProposalRepository.setTPQMigrationProposal(synchronizer.proposeTPQMigration(account, sources))
-            navigationRouter.forward(ReviewTransactionArgs)
+            val proposal = synchronizer.proposeTPQMigration(account, sources)
+            navigationRouter.ifOnTop(TPQMigrationSelectFundsArgs::class) {
+                zashiProposalRepository.setTPQMigrationProposal(proposal)
+                NavigationCommand.Forward(listOf(ReviewTransactionArgs))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (e.isProposalTooLarge()) {
                 Twig.warn { "PQ migration not proposed: the selection is too large for one transaction" }
             } else {
-                navigateToError(ErrorArgs.General(e))
+                showError(e)
             }
         }
     }
+
+    private fun showError(exception: Exception) =
+        navigateToError(ErrorArgs.General(exception)) { route ->
+            ifOnTop(TPQMigrationSelectFundsArgs::class, NavigationCommand.Forward(listOf(route)))
+        }
 }

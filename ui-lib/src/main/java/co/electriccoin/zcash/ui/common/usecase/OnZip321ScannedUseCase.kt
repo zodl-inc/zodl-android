@@ -1,9 +1,11 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
+import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
@@ -14,6 +16,7 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.ZashiProposalRepository
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase.Zip321ParseUriValidation
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.contact.AddZashiABContactArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -25,6 +28,8 @@ import co.electriccoin.zcash.ui.screen.scan.ScanFlow.HOMEPAGE
 import co.electriccoin.zcash.ui.screen.scan.ScanFlow.SEND
 import co.electriccoin.zcash.ui.screen.send.Send
 import co.electriccoin.zcash.ui.screen.texunsupported.TEXUnsupportedArgs
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 class OnZip321ScannedUseCase(
     private val keystoneProposalRepository: KeystoneProposalRepository,
@@ -35,169 +40,154 @@ class OnZip321ScannedUseCase(
     private val prefillSend: PrefillSendUseCase,
     private val navigateToErrorUseCase: NavigateToErrorUseCase
 ) {
-    suspend operator fun invoke(zip321: Zip321ParseUriValidation.Valid, scanArgs: ScanArgs) {
+    /**
+     * Navigates, and prefills the send form, only while the scanner is on top. Otherwise it drops the proposal it
+     * created and calls [onDropped].
+     */
+    suspend operator fun invoke(
+        zip321: Zip321ParseUriValidation.Valid,
+        scanArgs: ScanArgs,
+        onDropped: () -> Unit = {}
+    ) {
         when (scanArgs.flow) {
             ADDRESS_BOOK -> {
-                addressBookFlow(zip321)
+                navigate(NavigationCommand.Replace(listOf(AddZashiABContactArgs(zip321.recipient()))), onDropped)
             }
 
             SEND -> {
                 if (scanArgs.isScanZip321Enabled) {
-                    sendFlow(zip321)
+                    propose(
+                        zip321 = zip321,
+                        onProposed = NavigationCommand.Replace(listOf(ReviewTransactionArgs)),
+                        onNotCreated = NavigationCommand.Back,
+                        onError = { NavigationCommand.Replace(listOf(it)) },
+                        onDropped = onDropped
+                    )
                 } else {
-                    sendFlowWithDisabledZip321(zip321)
+                    navigationRouter.ifOnTop(ScanArgs::class, onDropped) {
+                        prefillSend.request(PrefillSendData.FromAddressScan(address = zip321.recipient()))
+                        NavigationCommand.Back
+                    }
                 }
             }
 
             HOMEPAGE -> {
-                homepageFlow(zip321)
+                propose(
+                    zip321 = zip321,
+                    onProposed = NavigationCommand.Replace(listOf(Send(), ReviewTransactionArgs)),
+                    onNotCreated = NavigationCommand.Replace(listOf(Send())),
+                    onError = { NavigationCommand.Forward(listOf(it)) },
+                    onDropped = onDropped
+                )
             }
         }
     }
 
-    private fun addressBookFlow(zip321: Zip321ParseUriValidation.Valid) {
-        navigationRouter.replace(
-            AddZashiABContactArgs(
-                zip321.payment.payments[0]
-                    .recipientAddress.value
-            )
-        )
-    }
-
+    /** A scanner cancelled while the proposal is built never navigates, not even over a newer scanner. */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun homepageFlow(zip321: Zip321ParseUriValidation.Valid) {
+    private suspend fun propose(
+        zip321: Zip321ParseUriValidation.Valid,
+        onProposed: NavigationCommand,
+        onNotCreated: NavigationCommand,
+        onError: (Any) -> NavigationCommand,
+        onDropped: () -> Unit
+    ) {
+        val ownProposals =
+            mutableListOf(
+                null,
+                zashiProposalRepository.transactionProposal.value,
+                keystoneProposalRepository.transactionProposal.value,
+                ledgerProposalPipeline.transactionProposal.value
+            )
         try {
-            val proposal =
-                when (accountDataSource.getSelectedAccount()) {
-                    is KeystoneAccount -> {
-                        val result = keystoneProposalRepository.createZip321Proposal(zip321.zip321Uri)
-                        keystoneProposalRepository.createPCZTFromProposal()
-                        result
-                    }
+            val proposal = createProposal(zip321.zip321Uri, onCreated = { ownProposals += it })
+            navigationRouter.ifOnTop(
+                route = ScanArgs::class,
+                onDropped = {
+                    clearProposals(ownProposals)
+                    onDropped()
+                }
+            ) {
+                prefillSend.request(
+                    PrefillSendData.All(
+                        amount = proposal.amount,
+                        address = proposal.destination.address,
+                        fee = null,
+                        memos =
+                            proposal.memo.value
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { listOf(it) }
+                    )
+                )
+                onProposed
+            }
+        } catch (e: Exception) {
+            clearProposals(ownProposals)
+            currentCoroutineContext().ensureActive()
+            when (e) {
+                is TexUnsupportedOnKSException -> {
+                    val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
+                    navigate(NavigationCommand.Forward(listOf(TEXUnsupportedArgs(isLedger = isLedger))), onDropped)
+                }
 
-                    is LedgerAccount -> {
-                        val result = ledgerProposalPipeline.createZip321Proposal(zip321.zip321Uri)
-                        ledgerProposalPipeline.createPCZTFromProposal()
-                        result
-                    }
+                is InsufficientFundsException -> {
+                    navigate(NavigationCommand.Replace(listOf(InsufficientFundsArgs)), onDropped)
+                }
 
-                    is ViewOnlyAccount -> {
-                        throw AccountOperationUnsupportedException.viewOnly()
-                    }
-
-                    is ZodlAccount -> {
-                        zashiProposalRepository.createZip321Proposal(zip321.zip321Uri)
+                is TransactionProposalNotCreatedException -> {
+                    navigationRouter.ifOnTop(ScanArgs::class, onDropped) {
+                        prefillSend.requestFromZip321(zip321.payment)
+                        onNotCreated
                     }
                 }
 
-            prefillSend.request(
-                PrefillSendData.All(
-                    amount = proposal.amount,
-                    address = proposal.destination.address,
-                    fee = null,
-                    memos =
-                        proposal.memo.value
-                            .takeIf { it.isNotEmpty() }
-                            ?.let { listOf(it) }
-                )
-            )
-            navigationRouter.replace(Send(), ReviewTransactionArgs)
-        } catch (_: TexUnsupportedOnKSException) {
-            val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
-            navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            zashiProposalRepository.clear()
-        } catch (_: InsufficientFundsException) {
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            navigationRouter.replace(InsufficientFundsArgs)
-        } catch (_: TransactionProposalNotCreatedException) {
-            prefillSend.requestFromZip321(zip321.payment)
-            navigationRouter.replace(Send())
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-        } catch (e: Exception) {
-            navigateToErrorUseCase(ErrorArgs.General(e))
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-        }
-    }
-
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun sendFlow(zip321: Zip321ParseUriValidation.Valid) {
-        try {
-            val proposal =
-                when (accountDataSource.getSelectedAccount()) {
-                    is KeystoneAccount -> {
-                        val result = keystoneProposalRepository.createZip321Proposal(zip321.zip321Uri)
-                        keystoneProposalRepository.createPCZTFromProposal()
-                        result
-                    }
-
-                    is LedgerAccount -> {
-                        val result = ledgerProposalPipeline.createZip321Proposal(zip321.zip321Uri)
-                        ledgerProposalPipeline.createPCZTFromProposal()
-                        result
-                    }
-
-                    is ViewOnlyAccount -> {
-                        throw AccountOperationUnsupportedException.viewOnly()
-                    }
-
-                    is ZodlAccount -> {
-                        zashiProposalRepository.createZip321Proposal(zip321.zip321Uri)
-                    }
+                else -> {
+                    navigateToErrorUseCase(ErrorArgs.General(e)) { navigate(onError(it), onDropped) }
                 }
-
-            prefillSend.request(
-                PrefillSendData.All(
-                    amount = proposal.amount,
-                    address = proposal.destination.address,
-                    fee = null,
-                    memos =
-                        proposal.memo.value
-                            .takeIf { it.isNotEmpty() }
-                            ?.let { listOf(it) }
-                )
-            )
-            navigationRouter.replace(ReviewTransactionArgs)
-        } catch (_: TexUnsupportedOnKSException) {
-            val isLedger = accountDataSource.getSelectedAccount() is LedgerAccount
-            navigationRouter.forward(TEXUnsupportedArgs(isLedger = isLedger))
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            zashiProposalRepository.clear()
-        } catch (_: InsufficientFundsException) {
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            navigationRouter.replace(InsufficientFundsArgs)
-        } catch (_: TransactionProposalNotCreatedException) {
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            prefillSend.requestFromZip321(zip321.payment)
-            navigationRouter.back()
-        } catch (e: Exception) {
-            zashiProposalRepository.clear()
-            keystoneProposalRepository.clear()
-            ledgerProposalPipeline.clear()
-            navigateToErrorUseCase(ErrorArgs.General(e)) { replace(it) }
+            }
         }
     }
 
-    private fun sendFlowWithDisabledZip321(zip321: Zip321ParseUriValidation.Valid) {
-        prefillSend.request(
-            PrefillSendData.FromAddressScan(
-                address =
-                    zip321.payment.payments[0]
-                        .recipientAddress.value
-            )
-        )
-        navigationRouter.back()
+    private suspend fun createProposal(uri: String, onCreated: (TransactionProposal) -> Unit) =
+        when (accountDataSource.getSelectedAccount()) {
+            is KeystoneAccount -> {
+                keystoneProposalRepository.createZip321Proposal(uri).also {
+                    onCreated(it)
+                    keystoneProposalRepository.createPCZTFromProposal()
+                }
+            }
+
+            is LedgerAccount -> {
+                ledgerProposalPipeline.createZip321Proposal(uri).also {
+                    onCreated(it)
+                    ledgerProposalPipeline.createPCZTFromProposal()
+                }
+            }
+
+            is ViewOnlyAccount -> {
+                throw AccountOperationUnsupportedException.viewOnly()
+            }
+
+            is ZodlAccount -> {
+                zashiProposalRepository.createZip321Proposal(uri).also(onCreated)
+            }
+        }
+
+    /**
+     * Clears every repository whose proposal is one of [own], the ones found when the scan was handled and the one it
+     * created. Any other proposal belongs to a flow started since then and stays.
+     */
+    private fun clearProposals(own: List<TransactionProposal?>) {
+        if (own.holds(zashiProposalRepository.transactionProposal.value)) zashiProposalRepository.clear()
+        if (own.holds(keystoneProposalRepository.transactionProposal.value)) keystoneProposalRepository.clear()
+        if (own.holds(ledgerProposalPipeline.transactionProposal.value)) ledgerProposalPipeline.clear()
     }
+
+    /** By identity: another flow's proposal may equal the one of this scan. */
+    private fun List<TransactionProposal?>.holds(proposal: TransactionProposal?) = any { it === proposal }
+
+    private fun navigate(command: NavigationCommand, onDropped: () -> Unit) =
+        navigationRouter.ifOnTop(ScanArgs::class, command, onDropped)
+
+    private fun Zip321ParseUriValidation.Valid.recipient() = payment.payments[0].recipientAddress.value
 }

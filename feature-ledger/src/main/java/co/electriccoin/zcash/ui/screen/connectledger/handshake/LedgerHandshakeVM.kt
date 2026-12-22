@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceResult
 import co.electriccoin.zcash.ui.common.usecase.PairLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerErrorSheetState
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerIssueSheetBuilder
@@ -61,6 +62,12 @@ class LedgerHandshakeVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    /** Back while the Ledger is asked: it must drop the handshake at once, which only [onBack] does. */
+    private val connectingBack = BackNavigation.BackHandler(::onBack)
+
+    /** Back while no handshake runs, when there is nothing to stop and a plain pop is enough. */
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val internalState = MutableStateFlow(LedgerHandshakeInternalState())
 
     private var handshakeJob: Job? = null
@@ -94,7 +101,7 @@ class LedgerHandshakeVM(
             errorSheet = if (internal.isSheetShown) createErrorSheet(internal, sheets) else null,
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = if (isConnecting) connectingBack else predictiveBack,
         )
     }
 

@@ -40,7 +40,6 @@ class SaveORSwapUseCase(
                 )
             )
             // ephemeralAddressRepository.invalidate()
-            swapRepository.clear()
             navigationRouter.backToRoot()
         }
     }

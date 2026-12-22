@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -20,7 +21,7 @@ data class WalletOptionsState(
     val title: StringResource,
     val options: List<WalletOptionState>,
     val dismissButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview: WalletOptionsState = preview(isLedger = false)
@@ -30,7 +31,7 @@ data class WalletOptionsState(
         fun create(
             isLedger: Boolean,
             onDisconnectClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = WalletOptionsState(
             title = stringRes(R.string.hwWallet_options_title),
             options =
@@ -52,16 +53,16 @@ data class WalletOptionsState(
                 ButtonState(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_dismiss),
                     style = ButtonStyle.SECONDARY,
-                    onClick = onBack,
+                    onClick = back.onBack,
                 ),
-            onBack = onBack,
+            back = back,
         )
 
         private fun preview(isLedger: Boolean) =
             create(
                 isLedger = isLedger,
                 onDisconnectClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

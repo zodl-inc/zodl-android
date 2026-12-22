@@ -502,9 +502,7 @@ class LedgerSignVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value
-                ?.onBack
-                ?.invoke()
+            requireNotNull(vm.state.value).back.onBack()
             runCurrent()
 
             verify(exactly = 0) { cancelLedgerSigning.invoke() }
@@ -527,9 +525,7 @@ class LedgerSignVMTest {
             collect(vm)
             runCurrent()
 
-            vm.state.value
-                ?.onBack
-                ?.invoke()
+            requireNotNull(vm.state.value).back.onBack()
             runCurrent()
 
             verify(exactly = 1) { cancelLedgerSigning.invoke() }
@@ -545,9 +541,7 @@ class LedgerSignVMTest {
 
             vm.onPermissionsDenied(canRequestAgain = true)
             runCurrent()
-            vm.state.value
-                ?.onBack
-                ?.invoke()
+            requireNotNull(vm.state.value).back.onBack()
             runCurrent()
 
             verify(exactly = 1) { cancelLedgerSigning.invoke() }

@@ -57,7 +57,7 @@ fun ChooseHWWalletView(state: ChooseHWWalletState) {
                     Modifier
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
-                navigationAction = { ZashiTopAppBarCloseNavigation(state.onBack) },
+                navigationAction = { ZashiTopAppBarCloseNavigation(state.back.onBack) },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent

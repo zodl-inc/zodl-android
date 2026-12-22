@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.tpqmigration
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import cash.z.ecc.android.sdk.model.AccountBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -34,6 +33,7 @@ import co.electriccoin.zcash.ui.screen.tpqmigration.help.TPQMigrationHelpArgs
 import co.electriccoin.zcash.ui.screen.tpqmigration.help.TPQMigrationHelpScreen
 import co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds.TPQMigrationSelectFundsArgs
 import co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds.TPQMigrationSelectFundsScreen
+import co.electriccoin.zcash.ui.screenComposable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,7 +47,7 @@ import kotlinx.coroutines.launch
 class TPQMigrationNavContributorImpl : TPQMigrationNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
-            composable<TPQMigrationSelectFundsArgs> { TPQMigrationSelectFundsScreen() }
+            screenComposable<TPQMigrationSelectFundsArgs> { TPQMigrationSelectFundsScreen() }
             dialogComposable<TPQMigrationEditAmountArgs> { TPQMigrationEditAmountScreen() }
             dialogComposable<TPQMigrationAnnouncementArgs> { TPQMigrationAnnouncementScreen() }
             dialogComposable<TPQMigrationHelpArgs> { TPQMigrationHelpScreen() }

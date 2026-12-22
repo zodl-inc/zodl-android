@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.QuantumSafeMedallionStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -24,7 +25,7 @@ data class TransactionProgressState(
     val middleButton: ButtonState?,
     val primaryButton: ButtonState?,
     val secondaryButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val transactionIds: List<StringResource>? = null,
     val showAppBar: Boolean = false,
     val sheet: MaxTooManyNotesSheetState? = null,
@@ -51,7 +52,7 @@ data class TransactionProgressState(
                 amountReceived = Zatoshi(PREVIEW_AMOUNT_RECEIVED),
                 fee = Zatoshi(PREVIEW_FEE),
                 time = ZonedDateTime.parse(PREVIEW_TIME),
-                onClose = {},
+                back = BackNavigation.BackHandler {},
                 onViewBalances = {},
             )
 
@@ -64,10 +65,10 @@ data class TransactionProgressState(
             amountReceived: Zatoshi,
             fee: Zatoshi,
             time: ZonedDateTime,
-            onClose: () -> Unit,
+            back: BackNavigation,
             onViewBalances: () -> Unit,
         ) = TransactionProgressState(
-            onBack = onClose,
+            back = back,
             background = null,
             image = loadingImageRes(),
             medallion = QuantumSafeMedallionStyle.MOVED,
@@ -84,7 +85,7 @@ data class TransactionProgressState(
                 ButtonState(
                     text = stringRes(DesignR.string.pqMigration_progress_done),
                     style = ButtonStyle.PRIMARY,
-                    onClick = onClose
+                    onClick = back.onBack
                 ),
             receipt =
                 TransactionReceiptState(

@@ -38,7 +38,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerWaitingIndicat
 @Composable
 fun LedgerVerifyAddressView(state: LedgerVerifyAddressState) {
     LedgerStepLayout(
-        navigationAction = { ZashiTopAppBarBackNavigation(state.onBack) },
+        navigationAction = { ZashiTopAppBarBackNavigation(state.back.onBack) },
         step = 4,
         title = state.title.getValue(),
         description = state.message.getValue(),

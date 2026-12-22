@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -21,7 +22,7 @@ data class BalanceBreakdownState(
     /** The PQ Transparent tile, with its own Move Funds button while anything is left to move. */
     val tpqPool: BalanceBreakdownItemState? = null,
     val positive: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview = preview(hasFiat = true)
@@ -31,12 +32,12 @@ data class BalanceBreakdownState(
         /** With the PQ Transparent tile at zero and its Move Funds button, so the empty pools show dimmed. */
         val previewTPQ = preview(hasFiat = true, hasTPQTile = true)
 
-        /** The sheet of [total], the [pools] and the optional [tpqPool] tile; Dismiss and back both run [onBack]. */
+        /** The sheet of [total], the [pools] and the optional [tpqPool] tile; Dismiss and back both run [back]. */
         fun create(
             total: BalanceBreakdownItemState,
             pools: List<BalanceBreakdownItemState>,
             tpqPool: BalanceBreakdownItemState?,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = BalanceBreakdownState(
             title = stringRes(R.string.balance_breakdown_title),
             subtitle = stringRes(R.string.balance_breakdown_subtitle),
@@ -47,9 +48,9 @@ data class BalanceBreakdownState(
                 ButtonState(
                     text = stringRes(DesignR.string.general_dismiss),
                     style = ButtonStyle.SECONDARY,
-                    onClick = onBack
+                    onClick = back.onBack
                 ),
-            onBack = onBack,
+            back = back,
         )
 
         private fun preview(
@@ -86,7 +87,7 @@ data class BalanceBreakdownState(
                             isAmountDimmed = true,
                             action = ButtonState(text = stringRes(R.string.pqMigration_balances_moveHere))
                         ).takeIf { hasTPQTile },
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
         }
     }

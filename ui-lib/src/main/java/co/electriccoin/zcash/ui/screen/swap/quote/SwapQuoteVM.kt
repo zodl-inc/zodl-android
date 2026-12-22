@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.common.datasource.QuoteLowAmountException
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.pays
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_INPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.EXACT_OUTPUT
 import co.electriccoin.zcash.ui.common.model.SwapMode.FLEX_INPUT
@@ -35,6 +36,7 @@ import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.TPQ_WARNING_SHEET_HIDE_DELAY_MS
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
@@ -79,8 +81,11 @@ internal class SwapQuoteVM(
     private val selectSwapProvider: SelectSwapProviderUseCase,
     private val createSwapProposal: CreateSwapProposalUseCase,
     private val navigationRouter: NavigationRouter,
+    private val giftResources: GiftResources,
     private val tpqSpendWarnings: TPQSpendWarningRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var selectProviderJob: Job? = null
 
     private val tpqSpendingWarningSheet = MutableStateFlow<ZashiConfirmationState?>(null)
@@ -174,7 +179,7 @@ internal class SwapQuoteVM(
                     isSwitchingProvider = switch == ProviderSwitch.QUIET
                 ),
             successQuotes = quotes?.filterIsInstance<SwapQuoteData.Success>()?.map { it.quote }.orEmpty(),
-            onBack = ::onBack,
+            back = predictiveBack,
             onSubmitQuoteClick = ::onSubmitQuoteClick,
             onNavigateToOnRampSwap = ::onNavigateToOnRampSwap,
             onSelectProvider = ::onSelectProvider
@@ -257,7 +262,7 @@ internal class SwapQuoteVM(
         val message =
             when (quote.exception) {
                 is GiftCardAddressNotAllowedException -> {
-                    stringRes(R.string.swap_error_giftCardLink)
+                    giftResources.swapLinkError()
                 }
 
                 is QuoteLowAmountException if quote.exception.amountFormatted != null -> {
@@ -314,7 +319,7 @@ internal class SwapQuoteVM(
                         },
                     onClick = ::onBack
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
     }
 

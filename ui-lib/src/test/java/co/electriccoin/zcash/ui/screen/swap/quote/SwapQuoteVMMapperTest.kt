@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.swapkit.SwapkitSwapQuote
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.selectSwapQuote
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -318,7 +319,7 @@ class SwapQuoteVMMapperTest {
             .createState(
                 state = state,
                 successQuotes = emptyList(),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onSubmitQuoteClick = {},
                 onNavigateToOnRampSwap = {},
                 onSelectProvider = {}
@@ -394,7 +395,7 @@ class SwapQuoteVMMapperTest {
                     isProposalBuilt = false
                 ),
             successQuotes = successQuotes,
-            onBack = {},
+            back = BackNavigation.PredictiveBack {},
             onSubmitQuoteClick = {},
             onNavigateToOnRampSwap = {},
             onSelectProvider = onSelectProvider

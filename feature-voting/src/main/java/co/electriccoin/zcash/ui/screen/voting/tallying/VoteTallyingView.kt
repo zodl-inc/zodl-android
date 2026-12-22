@@ -60,7 +60,7 @@ fun VoteTallyingView(state: VoteTallyingState) {
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
                     ZashiTopAppBarBackNavigation(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
                     )
                 },

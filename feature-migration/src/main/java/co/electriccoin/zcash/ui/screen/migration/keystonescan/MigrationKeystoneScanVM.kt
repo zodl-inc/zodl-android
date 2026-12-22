@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.model.Pczt
 import co.electriccoin.zcash.migration.migrationLog
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwarePolicy
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
@@ -16,7 +17,9 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.isMigrationPausedUntilNetworkUpgrade
 import co.electriccoin.zcash.ui.common.usecase.isMigrationWalletTipUnavailable
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.migration.keystonesign.MigrationKeystoneSignArgs
 import co.electriccoin.zcash.ui.screen.migration.keystonesign.keystoneBatchRoundSlice
 import co.electriccoin.zcash.ui.screen.migration.keystonesign.keystoneBatchTotalRounds
@@ -49,6 +52,8 @@ class MigrationKeystoneScanVM(
 
     val failureSheet = MutableStateFlow<MigrationTransferFailureState?>(null)
 
+    val back: BackNavigation = BackNavigation.PredictiveBack(::onBack)
+
     private var isProcessing = false
     private var hasResetDecoder = false
 
@@ -68,7 +73,7 @@ class MigrationKeystoneScanVM(
                 if (sched == null || pending == null) {
                     // Edge case only (e.g. process death mid-flow) — bounce back to Confirm Transfer
                     // Plan, which will propose a fresh schedule.
-                    navigationRouter.back()
+                    navigationRouter.ifOnTop(MigrationKeystoneScanArgs::class, NavigationCommand.Back)
                     return@launch
                 }
                 val sdk = getOrchardMigrationSdk()
@@ -256,5 +261,5 @@ class MigrationKeystoneScanVM(
         }
     }
 
-    fun onBack() = navigationRouter.back()
+    private fun onBack() = navigationRouter.back()
 }

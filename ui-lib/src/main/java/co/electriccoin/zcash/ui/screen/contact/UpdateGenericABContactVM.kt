@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapBlockchain
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
@@ -21,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseC
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.combine
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.error.ErrorState
@@ -45,7 +47,10 @@ class UpdateGenericABContactVM(
     private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase,
     private val validateZashiABContactAddress: ValidateZashiABContactAddressUseCase,
     private val validateSwapABContactAddress: ValidateSwapABContactAddressUseCase,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val zcashBlockchain = blockchainProvider.getZcashBlockchain()
 
     private val originalContact = MutableStateFlow<EnhancedABContact?>(null)
@@ -57,7 +62,7 @@ class UpdateGenericABContactVM(
     private val isDeletingContact = MutableStateFlow(false)
     private val isLoadingContact = MutableStateFlow(true)
 
-    private val refusedGiftCardLink = RefusedGiftCardLinkAddress()
+    private val refusedGiftCardLink = RefusedGiftCardLinkAddress(giftResources)
 
     private val _dialogState = MutableStateFlow<ErrorState?>(null)
     val dialogState = _dialogState.asStateFlow()
@@ -119,7 +124,7 @@ class UpdateGenericABContactVM(
                 }
 
                 ContactAddressValidationResult.GiftCardLink -> {
-                    stringRes(R.string.contact_error_giftCardLink)
+                    giftResources.contactLinkError()
                 }
 
                 ContactAddressValidationResult.Valid -> {
@@ -236,7 +241,7 @@ class UpdateGenericABContactVM(
                 chain = blockchainPicker,
                 negativeButton = deleteButton,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -308,7 +313,7 @@ class UpdateGenericABContactVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
                             onClick = ::onDeleteCancelled
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

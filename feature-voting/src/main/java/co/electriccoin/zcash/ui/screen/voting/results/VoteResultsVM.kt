@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetAllVotingRoundsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
@@ -82,6 +83,9 @@ class VoteResultsVM(
         }
     }
 
+    /** The plain pop, shared by the loaded state and the loading screen shown before it. */
+    val back: BackNavigation = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         combine(
             resultsLce.state,
@@ -127,7 +131,7 @@ class VoteResultsVM(
                     style = ButtonStyle.PRIMARY,
                     onClick = ::onDone,
                 ),
-            onBack = ::onBack,
+            back = back,
             onViewMore =
                 round.description.takeIf { it.isNotEmpty() }?.let { description ->
                     {
@@ -215,7 +219,7 @@ class VoteResultsVM(
 
     private fun onDone() = navigationRouter.backTo(VoteCoinholderPollingArgs::class)
 
-    fun onBack() = navigationRouter.backTo(VoteCoinholderPollingArgs::class)
+    private fun onBack() = navigationRouter.back()
 }
 
 private fun Long.toZec(): Double = this / ZATOSHI_PER_ZEC

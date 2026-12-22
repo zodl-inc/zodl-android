@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.qrcode.ext.fromReceiveAddressType
@@ -37,6 +38,8 @@ class QrCodeVM(
     private val viewOnlyContent: ViewOnlyContent,
     getTPQAddress: GetTPQAddressUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val addressType = ReceiveAddressType.fromOrdinal(addressTypeOrdinal)
 
     internal val state =
@@ -55,7 +58,7 @@ class QrCodeVM(
                     onShare = { onShareClick(walletAddress) },
                     onCopy = { onAddressCopyClick(walletAddress.address) },
                     onAddressCopy = ::onAddressCopyClick,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }
         }.stateIn(

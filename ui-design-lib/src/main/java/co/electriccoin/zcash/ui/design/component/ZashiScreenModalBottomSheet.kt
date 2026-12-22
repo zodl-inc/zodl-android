@@ -1,14 +1,12 @@
 package co.electriccoin.zcash.ui.design.component
 
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -19,7 +17,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +42,6 @@ import co.electriccoin.zcash.ui.design.R
 fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
     state: T?,
     sheetGesturesEnabled: Boolean = true,
-    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     sheetState: SheetState = rememberScreenModalBottomSheetState(),
     shape: Shape = ZashiModalBottomSheetDefaults.SheetShape,
     dragHandle: @Composable (() -> Unit)? = { ZashiModalBottomSheetDragHandle() },
@@ -56,18 +52,21 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
     // animation fades the dim in place on dismissals that tear the composition down (forward/back).
     val hostWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
 
-    val openFraction = remember { mutableFloatStateOf(0f) }
+    val predictiveBack = rememberSheetPredictiveBackState(state != null)
+    val scrimMaxAmount = currentSheetScrimMaxAmount()
+    val setScrim: (Float) -> Unit = { hostWindow?.setSheetScrim(fraction = it, maxAmount = scrimMaxAmount) }
     DisposableEffect(hostWindow) {
         hostWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
         hostWindow?.setWindowAnimations(R.style.ZashiBottomSheetScrimAnimation)
         onDispose { }
     }
     SideEffect {
-        hostWindow?.setSheetScrim(fraction = if (state != null) openFraction.floatValue else 0f)
+        setScrim(if (state != null) predictiveBack.scrimFraction else 0f)
     }
 
     state?.let {
         ZashiModalBottomSheet(
+            modifier = predictiveBack.modifier,
             sheetState = sheetState,
             sheetGesturesEnabled = sheetGesturesEnabled,
             scrimColor = Color.Transparent,
@@ -75,12 +74,23 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
             dragHandle = dragHandle,
             content = {
                 SheetOpenFractionTracker { fraction ->
-                    openFraction.floatValue = fraction
-                    hostWindow?.setSheetScrim(fraction = fraction)
+                    predictiveBack.onOpenFraction(fraction)
+                    setScrim(predictiveBack.scrimFraction)
                 }
-                BackHandler {
-                    it.onBack()
-                }
+                val sheetWindow = currentDialogWindow()
+                SheetBackHandler(
+                    back = it.back,
+                    sheetState = sheetState,
+                    predictiveBack = predictiveBack,
+                    onScrimChange = setScrim,
+                    onDismissedByBack = { sheetWindow?.setWindowAnimations(0) }
+                )
+                SheetBackRecoveryEffect(
+                    predictiveBack = predictiveBack,
+                    sheetKey = it,
+                    onScrimChange = setScrim,
+                    onRestored = { sheetWindow?.setWindowAnimations(R.style.ZashiBottomSheetDialogAnimation) }
+                )
                 BottomSheetWindowAnimationEffect()
                 content(
                     it,
@@ -96,49 +106,17 @@ fun <T : ModalBottomSheetState> ZashiScreenModalBottomSheet(
                 LaunchedEffect(sheetState.currentValue) {
                     when (sheetState.currentValue) {
                         Expanded -> wasShown = true
-                        Hidden -> if (wasShown) it.onBack()
+                        Hidden -> if (wasShown && !predictiveBack.isActive) it.back.onBack()
                         else -> Unit
                     }
                 }
 
                 HookupKeyboardController()
             },
-            onDismissRequest = it.onBack,
-            properties = properties,
+            onDismissRequest = { if (!predictiveBack.isActive) it.back.onBack() },
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ZashiScreenModalBottomSheet(
-    onDismissRequest: (() -> Unit)? = null,
-    sheetState: SheetState = rememberScreenModalBottomSheetState(),
-    shape: Shape = ZashiModalBottomSheetDefaults.SheetShape,
-    dragHandle: @Composable (() -> Unit)? = { ZashiModalBottomSheetDragHandle() },
-    content: @Composable ColumnScope.(contentPadding: PaddingValues) -> Unit = {},
-) {
-    ZashiScreenModalBottomSheet(
-        state =
-            remember(onDismissRequest) {
-                if (onDismissRequest == null) {
-                    null
-                } else {
-                    object : ModalBottomSheetState {
-                        override val onBack: () -> Unit = {
-                            onDismissRequest()
-                        }
-                    }
-                }
-            },
-        sheetState = sheetState,
-        shape = shape,
-        dragHandle = dragHandle,
-        content = { _, contentPadding ->
-            content(contentPadding)
-            HookupKeyboardController()
-        },
-    )
 }
 
 /**
@@ -151,7 +129,10 @@ fun ZashiScreenModalBottomSheet(
  * Only the exit animation is applied: opening uses Material's in-Compose slide-up, and on the
  * drag/scrim/back paths the sheet is already off-screen by the time the window is dismissed, so the
  * exit animation is a no-op there. The dim is handled separately on the host window, so this slide
- * is translate-only (the sheet moves, the dim stays put and fades).
+ * is translate-only (the sheet moves, the dim stays put and fades). A sheet that left through a
+ * predictive back gesture has its window animation cleared before its back runs, so its window
+ * leaves without an exit animation; a sheet that its back kept open gets the animation back once it
+ * has slid back in.
  */
 @Composable
 private fun BottomSheetWindowAnimationEffect() {

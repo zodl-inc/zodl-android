@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.repository.TPQMigrationSelectionRepository
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.tpqmigration.selectfunds.TPQMigrationSelectFundsArgs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,12 +14,14 @@ class TPQMigrationAnnouncementVM(
     private val selectionRepository: TPQMigrationSelectionRepository,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<TPQMigrationAnnouncementState> =
         MutableStateFlow(
             TPQMigrationAnnouncementState.create(
                 onNotNow = ::onNotNow,
                 onMoveFunds = ::onMoveFunds,
-                onBack = ::onBack
+                back = predictiveBack
             )
         )
 

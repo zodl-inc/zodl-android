@@ -76,6 +76,21 @@ class NavigationRouterImplTest {
             )
         }
 
+    @Test
+    fun backToAndForwardEmitsTheCommandWithTheRouteToKeepAndTheRoutesInOrder() =
+        runTest(dispatcher) {
+            val router = NavigationRouterImpl()
+            val commands = collectedCommands(router)
+
+            router.backToAndForward(ExportVKArgs::class, VKDetailArgs(VKType.FULL))
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(NavigationCommand.BackToAndForward(ExportVKArgs::class, listOf(VKDetailArgs(VKType.FULL)))),
+                commands
+            )
+        }
+
     private fun TestScope.collectedCommands(router: NavigationRouter): List<BaseNavigationCommand> {
         val commands = mutableListOf<BaseNavigationCommand>()
         backgroundScope.launch { router.observePipeline().collect { commands += it } }
