@@ -141,7 +141,11 @@ class SaplingScreenshotEvidenceTest {
 
         assertDisplayed(
             DesignR.string.saplingReview_title,
-            DesignR.string.saplingReview_body,
+            if (remaining == null) {
+                DesignR.string.saplingReview_fullBalanceBody
+            } else {
+                DesignR.string.saplingReview_body
+            },
             DesignR.string.saplingReview_amountLabel,
             DesignR.string.migrationReview_feeLabel,
             DesignR.string.saplingReview_onChainWarning,

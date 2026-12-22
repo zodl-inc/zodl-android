@@ -120,7 +120,13 @@ private fun SaplingReviewLayout(
             Spacer(Modifier.height(16.dp))
             SaplingTitle(stringRes(DesignR.string.saplingReview_title).getValue())
             Spacer(Modifier.height(4.dp))
-            SaplingBody(stringRes(DesignR.string.saplingReview_body).getValue())
+            val body =
+                if (remaining == null) {
+                    DesignR.string.saplingReview_fullBalanceBody
+                } else {
+                    DesignR.string.saplingReview_body
+                }
+            SaplingBody(stringRes(body).getValue())
             Spacer(Modifier.height(24.dp))
             Column(
                 modifier =

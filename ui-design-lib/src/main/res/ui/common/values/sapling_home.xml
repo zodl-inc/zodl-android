@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="saplingMigrationHome_title">Move your Sapling funds</string>
-    <string name="saplingMigrationHome_subtitle">Tap to move available funds to Ironwood.</string>
+    <string name="saplingMigrationHome_title">Migration Required</string>
+    <string name="saplingMigrationHome_subtitle">Move your funds to Ironwood.</string>
 </resources>

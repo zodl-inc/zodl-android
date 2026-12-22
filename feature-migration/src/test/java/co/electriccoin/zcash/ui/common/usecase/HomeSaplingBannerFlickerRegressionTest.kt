@@ -34,6 +34,7 @@ import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationLiveReadout
+import co.electriccoin.zcash.ui.common.repository.SaplingMigrationHomeMessageData
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.screen.home.migration.MigrationMessage
@@ -82,8 +83,11 @@ class HomeSaplingBannerFlickerRegressionTest {
     val compose = createComposeRule()
 
     private val context get() = RuntimeEnvironment.getApplication()
-    private val saplingTitle get() = context.getString(DesignR.string.saplingMigrationHome_title)
-    private val orchardTitle get() = context.getString(DesignR.string.migrationHome_requiredTitle)
+
+    // The Sapling offer and the Orchard one render the same copy, so a banner is told apart by the message it came from.
+    private val saplingTitle = "Sapling offer"
+    private val orchardTitle = "Orchard banner"
+    private val saplingOffers = mutableSetOf<MigrationMessageState>()
 
     private val sdkAccount = sdkAccount(seed = 0)
     private val keyId = sdkAccount.accountUuid.toStorageKeyId()
@@ -448,13 +452,21 @@ class HomeSaplingBannerFlickerRegressionTest {
         compose.waitForIdle()
     }
 
-    /** The title each emitted banner actually renders. */
+    /** The pool of each emitted banner, null when none renders the expected title. */
     private fun titles(): List<String?> =
         banners.map { banner ->
             render(banner)
-            listOf(saplingTitle, orchardTitle).firstOrNull { title ->
-                banner != null && runCatching { compose.onNodeWithText(title).assertExists() }.isSuccess
-            }
+            val isSapling = banner != null && banner in saplingOffers
+            val expected =
+                context.getString(
+                    if (isSapling) {
+                        DesignR.string.saplingMigrationHome_title
+                    } else {
+                        DesignR.string.migrationHome_requiredTitle
+                    }
+                )
+            val isRendered = banner != null && runCatching { compose.onNodeWithText(expected).assertExists() }.isSuccess
+            (if (isSapling) saplingTitle else orchardTitle).takeIf { isRendered }
         }
 
     private fun moreButton(banner: MigrationMessageState?): SemanticsNodeInteraction {
@@ -607,7 +619,9 @@ class HomeSaplingBannerFlickerRegressionTest {
             useCase.observe().collect { message ->
                 banners +=
                     (message as? MigrationHomeMessage)?.let {
-                        source.createMessageState(it) as MigrationMessageState
+                        val state = source.createMessageState(it) as MigrationMessageState
+                        if (it is SaplingMigrationHomeMessageData) saplingOffers += state
+                        state
                     }
             }
         }

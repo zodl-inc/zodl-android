@@ -40,7 +40,7 @@ class StillConfirmingReviewContentTest {
     fun spanishShowsStillConfirmingWithOnlyGoBack() {
         assertStillConfirming()
 
-        composeTestRule.onNodeWithText("Transferencia aún en confirmación").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Transferencia aún sin confirmar").assertIsDisplayed()
     }
 
     private fun assertStillConfirming() {

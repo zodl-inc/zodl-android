@@ -58,13 +58,17 @@ class SaplingReviewContentTest {
         show(MigrationSaplingReviewState.Ready(remaining = stringRes(REMAINING)))
 
         composeTestRule.onNodeWithText(AMOUNT).assertExists()
+        composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_body)).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.migrationReview_feeLabel)).assertExists()
         composeTestRule.onNodeWithText(FEE).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_remainingLabel)).assertExists()
         composeTestRule.onNodeWithText(REMAINING).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_remainingNote)).assertExists()
         composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_onChainWarning)).assertExists()
-        assertAbsent(string(DesignR.string.saplingReview_tooManyNotesTitle))
+        assertAbsent(
+            string(DesignR.string.saplingReview_fullBalanceBody),
+            string(DesignR.string.saplingReview_tooManyNotesTitle),
+        )
         assertNull(ShadowDialog.getLatestDialog())
 
         composeTestRule
@@ -81,7 +85,9 @@ class SaplingReviewContentTest {
         show(MigrationSaplingReviewState.Ready(remaining = null))
 
         composeTestRule.onNodeWithText(FEE).assertExists()
+        composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_fullBalanceBody)).assertExists()
         assertAbsent(
+            string(DesignR.string.saplingReview_body),
             string(DesignR.string.saplingReview_remainingLabel),
             string(DesignR.string.saplingReview_remainingNote),
         )
@@ -95,7 +101,7 @@ class SaplingReviewContentTest {
 
         val title = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesTitle))
         title.assertIsDisplayed()
-        assertEquals("Too much for one transfer", string(DesignR.string.saplingReview_tooManyNotesTitle))
+        assertEquals("Too Large for One Transfer", string(DesignR.string.saplingReview_tooManyNotesTitle))
         assertInSheet(title)
         val body = composeTestRule.onNodeWithText(string(DesignR.string.saplingReview_tooManyNotesBody))
         body.assertIsDisplayed()
