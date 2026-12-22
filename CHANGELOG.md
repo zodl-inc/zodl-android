@@ -7,6 +7,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
 ### Added:
 
 - [MOB-3034] Sapling funds can be moved to Ironwood with a single immediate transfer. Home offers the move to software
