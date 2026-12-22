@@ -84,7 +84,7 @@ class HomeSaplingBannerFlickerRegressionTest {
 
     private val context get() = RuntimeEnvironment.getApplication()
 
-    // The Sapling offer and the Orchard one render the same copy, so a banner is told apart by the message it came from.
+    // The Sapling offer and the Orchard one render the same copy, so a banner is told apart by its source message.
     private val saplingTitle = "Sapling offer"
     private val orchardTitle = "Orchard banner"
     private val saplingOffers = mutableSetOf<MigrationMessageState>()
