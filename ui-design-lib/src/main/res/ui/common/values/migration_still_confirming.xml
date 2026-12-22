@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="migrationStillConfirming_title">Transfer Still Confirming</string>
+    <string name="migrationStillConfirming_body">Your earlier transfer is still waiting for confirmation. Nothing new was sent. You can start another transfer once it has been confirmed or has expired.</string>
+    <string name="migrationStillConfirming_goBack">Go Back</string>
+</resources>

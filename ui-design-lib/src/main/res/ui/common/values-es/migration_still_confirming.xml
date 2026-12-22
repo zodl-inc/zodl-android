@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="migrationStillConfirming_title">Transferencia aún en confirmación</string>
+    <string name="migrationStillConfirming_body">Tu transferencia anterior todavía está esperando confirmación. No se envió nada nuevo. Podrás iniciar otra transferencia cuando se confirme o caduque.</string>
+    <string name="migrationStillConfirming_goBack">Volver</string>
+</resources>

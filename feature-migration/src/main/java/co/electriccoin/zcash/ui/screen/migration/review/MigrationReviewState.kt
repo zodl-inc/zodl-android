@@ -45,7 +45,32 @@ data class MigrationReviewState(
     // the foreground and can fail right here on this screen, and for IMMEDIATE, where confirming
     // is now a single inline sign+submit action with no separate Sending-screen hand-off.
     val failureSheet: MigrationTransferFailureState? = null,
+    // Non-null only for the Sapling → Ironwood migration, which renders its own content instead of the Orchard one.
+    val sapling: MigrationSaplingReviewState? = null,
+    // Set when an immediate migration (Orchard or Sapling) cannot start because an earlier one is not mined yet. It
+    // replaces every other content and offers no confirmation.
+    val stillConfirming: MigrationStillConfirmingState? = null,
 )
+
+data class MigrationStillConfirmingState(
+    val onGoBack: () -> Unit,
+)
+
+sealed interface MigrationSaplingReviewState {
+    /**
+     * The validated single-transaction proposal: [MigrationReviewState.totalAmount] is what arrives in Ironwood and
+     * [MigrationReviewState.fee] its fee. [remaining] is the Sapling value this transfer does not move (funds not yet
+     * spendable or already committed to another spend), null when nothing stays behind.
+     */
+    data class Ready(
+        val remaining: StringResource?,
+    ) : MigrationSaplingReviewState
+
+    /** The proposal would spend too many notes for one transaction; nothing was sent. */
+    data class TooManyNotes(
+        val onGoBack: () -> Unit,
+    ) : MigrationSaplingReviewState
+}
 
 data class MigrationReviewTransferState(
     val index: Int,

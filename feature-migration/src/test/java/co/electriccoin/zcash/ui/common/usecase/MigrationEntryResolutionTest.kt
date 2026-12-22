@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
+import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationLiveReadout
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressArgs
@@ -26,6 +27,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -33,6 +35,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * How the Move to Ironwood entry resolves where the Home banner would open: it waits for the Orchard balance when the
@@ -63,6 +67,48 @@ class MigrationEntryResolutionTest {
             val entry = source(zodl(), MutableStateFlow(null), running).entry()
 
             assertEquals(MigrationProgressArgs, entry)
+        }
+
+    @Test
+    fun theStartOfferIsHiddenWhilePendingOrUnknownAndReturnsOnceCleared() =
+        runTest {
+            val pending = MutableStateFlow<Boolean?>(null)
+            val source =
+                source(
+                    zodl(),
+                    MutableStateFlow(Zatoshi(ORCHARD)),
+                    MigrationState.NotStarted,
+                    pending,
+                    getOrchardMigrationSdk = mockk(),
+                )
+            val emissions = mutableListOf<MigrationHomeMessage?>()
+            backgroundScope.launch { source.observe().toList(emissions) }
+            runCurrent()
+            assertNull(emissions.last())
+
+            pending.value = false
+            runCurrent()
+            assertNotNull(emissions.last())
+
+            pending.value = true
+            runCurrent()
+            assertNull(emissions.last())
+
+            pending.value = false
+            runCurrent()
+            assertNotNull(emissions.last())
+        }
+
+    @Test
+    fun aRunningMigrationKeepsItsBannerWhilePending() =
+        runTest {
+            val running = MigrationState.InProgress(mockk(relaxed = true))
+            val source = source(zodl(), MutableStateFlow(Zatoshi(ORCHARD)), running, MutableStateFlow(true))
+            val emissions = mutableListOf<MigrationHomeMessage?>()
+            backgroundScope.launch { source.observe().toList(emissions) }
+            runCurrent()
+
+            assertNotNull(emissions.last())
         }
 
     @Test
@@ -97,13 +143,23 @@ class MigrationEntryResolutionTest {
         account: WalletAccount?,
         orchardBalance: MutableStateFlow<Zatoshi?>,
         migrationState: MigrationState,
+        pending: MutableStateFlow<Boolean?> = MutableStateFlow(false),
+        getOrchardMigrationSdk: GetOrchardMigrationSdkUseCase = mockk(relaxed = true),
     ) = MigrationHomeMessageSourceImpl(
         context = mockk(relaxed = true),
         accountDataSource =
             mockk<AccountDataSource> {
                 every { selectedAccount } returns MutableStateFlow(account)
             },
-        getOrchardMigrationSdk = mockk(relaxed = true),
+        getOrchardMigrationSdk = getOrchardMigrationSdk,
+        saplingMigrationGuard =
+            mockk<SaplingMigrationGuard> {
+                every { steppedAsideBalances } returns MutableStateFlow(emptyMap())
+            },
+        observePendingMigration =
+            mockk<ObservePendingMigrationUseCase> {
+                every { this@mockk(sdkAccount.accountUuid) } returns pending
+            },
         observeMigrationLiveReadout =
             mockk<ObserveMigrationLiveReadoutUseCase> {
                 every { this@mockk(any()) } returns
@@ -153,3 +209,4 @@ class MigrationEntryResolutionTest {
 }
 
 private const val RESOLVE_MS = 300L
+private const val ORCHARD = 100_000_000L

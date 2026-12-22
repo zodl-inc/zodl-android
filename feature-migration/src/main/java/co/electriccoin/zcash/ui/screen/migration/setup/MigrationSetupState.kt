@@ -14,6 +14,8 @@ data class MigrationSetupState(
     val onConfirm: () -> Unit,
     val back: BackNavigation,
     val gate: MigrationSetupGate = MigrationSetupGate.Open,
+    /** The balance shown is the account's Sapling funds rather than its Orchard ones. */
+    val isSapling: Boolean = false,
 )
 
 /**

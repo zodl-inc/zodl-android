@@ -4,7 +4,6 @@ import cash.z.ecc.android.sdk.Broadcaster
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
-import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.model.FirstClassByteArray
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
@@ -30,7 +29,6 @@ import io.mockk.slot
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.zecdev.zip321.ZIP321
-import org.zecdev.zip321.parser.ParserContext
 import java.nio.ByteBuffer
 import java.util.Base64
 import kotlin.test.assertContentEquals
@@ -300,7 +298,7 @@ class ProposalDataSourceTest {
             val synchronizer = sdkSynchronizer()
             coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(any()) } returns false
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val uris =
                 listOf(
                     "zcash:$address?amount=0.001&address.1=$TRANSPARENT&amount.1=10",
@@ -323,7 +321,7 @@ class ProposalDataSourceTest {
         runBlocking {
             val synchronizer = sdkSynchronizer()
             val proposal = proposalPaying(Zatoshi(150_000_000L))
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val uri = "zcash:$address?amount=1.5&memo=SGk"
             coEvery { synchronizer.validateAddress(address) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(address) } returns false
@@ -347,7 +345,7 @@ class ProposalDataSourceTest {
     fun aZip321UriTheParsersMightReadDifferentlyIsRefusedOrProposedFromTheCanonicalUri() =
         runBlocking {
             val synchronizer = sdkSynchronizer()
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val proposed = mutableListOf<String>()
             coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(any()) } returns false
@@ -391,7 +389,7 @@ class ProposalDataSourceTest {
     fun aBinaryMemoReachesTheCanonicalUriByteForByte() =
         runBlocking {
             val synchronizer = sdkSynchronizer()
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val memo = byteArrayOf(0xFF.toByte(), 0x00, 0xC3.toByte(), 0x28, 0x80.toByte(), 0xFE.toByte(), 0x3E, 0x3F)
             assertTrue(runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(memo)) }.isFailure)
             val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(memo)
@@ -405,8 +403,9 @@ class ProposalDataSourceTest {
             dataSource(synchronizer).createZip321Proposal(account, "zcash:$address?memo=$encoded&amount=0.002")
 
             assertEquals("zcash:$address?amount=0.002&memo=$encoded", proposed.captured)
+            val context = ProposalDataSourceTestAddresses.parserContext
             val reparsed =
-                assertIs<ZIP321.ParserResult.Request>(ZIP321.request(proposed.captured, ParserContext.MAINNET, null))
+                assertIs<ZIP321.ParserResult.Request>(ZIP321.request(proposed.captured, context, null))
             assertContentEquals(
                 memo,
                 reparsed.paymentRequest.payments
@@ -424,7 +423,7 @@ class ProposalDataSourceTest {
     fun anAmountOfMoreThanEightSignificantDigitsIsProposedAndShownExactly() =
         runBlocking {
             val synchronizer = sdkSynchronizer()
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val proposed = slot<String>()
             coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(any()) } returns false
@@ -442,7 +441,7 @@ class ProposalDataSourceTest {
     fun aProposalThatDoesNotPayTheShownAmountIsRefused() =
         runBlocking {
             val synchronizer = sdkSynchronizer()
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             coEvery { synchronizer.validateAddress(any()) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(any()) } returns false
             coEvery {
@@ -503,7 +502,7 @@ class ProposalDataSourceTest {
     fun aZeroValueZip321PaymentFromALedgerAccountIsRefusedBeforeTheSdkIsAsked() =
         runBlocking {
             val synchronizer = sdkSynchronizer()
-            val uri = "zcash:${WalletAddressFixture.UNIFIED_ADDRESS_STRING}?amount=0&memo=SGk"
+            val uri = "zcash:${ProposalDataSourceTestAddresses.unified}?amount=0&memo=SGk"
 
             val thrown =
                 assertFailsWith<TransactionProposalNotCreatedException> {
@@ -722,17 +721,15 @@ class ProposalDataSourceTest {
             amount = Zatoshi(AMOUNT),
             memoAddress = MAYA_UA,
             memo = MEMO,
-            context = ParserContext.MAINNET
+            context = ProposalDataSourceTestAddresses.parserContext
         )
 
     private companion object {
         const val RECIPIENT = "recipient"
         const val AMOUNT = 100_000L
-        const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
-        const val MAYA_UA =
-            "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
-                "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+        val VAULT = ProposalDataSourceTestAddresses.vault
+        val MAYA_UA = ProposalDataSourceTestAddresses.mayaUnified
         const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"
-        const val TRANSPARENT = "t1gXqfSSQt6WfpwyuCU3Wi7sSVZ66DYQ3Po"
+        val TRANSPARENT = ProposalDataSourceTestAddresses.transparent
     }
 }

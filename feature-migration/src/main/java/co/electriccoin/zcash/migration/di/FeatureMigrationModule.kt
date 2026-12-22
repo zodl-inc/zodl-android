@@ -43,11 +43,14 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationGateInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestinationUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
+import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.MigrationHomeMessageSourceImpl
 import co.electriccoin.zcash.ui.common.usecase.ObserveMigrationLiveReadoutUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObservePendingMigrationUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnMigrationSyncCompletedUseCase
 import co.electriccoin.zcash.ui.common.usecase.RestartMigrationUseCase
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryVM
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteVM
@@ -73,6 +76,7 @@ import co.electriccoin.zcash.work.MigrationLiveDriverImpl
 import co.electriccoin.zcash.work.MigrationScheduler
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
@@ -124,12 +128,15 @@ val featureMigrationModule =
         singleOf(::MigrationTransferStateRepositoryImpl) bind MigrationTransferStateRepository::class
 
         // Use cases
+        factoryOf(::ObservePendingMigrationUseCase)
+        singleOf(::SaplingMigrationGuard)
         factoryOf(::GetOrchardMigrationSdkUseCase)
         factoryOf(::ObserveMigrationLiveReadoutUseCase)
         factoryOf(::GetMigrationSnapshotUseCase)
         factoryOf(::LockOrchardBalanceUseCase)
         factoryOf(::GetMigrationPrivacyOrReviewDestinationUseCase)
         factoryOf(::GetMigrationGateInfoUseCase)
+        factoryOf(::IsImmediateMigrationTorRequiredUseCase)
         // Explicit factory: the defaulted isWorkerActive lambda must use its Kotlin default —
         // factoryOf resolves ALL constructor params via Koin and dies on the Function1
         // (NoDefinitionFoundException at startup, caught on-emulator 2026-07-28).
@@ -151,7 +158,21 @@ val featureMigrationModule =
         factoryOf(::RestartMigrationUseCase)
 
         // View models
-        viewModelOf(::MigrationSetupVM)
+        // The Orchard route has no argument. Only the Sapling route supplies an account key.
+        viewModel { parameters ->
+            MigrationSetupVM(
+                getSelectedWalletAccount = get(),
+                getOrchardBalance = get(),
+                exchangeRateRepository = get(),
+                navigationRouter = get(),
+                errorStateMapper = get(),
+                getMigrationPrivacyOrReviewDestination = get(),
+                getMigrationGateInfo = get(),
+                migrationUpgradeNotice = get(),
+                saplingGuard = get<SaplingMigrationGuard>(),
+                saplingAccountKeyId = parameters.getOrNull<String>(),
+            )
+        }
         viewModelOf(::MigrationHowItWorksVM)
         viewModelOf(::MigrationProgressVM)
         viewModelOf(::MigrationReviewVM)

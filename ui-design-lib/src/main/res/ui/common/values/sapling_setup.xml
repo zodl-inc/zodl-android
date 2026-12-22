@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="migrationSetup_saplingBodySuffix">" from the Sapling pool to the new Ironwood pool. Your funds are safe."</string>
+    <string name="migrationSetup_saplingAutomaticUnavailable">Not available for Sapling funds</string>
+</resources>

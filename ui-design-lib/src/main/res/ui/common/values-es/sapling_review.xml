@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saplingReview_title">Mover fondos de Sapling a Ironwood</string>
+    <string name="saplingReview_body">Tu saldo disponible de Sapling se moverá a Ironwood en una sola transacción. Una vez confirmada, esta transferencia no se puede cancelar.</string>
+    <string name="saplingReview_amountLabel">Monto a Ironwood</string>
+    <string name="saplingReview_remainingLabel">Restante en Sapling</string>
+    <string name="saplingReview_remainingNote">Algunos fondos de Sapling aún no se pueden mover, por ejemplo porque todavía se están confirmando o ya están en uso. Por ahora permanecen en Sapling.</string>
+    <string name="saplingReview_onChainWarning">Esta transferencia queda registrada en la cadena. El monto movido entre pools es visible públicamente.</string>
+    <string name="saplingReview_tooManyNotesTitle">Demasiadas notas para mover a la vez</string>
+    <string name="saplingReview_tooManyNotesBody">Tu saldo de Sapling está compuesto por demasiadas notas para caber en una sola transacción. No se envió nada y tus fondos están seguros. Una forma más privada de mover este saldo llegará en una próxima actualización.</string>
+    <string name="saplingReview_goBack">Volver</string>
+</resources>

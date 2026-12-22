@@ -61,8 +61,16 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 
 @Serializable
 data class MigrationPrivacyArgs(
-    val mode: MigrationMode
-)
+    val mode: MigrationMode,
+    /** Non-null for the Sapling→Ironwood move of that account; requires [MigrationMode.IMMEDIATE]. */
+    val saplingAccountKeyId: String? = null,
+) {
+    init {
+        require(saplingAccountKeyId == null || mode == MigrationMode.IMMEDIATE) {
+            "The Sapling migration only supports the immediate mode"
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import cash.z.ecc.android.sdk.MigrationSchedule
 import cash.z.ecc.android.sdk.TransferProposal
 import cash.z.ecc.android.sdk.TransferResult
+import cash.z.ecc.android.sdk.exception.TransactionEncoderException
 import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
+import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.migration.migrationLog
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -50,7 +53,12 @@ import co.electriccoin.zcash.ui.common.usecase.FinalizeMigrationScheduleUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObservePendingMigrationUseCase
+import co.electriccoin.zcash.ui.common.usecase.PendingMigrationException
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
+import co.electriccoin.zcash.ui.common.usecase.isActiveOrchardMigration
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
@@ -89,6 +97,10 @@ class MigrationReviewVM(
     private val keystoneProposalRepository: KeystoneProposalRepository,
     private val submitProposal: SubmitProposalUseCase,
     private val synchronizerProvider: SynchronizerProvider,
+    private val isImmediateMigrationTorRequired: IsImmediateMigrationTorRequiredUseCase,
+    private val observePendingMigration: ObservePendingMigrationUseCase,
+    // Required for the Sapling migration (args.saplingAccountKeyId != null) only; Koin provides it.
+    private val saplingGuard: SaplingMigrationGuard? = null,
 ) : ViewModel() {
     /**
      * Back blocked while a proposal or a confirmation is in flight, the plain pop otherwise. A screen without content
@@ -108,8 +120,27 @@ class MigrationReviewVM(
 
         data class Immediate(
             val proposal: Proposal,
-            val amountZatoshi: Zatoshi
+            val amountZatoshi: Zatoshi,
+            val accountUuid: AccountUuid
         ) : ReviewProposal()
+
+        // Sapling → Ironwood: one validated software send-max of the account's spendable Sapling funds.
+        // [proposedAvailable] is the spendable Sapling balance the send-max was built against.
+        data class Sapling(
+            val accountKeyId: String,
+            val proposal: Proposal,
+            val amounts: SaplingMigrationAmounts,
+            val proposedAvailable: Zatoshi,
+        ) : ReviewProposal()
+
+        // The Sapling proposal would spend too many notes for one transaction; nothing was proposed or sent.
+        data class SaplingTooLarge(
+            val accountKeyId: String,
+            val availableZatoshi: Long,
+        ) : ReviewProposal()
+
+        // An earlier immediate migration is not mined yet; nothing was proposed.
+        data object StillConfirming : ReviewProposal()
     }
 
     // Measured block rate captured at propose time; 75s until then. Drives every
@@ -143,8 +174,22 @@ class MigrationReviewVM(
     private val isKeystoneAccount = getSelectedWalletAccount.observe().map { it is KeystoneAccount }
     private val failure = MutableStateFlow<TransferResult?>(null)
 
+    // Set when an earlier immediate migration turns out to be pending only at confirmation.
+    private val isStillConfirming = MutableStateFlow(false)
+
+    // Set when the AUTOMATIC schedule on screen restarts an existing plan rather than offering a new one.
+    @Volatile
+    private var isRestartSchedule = false
+
     init {
         proposeLce.execute {
+            args.saplingAccountKeyId?.let {
+                return@execute try {
+                    proposeSapling(it)
+                } catch (_: PendingMigrationException) {
+                    ReviewProposal.StillConfirming
+                }
+            }
             // Timed, bracketed logging (2026-08-07 Review-screen slow-load investigation): pairs
             // with the MIGRATION_DB_ACCESS_MUTEX queued/acquired/released lines OrchardMigrationSdkImpl.logged()
             // now emits, so a slow Review load is attributable to a SPECIFIC call, and — via the
@@ -152,22 +197,44 @@ class MigrationReviewVM(
             // operation) or the Rust computation itself simply taking that long.
             val initStartMs = SystemClock.elapsedRealtime()
             migrationLog("MIGRATION_DIAG ReviewVM: propose start (mode=${args.mode})")
-            val sdk = getOrchardMigrationSdk()
             val result =
                 when (args.mode) {
                     MigrationMode.IMMEDIATE -> {
+                        // One account for both the Tor requirement and the proposal it applies to.
+                        val accountUuid = getSelectedWalletAccount().sdkAccount.accountUuid
+                        try {
+                            observePendingMigration.requireNone(accountUuid)
+                        } catch (_: PendingMigrationException) {
+                            return@execute ReviewProposal.StillConfirming
+                        }
+                        val accountKeyId = accountUuid.toStorageKeyId()
+                        val requireTor = isImmediateMigrationTorRequired(accountKeyId)
+                        val sdk =
+                            checkNotNull(getOrchardMigrationSdk(accountKeyId)) {
+                                "No account to propose the migration for"
+                            }
                         val amount = getOrchardBalance()
                         val t0 = SystemClock.elapsedRealtime()
                         migrationLog("MIGRATION_DIAG ReviewVM: proposeImmediateMigration start")
-                        val proposal = sdk.proposeImmediateMigration()
+                        val proposal =
+                            if (requireTor) {
+                                sdk.proposeImmediateMigration(
+                                    source = TransactionPool.ORCHARD,
+                                    destination = TransactionPool.IRONWOOD,
+                                    requireTor = true,
+                                )
+                            } else {
+                                sdk.proposeImmediateMigration()
+                            }
                         migrationLog(
                             "MIGRATION_DIAG ReviewVM: proposeImmediateMigration done in " +
                                 "${SystemClock.elapsedRealtime() - t0}ms"
                         )
-                        ReviewProposal.Immediate(proposal, amount)
+                        ReviewProposal.Immediate(proposal, amount, accountUuid)
                     }
 
                     MigrationMode.AUTOMATIC -> {
+                        val sdk = getOrchardMigrationSdk()
                         // If MigrationTransferInvalidVM.onContinue() already obtained a fresh schedule
                         // via restartCurrentMigrationStep() — whose own doc requires that returned
                         // schedule to go through this normal confirmation flow rather than being
@@ -178,6 +245,7 @@ class MigrationReviewVM(
                         // ordinary, non-recovery entry into this screen.
                         val accountKeyId = getSelectedWalletAccount().sdkAccount.accountUuid.toStorageKeyId()
                         val reused = restartMigrationScheduleRepository.consume(accountKeyId)
+                        isRestartSchedule = reused != null
                         val schedule =
                             reused ?: run {
                                 val t0 = SystemClock.elapsedRealtime()
@@ -231,13 +299,14 @@ class MigrationReviewVM(
 
     val state: StateFlow<LceState<MigrationReviewState>> =
         combine(
-            proposeLce.state,
+            combine(proposeLce.state, isStillConfirming, ::Pair),
             exchangeRateRepository.state,
             isKeystoneAccount,
             failure,
             confirmLce.state
-        ) { lce, rate, isKeystone, f, confirmState ->
-            lce.success?.let { proposal ->
+        ) { (lce, isPending), rate, isKeystone, f, confirmState ->
+            lce.success?.let { success ->
+                val proposal = if (isPending) ReviewProposal.StillConfirming else success
                 val back = blockableBack.blockedWhile(lce.loading || confirmState.loading)
                 createState(proposal, confirmState.loading, back, rate, isKeystone, f)
             }
@@ -260,6 +329,133 @@ class MigrationReviewVM(
             is ReviewProposal.Immediate -> {
                 createImmediateState(proposal, isConfirming, back, exchangeRateState)
             }
+
+            is ReviewProposal.Sapling -> {
+                createSaplingState(proposal, isConfirming, back, exchangeRateState)
+            }
+
+            is ReviewProposal.SaplingTooLarge -> {
+                createSaplingTooLargeState(proposal)
+            }
+
+            // Unlike the too-many-notes exit this records no step-aside: the offer is valid again once the earlier
+            // transaction is mined or expires.
+            is ReviewProposal.StillConfirming -> {
+                stillConfirmingReviewState(args.mode) { navigationRouter.back() }
+            }
+        }
+
+    /**
+     * Sapling → Ironwood: re-checks the account through [SaplingMigrationGuard], proposes one send-max of its Sapling
+     * funds to Ironwood and validates it. A proposal that would spend too many notes is not an error to retry: it
+     * becomes [ReviewProposal.SaplingTooLarge], whose only action leaves the flow.
+     */
+    private suspend fun proposeSapling(accountKeyId: String): ReviewProposal {
+        val guard = checkNotNull(saplingGuard) { "SaplingMigrationGuard is required for the Sapling migration" }
+        val account = requireSaplingEligible(guard, accountKeyId)
+        val saplingBalance = checkNotNull(account.saplingBalance) { "The Sapling balance has not loaded" }
+        // Pinned to the account under review, never the selected one: a missing account fails closed.
+        val sdk =
+            checkNotNull(getOrchardMigrationSdk(accountKeyId)) {
+                "No account to propose the Sapling migration for"
+            }
+        val requireTor = isImmediateMigrationTorRequired(accountKeyId)
+        val proposal =
+            try {
+                if (requireTor) {
+                    sdk.proposeImmediateMigration(
+                        source = TransactionPool.SAPLING,
+                        destination = TransactionPool.IRONWOOD,
+                        requireTor = true,
+                    )
+                } else {
+                    sdk.proposeImmediateMigration(
+                        source = TransactionPool.SAPLING,
+                        destination = TransactionPool.IRONWOOD,
+                    )
+                }
+            } catch (_: TransactionEncoderException.ProposalTooLargeException) {
+                migrationLog("MIGRATION_DIAG ReviewVM: Sapling proposal too large")
+                return ReviewProposal.SaplingTooLarge(accountKeyId, saplingBalance.available.value)
+            }
+        return ReviewProposal.Sapling(
+            accountKeyId = accountKeyId,
+            proposal = proposal,
+            amounts = validateSaplingMigrationProposal(proposal, saplingBalance),
+            proposedAvailable = saplingBalance.available,
+        )
+    }
+
+    private suspend fun requireSaplingEligible(guard: SaplingMigrationGuard, accountKeyId: String) =
+        guard.requireEligibleOrPending(
+            accountKeyId = accountKeyId,
+            selectedAccountUuid = { getSelectedWalletAccount().sdkAccount.accountUuid },
+            observePendingMigration = observePendingMigration,
+        )
+
+    private fun createSaplingState(
+        proposal: ReviewProposal.Sapling,
+        isConfirming: Boolean,
+        back: BackNavigation,
+        exchangeRateState: ExchangeRateState,
+    ): MigrationReviewState {
+        val amounts = proposal.amounts
+        return MigrationReviewState(
+            mode = args.mode,
+            totalAmount = stringRes(amounts.amount),
+            totalFiatAmount = fiatAmount(amounts.amount, exchangeRateState),
+            estimatedDuration = stringRes(formatMigrationDuration(0L)),
+            transfers = emptyList(),
+            fee = stringRes(amounts.fee),
+            isConfirming = isConfirming,
+            onConfirm = { confirmLce.guardLoading { onConfirmSapling(proposal) } },
+            back = back,
+            sapling =
+                MigrationSaplingReviewState.Ready(
+                    remaining = amounts.remaining.takeIf { it.value > 0L }?.let { stringRes(it) },
+                ),
+        )
+    }
+
+    private fun createSaplingTooLargeState(proposal: ReviewProposal.SaplingTooLarge): MigrationReviewState {
+        val goBack = { onSaplingTooLargeGoBack(proposal) }
+        return MigrationReviewState(
+            mode = args.mode,
+            totalAmount = stringRes(""),
+            estimatedDuration = stringRes(""),
+            transfers = emptyList(),
+            onConfirm = {},
+            // System back does the same as the Go Back button: the flow ends, it never re-proposes.
+            back = BackNavigation.BackHandler(goBack),
+            sapling = MigrationSaplingReviewState.TooManyNotes(onGoBack = goBack),
+        )
+    }
+
+    private fun onSaplingTooLargeGoBack(proposal: ReviewProposal.SaplingTooLarge) {
+        checkNotNull(saplingGuard).stepAside(proposal.accountKeyId, proposal.availableZatoshi)
+        navigationRouter.backToRoot()
+    }
+
+    // Software only: the guard returns the selected ZodlAccount, so a hardware or view-only account never reaches the
+    // adoption. Re-validating against its current Sapling balance refuses a proposal the wallet moved past meanwhile:
+    // any change of the spendable balance since propose (up or down) makes the send-max stale, so nothing is submitted.
+    private fun onConfirmSapling(proposal: ReviewProposal.Sapling) =
+        confirmLce.execute {
+            val account =
+                try {
+                    requireSaplingEligible(checkNotNull(saplingGuard), proposal.accountKeyId)
+                } catch (_: PendingMigrationException) {
+                    isStillConfirming.value = true
+                    return@execute
+                }
+            val saplingBalance = checkNotNull(account.saplingBalance) { "The Sapling balance has not loaded" }
+            check(saplingBalance.available == proposal.proposedAvailable) {
+                "The Sapling balance changed since the migration was proposed"
+            }
+            val amounts = validateSaplingMigrationProposal(proposal.proposal, saplingBalance)
+            check(amounts == proposal.amounts) { "The Sapling migration amounts changed since it was proposed" }
+            zashiProposalRepository.setMigrationSweepProposal(proposal.proposal, amounts.amount)
+            submitProposal()
         }
 
     private fun createAutomaticState(
@@ -315,7 +511,7 @@ class MigrationReviewVM(
             keystoneRound =
                 proposal.keystoneRunCount?.takeIf { it > 1 }?.let { MigrationKeystoneRound(current = 1, total = it) },
             isConfirming = isConfirming,
-            onConfirm = { proposeLce.guardLoading { onConfirmAutomatic(sched) } },
+            onConfirm = { proposeLce.guardLoading { confirmLce.guardLoading { onConfirmAutomatic(sched) } } },
             back = back,
             failureSheet =
                 failureResult?.let {
@@ -323,7 +519,7 @@ class MigrationReviewVM(
                         message = migrationFailureMessage(it),
                         onRetry = {
                             failure.value = null
-                            proposeLce.guardLoading { onConfirmAutomatic(sched) }
+                            proposeLce.guardLoading { confirmLce.guardLoading { onConfirmAutomatic(sched) } }
                         },
                         onDismiss = { failure.value = null },
                     )
@@ -359,7 +555,11 @@ class MigrationReviewVM(
                 ),
             fee = stringRes(fee),
             isConfirming = isConfirming,
-            onConfirm = { onConfirmImmediate(proposal.proposal, proposal.amountZatoshi) },
+            onConfirm = {
+                confirmLce.guardLoading {
+                    onConfirmImmediate(proposal.proposal, proposal.amountZatoshi, proposal.accountUuid)
+                }
+            },
             back = back,
             // Submit failures now surface on the Sending screen (which owns the broadcast) rather
             // than here — this screen only hands the signed proposal off after biometric auth.
@@ -405,6 +605,10 @@ class MigrationReviewVM(
             throw AccountOperationUnsupportedException.ledger()
         }
         getSelectedWalletAccount().requireSpendable()
+        // A new migration waits for a pending immediate one; restarting or continuing an existing plan does not.
+        if (!isRestartSchedule && !getOrchardMigrationSdk().getMigrationState().isActiveOrchardMigration()) {
+            observePendingMigration.requireNone(getSelectedWalletAccount().sdkAccount.accountUuid)
+        }
         if (getSelectedWalletAccount() is KeystoneAccount) {
             // Keystone can't sign in-process — hand the unsigned schedule off to the QR
             // sign/scan detour; FinalizeMigrationScheduleUseCase runs after a successful scan
@@ -493,7 +697,11 @@ class MigrationReviewVM(
     // MigrationSweepTransactionProposal, then hand off to SubmitProposalUseCase (biometrics + async
     // broadcast + Transaction Progress screen, whose sending/success states already render the
     // migration-sweep "…migrated to Ironwood" copy). No migration-specific screen or handoff.
-    private fun onConfirmImmediate(proposal: Proposal, amountZatoshi: Zatoshi) =
+    private fun onConfirmImmediate(
+        proposal: Proposal,
+        amountZatoshi: Zatoshi,
+        accountUuid: AccountUuid
+    ) =
         confirmLce.execute {
             if (getSelectedWalletAccount() is LedgerAccount) {
                 throw AccountOperationUnsupportedException.ledger()
@@ -521,6 +729,7 @@ class MigrationReviewVM(
                 } catch (_: BiometricsCancelledException) {
                     return@execute
                 }
+                if (!requireNoPendingMigration(accountUuid)) return@execute
                 keystoneProposalRepository.setMigrationSweepProposal(proposal, amountZatoshi)
                 // Required before navigating — SignKeystoneTransactionVM's QR encoder is built from
                 // the already-created PCZT (createPCZTEncoder() reads KeystoneProposalRepository's
@@ -528,10 +737,26 @@ class MigrationReviewVM(
                 keystoneProposalRepository.createPCZTFromProposal()
                 navigationRouter.forward(SignKeystoneTransactionArgs)
             } else {
+                if (!requireNoPendingMigration(accountUuid)) return@execute
                 zashiProposalRepository.setMigrationSweepProposal(proposal, amountZatoshi)
                 submitProposal()
             }
         }
+
+    // Checked right before adopting the proposal: it must still belong to the selected account, which must have no
+    // immediate migration waiting to be mined. False, after switching to the still-confirming content, when one is.
+    private suspend fun requireNoPendingMigration(accountUuid: AccountUuid): Boolean {
+        check(getSelectedWalletAccount().sdkAccount.accountUuid == accountUuid) {
+            "The selected account changed since the migration was proposed"
+        }
+        return try {
+            observePendingMigration.requireNone(accountUuid)
+            true
+        } catch (_: PendingMigrationException) {
+            isStillConfirming.value = true
+            false
+        }
+    }
 
     private fun onBack() = proposeLce.guardLoading { navigationRouter.back() }
 

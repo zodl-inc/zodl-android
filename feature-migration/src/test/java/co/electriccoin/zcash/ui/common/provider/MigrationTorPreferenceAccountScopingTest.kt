@@ -24,6 +24,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MigrationTorPreferenceAccountScopingTest {
@@ -119,6 +120,37 @@ class MigrationTorPreferenceAccountScopingTest {
 
             // unknown key returns the default (true)
             assertTrue(provider.get("ffffffffffffffff"))
+        }
+
+    @Test
+    fun torEnabledGetSavedIsNullUntilStoredAndScopedPerAccount() =
+        runTest {
+            val accountA = account(UUID.fromString("00000000-0000-0000-0000-000000000001"))
+            val accountB = account(UUID.fromString("00000000-0000-0000-0000-000000000002"))
+            val keyA = accountA.sdkAccount.accountUuid.toStorageKeyId()
+            val keyB = accountB.sdkAccount.accountUuid.toStorageKeyId()
+
+            val accountDataSource = FakeAccountDataSource(MutableStateFlow(accountA))
+            val prefs = InMemoryPreferenceProvider()
+            val holder = mockk<StandardPreferenceProvider> { coEvery { this@mockk() } returns prefs }
+
+            val provider = IsMigrationTorEnabledStorageProviderImpl(holder, accountDataSource)
+
+            assertNull(provider.getSaved(keyA))
+            assertNull(provider.getSaved(keyB))
+
+            provider.store(keyA, true)
+            assertEquals(true, provider.getSaved(keyA))
+            assertNull(provider.getSaved(keyB))
+
+            provider.store(keyB, false)
+            assertEquals(true, provider.getSaved(keyA))
+            assertEquals(false, provider.getSaved(keyB))
+
+            provider.store(keyA, false)
+            provider.store(keyB, true)
+            assertEquals(false, provider.getSaved(keyA))
+            assertEquals(true, provider.getSaved(keyB))
         }
 
     @Test
