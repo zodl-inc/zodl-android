@@ -223,7 +223,7 @@ class GetHomeMessageUseCaseStatusFlowTest {
     private fun TestScope.start() {
         val connectionStatus = MutableStateFlow<WalletConnectionStatus>(WalletConnectionStatus.Pending)
         backgroundScope.launch {
-            walletConnectionStatusFlow(snapshot, network, flowOf(false), testTimeSource)
+            walletConnectionStatusFlow(snapshot, network, flowOf(false), flowOf(true), testTimeSource)
                 .collect { next -> connectionStatus.update { next } }
         }
         runCurrent()

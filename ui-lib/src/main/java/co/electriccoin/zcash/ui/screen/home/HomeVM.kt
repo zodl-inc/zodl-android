@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.migration.MigrationHomeMessageSource
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
@@ -249,7 +250,7 @@ class HomeVM(
             is HomeMessageData.Disconnected -> {
                 WalletDisconnectedMessageState.create(
                     problem = data.problem,
-                    onClick = ::onWalletDisconnectedMessageClick
+                    onClick = { onWalletDisconnectedMessageClick(data.problem) }
                 )
             }
 
@@ -397,8 +398,8 @@ class HomeVM(
 
     private fun onEnableCurrencyConversionClick() = navigationRouter.forward(ExchangeRateOptInArgs)
 
-    private fun onWalletDisconnectedMessageClick() =
-        navigationRouter.forward(WalletDisconnectedInfo)
+    private fun onWalletDisconnectedMessageClick(problem: ConnectionProblem) =
+        navigationRouter.forward(WalletDisconnectedInfo(isOffline = problem == ConnectionProblem.OFFLINE))
 
     private fun onWalletBackupMessageClick() = navigationRouter.forward(SeedBackupInfo)
 

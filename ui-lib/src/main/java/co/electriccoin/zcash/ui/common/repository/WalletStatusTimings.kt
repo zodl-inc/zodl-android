@@ -6,8 +6,9 @@ import kotlin.time.Duration.Companion.seconds
  * How long the wallet must fail to reach a server after a start (a launch, a new synchronizer, a resume after a long
  * stop) before Home says "Connecting…" (MOB-2338): a quick connect shows no message at all.
  *
- * All delays in this file are counted by [walletConnectionStatusFlow]. `GetHomeMessageUseCase` debounces the message
- * by 1 s on top, so each message appears about one second after the delay listed here.
+ * All delays in this file are counted by [walletConnectionStatusFlow], in foreground time only.
+ * `GetHomeMessageUseCase` debounces the message by 1 s on top, so each message appears about one second after the
+ * delay listed here.
  */
 internal val CONNECTING_MESSAGE_DELAY = 2.seconds
 
@@ -24,8 +25,8 @@ internal val RECONNECTING_MESSAGE_DELAY = 5.seconds
 internal val RECONNECTING_SERVER_UNREACHABLE_DELAY = 10.seconds
 
 /**
- * How long Android may leave a network unconfirmed (a captive portal, a failed validation, a VPN that blocks it)
- * before a wallet that reaches no server reads as [ConnectionProblem.OFFLINE]. A network that is missing altogether
- * needs no such wait.
+ * How long a wallet must reach no server over a network that Android leaves unconfirmed (a captive portal, a failed
+ * validation, a VPN that blocks it) before it reads as [ConnectionProblem.OFFLINE]. It counts from the later of the
+ * two, and a network that is missing altogether needs no such wait.
  */
 internal val UNCONFIRMED_NETWORK_GRACE = 20.seconds

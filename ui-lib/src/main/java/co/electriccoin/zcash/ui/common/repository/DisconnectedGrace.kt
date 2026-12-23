@@ -54,13 +54,14 @@ internal fun Flow<Boolean>.isHeldFor(duration: Duration): Flow<Boolean> =
 /**
  * How long after the network comes back a server that is not reached still reads as "Reconnecting…" and not as
  * [ConnectionProblem.SERVER_UNREACHABLE]: the sync engine retries with a backoff of up to 30 s, so it needs this long
- * to reconnect by itself before the server is worth blaming. Not a product decision yet.
+ * to reconnect by itself before the server is worth blaming. It covers every loss of the server that begins within it,
+ * as the synchronizer can report the outage late.
  */
 internal val RECONNECT_GRACE = 35.seconds
 
 /**
  * [RECONNECT_GRACE] while Tor is on: Tor bootstraps its circuits again after the outage, which takes up to 60 s on
- * top of the engine's retry backoff. Not a product decision yet.
+ * top of the engine's retry backoff.
  */
 internal val RECONNECT_GRACE_WITH_TOR = 75.seconds
 

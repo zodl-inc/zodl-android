@@ -14,7 +14,9 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -138,19 +140,55 @@ class WalletDisconnectedInfoVMTest {
         assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_info), unreachable.subtitle)
     }
 
-    private fun vm() =
+    @Test
+    fun aProblemThatClearedBeforeTheSheetOpenedShowsTheTappedVariant() =
+        runTest {
+            problem.value = null
+
+            val offline = vm(isOffline = true)
+            assertEquals(stringRes(R.string.smartBanner_content_disconnected_title), offline.state.value.title)
+            assertEquals(stringRes(R.string.smartBanner_content_disconnected_title), state(offline).title)
+
+            val unreachable = vm(isOffline = false)
+            assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_title), unreachable.state.value.title)
+            assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_title), state(unreachable).title)
+        }
+
+    @Test
+    fun aTappedVariantGivesWayToTheCurrentProblem() =
+        runTest {
+            problem.value = null
+            val vm = vm(isOffline = true)
+            problem.value = ConnectionProblem.SERVER_UNREACHABLE
+
+            assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_title), state(vm).title)
+        }
+
+    @Test
+    fun theSheetHasAStateBeforeTheTorSettingIsRead() =
+        runTest {
+            val vm = vm(isOffline = false, tor = emptyFlow())
+
+            assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_title), state(vm).title)
+        }
+
+    private fun vm(
+        isOffline: Boolean = problem.value == ConnectionProblem.OFFLINE,
+        tor: Flow<Boolean> = torEnabled
+    ) =
         WalletDisconnectedInfoVM(
+            args = WalletDisconnectedInfo(isOffline),
             walletConnectionStatusRepository =
                 mockk<WalletConnectionStatusRepository> {
                     every { this@mockk.problem } returns this@WalletDisconnectedInfoVMTest.problem
                 },
-            isTorEnabledUseCase = mockk<IsTorEnabledUseCase> { every { observe() } returns torEnabled },
+            isTorEnabledUseCase = mockk<IsTorEnabledUseCase> { every { observe() } returns tor },
             navigationRouter = navigationRouter,
             optInExchangeRateAndTor = optInExchangeRateAndTor,
         )
 
     private fun TestScope.state(vm: WalletDisconnectedInfoVM): WalletDisconnectedInfoState {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-        return checkNotNull(vm.state.value)
+        return vm.state.value
     }
 }

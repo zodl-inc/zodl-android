@@ -1,13 +1,15 @@
 package co.electriccoin.zcash.ui.common.repository
 
 /**
- * Why the wallet can't sync. The SDK reports both as [cash.z.ecc.android.sdk.Synchronizer.Status.DISCONNECTED], so the
- * app tells them apart by asking the phone whether it has a working internet connection.
+ * Why the wallet can't sync, as [walletConnectionStatusFlow] decides it from the phone's network and the synchronizer.
  */
 enum class ConnectionProblem {
-    /** The phone has no working internet connection. */
+    /**
+     * The phone has no network, whatever the synchronizer says, or no server was reached for
+     * [UNCONFIRMED_NETWORK_GRACE] over a network whose internet access Android has not confirmed.
+     */
     OFFLINE,
 
-    /** The phone is online, but the server doesn't answer. */
+    /** The phone's network has confirmed internet access, but no server was reached for as long as Home waits. */
     SERVER_UNREACHABLE,
 }

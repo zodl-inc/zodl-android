@@ -329,7 +329,7 @@ fun NavGraphBuilder.walletNavGraph(
         screenComposable<WalletBackupDetail> { AndroidWalletBackupDetail(it.toRoute()) }
         dialogComposable<SeedBackupInfo> { AndroidWalletBackupInfo() }
         dialogComposable<ShieldFundsInfo> { AndroidShieldFundsInfo() }
-        dialogComposable<WalletDisconnectedInfo> { AndroidWalletDisconnectedInfo() }
+        dialogComposable<WalletDisconnectedInfo> { AndroidWalletDisconnectedInfo(it.toRoute()) }
         dialogComposable<WalletRestoringInfo> { AndroidWalletRestoringInfo() }
         dialogComposable<WalletSyncingInfo> { AndroidWalletSyncingInfo() }
         dialogComposable<WalletResyncingInfo> { AndroidWalletResyncingInfo() }

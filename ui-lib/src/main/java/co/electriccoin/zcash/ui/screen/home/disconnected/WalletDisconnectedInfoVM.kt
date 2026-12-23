@@ -22,12 +22,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * The help sheet behind the disconnected banner. It names the banner's problem, from the same
- * [WalletConnectionStatusRepository], and follows it while open; once the problem clears it keeps the last one. An
+ * The help sheet behind the disconnected banner. It starts with the problem of the tapped banner, follows
+ * [WalletConnectionStatusRepository] while open and keeps the last problem once it clears, so it always has a state. An
  * offline phone gets the No Internet Connection help, a server that doesn't answer Can't Reach the Server, which offers
  * another server and, while Tor is on, Turn Off Tor.
  */
 class WalletDisconnectedInfoVM(
+    args: WalletDisconnectedInfo,
     walletConnectionStatusRepository: WalletConnectionStatusRepository,
     isTorEnabledUseCase: IsTorEnabledUseCase,
     private val navigationRouter: NavigationRouter,
@@ -35,20 +36,32 @@ class WalletDisconnectedInfoVM(
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
-    val state: StateFlow<WalletDisconnectedInfoState?> =
-        combine(
-            walletConnectionStatusRepository.problem.filterNotNull(),
-            isTorEnabledUseCase.observe(),
-        ) { problem, isTorEnabled ->
-            when (problem) {
-                ConnectionProblem.OFFLINE -> createOfflineState()
-                ConnectionProblem.SERVER_UNREACHABLE -> createServerUnreachableState(isTorEnabled)
-            }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-            initialValue = null
-        )
+    private val problem: StateFlow<ConnectionProblem> =
+        walletConnectionStatusRepository.problem
+            .filterNotNull()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue =
+                    walletConnectionStatusRepository.problem.value
+                        ?: if (args.isOffline) ConnectionProblem.OFFLINE else ConnectionProblem.SERVER_UNREACHABLE
+            )
+
+    val state: StateFlow<WalletDisconnectedInfoState> =
+        combine(problem, isTorEnabledUseCase.observe(), ::createState)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
+                initialValue = createState(problem.value, isTorEnabled = false)
+            )
+
+    private fun createState(
+        problem: ConnectionProblem,
+        isTorEnabled: Boolean
+    ) = when (problem) {
+        ConnectionProblem.OFFLINE -> createOfflineState()
+        ConnectionProblem.SERVER_UNREACHABLE -> createServerUnreachableState(isTorEnabled)
+    }
 
     private fun createOfflineState() =
         WalletDisconnectedInfoState(

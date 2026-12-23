@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.repository
 import cash.z.ecc.android.sdk.Synchronizer
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
+import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkState
@@ -67,7 +68,7 @@ sealed interface WalletConnectionStatus {
 /**
  * The one source of truth for the wallet's connection status: the Home message and the help sheet behind the
  * disconnected banner both read it. App-scoped, so its timers survive leaving Home and its state survives synchronizer
- * swaps.
+ * swaps. The timers run only while the app is in the foreground; in the background the status keeps its last value.
  */
 interface WalletConnectionStatusRepository {
     val status: StateFlow<WalletConnectionStatus>
@@ -82,6 +83,7 @@ class WalletConnectionStatusRepositoryImpl(
     private val walletSnapshotDataSource: WalletSnapshotDataSource,
     private val networkConnectivityProvider: NetworkConnectivityProvider,
     private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
+    private val applicationStateProvider: ApplicationStateProvider,
 ) : WalletConnectionStatusRepository {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -97,33 +99,43 @@ class WalletConnectionStatusRepositoryImpl(
             snapshots = walletSnapshotDataSource.observe(),
             networkState = networkConnectivityProvider.observeNetworkState(),
             isTorEnabled = isTorEnabledStorageProvider.observe().map { it == true },
+            isInForeground = applicationStateProvider.isInForeground,
         ).onEach { next -> status.update { next } }
             .launchIn(scope)
     }
 }
 
 /**
- * The [WalletConnectionStatus] of a wallet, from its [snapshots], the device's [networkState] and whether Tor is on.
+ * The [WalletConnectionStatus] of a wallet, from its [snapshots], the device's [networkState], whether Tor is on and
+ * whether the app is in the foreground.
  * [timeSource] must run on the clock of the collecting dispatcher's delays.
  *
  * - Without a wallet (a null snapshot) nothing shows, no timer runs and everything remembered is dropped.
  * - [NetworkState.NONE] is [ConnectionProblem.OFFLINE] at once, whatever the synchronizer says.
- *   [NetworkState.UNCONFIRMED] is only after [UNCONFIRMED_NETWORK_GRACE], and only while no server is reached:
+ *   [NetworkState.UNCONFIRMED] is only once no server has been reached over it for [UNCONFIRMED_NETWORK_GRACE]:
  *   Android's check can fail although the server answers.
  * - A server that is not reached while there is a network opens an [UnreachableEpisode], whose ladder is chosen when
  *   it opens and kept until a server is reached or the device goes offline. The server is never blamed while Android
  *   has not confirmed the network.
+ * - For [reconnectGraceFor] after the network returned to a wallet that read as offline, a server that is not reached
+ *   is [WalletConnectionStatus.Reconnecting] at once and is blamed only when that grace, counted from the return, is
+ *   over. This holds also when the synchronizer still says synced or syncing at the return and reports the loss
+ *   seconds later; until it does, its status shows as usual.
  * - A reached server with a wallet that is behind is [WalletConnectionStatus.SyncRunning] once the wallet has not been
  *   up to date for [SYNC_NOTICE_DELAY], time spent connecting included.
+ * - In the background the synchronizer is stopped, so no timer advances and the status keeps its last value. On the
+ *   return a server that is not reached opens a new episode, and so a reconnect grace that was running starts again;
+ *   with a chain tip that has gone stale it is a new connect instead. The other timers go on where they stopped.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun walletConnectionStatusFlow(
     snapshots: Flow<WalletSnapshot?>,
     networkState: Flow<NetworkState>,
     isTorEnabled: Flow<Boolean>,
+    isInForeground: Flow<Boolean>,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ): Flow<WalletConnectionStatus> =
-    combine(snapshots, networkState, isTorEnabled) { snapshot, network, isTorOn ->
+    combine(snapshots, networkState, isTorEnabled, isInForeground) { snapshot, network, isTorOn, isForeground ->
         snapshot?.let {
             ConnectionInputs(
                 isServerReached = it.isServerReached(),
@@ -131,6 +143,7 @@ fun walletConnectionStatusFlow(
                 isChainTipFresh = it.isChainTipFresh,
                 networkState = network,
                 isTorEnabled = isTorOn,
+                isInForeground = isForeground,
             )
         }
     }.distinctUntilChanged()
@@ -158,19 +171,35 @@ private data class ConnectionInputs(
     val isChainTipFresh: Boolean,
     val networkState: NetworkState,
     val isTorEnabled: Boolean,
-)
+    val isInForeground: Boolean,
+) {
+    val isUnconfirmedAndUnreached = networkState == NetworkState.UNCONFIRMED && !isServerReached
+}
 
 /** One stretch of time in which there is a network but no server is reached: [ladder] climbed from [since]. */
 private class UnreachableEpisode(
     val since: ComparableTimeMark,
     val ladder: List<LadderStep>,
-)
+) {
+    fun shiftedBy(duration: Duration) = UnreachableEpisode(since + duration, ladder)
+
+    /** Whether the ladder still has a step to climb at [now]. */
+    fun isClimbingAt(now: ComparableTimeMark) = now - since < ladder.last().delay
+}
 
 /** The [status] an [UnreachableEpisode] reaches after [delay]. */
 private class LadderStep(
     val delay: Duration,
     val status: WalletConnectionStatus,
 )
+
+/** The app has been in the background since [since], when [status] was showing. */
+private class BackgroundPause(
+    val since: ComparableTimeMark,
+    val status: WalletConnectionStatus,
+)
+
+private val OFFLINE = WalletConnectionStatus.Problem(ConnectionProblem.OFFLINE)
 
 private val SERVER_UNREACHABLE = WalletConnectionStatus.Problem(ConnectionProblem.SERVER_UNREACHABLE)
 
@@ -199,20 +228,36 @@ private fun networkBackLadder(isTorEnabled: Boolean) =
 /** The latest [inputs] with the starts of everything that is being timed. */
 private class ConnectionTimeline(
     val inputs: ConnectionInputs,
-    /** Since when the network is [NetworkState.UNCONFIRMED] without interruption; null while it is not. */
+    /** Since when the network is [NetworkState.UNCONFIRMED] and no server is reached; null while that is not so. */
     val unconfirmedSince: ComparableTimeMark?,
     val episode: UnreachableEpisode?,
+    /** The episode of any server loss that begins within the grace after the network returned; null outside it. */
+    val networkBack: UnreachableEpisode?,
     /** Since when the wallet is not up to date; null while it is. */
     val behindSince: ComparableTimeMark?,
     val isCatchingUp: Boolean,
+    /** Set while the app is in the background. */
+    val pause: BackgroundPause?,
 ) {
-    val isUpToDate = behindSince == null
+    val isUpToDateOrCatchingUp = behindSince == null || isCatchingUp
 
     fun isOfflineAt(now: ComparableTimeMark) = inputs.isOfflineAt(now, unconfirmedSince)
 
+    fun shiftedBy(duration: Duration) =
+        ConnectionTimeline(
+            inputs = inputs,
+            unconfirmedSince = unconfirmedSince?.plus(duration),
+            episode = episode?.shiftedBy(duration),
+            networkBack = networkBack?.shiftedBy(duration),
+            behindSince = behindSince?.plus(duration),
+            isCatchingUp = isCatchingUp,
+            pause = pause,
+        )
+
     fun statusAt(now: ComparableTimeMark): WalletConnectionStatus =
         when {
-            isOfflineAt(now) -> WalletConnectionStatus.Problem(ConnectionProblem.OFFLINE)
+            pause != null -> pause.status
+            isOfflineAt(now) -> OFFLINE
             episode != null -> episode.statusAt(now)
             behindSince == null -> WalletConnectionStatus.UpToDate
             now - behindSince >= SYNC_NOTICE_DELAY -> WalletConnectionStatus.SyncRunning
@@ -229,13 +274,18 @@ private class ConnectionTimeline(
 
     /** How long after [now] the next timed step comes; null when only new inputs can change the status. */
     fun untilNextStepAt(now: ComparableTimeMark): Duration? =
+        stepMarks()
+            .map { it - now }
+            .filter { it > ZERO }
+            .minOrNull()
+            .takeIf { pause == null }
+
+    private fun stepMarks(): List<ComparableTimeMark> =
         buildList {
             unconfirmedSince?.let { add(it + UNCONFIRMED_NETWORK_GRACE) }
             episode?.let { episode -> episode.ladder.forEach { add(episode.since + it.delay) } }
             behindSince?.let { add(it + SYNC_NOTICE_DELAY) }
-        }.map { it - now }
-            .filter { it > ZERO }
-            .minOrNull()
+        }
 }
 
 private fun ConnectionInputs.isOfflineAt(
@@ -256,34 +306,95 @@ private fun ConnectionInputs.isOfflineAt(
         }
     }
 
+/**
+ * The timeline after [inputs] arrived. In the background it follows the inputs on a clock that stands still at the
+ * moment the app left; on the return every mark moves by the time spent away, so only foreground time counts.
+ */
 private fun connectionTimelineOf(
     previous: ConnectionTimeline?,
     inputs: ConnectionInputs,
     now: ComparableTimeMark,
 ): ConnectionTimeline {
-    val unconfirmedSince =
-        if (inputs.networkState == NetworkState.UNCONFIRMED) previous?.unconfirmedSince ?: now else null
+    val pause = previous?.pause
+    return when {
+        !inputs.isInForeground -> {
+            val newPause = pause ?: BackgroundPause(now, previous?.statusAt(now) ?: WalletConnectionStatus.Pending)
+            nextTimelineOf(previous, inputs, newPause.since, pause = newPause)
+        }
+
+        pause != null -> {
+            nextTimelineOf(previous.shiftedBy(now - pause.since), inputs, now, resumedFrom = pause)
+        }
+
+        else -> {
+            nextTimelineOf(previous, inputs, now)
+        }
+    }
+}
+
+private fun nextTimelineOf(
+    previous: ConnectionTimeline?,
+    inputs: ConnectionInputs,
+    now: ComparableTimeMark,
+    pause: BackgroundPause? = null,
+    resumedFrom: BackgroundPause? = null,
+): ConnectionTimeline {
+    val unconfirmedSince = if (inputs.isUnconfirmedAndUnreached) previous?.unconfirmedSince ?: now else null
     val isOffline = inputs.isOfflineAt(now, unconfirmedSince)
     val isReached = inputs.isServerReached && !isOffline
     val isUpToDate = isReached && inputs.isSynced
+    val networkBack =
+        if (pause != null) {
+            previous?.networkBack
+        } else {
+            networkBackEpisodeOf(previous, inputs, now, resumedFrom).takeUnless { isOffline }
+        }
     return ConnectionTimeline(
         inputs = inputs,
         unconfirmedSince = unconfirmedSince,
-        episode = if (isOffline || isReached) null else unreachableEpisodeOf(previous, inputs, now),
+        episode =
+            if (isOffline || isReached) {
+                null
+            } else {
+                networkBack ?: ordinaryEpisodeOf(previous?.takeIf { resumedFrom == null }, inputs, now)
+            },
+        networkBack = networkBack,
         behindSince = if (isUpToDate) null else previous?.behindSince ?: now,
-        isCatchingUp = isReached && !isUpToDate && (previous?.isUpToDate == true || previous?.isCatchingUp == true),
+        isCatchingUp = isReached && !isUpToDate && previous?.isUpToDateOrCatchingUp == true,
+        pause = pause,
     )
 }
 
-/** The episode that is already running, or a new one with the ladder that fits how the server was lost. */
-private fun unreachableEpisodeOf(
+/**
+ * The episode that runs from the network's return, for a wallet that is not offline: a new one when it was offline
+ * until now, otherwise the previous one while its grace lasts. A return to the foreground ([resumedFrom]) starts a
+ * running grace again, because the synchronizer makes a new attempt then, and drops it once the chain tip is stale.
+ */
+private fun networkBackEpisodeOf(
+    previous: ConnectionTimeline?,
+    inputs: ConnectionInputs,
+    now: ComparableTimeMark,
+    resumedFrom: BackgroundPause?,
+): UnreachableEpisode? {
+    val running = previous?.networkBack?.takeIf { it.isClimbingAt(now) }
+    val isStarting =
+        if (resumedFrom != null) {
+            resumedFrom.status == OFFLINE || (running != null && inputs.isChainTipFresh)
+        } else {
+            previous?.isOfflineAt(now) == true && previous.inputs.networkState != inputs.networkState
+        }
+    return when {
+        isStarting -> UnreachableEpisode(now, networkBackLadder(inputs.isTorEnabled))
+        resumedFrom != null -> null
+        else -> running
+    }
+}
+
+/** A server loss that no returned network explains: the running one, or one by whether the server had answered. */
+private fun ordinaryEpisodeOf(
     previous: ConnectionTimeline?,
     inputs: ConnectionInputs,
     now: ComparableTimeMark,
 ): UnreachableEpisode =
-    when {
-        previous?.isOfflineAt(now) == true -> UnreachableEpisode(now, networkBackLadder(inputs.isTorEnabled))
-        previous?.episode != null -> previous.episode
-        inputs.isChainTipFresh -> UnreachableEpisode(now, MID_SESSION_LADDER)
-        else -> UnreachableEpisode(now, CONNECT_LADDER)
-    }
+    previous?.episode
+        ?: UnreachableEpisode(now, if (inputs.isChainTipFresh) MID_SESSION_LADDER else CONNECT_LADDER)

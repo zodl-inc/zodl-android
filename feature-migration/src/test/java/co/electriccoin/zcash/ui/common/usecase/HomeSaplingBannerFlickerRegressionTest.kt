@@ -610,6 +610,7 @@ class HomeSaplingBannerFlickerRegressionTest {
                 snapshots = snapshot,
                 networkState = flowOf(NetworkState.ONLINE),
                 isTorEnabled = flowOf(false),
+                isInForeground = flowOf(true),
                 timeSource = testTimeSource
             ).collect { next -> connectionStatus.update { next } }
         }

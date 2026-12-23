@@ -1,26 +1,17 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import cash.z.ecc.android.sdk.Synchronizer
-import cash.z.ecc.android.sdk.model.PercentDecimal
-import co.electriccoin.zcash.ui.common.model.WalletRestoringState
-import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.provider.NetworkState
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.CatchingUp
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.Connecting
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.Pending
-import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.Problem
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.Reconnecting
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.SyncRunning
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.UpToDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.testTimeSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,71 +21,7 @@ import kotlin.test.assertFalse
  * that Home and the disconnected help sheet show, on virtual time.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class WalletConnectionStatusTest {
-    private val snapshots = MutableStateFlow<WalletSnapshot?>(null)
-    private val network = MutableStateFlow(NetworkState.ONLINE)
-    private val torEnabled = MutableStateFlow(false)
-    private val seen = mutableListOf<WalletConnectionStatus>()
-
-    private val offline = Problem(ConnectionProblem.OFFLINE)
-    private val serverUnreachable = Problem(ConnectionProblem.SERVER_UNREACHABLE)
-    private val connecting = Connecting(isStillConnecting = false)
-    private val stillConnecting = Connecting(isStillConnecting = true)
-
-    private fun snapshot(
-        status: Synchronizer.Status,
-        isChainTipFresh: Boolean,
-        progress: Float = 0.5f,
-    ) = WalletSnapshot(
-        status = status,
-        progress = PercentDecimal(progress),
-        synchronizerError = null,
-        isSpendable = true,
-        restoringState = WalletRestoringState.SYNCING,
-        isChainTipFresh = isChainTipFresh,
-    )
-
-    private val reachedSyncing = snapshot(Synchronizer.Status.SYNCING, isChainTipFresh = true)
-    private val reachedSynced = snapshot(Synchronizer.Status.SYNCED, isChainTipFresh = true)
-    private val staleSyncing = snapshot(Synchronizer.Status.SYNCING, isChainTipFresh = false)
-    private val staleSynced = snapshot(Synchronizer.Status.SYNCED, isChainTipFresh = false)
-    private val disconnected = snapshot(Synchronizer.Status.DISCONNECTED, isChainTipFresh = true)
-    private val initializing = snapshot(Synchronizer.Status.INITIALIZING, isChainTipFresh = false)
-
-    private fun TestScope.start() {
-        backgroundScope.launch {
-            walletConnectionStatusFlow(snapshots, network, torEnabled, testTimeSource).collect { seen += it }
-        }
-        runCurrent()
-    }
-
-    /** Advances virtual time to [millis] since the start of the test and runs everything due by then. */
-    private fun TestScope.at(millis: Long) {
-        advanceTimeBy(millis - currentTime)
-        runCurrent()
-    }
-
-    /** Asserts that the status turns into [status] at [millis] and not a millisecond earlier. */
-    private fun TestScope.assertTurnsInto(
-        status: WalletConnectionStatus,
-        millis: Long
-    ) {
-        runCurrent()
-        val before = latest
-        at(millis - 1)
-        assertEquals(before, latest, "just before $millis ms")
-        at(millis)
-        assertEquals(status, latest, "at $millis ms")
-    }
-
-    private val latest get() = seen.last()
-
-    private fun TestScope.startUpToDate() {
-        snapshots.value = reachedSynced
-        start()
-        assertEquals(UpToDate, latest)
-    }
-
+class WalletConnectionStatusTest : WalletConnectionStatusTestBase() {
     @Test
     fun `without a wallet nothing shows and a launch afterwards starts from zero`() =
         runTest {
@@ -440,8 +367,8 @@ class WalletConnectionStatusTest {
             assertEquals(listOf(Pending, UpToDate, CatchingUp, UpToDate), seen)
 
             snapshots.value = disconnected
-            runCurrent()
-            assertEquals(offline, latest, "the network has been unconfirmed for long enough")
+            assertTurnsInto(Reconnecting, 95_000)
+            assertTurnsInto(offline, 110_000)
         }
 
     @Test
@@ -532,6 +459,145 @@ class WalletConnectionStatusTest {
             runCurrent()
             assertEquals(Reconnecting, latest)
             assertTurnsInto(serverUnreachable, 75_000)
+        }
+
+    @Test
+    fun `an unconfirmed network counts again from each loss of the server`() =
+        runTest {
+            network.value = NetworkState.UNCONFIRMED
+            startUpToDate()
+            snapshots.value = disconnected
+            at(15_000)
+            snapshots.value = reachedSynced
+            at(16_000)
+            snapshots.value = disconnected
+            assertTurnsInto(Reconnecting, 21_000)
+            assertTurnsInto(offline, 36_000)
+        }
+
+    @Test
+    fun `a late report of a short outage while syncing waits out the reconnect grace`() =
+        runTest {
+            snapshots.value = reachedSyncing
+            start()
+            at(10_000)
+            network.value = NetworkState.NONE
+            at(18_000)
+            assertEquals(offline, latest)
+            network.value = NetworkState.ONLINE
+            at(20_999)
+            assertEquals(SyncRunning, latest, "no message is forced while the synchronizer says syncing")
+
+            snapshots.value = disconnected
+            at(21_000)
+            assertEquals(Reconnecting, latest)
+            at(39_000)
+            snapshots.value = reachedSyncing
+            runCurrent()
+            assertEquals(listOf(Pending, SyncRunning, offline, SyncRunning, Reconnecting, SyncRunning), seen)
+        }
+
+    @Test
+    fun `a late report of a short outage while synced blames the server a grace after the return`() =
+        runTest {
+            startUpToDate()
+            at(10_000)
+            network.value = NetworkState.NONE
+            at(18_000)
+            network.value = NetworkState.ONLINE
+            at(21_000)
+            assertEquals(UpToDate, latest)
+
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Reconnecting, latest)
+            assertTurnsInto(serverUnreachable, 53_000)
+        }
+
+    @Test
+    fun `with Tor on a late report waits out the longer grace`() =
+        runTest {
+            torEnabled.value = true
+            snapshots.value = reachedSyncing
+            start()
+            network.value = NetworkState.NONE
+            at(8_000)
+            network.value = NetworkState.ONLINE
+            at(50_000)
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Reconnecting, latest)
+            assertTurnsInto(serverUnreachable, 83_000)
+        }
+
+    @Test
+    fun `a loss that starts after the reconnect grace is an ordinary mid-session one`() =
+        runTest {
+            startUpToDate()
+            network.value = NetworkState.NONE
+            at(8_000)
+            network.value = NetworkState.ONLINE
+            at(43_000)
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Pending, latest)
+            assertTurnsInto(Reconnecting, 48_000)
+            assertTurnsInto(serverUnreachable, 53_000)
+        }
+
+    @Test
+    fun `a server reached and lost again within the grace keeps counting from the return`() =
+        runTest {
+            startUpToDate()
+            snapshots.value = disconnected
+            network.value = NetworkState.NONE
+            at(10_000)
+            network.value = NetworkState.ONLINE
+            at(15_000)
+            snapshots.value = reachedSynced
+            runCurrent()
+            assertEquals(UpToDate, latest)
+            at(25_000)
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Reconnecting, latest)
+            assertTurnsInto(serverUnreachable, 45_000)
+        }
+
+    @Test
+    fun `another offline period starts the grace over for a late report too`() =
+        runTest {
+            startUpToDate()
+            network.value = NetworkState.NONE
+            at(10_000)
+            network.value = NetworkState.ONLINE
+            at(30_000)
+            network.value = NetworkState.NONE
+            at(40_000)
+            network.value = NetworkState.ONLINE
+            at(50_000)
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Reconnecting, latest)
+            assertTurnsInto(serverUnreachable, 75_000)
+        }
+
+    @Test
+    fun `a server reached over an unconfirmed network is not a returned network`() =
+        runTest {
+            network.value = NetworkState.UNCONFIRMED
+            snapshots.value = initializing
+            start()
+            at(25_000)
+            assertEquals(offline, latest)
+            snapshots.value = reachedSynced
+            at(30_000)
+            assertEquals(UpToDate, latest)
+
+            snapshots.value = disconnected
+            runCurrent()
+            assertEquals(Pending, latest)
+            assertTurnsInto(Reconnecting, 35_000)
         }
 
     @Test
