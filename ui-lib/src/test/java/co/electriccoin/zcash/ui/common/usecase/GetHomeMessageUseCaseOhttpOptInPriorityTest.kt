@@ -18,14 +18,11 @@ class GetHomeMessageUseCaseOhttpOptInPriorityTest {
         isCrashReportingVisible: Boolean = false,
         isOhttpOptInVisible: Boolean = true,
     ) = createHomeMessage(
-        statusMessage = null,
-        isUpToDate = true,
+        runtimeMessage = null,
         backup = WalletBackupData.Unavailable,
-        migration = null,
-        shieldFunds = null,
-        isCoinholderPollingVisible = isCoinholderPollingVisible,
         isTorVisible = isTorVisible,
         isCurrencyConversionEnabled = isCurrencyConversionEnabled,
+        isCoinholderPollingVisible = isCoinholderPollingVisible,
         isCrashReportingVisible = isCrashReportingVisible,
         isOhttpOptInVisible = isOhttpOptInVisible,
     )

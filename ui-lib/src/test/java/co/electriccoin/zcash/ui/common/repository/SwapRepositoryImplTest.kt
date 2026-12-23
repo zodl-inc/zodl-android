@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchException
 import co.electriccoin.zcash.ui.common.model.SwapQuoteMismatchType
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -42,6 +44,7 @@ import kotlin.test.assertNull
  * and deterministically.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class SwapRepositoryImplTest {
     private val testScope = CoroutineScope(UnconfinedTestDispatcher())
 
@@ -57,7 +60,7 @@ class SwapRepositoryImplTest {
 
     /** Builds the repository with its background scope swapped for the eager test scope. */
     private fun repository(dataSource: SwapDataSource): SwapRepositoryImpl =
-        SwapRepositoryImpl(dataSource, mockk(relaxed = true)).apply { scope = testScope }
+        SwapRepositoryImpl(SwapProvider.NEAR, dataSource, mockk(relaxed = true), scope = testScope)
 
     @Test
     fun refreshDropsZecAndNonPricedAssetsAndExtractsZec() =
@@ -127,7 +130,7 @@ class SwapRepositoryImplTest {
             repository.requestExactInputQuote(
                 amount = BigDecimal("1"),
                 address = "destination",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = btc,
                 slippage = BigDecimal("3")
             )
@@ -149,6 +152,77 @@ class SwapRepositoryImplTest {
             }
         }
 
+    /** The repository resolves its ZEC address once while loading, and quotes with it. */
+    @Test
+    fun theZecAddressIsResolvedOncePerRequest() =
+        runTest {
+            val dataSource = dataSourceReturning(fakeQuote(refundAddress = "ua-near"))
+            val repository = loadedRepository(dataSource)
+            var resolved = 0
+
+            repository.requestExactInputQuote(
+                amount = BigDecimal("1"),
+                address = "destination",
+                refundAddress = {
+                    resolved++
+                    "ua-near"
+                },
+                destinationAsset = btc,
+                slippage = BigDecimal("3")
+            )
+
+            assertEquals(1, resolved)
+            assertIs<SwapQuoteData.Success>(repository.quote.value)
+            assertEquals<List<SwapQuoteData>?>(listOfNotNull(repository.quote.value), repository.quotes.first())
+            coVerify(exactly = 1) {
+                dataSource.requestQuote(any(), any(), "ua-near", any(), any(), any(), any(), any())
+            }
+        }
+
+    /**
+     * A request replaced while its job is already past its last suspension point never writes its result over the
+     * newer request, which stays loading.
+     */
+    @Test
+    fun aReplacedRequestNeverWritesItsResult() =
+        runTest {
+            var calls = 0
+            lateinit var repository: SwapRepositoryImpl
+            val request = {
+                repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("3"))
+            }
+            val dataSource =
+                mockk<SwapDataSource> {
+                    coEvery { getSupportedTokens() } returns listOf(zec, btc)
+                    coEvery { requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+                        if (calls++ == 0) {
+                            request()
+                            fakeQuote()
+                        } else {
+                            awaitCancellation()
+                        }
+                    }
+                }
+            repository = loadedRepository(dataSource)
+
+            request()
+
+            assertEquals(2, calls)
+            assertEquals(SwapQuoteData.Loading, repository.quote.value)
+        }
+
+    /** An address that cannot be resolved settles the request as an error instead of leaving it loading. */
+    @Test
+    fun aFailingAddressSourceSettlesTheQuoteAsAnError() =
+        runTest {
+            val failure = IllegalStateException("no address")
+            val repository = loadedRepository(dataSourceReturning(fakeQuote()))
+
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { throw failure }, btc, BigDecimal("3"))
+
+            assertEquals(failure, assertIs<SwapQuoteData.Error>(repository.quote.value).exception)
+        }
+
     @Test
     fun exactOutputQuoteRequestsExactOutputModeFromZec() =
         runTest {
@@ -158,7 +232,7 @@ class SwapRepositoryImplTest {
             repository.requestExactOutputQuote(
                 amount = BigDecimal("1"),
                 address = "destination",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = btc,
                 slippage = BigDecimal("2")
             )
@@ -186,7 +260,7 @@ class SwapRepositoryImplTest {
             repository.requestFlexInputIntoZec(
                 amount = BigDecimal("2"),
                 refundAddress = "refund",
-                destinationAddress = "destination",
+                destinationAddress = { "destination" },
                 originAsset = btc,
                 slippage = BigDecimal("2")
             )
@@ -221,7 +295,7 @@ class SwapRepositoryImplTest {
             repository.requestFlexInputIntoZec(
                 amount = BigDecimal("2"),
                 refundAddress = "refund",
-                destinationAddress = "destination",
+                destinationAddress = { "destination" },
                 originAsset = btc,
                 slippage = BigDecimal("2")
             )
@@ -246,7 +320,7 @@ class SwapRepositoryImplTest {
             repository.requestExactInputQuote(
                 amount = BigDecimal("1"),
                 address = "destination",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = btc,
                 slippage = BigDecimal("2")
             )
@@ -257,24 +331,40 @@ class SwapRepositoryImplTest {
             assertEquals(SwapMode.EXACT_INPUT, result.mode)
         }
 
+    /**
+     * Without a prior refresh there is no ZEC asset, so the request short-circuits: the data source is never
+     * queried and the quote settles to an error instead of staying Loading, which would hang every caller
+     * waiting for it to settle.
+     */
     @Test
-    fun quoteIsNoOpWhenAssetsNotLoaded() =
+    fun quoteFailsWhenAssetsNotLoaded() =
         runTest {
-            // Without a prior refresh there is no ZEC asset, so the request short-circuits: the quote is
-            // left in Loading and the data source is never queried.
             val dataSource = mockk<SwapDataSource>(relaxed = true)
             val repository = repository(dataSource)
 
             repository.requestExactInputQuote(
                 amount = BigDecimal("1"),
                 address = "destination",
-                refundAddress = "refund",
+                refundAddress = { "refund" },
                 destinationAsset = btc,
                 slippage = BigDecimal("2")
             )
 
-            assertEquals(SwapQuoteData.Loading, repository.quote.value)
+            val result = assertIs<SwapQuoteData.Error>(repository.quote.value)
+            assertIs<SwapAssetsUnavailableException>(result.exception)
             coVerify(exactly = 0) { dataSource.requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun flexQuoteFailsWhenAssetsNotLoaded() =
+        runTest {
+            val repository = repository(mockk<SwapDataSource>(relaxed = true))
+
+            repository.requestFlexInputIntoZec(BigDecimal("1"), "refund", { "destination" }, btc, BigDecimal("2"))
+
+            val result = assertIs<SwapQuoteData.Error>(repository.quote.value)
+            assertIs<SwapAssetsUnavailableException>(result.exception)
+            assertEquals(SwapMode.FLEX_INPUT, result.mode)
         }
 
     // region quote validation — the repo fails the quote closed when it is inconsistent with the request
@@ -283,7 +373,7 @@ class SwapRepositoryImplTest {
     fun exactInputQuoteRejectsAmountMismatch() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote(amountInFormatted = BigDecimal("999"))))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertExactInputError(repository, SwapQuoteMismatchType.REQUESTED_AMOUNT)
         }
 
@@ -291,7 +381,7 @@ class SwapRepositoryImplTest {
     fun exactInputQuoteRejectsNonZecOrigin() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote(originAsset = btc)))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertExactInputError(repository, SwapQuoteMismatchType.ORIGIN_ASSET)
         }
 
@@ -304,7 +394,7 @@ class SwapRepositoryImplTest {
         runTest {
             // sol is not in the loaded supported list ([btc]); the selected destination must still be supported.
             val repository = loadedRepository(dataSourceReturning(fakeQuote(destinationAsset = sol)))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", sol, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, sol, BigDecimal("2"))
             assertPlainError(repository, SwapMode.EXACT_INPUT)
         }
 
@@ -313,7 +403,7 @@ class SwapRepositoryImplTest {
         runTest {
             // Selected btc is supported, but the quote echoes btc-on-eth: same ticker, different chain.
             val repository = loadedRepository(dataSourceReturning(fakeQuote(destinationAsset = btcOnEth)))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertExactInputError(repository, SwapQuoteMismatchType.DESTINATION_ASSET)
         }
 
@@ -321,7 +411,7 @@ class SwapRepositoryImplTest {
     fun exactInputQuoteRejectsDestinationAddressMismatch() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote(destinationAddress = "wrong")))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             val exception = assertExactInputError(repository, SwapQuoteMismatchType.RECIPIENT_ADDRESS)
             assertEquals("deposit", exception.depositAddress)
         }
@@ -330,7 +420,7 @@ class SwapRepositoryImplTest {
     fun exactInputQuoteRejectsRefundAddressMismatch() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote(refundAddress = "wrong")))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertExactInputError(repository, SwapQuoteMismatchType.REFUND_ADDRESS)
         }
 
@@ -342,7 +432,7 @@ class SwapRepositoryImplTest {
                 loadedRepository(
                     dataSourceReturning(fakeQuote(mode = SwapMode.EXACT_OUTPUT, amountOutFormatted = BigDecimal("999")))
                 )
-            repository.requestExactOutputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactOutputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertMismatch(repository, SwapMode.EXACT_OUTPUT, SwapQuoteMismatchType.REQUESTED_AMOUNT)
         }
 
@@ -350,7 +440,7 @@ class SwapRepositoryImplTest {
     fun flexQuoteRejectsAmountInMismatch() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(flexQuote(amountInFormatted = BigDecimal("999"))))
-            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", "destination", btc, BigDecimal("2"))
+            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", { "destination" }, btc, BigDecimal("2"))
             assertFlexError(repository, SwapQuoteMismatchType.REQUESTED_AMOUNT)
         }
 
@@ -358,7 +448,7 @@ class SwapRepositoryImplTest {
     fun flexQuoteRejectsNonZecDestination() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(flexQuote(destinationAsset = btc)))
-            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", "destination", btc, BigDecimal("2"))
+            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", { "destination" }, btc, BigDecimal("2"))
             assertFlexError(repository, SwapQuoteMismatchType.DESTINATION_ASSET)
         }
 
@@ -366,7 +456,7 @@ class SwapRepositoryImplTest {
     fun flexQuoteRejectsUnsupportedSelectedOrigin() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(flexQuote(originAsset = sol)))
-            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", "destination", sol, BigDecimal("2"))
+            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", { "destination" }, sol, BigDecimal("2"))
             assertPlainError(repository, SwapMode.FLEX_INPUT)
         }
 
@@ -374,7 +464,7 @@ class SwapRepositoryImplTest {
     fun flexQuoteRejectsRefundAddressMismatch() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(flexQuote(refundAddress = "wrong")))
-            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", "destination", btc, BigDecimal("2"))
+            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", { "destination" }, btc, BigDecimal("2"))
             assertFlexError(repository, SwapQuoteMismatchType.REFUND_ADDRESS)
         }
 
@@ -398,7 +488,7 @@ class SwapRepositoryImplTest {
                 }
             val repository = loadedRepository(dataSource)
 
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
 
             val mismatch = assertExactInputError(repository, SwapQuoteMismatchType.SWAP_TYPE)
             assertEquals("from-response", mismatch.depositAddress)
@@ -414,13 +504,39 @@ class SwapRepositoryImplTest {
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote(destinationAddress = "wrong")))
 
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
 
             val mismatch = assertExactInputError(repository, SwapQuoteMismatchType.RECIPIENT_ADDRESS)
             assertEquals("deposit", mismatch.depositAddress)
-            assertEquals("test", mismatch.provider)
+            assertEquals(SwapProvider.NEAR.value, mismatch.provider)
             assertEquals(zec, mismatch.originAsset)
             assertEquals(btc, mismatch.destinationAsset)
+        }
+
+    /**
+     * A rejection the data source could not attach a provider to is reported against the repository's own
+     * provider, so a rejected Maya quote names Maya on the mismatch sheet, not NEAR.
+     */
+    @Test
+    fun aRejectionWithoutAProviderIsReportedAgainstTheRepositorysProvider() =
+        runTest {
+            val dataSource =
+                mockk<SwapDataSource> {
+                    coEvery { getSupportedTokens() } returns listOf(zec, btc)
+                    coEvery { requestQuote(any(), any(), any(), any(), any(), any(), any(), any()) } throws
+                        SwapQuoteMismatchException.Rejected(
+                            type = SwapQuoteMismatchType.DESTINATION_ASSET,
+                            message = "x"
+                        )
+                }
+            val repository =
+                SwapRepositoryImpl(SwapProvider.MAYA, dataSource, mockk(relaxed = true), scope = testScope)
+            repository.requestRefreshAssetsOnce()
+
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
+
+            val mismatch = assertExactInputError(repository, SwapQuoteMismatchType.DESTINATION_ASSET)
+            assertEquals(SwapProvider.MAYA.value, mismatch.provider)
         }
 
     /** The flex path sells the selected asset, so the two report assets are the other way around. */
@@ -429,7 +545,7 @@ class SwapRepositoryImplTest {
         runTest {
             val repository = loadedRepository(dataSourceReturning(flexQuote(refundAddress = "wrong")))
 
-            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", "destination", btc, BigDecimal("2"))
+            repository.requestFlexInputIntoZec(BigDecimal("2"), "refund", { "destination" }, btc, BigDecimal("2"))
 
             val mismatch = assertFlexError(repository, SwapQuoteMismatchType.REFUND_ADDRESS)
             assertEquals(btc, mismatch.originAsset)
@@ -457,7 +573,7 @@ class SwapRepositoryImplTest {
         runTest {
             val dataSource = dataSourceReturning(fakeQuote())
             val repository = loadedRepository(dataSource)
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertIs<SwapQuoteData.Success>(repository.quote.value)
 
             repository.clear()
@@ -471,7 +587,7 @@ class SwapRepositoryImplTest {
     fun clearQuoteResetsQuoteToNull() =
         runTest {
             val repository = loadedRepository(dataSourceReturning(fakeQuote()))
-            repository.requestExactInputQuote(BigDecimal("1"), "destination", "refund", btc, BigDecimal("2"))
+            repository.requestExactInputQuote(BigDecimal("1"), "destination", { "refund" }, btc, BigDecimal("2"))
             assertIs<SwapQuoteData.Success>(repository.quote.value)
 
             repository.clearQuote()
@@ -518,7 +634,7 @@ class SwapRepositoryImplTest {
         val failure = RuntimeException("offline")
         val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } throws failure }
         val cache = mockk<SwapAssetCacheProvider> { coEvery { get() } returns listOf(cachedZec, cachedBtc) }
-        val repository = SwapRepositoryImpl(dataSource, cache).apply { scope = testScope }
+        val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache, scope = testScope)
 
         repository.requestRefreshAssets()
 
@@ -533,7 +649,7 @@ class SwapRepositoryImplTest {
         runTest {
             val dataSource = mockk<SwapDataSource> { coEvery { getSupportedTokens() } returns listOf(zec, btc) }
             val cache = mockk<SwapAssetCacheProvider>(relaxed = true)
-            val repository = SwapRepositoryImpl(dataSource, cache).apply { scope = testScope }
+            val repository = SwapRepositoryImpl(SwapProvider.NEAR, dataSource, cache, scope = testScope)
 
             repository.requestRefreshAssetsOnce()
 
@@ -570,12 +686,13 @@ class SwapRepositoryImplTest {
                 }
             val repository = loadedRepository(dataSource)
 
-            val result = repository.checkSwapStatus(swapMetadata())
+            val metadata = swapMetadata()
+            val result = repository.checkSwapStatus(metadata)
 
             assertEquals(status, result)
             // The repo supplies the tokens itself: the priced list plus the separately-kept ZEC asset.
             coVerify(exactly = 1) {
-                dataSource.checkSwapStatus(depositAddress = "deposit-address", supportedTokens = listOf(btc, zec))
+                dataSource.checkSwapStatus(swapMetadata = metadata, supportedTokens = listOf(btc, zec))
             }
         }
 
@@ -594,12 +711,13 @@ class SwapRepositoryImplTest {
                 }
             val repository = repository(dataSource) // assets not loaded yet
 
-            val result = repository.checkSwapStatus(swapMetadata())
+            val metadata = swapMetadata()
+            val result = repository.checkSwapStatus(metadata)
 
             assertEquals(status, result)
             coVerify(exactly = 1) { dataSource.getSupportedTokens() } // refreshed once on demand
             coVerify(exactly = 1) {
-                dataSource.checkSwapStatus(depositAddress = "deposit-address", supportedTokens = listOf(btc, zec))
+                dataSource.checkSwapStatus(swapMetadata = metadata, supportedTokens = listOf(btc, zec))
             }
         }
 

@@ -27,11 +27,11 @@ fun AndroidWalletRestoringInfo() {
     val viewModel = koinViewModel<WalletRestoringInfoViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     ZodlInfoBottomSheetView(
-        onBack = state.onBack,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
-                onClick = state.onBack,
+                onClick = state.back.onBack,
             ),
     ) {
         Text(

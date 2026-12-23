@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 
 @Composable
@@ -90,6 +91,6 @@ private const val GRADIENT_OFFSET = 0.4f
 private fun Preview() =
     ZcashTheme {
         KeystoneConnectedView(
-            state = KeystoneConnectedState(onClose = {})
+            state = KeystoneConnectedState(onClose = {}, back = BackNavigation.BackHandler {})
         )
     }

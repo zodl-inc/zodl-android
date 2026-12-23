@@ -96,7 +96,7 @@ class MaxFeedbackControllerTest {
             backgroundScope.launch { controller.focusRequests.toList(focusRequests) }
 
             controller.showSheet()
-            assertNotNull(controller.sheet.value).onBack()
+            assertNotNull(controller.sheet.value).back.onBack()
             assertNull(controller.sheet.value)
 
             assertEquals(0, amountClears)

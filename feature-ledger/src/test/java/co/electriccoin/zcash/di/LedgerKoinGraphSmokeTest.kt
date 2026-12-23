@@ -15,10 +15,13 @@ import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.LedgerProposalRepository
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.usecase.CompleteLedgerPairingUseCase
+import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
 import co.electriccoin.zcash.ui.common.usecase.ProcessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.VerifyLedgerAddressUseCase
 import co.electriccoin.zcash.ui.screen.connectledger.connect.LedgerConnectVM
 import co.electriccoin.zcash.ui.screen.connectledger.connected.LedgerConnectedVM
 import co.electriccoin.zcash.ui.screen.connectledger.handshake.LedgerHandshakeVM
@@ -26,6 +29,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.openapp.LedgerOpenAppArgs
 import co.electriccoin.zcash.ui.screen.connectledger.openapp.LedgerOpenAppVM
 import co.electriccoin.zcash.ui.screen.connectledger.scan.LedgerDeviceScanVM
 import co.electriccoin.zcash.ui.screen.connectledger.turnon.LedgerTurnOnVM
+import co.electriccoin.zcash.ui.screen.connectledger.verifyaddress.LedgerVerifyAddressVM
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.signledgertransaction.LedgerSignVM
 import io.mockk.mockk
@@ -67,6 +71,7 @@ class LedgerKoinGraphSmokeTest {
                 factory { mockk<ObserveProposalUseCase>(relaxed = true) }
                 factory { mockk<ProcessSwapTransactionUseCase>(relaxed = true) }
                 factory { mockk<PrefillSendUseCase>(relaxed = true) }
+                factory { mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true) }
 
                 single<SwapRepository> { mockk(relaxed = true) }
 
@@ -115,6 +120,17 @@ class LedgerKoinGraphSmokeTest {
     @Test
     fun ledgerHandshakeVM_resolvesFromKoin() {
         koin.koin.get<LedgerHandshakeVM>()
+    }
+
+    @Test
+    fun ledgerVerifyAddressVM_resolvesFromKoin() {
+        koin.koin.get<LedgerVerifyAddressVM>()
+    }
+
+    @Test
+    fun ledgerAddressCheckUseCases_resolveFromKoin() {
+        koin.koin.get<VerifyLedgerAddressUseCase>()
+        koin.koin.get<CompleteLedgerPairingUseCase>()
     }
 
     @Test

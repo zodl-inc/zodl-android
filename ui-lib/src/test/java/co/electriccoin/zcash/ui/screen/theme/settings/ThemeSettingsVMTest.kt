@@ -156,7 +156,7 @@ class ThemeSettingsVMTest {
             val router = FakeNavigationRouter()
             val vm = startedVm(modeProvider = modeProvider, router = router)
 
-            requireNotNull(vm.state.value).onBack()
+            requireNotNull(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
             assertNull(modeProvider.stored)
@@ -264,9 +264,15 @@ private class FakeNavigationRouter : NavigationRouter {
         backToRoute = route
     }
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

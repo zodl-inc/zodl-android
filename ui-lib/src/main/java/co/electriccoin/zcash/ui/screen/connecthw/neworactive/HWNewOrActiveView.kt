@@ -45,7 +45,7 @@ fun HWNewOrActiveView(state: HWNewOrActiveState) {
                     Modifier
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent

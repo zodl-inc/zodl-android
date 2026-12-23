@@ -9,9 +9,12 @@ import co.electriccoin.zcash.ui.screen.migration.privacy.MigrationPrivacyArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 
 /**
- * A custom (non-bundled) server can't broadcast the migration transaction over Tor at all — unlike
- * the global Tor toggle, this isn't a preference to honor, so it takes priority over the toggle
- * check below and is shown regardless of whether Tor is already the user's global setting. Note
+ * With global Tor on, IMMEDIATE goes straight to Review on any server, custom ones included: the SDK
+ * sends that migration over Tor to whichever endpoint is selected and fails rather than going direct,
+ * so there is nothing to opt out of.
+ *
+ * Otherwise a custom (non-bundled) server gets its own sheet, which continues without Tor. It takes
+ * priority over the toggle check below, so AUTOMATIC shows it even with global Tor on. Note
  * this is narrower than "manual mode": manually pinning one of our own bundled servers is still
  * fine for Tor broadcast, so the check is on the endpoint itself, not just automatic-vs-manual.
  *
@@ -21,17 +24,33 @@ import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
  * since there's nothing else between Setup and Review for that path. AUTOMATIC (called from How
  * This Works, ahead of Battery/Notification) goes to the Battery screen next — asked there
  * regardless of the answer, since background delivery is scheduled unconditionally either way.
+ *
+ * A non-null `saplingAccountKeyId` (Sapling→Ironwood move, IMMEDIATE only) travels through whichever Tor sheet is
+ * shown into [MigrationReviewArgs]; the network Tor question is asked exactly as for Orchard.
  */
 class GetMigrationPrivacyOrReviewDestinationUseCase(
     private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
     private val automaticServerRepository: AutomaticServerRepository,
 ) {
-    suspend operator fun invoke(mode: MigrationMode): Any {
-        if (automaticServerRepository.isServerCustom()) return MigrationCustomServerTorArgs(mode = mode)
+    suspend operator fun invoke(
+        mode: MigrationMode,
+        saplingAccountKeyId: String? = null,
+    ): Any {
+        require(saplingAccountKeyId == null || mode == MigrationMode.IMMEDIATE) {
+            "The Sapling migration only supports the immediate mode"
+        }
         val torAlreadyOn = isTorEnabledStorageProvider.get() == true
+        val isForcedTorImmediate = mode == MigrationMode.IMMEDIATE && torAlreadyOn
+        if (!isForcedTorImmediate && automaticServerRepository.isServerCustom()) {
+            return MigrationCustomServerTorArgs(mode = mode, saplingAccountKeyId = saplingAccountKeyId)
+        }
         return when (mode) {
             MigrationMode.IMMEDIATE -> {
-                if (torAlreadyOn) MigrationReviewArgs(mode = mode) else MigrationPrivacyArgs(mode = mode)
+                if (torAlreadyOn) {
+                    MigrationReviewArgs(mode = mode, saplingAccountKeyId = saplingAccountKeyId)
+                } else {
+                    MigrationPrivacyArgs(mode = mode, saplingAccountKeyId = saplingAccountKeyId)
+                }
             }
 
             MigrationMode.AUTOMATIC -> {

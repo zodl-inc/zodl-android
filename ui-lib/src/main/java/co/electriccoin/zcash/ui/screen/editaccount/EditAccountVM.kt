@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.AccountNameLimit
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
@@ -19,7 +20,9 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.RenameViewOnlyAccountUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyNavigator
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import kotlinx.coroutines.CancellationException
@@ -50,7 +53,8 @@ import kotlinx.coroutines.launch
  * by [IsAccountNameTakenUseCase], disables Save and says so under the field; the account's own name is
  * never a duplicate. The Zodl account's name cannot be changed, so its field is disabled and only the
  * colour saves. Save stores whichever changed and returns; a failure shows the error screen and keeps
- * what was typed and picked.
+ * what was typed and picked. The back gesture is a plain pop that does not tell this view model, so every
+ * result navigates only while this screen is on top.
  */
 class EditAccountVM(
     private val args: EditAccountArgs,
@@ -65,6 +69,11 @@ class EditAccountVM(
     private val viewOnlyContent: ViewOnlyContent,
     private val isAccountNameTaken: IsAccountNameTakenUseCase,
 ) : ViewModel() {
+    /** Back while a save runs: [onBack] cancels the save, so it cannot navigate afterwards. */
+    private val savingBack = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     /** The account the route names while it is the Zodl account or a view-only one, otherwise null. */
     private val account: Flow<WalletAccount?> =
         getWalletAccounts.require().map { accounts ->
@@ -120,7 +129,7 @@ class EditAccountVM(
         viewModelScope.launch {
             val current = account.first()
             if (current == null) {
-                navigationRouter.back()
+                navigateIfOnTop(NavigationCommand.Back)
             } else {
                 name.update { it ?: AccountNameLimit.cap(current.currentName()) }
             }
@@ -157,12 +166,12 @@ class EditAccountVM(
             onAvatarEditClick = ::onAvatarEditClick,
             onValueChange = ::onValueChange,
             onSaveClick = ::onSaveClick,
-            onBack = ::onBack,
+            back = if (isSaving) savingBack else predictiveBack,
         )
     }
 
     private fun onAvatarEditClick() {
-        if (colorPickerJob?.isActive == true) return
+        if (saveJob?.isActive == true || colorPickerJob?.isActive == true) return
         colorPickerJob =
             viewModelScope.launch {
                 navigateToColorPicker(pickedColor.value ?: storedColor.value).collect { color ->
@@ -180,31 +189,29 @@ class EditAccountVM(
         val picked = pickedColor.value
         saveJob =
             viewModelScope.launch {
-                val current = account.first()
-                if (current == null) {
-                    navigationRouter.back()
-                    return@launch
-                }
-                val isTaken =
-                    current is ViewOnlyAccount && isAccountNameTaken(typed, excludingAccountKeyId = args.accountKeyId)
-                if (isTaken) return@launch
-                val renamed = (current as? ViewOnlyAccount)?.takeIf { canRename(typed, it) }
-                val color = newColor(picked, storedColor.value)
-                if (renamed == null && color == null) return@launch
                 isSaving.update { true }
                 try {
+                    val current = account.first()
+                    if (current == null) {
+                        navigateIfOnTop(NavigationCommand.Back)
+                        return@launch
+                    }
+                    val isTaken =
+                        current is ViewOnlyAccount &&
+                            isAccountNameTaken(typed, excludingAccountKeyId = args.accountKeyId)
+                    if (isTaken) return@launch
+                    val renamed = (current as? ViewOnlyAccount)?.takeIf { canRename(typed, it) }
+                    val color = newColor(picked, storedColor.value)
+                    if (renamed == null && color == null) return@launch
                     renamed?.let { renameViewOnlyAccount(it, typed) }
                     val isColorSaved = color == null || metadataRepository.setAccountColor(current, color)
                     ensureActive()
-                    if (isColorSaved) {
-                        navigationRouter.back()
-                    } else {
-                        navigateToError(ErrorArgs.General(AccountColorNotSavedException()))
-                    }
+                    if (!isColorSaved) throw AccountColorNotSavedException()
+                    navigateIfOnTop(NavigationCommand.Back)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    navigateToError(ErrorArgs.General(e))
+                    navigateToError(ErrorArgs.General(e)) { navigateIfOnTop(NavigationCommand.Forward(listOf(it))) }
                 } finally {
                     isSaving.update { false }
                 }
@@ -215,6 +222,9 @@ class EditAccountVM(
         if (saveJob?.isActive == true) return
         viewOnlyNavigator.forwardToRemoveAccount(args.accountKeyId)
     }
+
+    private fun navigateIfOnTop(command: NavigationCommand) =
+        navigationRouter.ifOnTop(EditAccountArgs::class, command)
 
     private fun onBack() {
         saveJob?.cancel()

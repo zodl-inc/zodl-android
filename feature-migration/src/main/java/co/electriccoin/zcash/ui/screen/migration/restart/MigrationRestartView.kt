@@ -39,6 +39,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -61,7 +62,7 @@ fun MigrationRestartView(state: MigrationRestartState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -193,7 +194,7 @@ private fun Preview() =
         MigrationRestartView(
             state =
                 MigrationRestartState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     body = stringRes(DesignR.string.restartMigration_body),
                     migratedLabel = stringRes(DesignR.string.restartMigration_summaryMigratedLabel),
                     migratedValue = stringRes(DesignR.string.restartMigration_summaryMigratedValue, 7, 11),

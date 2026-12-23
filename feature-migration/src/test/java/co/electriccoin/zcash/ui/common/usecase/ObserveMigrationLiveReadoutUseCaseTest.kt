@@ -55,6 +55,7 @@ class ObserveMigrationLiveReadoutUseCaseTest {
 
             assertEquals(cached, result)
             coVerify(exactly = 0) { getOrchardMigrationSdk() }
+            coVerify(exactly = 0) { getOrchardMigrationSdk(any()) }
         }
 
     @Test
@@ -75,9 +76,10 @@ class ObserveMigrationLiveReadoutUseCaseTest {
                     coEvery { getMigrationStateUnreconciled() } returns requireNotNull(fallback.migrationState)
                     every { nu7ActivationHeight } returns fallback.nu7ActivationHeight
                 }
+            // Only the per-account overload is stubbed: reading the selected account's SDK would fail the strict mock.
             val getOrchardMigrationSdk =
                 mockk<GetOrchardMigrationSdkUseCase> {
-                    coEvery { this@mockk() } returns sdk
+                    coEvery { this@mockk("account-1") } returns sdk
                 }
 
             val useCase = ObserveMigrationLiveReadoutUseCase(repository, getOrchardMigrationSdk)
@@ -85,6 +87,32 @@ class ObserveMigrationLiveReadoutUseCaseTest {
             val result = useCase("account-1").first()
 
             assertEquals(fallback, result)
+            coVerify(exactly = 1) { getOrchardMigrationSdk("account-1") }
+            coVerify(exactly = 0) { getOrchardMigrationSdk() }
+        }
+
+    @Test
+    fun `the fallback reads the observed account's SDK, not the selected one's`() =
+        runTest {
+            val repository =
+                mockk<MigrationTransferStateRepository> {
+                    every { observe(any()) } returns MutableStateFlow(null)
+                }
+            val selectedSdk = mockk<OrchardMigrationSdk>()
+            val getOrchardMigrationSdk =
+                mockk<GetOrchardMigrationSdkUseCase> {
+                    coEvery { this@mockk() } returns selectedSdk
+                    // The observed account no longer exists, e.g. it was removed after a switch.
+                    coEvery { this@mockk("account-2") } returns null
+                }
+
+            val useCase = ObserveMigrationLiveReadoutUseCase(repository, getOrchardMigrationSdk)
+
+            val result = useCase("account-2").first()
+
+            assertNull(result, "a missing account must read as unknown, never as another account's readout")
+            coVerify(exactly = 1) { getOrchardMigrationSdk("account-2") }
+            coVerify(exactly = 0) { getOrchardMigrationSdk() }
         }
 
     @Test
@@ -100,7 +128,7 @@ class ObserveMigrationLiveReadoutUseCaseTest {
                 }
             val getOrchardMigrationSdk =
                 mockk<GetOrchardMigrationSdkUseCase> {
-                    coEvery { this@mockk() } returns sdk
+                    coEvery { this@mockk("account-1") } returns sdk
                 }
 
             val useCase = ObserveMigrationLiveReadoutUseCase(repository, getOrchardMigrationSdk)
@@ -137,7 +165,7 @@ class ObserveMigrationLiveReadoutUseCaseTest {
                 }
             val getOrchardMigrationSdk =
                 mockk<GetOrchardMigrationSdkUseCase> {
-                    coEvery { this@mockk() } returns sdk
+                    coEvery { this@mockk("account-1") } returns sdk
                 }
 
             val useCase = ObserveMigrationLiveReadoutUseCase(repository, getOrchardMigrationSdk)

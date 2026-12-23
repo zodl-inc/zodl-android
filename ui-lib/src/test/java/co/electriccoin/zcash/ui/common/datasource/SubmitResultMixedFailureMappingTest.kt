@@ -183,6 +183,47 @@ class SubmitResultMixedFailureMappingTest {
     }
 
     @Test
+    fun sdkLocalRefusalIsTerminalFailureWithoutTheRejectedSet() {
+        val expired = transaction(40)
+        val wrongBranch = transaction(41)
+
+        val expiredResult =
+            listOf(
+                failure(
+                    expired,
+                    code = TransactionSubmitResult.Failure.CODE_EXPIRED,
+                    grpcError = false
+                )
+            ).toSubmitResult(emptyMap())
+        val wrongBranchResult =
+            listOf(
+                failure(
+                    wrongBranch,
+                    code = TransactionSubmitResult.Failure.CODE_WRONG_CONSENSUS_BRANCH,
+                    grpcError = false
+                )
+            ).toSubmitResult(emptyMap())
+
+        assertEquals(
+            SubmitResult.Failure(
+                txIds = listOf(expired.txIdString()),
+                code = TransactionSubmitResult.Failure.CODE_EXPIRED,
+                description = "failure -9102",
+                rejection = SubmitRejection.EXPIRED
+            ),
+            expiredResult
+        )
+        assertEquals(
+            SubmitResult.Failure(
+                txIds = listOf(wrongBranch.txIdString()),
+                code = TransactionSubmitResult.Failure.CODE_WRONG_CONSENSUS_BRANCH,
+                description = "failure -9101"
+            ),
+            wrongBranchResult
+        )
+    }
+
+    @Test
     fun theSdksRecordedRefusalIsTheOneReported() {
         val transaction = transaction(16)
 

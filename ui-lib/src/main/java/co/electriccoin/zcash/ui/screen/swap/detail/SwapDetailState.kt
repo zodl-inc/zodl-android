@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.swap.detail
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SwapQuoteHeaderState
 import co.electriccoin.zcash.ui.design.component.ZashiMessageState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.transactiondetail.ErrorFooter
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailHeaderState
@@ -22,5 +23,5 @@ data class SwapDetailState(
     val errorFooter: ErrorFooter?,
     val infoFooter: StringResource?,
     val primaryButton: ButtonState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -17,6 +18,8 @@ class WalletRestoringInfoViewModel(
     walletSnapshotDataSource: WalletSnapshotDataSource,
     private val navigationRouter: NavigationRouter
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         walletSnapshotDataSource
             .observe()
@@ -29,7 +32,7 @@ class WalletRestoringInfoViewModel(
 
     private fun createState(snapshot: WalletSnapshot?) =
         WalletRestoringInfoState(
-            onBack = ::onBack,
+            back = predictiveBack,
             info =
                 stringRes(R.string.smartBanner_help_restore_warning)
                     .takeIf { snapshot?.isSpendable in listOf(null, false) }

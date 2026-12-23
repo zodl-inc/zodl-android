@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.pay
 
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
@@ -10,6 +11,7 @@ import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import io.mockk.every
@@ -28,7 +30,7 @@ import kotlin.test.assertTrue
 
 /** The Max chip on the Pay amount row (enablement, no spinner, click), Review gating and the feedback line. */
 class ExactOutputVMMapperMaxTest {
-    private val mapper = ExactOutputVMMapper()
+    private val mapper = ExactOutputVMMapper(FakeGiftResources)
     private var maxClicks = 0
     private var lastAmountChange: Pair<NumberTextFieldInnerState, NumberTextFieldInnerState>? = null
 
@@ -93,7 +95,8 @@ class ExactOutputVMMapperMaxTest {
                     SwapAssetTestFixture.assetsData(zecAsset = zecPrice?.let { zecAssetWith(it) }),
                 isEphemeralAddressLocked = false,
             ).edit(),
-            callbacks
+            callbacks,
+            BackNavigation.PredictiveBack {}
         )
 
     private fun zecAssetWith(price: BigDecimal) =
@@ -225,7 +228,6 @@ class ExactOutputVMMapperMaxTest {
     private val callbacks
         get() =
             ExactOutputStateCallbacks(
-                onBack = {},
                 onSwapInfoClick = {},
                 onSwapAssetPickerClick = {},
                 onSlippageClick = {},

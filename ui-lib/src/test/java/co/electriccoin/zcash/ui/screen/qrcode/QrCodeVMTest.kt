@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.qrcode
 
 import androidx.navigation.NavBackStackEntry
 import cash.z.ecc.android.sdk.model.Account
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.WalletAddress
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
@@ -11,14 +12,20 @@ import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
+import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.receive.ReceiveAddressType
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -42,6 +49,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import co.electriccoin.zcash.ui.design.R as DesignR
 
 /**
  * The address QR screen: it shows the selected account's address of the requested type, shares that address
@@ -74,7 +82,7 @@ class QrCodeVMTest {
             assertIs<WalletAddress.Unified>(state.walletAddress)
             assertEquals(UNIFIED, state.walletAddress.address)
 
-            state.onQrCodeShare(UNIFIED)
+            state.shareButton.onClick()
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
@@ -97,7 +105,7 @@ class QrCodeVMTest {
             val state = assertIs<QrCodeState.Prepared>(vm.state.value)
             assertIs<WalletAddress.Transparent>(state.walletAddress)
 
-            state.onQrCodeShare(TRANSPARENT)
+            state.shareButton.onClick()
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
@@ -109,6 +117,66 @@ class QrCodeVMTest {
                     centerIcon = R.drawable.ic_zec_qr_transparent
                 )
             }
+        }
+
+    @Test
+    fun theQrOfTheTPQAddressCarriesTheLimitedSupportWarning() =
+        runTest(dispatcher) {
+            val vm = startedVm(addressType = ReceiveAddressType.TPQ, tpqAddress = "tu1pqaddress")
+
+            val state = assertIs<QrCodeState.Prepared>(vm.state.value)
+            assertIs<WalletAddress.TPQ>(state.walletAddress)
+            assertEquals(
+                StringResource.ByResource(R.string.pqMigration_qr_limitedSupport, emptyList()),
+                state.warning
+            )
+        }
+
+    @Test
+    fun theQrAppearsOnceTheTPQAddressAnswersAfterAnEarlyFailure() =
+        runTest(dispatcher) {
+            val vm =
+                startedVm(
+                    addressType = ReceiveAddressType.TPQ,
+                    tpqAddressAnswers = listOf(null, null, "tu1pqaddress")
+                )
+
+            val state = assertIs<QrCodeState.Prepared>(vm.state.value)
+            assertEquals("tu1pqaddress", state.walletAddress.address)
+        }
+
+    @Test
+    fun theQrOfTheTPQAddressSharesAsATextButtonCopiesAsThePrimaryAndHasTheOutlinedBadge() =
+        runTest(dispatcher) {
+            val copyToClipboard = mockk<CopyToClipboardUseCase>(relaxed = true)
+            val vm =
+                startedVm(
+                    addressType = ReceiveAddressType.TPQ,
+                    tpqAddress = "tu1pqaddress",
+                    copyToClipboard = copyToClipboard
+                )
+
+            val state = assertIs<QrCodeState.Prepared>(vm.state.value)
+            assertEquals(ButtonStyle.TERTIARY, state.shareButton.style)
+            assertEquals(ButtonStyle.PRIMARY, state.copyButton.style)
+            assertEquals(ImageResource.ByDrawable(DesignR.drawable.ic_alert_circle_outline), state.badgeIcon)
+            assertEquals(StringResource.ByResource(R.string.component_lowPrivacy, emptyList()), state.badgeText)
+
+            state.copyButton.onClick()
+
+            verify(exactly = 1) { copyToClipboard("tu1pqaddress") }
+        }
+
+    @Test
+    fun otherAddressesCarryNoWarningAndKeepTheirLayout() =
+        runTest(dispatcher) {
+            val vm = startedVm(addressType = ReceiveAddressType.Transparent)
+
+            val state = assertIs<QrCodeState.Prepared>(vm.state.value)
+            assertEquals(null, state.warning)
+            assertEquals(null, state.badgeIcon)
+            assertEquals(ButtonStyle.PRIMARY, state.shareButton.style)
+            assertEquals(ButtonStyle.SECONDARY, state.copyButton.style)
         }
 
     @Test
@@ -172,12 +240,27 @@ class QrCodeVMTest {
         }
 
     @Test
+    fun backIsBlockedWhileLoadingAndAPlainPopOnceTheQrIsPrepared() =
+        runTest(dispatcher) {
+            val router = FakeNavigationRouter()
+            val loading =
+                startedVm(account = keystoneAccount(), addressType = ReceiveAddressType.Sapling, router = router)
+            val prepared = startedVm(router = router)
+
+            assertIs<BackNavigation.BackHandler>(loading.state.value.back).onBack()
+            assertEquals(0, router.backCount)
+
+            assertIs<BackNavigation.PredictiveBack>(prepared.state.value.back).onBack()
+            assertEquals(1, router.backCount)
+        }
+
+    @Test
     fun backNavigatesBack() =
         runTest(dispatcher) {
             val router = FakeNavigationRouter()
             val vm = startedVm(router = router)
 
-            assertIs<QrCodeState.Prepared>(vm.state.value).onBack()
+            assertIs<QrCodeState.Prepared>(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
         }
@@ -193,6 +276,7 @@ class QrCodeVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystoneAccount() =
@@ -228,6 +312,8 @@ class QrCodeVMTest {
         shareQR: ShareQRUseCase = mockk(relaxed = true),
         router: FakeNavigationRouter = FakeNavigationRouter(),
         viewOnlyContent: ViewOnlyContent = mockk(relaxed = true),
+        tpqAddress: String? = null,
+        tpqAddressAnswers: List<String?> = listOf(tpqAddress),
     ): QrCodeVM {
         val observeSelectedWalletAccount =
             mockk<ObserveSelectedWalletAccountUseCase> {
@@ -241,6 +327,16 @@ class QrCodeVMTest {
                 navigationRouter = router,
                 shareQR = shareQR,
                 viewOnlyContent = viewOnlyContent,
+                getTPQAddress =
+                    GetTPQAddressUseCase(
+                        observeSelectedWalletAccount = observeSelectedWalletAccount,
+                        isTPQAvailable = mockk { every { observe() } returns flowOf(true) },
+                        tpqMigrationEntry =
+                            mockk<TPQMigrationEntry> {
+                                every { isEnabled } returns (tpqAddressAnswers.last() != null)
+                                coEvery { getTPQAddress(any()) } returnsMany tpqAddressAnswers
+                            },
+                    ),
             )
         backgroundScope.launch { vm.state.collect { } }
         advanceUntilIdle()
@@ -284,9 +380,15 @@ private class FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

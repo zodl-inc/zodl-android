@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 
@@ -102,7 +103,7 @@ private fun Preview() =
     ZcashTheme {
         WalletBackupInfoView(
             WalletBackupInfoState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 secondaryButton =
                     ButtonState(
                         text = stringRes(R.string.recoveryPhraseDisplay_button_remindMeLater),

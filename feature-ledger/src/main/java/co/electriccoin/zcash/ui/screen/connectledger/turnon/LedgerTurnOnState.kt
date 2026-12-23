@@ -1,13 +1,15 @@
 package co.electriccoin.zcash.ui.screen.connectledger.turnon
 
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+
 data class LedgerTurnOnState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onContinueClick: () -> Unit,
 ) {
     companion object {
         val preview =
             LedgerTurnOnState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onContinueClick = {},
             )
     }

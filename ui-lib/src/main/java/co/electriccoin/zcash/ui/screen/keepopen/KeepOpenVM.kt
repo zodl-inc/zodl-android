@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyNavigator
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ZashiDisclaimerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.KeepOpenState
 import co.electriccoin.zcash.ui.screen.connectkeystone.connected.KeystoneConnectedArgs
@@ -34,6 +35,8 @@ class KeepOpenVM(
     private val viewOnlyNavigator: ViewOnlyNavigator,
     private val viewOnlyContent: ViewOnlyContent,
 ) : AndroidViewModel(application) {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isChecked = MutableStateFlow(true)
 
     val state =
@@ -60,6 +63,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.restoreInfo_gotIt),
                             onClick = ::onButtonClick,
                         ),
+                    back = predictiveBack,
                 )
             }
 
@@ -76,6 +80,7 @@ class KeepOpenVM(
                             text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
                             onClick = ::onButtonClick,
                         ),
+                    back = predictiveBack,
                 )
             }
 
@@ -101,6 +106,7 @@ class KeepOpenVM(
                             onClick = ::onButtonClick,
                         ),
                     buttonTestTag = KeepOpenTag.OK_BTN,
+                    back = predictiveBack,
                 )
             }
 
@@ -118,6 +124,7 @@ class KeepOpenVM(
                             onClick = ::onButtonClick,
                         ),
                     buttonTestTag = KeepOpenTag.OK_BTN,
+                    back = predictiveBack,
                 )
             }
         }
@@ -128,6 +135,8 @@ class KeepOpenVM(
     private fun onChecked() {
         isChecked.update { !it }
     }
+
+    private fun onBack() = navigationRouter.back()
 
     private fun onButtonClick() {
         val keepScreenOn = isChecked.value

@@ -19,4 +19,5 @@ class MigrationMessageState(
     val title: String? = null,
     val onClick: (() -> Unit)?,
     val onButtonClick: () -> Unit,
+    val isButtonEnabled: Boolean = true,
 ) : HomeMessageState

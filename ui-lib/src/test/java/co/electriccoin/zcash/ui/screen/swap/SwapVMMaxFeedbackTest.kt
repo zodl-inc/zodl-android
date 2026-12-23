@@ -107,7 +107,7 @@ class SwapVMMaxFeedbackTest {
             harness.failMax(MaxSendAmountFailure.TOO_MANY_NOTES)
             harness.onMaxClick()
 
-            harness.maxSheet!!.onBack()
+            harness.maxSheet!!.back.onBack()
 
             assertNull(harness.maxSheet)
             assertEquals(0, BigDecimal("1").compareTo(harness.capturedState.amountTextState.amount))
@@ -121,7 +121,7 @@ class SwapVMMaxFeedbackTest {
             harness.failMax(MaxSendAmountFailure.TOO_MANY_NOTES)
             harness.onMaxClick()
 
-            harness.maxSheet!!.onBack()
+            harness.maxSheet!!.back.onBack()
 
             assertNull(harness.maxSheet)
         }

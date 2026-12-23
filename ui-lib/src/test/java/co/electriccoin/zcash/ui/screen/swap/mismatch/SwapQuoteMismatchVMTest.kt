@@ -83,7 +83,10 @@ class SwapQuoteMismatchVMTest {
 
     @Test
     fun onBackDismissesTheSheet() {
-        vm().state.value!!.onBack()
+        vm()
+            .state.value!!
+            .back
+            .onBack()
 
         verify(exactly = 1) { navigationRouter.back() }
     }

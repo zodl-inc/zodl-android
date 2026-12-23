@@ -15,7 +15,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 
 @Composable
 internal fun NameVKView(state: NameVKState) {
-    AccountFormView(state = state.form, onBack = state.onBack) {
+    AccountFormView(state = state.form, onBack = state.back.onBack) {
         AccountNameField(state = state.nameField)
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(24.dp))

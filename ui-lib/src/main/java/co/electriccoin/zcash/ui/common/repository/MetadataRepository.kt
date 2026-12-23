@@ -5,12 +5,14 @@ import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.MarkTxAsSwapParams
 import co.electriccoin.zcash.ui.common.datasource.MetadataDataSource
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.SimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -18,6 +20,7 @@ import co.electriccoin.zcash.ui.common.model.ZecSimpleSwapAsset
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.metadata.MetadataV3
 import co.electriccoin.zcash.ui.common.model.metadata.SwapMetadataV3
+import co.electriccoin.zcash.ui.common.model.metadata.swapMetadataKey
 import co.electriccoin.zcash.ui.common.provider.MetadataKeyStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
 import co.electriccoin.zcash.ui.common.provider.SimpleSwapAssetProvider
@@ -80,30 +83,24 @@ interface MetadataRepository {
     fun markTxMemoAsRead(txId: String)
 
     /**
-     * Returns whether the swap was saved; see [flipTxBookmark].
+     * Returns whether the swap was saved; see [flipTxBookmark]. A record with the same
+     * [TransactionSwapMetadata.swapKey] is replaced.
      */
-    suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SwapAsset,
-        destination: SwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        amountOutFormatted: BigDecimal,
-        mode: SwapMode,
-        status: SwapStatus,
-    ): Boolean
+    suspend fun markTxAsSwap(params: MarkTxAsSwapParams): Boolean
 
     /**
-     * A background write from swap status polling: a failure is only logged.
+     * A background write from swap status polling, to the swap whose [TransactionSwapMetadata.swapKey] is
+     * [swapKey]: a failure is only logged. A [refundedAmountFormatted] is saved only with a [SwapStatus.REFUNDED]
+     * status, and a null one keeps the amount saved before.
      */
     fun updateSwap(
-        depositAddress: String,
+        swapKey: String,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
         origin: SwapAsset,
         destination: SwapAsset,
+        refundedAmountFormatted: BigDecimal? = null,
     )
 
     // fun deleteSwap(depositAddress: String)
@@ -117,7 +114,11 @@ interface MetadataRepository {
 
     fun observeSwapMetadata(): Flow<List<TransactionSwapMetadata>?>
 
-    suspend fun getSwapMetadata(depositAddress: String): TransactionSwapMetadata?
+    /**
+     * The swap whose [TransactionSwapMetadata.swapKey] is [swapKey], else the first swap deposited to it as an
+     * address.
+     */
+    suspend fun getSwapMetadata(swapKey: String): TransactionSwapMetadata?
 
     fun observeLastUsedAssetHistory(): Flow<Set<SimpleSwapAsset>?>
 
@@ -190,55 +191,29 @@ class MetadataRepositoryImpl(
             metadataDataSource.markTxMemoAsRead(txId = txId, key = it)
         }
 
-    override suspend fun markTxAsSwap(
-        depositAddress: String,
-        provider: String,
-        origin: SwapAsset,
-        destination: SwapAsset,
-        totalFees: Zatoshi,
-        totalFeesUsd: BigDecimal,
-        amountOutFormatted: BigDecimal,
-        mode: SwapMode,
-        status: SwapStatus,
-    ) = updateMetadataAndAwait {
-        metadataDataSource.markTxAsSwap(
-            depositAddress = depositAddress,
-            provider = provider,
-            totalFees = totalFees,
-            totalFeesUsd = totalFeesUsd,
-            amountOutFormatted = amountOutFormatted,
-            key = it,
-            origin =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = origin.tokenTicker, chainTicker = origin.chainTicker),
-            destination =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = destination.tokenTicker, chainTicker = destination.chainTicker),
-            mode = mode,
-            status = status,
-        )
-    }
+    override suspend fun markTxAsSwap(params: MarkTxAsSwapParams) =
+        updateMetadataAndAwait {
+            metadataDataSource.markTxAsSwap(params = params, key = it)
+        }
 
     override fun updateSwap(
-        depositAddress: String,
+        swapKey: String,
         amountOutFormatted: BigDecimal,
         status: SwapStatus,
         mode: SwapMode,
         origin: SwapAsset,
         destination: SwapAsset,
+        refundedAmountFormatted: BigDecimal?,
     ) = updateMetadata {
         metadataDataSource.updateSwap(
-            depositAddress = depositAddress,
+            swapKey = swapKey,
             amountOutFormatted = amountOutFormatted,
             status = status,
             mode = mode,
-            origin =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = origin.tokenTicker, chainTicker = origin.chainTicker),
-            destination =
-                simpleSwapAssetProvider
-                    .get(tokenTicker = destination.tokenTicker, chainTicker = destination.chainTicker),
-            key = it
+            origin = origin,
+            destination = destination,
+            key = it,
+            refundedAmountFormatted = refundedAmountFormatted,
         )
     }
 
@@ -252,6 +227,11 @@ class MetadataRepositoryImpl(
             metadataDataSource.addSwapAssetToHistory(tokenTicker = tokenTicker, chainTicker = chainTicker, key = it)
         }
 
+    /**
+     * A swap is matched to [transaction] by its deposit transaction id first. A swap without one is matched by
+     * the deposit address, except for a provider whose deposit address every swap shares, which would tie each
+     * of its swaps to every transaction paying that address.
+     */
     override fun observeTransactionMetadata(transaction: Transaction): Flow<TransactionMetadata> {
         val txId = transaction.id.txIdString()
         val depositAddress = transaction.recipient
@@ -260,12 +240,10 @@ class MetadataRepositoryImpl(
             .filterNotNull()
             .map { metadata ->
                 val accountMetadata = metadata.accountMetadata
+                val swaps = accountMetadata.swaps.swapIds
                 val swapMetadata =
-                    if (depositAddress != null) {
-                        accountMetadata.swaps.swapIds.find { it.depositAddress == depositAddress }
-                    } else {
-                        null
-                    }
+                    swaps.find { it.depositTxId == txId }
+                        ?: depositAddress?.let { address -> swaps.find { it.isUnsharedDepositTo(address) } }
                 TransactionMetadata(
                     isBookmarked = accountMetadata.bookmarked.find { it.txId == txId }?.isBookmarked == true,
                     isRead = accountMetadata.read.any { it == txId },
@@ -300,6 +278,21 @@ class MetadataRepositoryImpl(
             provider = provider,
             totalFees = totalFees,
             totalFeesUsd = totalFeesUsd,
+            depositTxId = depositTxId,
+            chainId = chainId,
+            swapId = swapId,
+            slippage = slippage,
+            deadline = deadline,
+            affiliateFee = affiliateFee,
+            amountInFormatted = amountInFormatted,
+            destinationAddress = destinationAddress,
+            refundAddress = refundAddress,
+            amountInUsd = amountInUsd,
+            amountOutUsd = amountOutUsd,
+            originAssetId = fromAssetId,
+            destinationAssetId = toAssetId,
+            quotedAmountOutFormatted = quotedAmountOutFormatted,
+            refundedAmountFormatted = refundedAmountFormatted,
         )
     }
 
@@ -313,15 +306,18 @@ class MetadataRepositoryImpl(
                     ?.map { it.toBusinessObject() }
             }.distinctUntilChanged()
 
-    override suspend fun getSwapMetadata(depositAddress: String): TransactionSwapMetadata? =
-        selectedMetadata
-            .filterNotNull()
-            .first()
-            .accountMetadata
-            .swaps
-            .swapIds
-            .firstOrNull { it.depositAddress == depositAddress }
-            ?.toBusinessObject()
+    override suspend fun getSwapMetadata(swapKey: String): TransactionSwapMetadata? {
+        val swaps =
+            selectedMetadata
+                .filterNotNull()
+                .first()
+                .accountMetadata
+                .swaps
+                .swapIds
+        return (
+            swaps.firstOrNull { it.swapKey == swapKey } ?: swaps.firstOrNull { it.isUnsharedDepositTo(swapKey) }
+        )?.toBusinessObject()
+    }
 
     override fun observeLastUsedAssetHistory(): Flow<Set<SimpleSwapAsset>?> =
         selectedMetadata
@@ -444,6 +440,16 @@ data class TransactionMetadata(
     val swapMetadata: TransactionSwapMetadata?
 )
 
+/**
+ * A persisted swap. The tracking fields from [depositTxId] on are null on records written before they existed and
+ * for a provider that does not report them. [refundAddress] is the wallet's address the swap memo names for a
+ * refund; [amountInUsd] and [amountOutUsd] are the USD values of the amount sent and the quoted amount received at
+ * the quote's prices, so a swap keeps showing what it was worth when it was made. [originAssetId] and
+ * [destinationAssetId] are the provider's identifiers of both assets, which tell apart two assets sharing a ticker
+ * and a chain that [origin] and [destination] cannot; [quotedAmountOutFormatted] is the amount the quote expected,
+ * kept apart from [amountOutFormatted], which becomes the amount actually received. [refundedAmountFormatted] is the
+ * amount refunded, saved when the provider reports the swap refunded.
+ */
 data class TransactionSwapMetadata(
     val depositAddress: String,
     val provider: String,
@@ -455,4 +461,30 @@ data class TransactionSwapMetadata(
     val mode: SwapMode,
     val status: SwapStatus,
     val amountOutFormatted: BigDecimal,
-)
+    val depositTxId: String? = null,
+    val chainId: String? = null,
+    val swapId: String? = null,
+    val slippage: BigDecimal? = null,
+    val deadline: Instant? = null,
+    val affiliateFee: BigDecimal? = null,
+    val amountInFormatted: BigDecimal? = null,
+    val destinationAddress: String? = null,
+    val refundAddress: String? = null,
+    val amountInUsd: BigDecimal? = null,
+    val amountOutUsd: BigDecimal? = null,
+    val originAssetId: String? = null,
+    val destinationAssetId: String? = null,
+    val quotedAmountOutFormatted: BigDecimal? = null,
+    val refundedAmountFormatted: BigDecimal? = null,
+) {
+    /** The identity of this swap; see [swapMetadataKey]. */
+    val swapKey: String
+        get() = swapMetadataKey(provider = provider, depositAddress = depositAddress, depositTxId = depositTxId)
+}
+
+/**
+ * Whether this swap paid [address] and its provider gives every swap its own deposit address, so the address
+ * identifies this swap alone.
+ */
+private fun SwapMetadataV3.isUnsharedDepositTo(address: String): Boolean =
+    depositAddress == address && !SwapProvider.from(provider).isDepositAddressShared

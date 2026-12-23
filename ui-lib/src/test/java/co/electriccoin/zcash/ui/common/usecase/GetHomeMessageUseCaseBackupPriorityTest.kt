@@ -3,17 +3,14 @@ package co.electriccoin.zcash.ui.common.usecase
 import co.electriccoin.zcash.ui.common.model.SynchronizerError
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
-import co.electriccoin.zcash.ui.common.repository.RuntimeMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * MOB-1787 — an unbacked seed that has received a balance (WalletBackupMessageUseCase's
- * WalletBackupData.Available, MOB-909's balance-gated condition) outranks every other home-screen
- * widget once the wallet is up to date, migration included. Since MOB-2338 it loses to the wallet's
- * status message (connection, sync error or sync progress) on purpose, and waits while the wallet is
- * not up to date.
+ * WalletBackupData.Available, MOB-909's balance-gated condition) must outrank every home-screen
+ * widget, including RuntimeMessage states like migration and sync errors, which previously always
+ * won unconditionally via [createHomeMessage]'s `runtimeMessage != null` short-circuit.
  */
 class GetHomeMessageUseCaseBackupPriorityTest {
     /** Minimal concrete [MigrationHomeMessage] stand-in — the real implementation lives in the
@@ -22,73 +19,82 @@ class GetHomeMessageUseCaseBackupPriorityTest {
 
     private val syncError = HomeMessageData.Error(SynchronizerError.Critical(cause = null))
 
-    private val urgentBackup = WalletBackupData.Available(WalletBackupLockoutDuration.TWO_DAYS)
-
-    private fun message(
-        backup: WalletBackupData,
-        statusMessage: RuntimeMessage? = null,
-        isUpToDate: Boolean = true,
-        migration: MigrationHomeMessage? = null,
-        isCoinholderPollingVisible: Boolean = false,
-        isTorVisible: Boolean = false,
-        isCurrencyConversionEnabled: Boolean = false,
-        isCrashReportingVisible: Boolean = false,
-    ) = createHomeMessage(
-        statusMessage = statusMessage,
-        isUpToDate = isUpToDate,
-        backup = backup,
-        migration = migration,
-        shieldFunds = null,
-        isCoinholderPollingVisible = isCoinholderPollingVisible,
-        isTorVisible = isTorVisible,
-        isCurrencyConversionEnabled = isCurrencyConversionEnabled,
-        isCrashReportingVisible = isCrashReportingVisible,
-        isOhttpOptInVisible = false,
-    )
-
     @Test
     fun `balance received and not backed up outranks active migration message`() {
-        assertEquals(HomeMessageData.Backup, message(backup = urgentBackup, migration = FakeMigrationMessage))
+        val result =
+            createHomeMessage(
+                runtimeMessage = FakeMigrationMessage,
+                backup = WalletBackupData.Available(WalletBackupLockoutDuration.TWO_DAYS),
+                isTorVisible = false,
+                isCurrencyConversionEnabled = false,
+                isCoinholderPollingVisible = false,
+                isCrashReportingVisible = false,
+            )
+
+        assertEquals(HomeMessageData.Backup, result)
     }
 
     @Test
-    fun `balance received and not backed up loses to the status message`() {
-        assertEquals(syncError, message(backup = urgentBackup, statusMessage = syncError))
-    }
+    fun `balance received and not backed up outranks active sync error message`() {
+        val result =
+            createHomeMessage(
+                runtimeMessage = syncError,
+                backup = WalletBackupData.Available(WalletBackupLockoutDuration.TWO_DAYS),
+                isTorVisible = false,
+                isCurrencyConversionEnabled = false,
+                isCoinholderPollingVisible = false,
+                isCrashReportingVisible = false,
+            )
 
-    @Test
-    fun `balance received and not backed up waits while the wallet is not up to date`() {
-        assertNull(message(backup = urgentBackup, isUpToDate = false))
+        assertEquals(HomeMessageData.Backup, result)
     }
 
     /**
      * Regression guard for the other half of the branch: only [WalletBackupData.Available] jumps the
-     * queue, so a wallet reported as [WalletBackupData.Unavailable] must leave the migration message alone.
+     * queue, so a wallet reported as [WalletBackupData.Unavailable] must leave the runtime message alone.
      * Which conditions collapse to `Unavailable` - no receive transaction yet, an already backed-up seed,
      * a still-running "remind me later" lockout - is covered directly in [WalletBackupMessageUseCaseImplTest].
      */
     @Test
     fun `unavailable backup does not outrank an active migration message`() {
-        assertEquals(
-            FakeMigrationMessage,
-            message(backup = WalletBackupData.Unavailable, migration = FakeMigrationMessage)
-        )
+        val result =
+            createHomeMessage(
+                runtimeMessage = FakeMigrationMessage,
+                backup = WalletBackupData.Unavailable,
+                isTorVisible = false,
+                isCurrencyConversionEnabled = false,
+                isCoinholderPollingVisible = false,
+                isCrashReportingVisible = false,
+            )
+
+        assertEquals(FakeMigrationMessage, result)
     }
 
     @Test
     fun `unavailable backup does not outrank an active sync error message`() {
-        assertEquals(syncError, message(backup = WalletBackupData.Unavailable, statusMessage = syncError))
+        val result =
+            createHomeMessage(
+                runtimeMessage = syncError,
+                backup = WalletBackupData.Unavailable,
+                isTorVisible = false,
+                isCurrencyConversionEnabled = false,
+                isCoinholderPollingVisible = false,
+                isCrashReportingVisible = false,
+            )
+
+        assertEquals(syncError, result)
     }
 
     /** Regression guard: the relative ordering of the rest of the Prioritized family is unaffected by MOB-1787. */
     @Test
     fun `no urgent backup and no runtime message preserves normal Prioritized ordering`() {
         val result =
-            message(
+            createHomeMessage(
+                runtimeMessage = null,
                 backup = WalletBackupData.Unavailable,
-                isCoinholderPollingVisible = true,
                 isTorVisible = true,
                 isCurrencyConversionEnabled = true,
+                isCoinholderPollingVisible = true,
                 isCrashReportingVisible = true,
             )
 

@@ -2,7 +2,11 @@ name: 'Setup Gradle with caching'
 description: 'Sets up Gradle with dependency caching'
 inputs:
   cache-read-only:
-    description: 'Whether to use read-only cache'
+    description: >-
+      Whether to use read-only cache. Pull requests are always read-only: a cache saved on a pull
+      request is scoped to that pull request's ref, no other branch can restore it, and the
+      several GB each run saved pushed the repository past its cache limit, so entries were
+      evicted within the hour and the next run started cold anyway.
     required: false
     default: 'false'
   gradle-home-cache-cleanup:
@@ -12,7 +16,17 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Restore Maven repository cache
+      if: github.event_name == 'pull_request' || inputs.cache-read-only == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository
+        key: ${{ runner.os }}-maven-${{ hashFiles('**/gradle.lockfile', '**/buildscript-gradle.lockfile') }}
+        restore-keys: |
+          ${{ runner.os }}-maven-
+
     - name: Cache Maven repository
+      if: github.event_name != 'pull_request' && inputs.cache-read-only != 'true'
       uses: actions/cache@v4
       with:
         path: ~/.m2/repository
@@ -23,5 +37,5 @@ runs:
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v5
       with:
-        cache-read-only: ${{ inputs.cache-read-only }}
+        cache-read-only: ${{ github.event_name == 'pull_request' || inputs.cache-read-only == 'true' }}
         gradle-home-cache-cleanup: ${{ inputs.gradle-home-cache-cleanup }}

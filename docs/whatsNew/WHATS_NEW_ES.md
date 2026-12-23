@@ -14,6 +14,82 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Añadido:
+
+- Añadimos una forma rápida de migrar tus fondos de Sapling a Ironwood en una sola transferencia. Una forma más privada llegará en una próxima actualización.
+
+## [3.23.0 (4446)] - 2026-12-18
+
+### Añadido:
+
+- Añadimos soporte completo para NU8 con direcciones transparentes poscuánticas (PQ). En Más → Poscuántica, elige qué fondos mover de cada pool. Serán públicos y Zodl avisa antes de usarlos en pagos.
+- Añadimos cifrado poscuántico a la conexión privada.
+
+### Cambiado:
+
+- Las nuevas direcciones protegidas no incluyen receptor Sapling.
+
+### Corregido:
+
+- Corregimos los envíos desde Ledger y aclaramos sus mensajes. Actualiza su app Zcash a 3.12.0 o superior.
+
+## [3.23.0 (4116)] - 2026-12-08
+
+### Añadido:
+
+- Añadimos Maya DEX para swaps desde ZEC en Mainnet. Cuando Maya y NEAR Intents ofrecen una cotización, seleccionamos la que te da más. Puedes cambiar de proveedor antes de confirmar.
+
+### Cambiado:
+
+- Las nuevas direcciones protegidas ya no incluyen un receptor Sapling y son más cortas. Las que compartiste antes siguen funcionando.
+- Aclaramos la tolerancia de precio en Swap y Pay.
+
+### Corregido:
+
+- Ya no vuelve una cotización anterior mientras se carga una nueva para un swap o pago.
+
+## [3.22.1 (4025)] - 2026-12-16
+
+### Cambiado:
+
+- Actualizamos Zodl para la próxima actualización de la red Zcash (NU8), para que tu billetera siga funcionando después de su activación. Instala esta versión antes de que se active.
+- Esta versión todavía no admite direcciones transparentes poscuánticas (PQ) ni sus fondos. El soporte llegará en la próxima actualización de Zodl.
+
+## [3.22.0 (4021)] - 2026-11-30
+
+### Cambiado:
+
+- Actualizamos la Conexión privada para usar varios relés. Solo aparece activa si todos son independientes.
+
+### Corregido:
+
+- Rechazamos las solicitudes de Zcash con más de un pago y mostramos los montos exactos.
+- Corregimos el progreso al sincronizar bloques pendientes.
+- Verificamos el contenido de las votaciones, solo abrimos enlaces HTTPS y mantenemos la votación disponible si cambian los servidores con Tor desactivado.
+- Mejoramos la privacidad al migrar fondos.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Cambiado:
+
+- Mostramos con más precisión los saldos menores a 0.001 ZEC en Inicio.
+- Ocultamos los montos de las transacciones fallidas en Actividad y facilitamos la identificación de sus íconos.
+
+### Corregido:
+
+- Corregimos el escaneo en CrossPay de códigos QR de pago de Bitcoin con direcciones en mayúsculas, incluidos los de las facturas de BTCPay Server.
+- Corregimos un error de sincronización de Slipstream que podía mostrar transacciones confirmadas como fallidas al volver a la app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Añadido:
+
+- Añadimos un botón Máx. en Enviar, Swap y CrossPay que completa todo tu saldo disponible, con las comisiones ya descontadas.
+- Añadimos el escaneo de solicitudes de pago en CrossPay. Escanea un código QR de pago de Bitcoin, Litecoin, Ethereum o Solana y completamos la dirección, el activo y el monto por ti.
+
+
 ## [3.21.0 (3881)] - 2026-11-16
 
 ### Añadido:

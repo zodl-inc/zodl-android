@@ -61,7 +61,7 @@ fun VoteProposalListView(state: VoteProposalListState) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -146,7 +146,7 @@ fun VoteProposalListLoadingView(state: VoteProposalListState) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
             )
         },
         content = { padding ->

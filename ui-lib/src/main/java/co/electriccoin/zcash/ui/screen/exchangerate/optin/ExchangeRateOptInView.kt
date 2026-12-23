@@ -23,6 +23,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.CurrencyField
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.CurrencyFieldState
@@ -32,7 +33,7 @@ fun ExchangeRateOptInView(state: ExchangeRateOptInState) {
     ZashiBaseSettingsOptIn(
         header = stringResource(id = R.string.currencyConversion_title),
         image = R.drawable.exchange_rate,
-        onDismiss = state.onBack,
+        onDismiss = state.back.onBack,
         content = {
             Spacer(modifier = Modifier.height(20.dp))
             Text(
@@ -105,7 +106,7 @@ private fun CurrencyConversionOptInPreview() =
                                 onClick = {}
                             ),
                         onEnableClick = {},
-                        onBack = {},
+                        back = BackNavigation.PredictiveBack {},
                         onSkipClick = {},
                     )
             )

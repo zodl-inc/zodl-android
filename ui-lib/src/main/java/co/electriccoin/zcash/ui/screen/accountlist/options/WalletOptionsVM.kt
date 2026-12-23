@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.usecase.GetWalletAccountsUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.disconnect.DisconnectArgs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,6 +32,8 @@ internal class WalletOptionsVM(
     getWalletAccounts: GetWalletAccountsUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isHidden = MutableStateFlow(false)
 
     private var navigateJob: Job? = null
@@ -50,7 +53,7 @@ internal class WalletOptionsVM(
                 WalletOptionsState.create(
                     isLedger = account is LedgerAccount,
                     onDisconnectClick = ::onDisconnectClick,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }
         }.stateIn(this)

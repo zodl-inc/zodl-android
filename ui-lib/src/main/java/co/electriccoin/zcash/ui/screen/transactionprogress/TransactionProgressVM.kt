@@ -1,9 +1,11 @@
 package co.electriccoin.zcash.ui.screen.transactionprogress
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.exception.TransactionEncoderException
 import cash.z.ecc.android.sdk.model.SubmitRejection
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
@@ -13,6 +15,7 @@ import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ShieldTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SwapTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -28,7 +31,10 @@ import co.electriccoin.zcash.ui.common.usecase.ViewTransactionsAfterSuccessfulPr
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
+import co.electriccoin.zcash.ui.design.component.QuantumSafeMedallionStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.loadingImageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -43,12 +49,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.ZonedDateTime
+import co.electriccoin.zcash.ui.design.R as DesignR
 
 class TransactionProgressVM(
-    observeTransactionProposal: ObserveProposalUseCase,
+    private val observeTransactionProposal: ObserveProposalUseCase,
     observeTransactionSubmitState: ObserveTransactionSubmitStateUseCase,
     private val getTransactionProposal: GetProposalUseCase,
     private val viewTransactionsAfterSuccessfulProposal: ViewTransactionsAfterSuccessfulProposalUseCase,
@@ -56,7 +65,23 @@ class TransactionProgressVM(
     private val sendEmail: SendEmailUseCase,
     private val copyToClipboard: CopyToClipboardUseCase
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onCloseClick)
+
+    /**
+     * Back before [state] has a value. With a proposal its submit can be running and [state] is about to follow, so
+     * back is blocked. Without one (e.g. after process death) nothing is being sent and [state] never comes, so back
+     * closes the screen.
+     */
+    val loadingBack: BackNavigation = BackNavigation.BackHandler(::onLoadingBack)
+
     private val isTooLargeSheetDismissed = MutableStateFlow(false)
+
+    /**
+     * The last result state (success, error, pending...) shown on this screen. Check Status and Close clear the
+     * repositories synchronously, but the navigation command only runs on the next frame, so the cleared submit
+     * state (null) would otherwise reach the screen first and flash "Sending" while it animates out (PRO-500).
+     */
+    private var lastResultState: TransactionProgressState? = null
 
     val state: StateFlow<TransactionProgressState?> =
         combine(
@@ -64,33 +89,19 @@ class TransactionProgressVM(
             observeTransactionSubmitState(),
             isTooLargeSheetDismissed
         ) { proposal, submitState, isSheetDismissed ->
-            when (submitState) {
-                null, SubmitProposalState.Submitting -> {
-                    createSendingState(proposal)
+            val frozenState = lastResultState
+            when {
+                frozenState != null && submitState == null -> {
+                    frozenState
                 }
 
-                is SubmitProposalState.Result -> {
-                    when (submitState.submitResult) {
-                        is SubmitResult.Success -> {
-                            createSuccessState(proposal, submitState.submitResult)
-                        }
+                submitState is SubmitProposalState.Result -> {
+                    createResultState(proposal, submitState.submitResult, isSheetDismissed)
+                        .also { lastResultState = it }
+                }
 
-                        is SubmitResult.NonResubmittableError -> {
-                            createNonResubmittableErrorState(
-                                proposal = proposal,
-                                result = submitState.submitResult,
-                                isSheetDismissed = isSheetDismissed
-                            )
-                        }
-
-                        is SubmitResult.GrpcFailure -> {
-                            createPendingState(proposal, submitState.submitResult)
-                        }
-
-                        is SubmitResult.Partial -> {
-                            createFundsStuckState(submitState.submitResult)
-                        }
-                    }
+                else -> {
+                    createSendingState(proposal)
                 }
             }
         }.stateIn(
@@ -99,9 +110,36 @@ class TransactionProgressVM(
             initialValue = null
         )
 
+    private suspend fun createResultState(
+        proposal: TransactionProposal,
+        result: SubmitResult,
+        isSheetDismissed: Boolean
+    ): TransactionProgressState =
+        when (result) {
+            is SubmitResult.Success -> {
+                createSuccessState(proposal, result)
+            }
+
+            is SubmitResult.NonResubmittableError -> {
+                createNonResubmittableErrorState(
+                    proposal = proposal,
+                    result = result,
+                    isSheetDismissed = isSheetDismissed
+                )
+            }
+
+            is SubmitResult.GrpcFailure -> {
+                createPendingState(proposal, result)
+            }
+
+            is SubmitResult.Partial -> {
+                createFundsStuckState(result)
+            }
+        }
+
     private fun createFundsStuckState(result: SubmitResult.Partial): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = ERROR,
             title = stringRes(R.string.transaction_failedSend),
             subtitle = stringRes(R.string.send_confirmation_multiple_trx_failure_text).withStyle(),
@@ -126,9 +164,7 @@ class TransactionProgressVM(
 
     private suspend fun createSendingState(proposal: TransactionProposal?) =
         TransactionProgressState(
-            onBack = {
-                // do nothing
-            },
+            back = BackNavigation.BackHandler {},
             subtitle =
                 when (proposal) {
                     is ShieldTransactionProposal -> {
@@ -140,7 +176,15 @@ class TransactionProgressVM(
                     }
 
                     is MigrationSweepTransactionProposal -> {
-                        stringRes("Your ZEC is being migrated to\nIronwood...").withStyle()
+                        proposal.saplingSweepSubtitle(DesignR.string.saplingMigration_progress_sendingWithAmount)
+                            ?: stringRes(DesignR.string.migrationSending_subtitle).withStyle()
+                    }
+
+                    is TPQMigrationTransactionProposal -> {
+                        stringRes(
+                            DesignR.string.pqMigration_progress_subtitleWithAmount,
+                            stringRes(proposal.amountReceived).asPrivacySensitive()
+                        ).withStyle()
                     }
 
                     else -> {
@@ -151,31 +195,43 @@ class TransactionProgressVM(
                     }
                 },
             title =
-                if (proposal is ShieldTransactionProposal) {
-                    stringRes(R.string.send_confirmation_sending_title_transparent)
-                } else {
-                    stringRes(R.string.send_confirmation_sending_title)
+                when (proposal) {
+                    is ShieldTransactionProposal -> stringRes(R.string.send_confirmation_sending_title_transparent)
+                    is TPQMigrationTransactionProposal -> stringRes(DesignR.string.pqMigration_progress_title)
+                    else -> stringRes(R.string.send_confirmation_sending_title)
                 },
             middleButton = null,
             primaryButton = null,
             secondaryButton = null,
             background = null,
-            image = loadingImageRes()
+            image = loadingImageRes(),
+            isContentCentered = proposal is TPQMigrationTransactionProposal,
+            medallion = QuantumSafeMedallionStyle.MOVING.takeIf { proposal is TPQMigrationTransactionProposal }
         )
+
+    private val tpqMigrationSuccessTime: ZonedDateTime by lazy { ZonedDateTime.now() }
 
     private suspend fun createSuccessState(
         proposal: TransactionProposal,
         result: SubmitResult.Success
     ): TransactionProgressState {
+        if (proposal is TPQMigrationTransactionProposal) {
+            return TransactionProgressState.createTPQMigrationSuccess(
+                amountReceived = proposal.amountReceived,
+                fee = proposal.fee,
+                time = tpqMigrationSuccessTime,
+                back = backHandler,
+                onViewBalances = viewTransactionsAfterSuccessfulProposal::viewBalances
+            )
+        }
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = SUCCESS,
             title =
-                if (proposal is ShieldTransactionProposal) {
-                    stringRes(R.string.send_successShielding)
-                } else {
-                    stringRes(R.string.send_success)
+                when (proposal) {
+                    is ShieldTransactionProposal -> stringRes(R.string.send_successShielding)
+                    else -> stringRes(R.string.send_success)
                 },
             subtitle =
                 when (proposal) {
@@ -192,7 +248,8 @@ class TransactionProgressVM(
                     }
 
                     is MigrationSweepTransactionProposal -> {
-                        stringRes("Your ZEC was successfully\nmigrated to Ironwood.").withStyle()
+                        proposal.saplingSweepSubtitle(DesignR.string.saplingMigration_progress_successWithAmount)
+                            ?: stringRes(DesignR.string.migrationSuccess_subtitle).withStyle()
                     }
 
                     else -> {
@@ -277,7 +334,7 @@ class TransactionProgressVM(
     ): TransactionProgressState {
         val txId = result.txIds.lastOrNull()
         return TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = PENDING,
             title =
                 when (proposal) {
@@ -285,6 +342,7 @@ class TransactionProgressVM(
                     // send-max sweep has no destination/memo of its own to show.
                     is Zip321TransactionProposal,
                     is RegularTransactionProposal,
+                    is TPQMigrationTransactionProposal,
                     is MigrationSweepTransactionProposal -> {
                         stringRes(R.string.send_pendingTitle)
                     }
@@ -308,6 +366,7 @@ class TransactionProgressVM(
                         // send-max sweep has no destination/memo of its own to show.
                         is Zip321TransactionProposal,
                         is RegularTransactionProposal,
+                        is TPQMigrationTransactionProposal,
                         is MigrationSweepTransactionProposal -> {
                             stringRes(R.string.send_pendingInfo)
                         }
@@ -387,29 +446,11 @@ class TransactionProgressVM(
         isSheetDismissed: Boolean
     ): TransactionProgressState =
         TransactionProgressState(
-            onBack = ::onCloseClick,
+            back = backHandler,
             background = ERROR,
             sheet =
-                when {
-                    !result.isTooLarge() || isSheetDismissed -> {
-                        null
-                    }
-
-                    // Refused after it was broadcast: its notes stay locked until it expires, so there is nothing
-                    // to change but to close.
-                    result is SubmitResult.Failure -> {
-                        MaxTooManyNotesSheetState.createCloseOnly(
-                            onClose = { isTooLargeSheetDismissed.update { true } }
-                        )
-                    }
-
-                    // Refused before anything was created: a smaller amount can be sent right away.
-                    else -> {
-                        MaxTooManyNotesSheetState.create(
-                            onOk = ::onCloseClick,
-                            onDismiss = { isTooLargeSheetDismissed.update { true } }
-                        )
-                    }
+                result.tooManyNotesSheet(isDismissed = isSheetDismissed) {
+                    isTooLargeSheetDismissed.update { true }
                 },
             title =
                 if (proposal is ShieldTransactionProposal) {
@@ -476,9 +517,28 @@ class TransactionProgressVM(
         return address?.let { stringResByAddress(it) } ?: stringRes("").withStyle()
     }
 
+    private fun onLoadingBack() =
+        viewModelScope.launch {
+            if (observeTransactionProposal.observeNullable().first() == null) onCloseClick()
+        }
+
     private fun onCloseClick() = viewTransactionsAfterSuccessfulProposal()
 
     private fun onViewTransactionDetailClick(txId: String) = viewTransactionDetailAfterSuccessfulProposal(txId)
+}
+
+/**
+ * Sapling → Ironwood copy for a sweep that draws from Sapling, naming only the amount this transaction moves
+ * ([cash.z.ecc.android.sdk.model.Proposal.totalPaymentAmount], after the fee) and hidden under Hide Balances;
+ * never the whole Sapling balance, which may take several sweeps. Null for an Orchard sweep, so the caller keeps
+ * its generic Orchard → Ironwood copy.
+ */
+internal fun MigrationSweepTransactionProposal.saplingSweepSubtitle(
+    @StringRes resource: Int
+): StyledStringResource? {
+    if (proposal.amountDrawnFrom(TransactionPool.SAPLING).value <= 0L) return null
+    val moved = proposal.totalPaymentAmount()
+    return stringRes(resource, stringRes(moved).asPrivacySensitive()).withStyle()
 }
 
 /**
@@ -499,6 +559,18 @@ internal fun SubmitResult.GrpcFailure.pendingDescription(): StyledStringResource
                 ?.let { stringRes(it).withStyle() }
         }
     }
+
+/**
+ * The too-many-notes sheet over the failure screen, or null when the failure is not about size or the sheet was
+ * dismissed. Its single OK only dismisses it, like back and the scrim, in both cases: after a refused payment (whose
+ * notes stay locked until it expires) and when the SDK refused to create it within the bound. The amount to clear and
+ * focus belongs to the Send, Swap or Pay form, which is not on screen here; the failure screen's own buttons lead on.
+ */
+internal fun SubmitResult.NonResubmittableError.tooManyNotesSheet(
+    isDismissed: Boolean,
+    onDismiss: () -> Unit
+): MaxTooManyNotesSheetState? =
+    if (!isTooLarge() || isDismissed) null else MaxTooManyNotesSheetState.createCloseOnly(onClose = onDismiss)
 
 /**
  * Whether the transaction was too large: the server refused it as such after it was created, or the SDK refused to

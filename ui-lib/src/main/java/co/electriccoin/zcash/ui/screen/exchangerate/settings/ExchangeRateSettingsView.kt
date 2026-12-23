@@ -36,6 +36,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -44,7 +45,7 @@ internal fun ExchangeRateSettingsView(state: ExchangeRateSettingsState) {
     ZashiBaseSettingsOptIn(
         header = stringResource(id = R.string.currencyConversion_title),
         image = R.drawable.exchange_rate,
-        onDismiss = state.onBack,
+        onDismiss = state.back.onBack,
         info = state.info?.getValue(),
         content = {
             Spacer(modifier = Modifier.height(8.dp))
@@ -238,7 +239,7 @@ private fun SettingsExchangeRateOptInPreview() =
                                 text = stringRes(R.string.currencyConversion_saveBtn),
                                 onClick = {}
                             ),
-                        onBack = {},
+                        back = BackNavigation.PredictiveBack {},
                         info = stringRes(R.string.currencyConversion_torOnInfo)
                     )
             )

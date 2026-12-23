@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
@@ -8,6 +9,7 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.swap.ab.SelectABSwapRecipientArgs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -16,7 +18,7 @@ class NavigateToSelectABSwapRecipientUseCase(
     private val navigationRouter: NavigationRouter,
     private val biometricRepository: BiometricRepository
 ) {
-    private val pipeline = MutableSharedFlow<SelectSwapRecipientPipelineResult>()
+    private val pipeline = MutableSharedFlow<SelectSwapRecipientPipelineResult>(extraBufferCapacity = 1)
 
     suspend operator fun invoke(): EnhancedABContact? =
         try {
@@ -42,14 +44,18 @@ class NavigateToSelectABSwapRecipientUseCase(
             null
         }
 
-    suspend fun onSelectionCancelled(args: SelectABSwapRecipientArgs) {
-        pipeline.emit(SelectSwapRecipientPipelineResult.Cancelled(args))
-        navigationRouter.back()
+    /**
+     * Resolves the pending selection as cancelled without navigating, for a picker that closes without a
+     * selection. It never suspends, so the picker calls it from every onCleared: after a selection it is dropped or
+     * ignored, because the caller takes the first result only.
+     */
+    fun onSelectionCancelled(args: SelectABSwapRecipientArgs) {
+        pipeline.tryEmit(SelectSwapRecipientPipelineResult.Cancelled(args))
     }
 
     suspend fun onSelected(contact: EnhancedABContact, args: SelectABSwapRecipientArgs) {
         pipeline.emit(SelectSwapRecipientPipelineResult.Scanned(contact = contact, args = args))
-        navigationRouter.back()
+        navigationRouter.ifOnTop(SelectABSwapRecipientArgs::class, NavigationCommand.Back)
     }
 }
 

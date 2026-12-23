@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.viewingkey.R
 
@@ -34,7 +35,7 @@ internal object InvalidVKSheet {
                 style = ButtonStyle.SECONDARY,
                 onClick = onScanClick,
             ),
-        onBack = onEditClick,
+        back = BackNavigation.PredictiveBack(onEditClick),
         style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING,
     )
 }

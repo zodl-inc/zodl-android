@@ -20,13 +20,14 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
 @Composable
 fun TorOptInView(state: TorOptInState) {
     ZashiBaseSettingsOptIn(
         header = stringResource(id = R.string.torSetup_title),
         image = R.drawable.ic_tor_settings,
-        onDismiss = state.onBack,
+        onDismiss = state.back.onBack,
         content = {
             Spacer(20.dp)
             Text(
@@ -86,7 +87,7 @@ private fun CurrencyConversionOptInPreview() =
                 state =
                     TorOptInState(
                         onEnableClick = {},
-                        onBack = {},
+                        back = BackNavigation.PredictiveBack {},
                         onSkipClick = {},
                     )
             )

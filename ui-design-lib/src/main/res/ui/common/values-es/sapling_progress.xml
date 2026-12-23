@@ -1,0 +1,5 @@
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Transaction Progress for a Sapling → Ironwood migration sweep. The amount is what this transaction moves, after the fee. -->
+    <string name="saplingMigration_progress_sendingWithAmount" formatted="true">Tu <xliff:g example="1.2345 ZEC" id="amount">%1$s</xliff:g> se está migrando a\nIronwood…</string>
+    <string name="saplingMigration_progress_successWithAmount" formatted="true">Tu <xliff:g example="1.2345 ZEC" id="amount">%1$s</xliff:g> se migró correctamente a\nIronwood.</string>
+</resources>

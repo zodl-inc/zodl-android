@@ -135,7 +135,7 @@ class LedgerDeviceScanVMRetryTest {
     fun dismissingAnIssueSheetLeavesTheInlineIssueAndAnEnabledTryAgain() =
         runTest(dispatcher) {
             val vm = connectedWithFailure(mockk<LedgerException.ConnectionFailed>(relaxed = true))
-            assertNotNull(vm.state.value.errorSheet).onBack()
+            assertNotNull(vm.state.value.errorSheet).back.onBack()
             runCurrent()
 
             assertNull(vm.state.value.errorSheet)
@@ -270,6 +270,7 @@ class LedgerDeviceScanVMRetryTest {
             assertNotNull(vm.state.value.errorSheet)
 
             vm.state.value.errorSheet!!
+                .back
                 .onBack()
             runCurrent()
             assertNull(vm.state.value.errorSheet)

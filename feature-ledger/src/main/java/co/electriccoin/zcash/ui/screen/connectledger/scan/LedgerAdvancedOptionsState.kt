@@ -7,7 +7,8 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 /**
  * The collapsible "Advanced options" card under the device list, where the user picks which ZIP 32
  * account of the Ledger to pair. [accountIndex] carries the raw input and, while it is not a
- * valid index, an empty error that only turns the field and [hint] red.
+ * valid index, an empty error that only turns the field and [hint] red. [accountNumbering] says
+ * how the Ledger names the chosen index: it counts accounts from 1, so index 0 is its "1st Account".
  */
 data class LedgerAdvancedOptionsState(
     val title: StringResource,
@@ -16,6 +17,7 @@ data class LedgerAdvancedOptionsState(
     val accountIndexLabel: StringResource,
     val accountIndex: TextFieldState,
     val hint: StringResource,
+    val accountNumbering: StringResource,
     val onToggle: () -> Unit,
 ) {
     companion object {
@@ -30,6 +32,11 @@ data class LedgerAdvancedOptionsState(
                 accountIndexLabel = stringRes("Account index"),
                 accountIndex = TextFieldState(value = stringRes("0"), onValueChange = {}),
                 hint = stringRes("Enter a number from 0 to 100"),
+                accountNumbering =
+                    stringRes(
+                        "Your Ledger counts accounts from 1, so index 0 shows on it as \"1st Account\" " +
+                            "and index 1 as \"2nd Account\"."
+                    ),
                 onToggle = {},
             )
 

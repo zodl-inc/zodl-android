@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetVKUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -32,6 +33,8 @@ internal class ExportVKVM(
     private val navigationRouter: NavigationRouter,
     private val observeAccountIcon: ObserveAccountIconUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val selected = MutableStateFlow<VKType?>(null)
 
     val state =
@@ -76,7 +79,7 @@ internal class ExportVKVM(
                 isEnabled = selected != null && availability[selected] == true,
                 onClick = ::onContinueClick
             ),
-        onBack = ::onBack
+        back = predictiveBack
     )
 
     private fun onOptionClick(type: VKType) = selected.update { type }

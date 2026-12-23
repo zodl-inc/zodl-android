@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -54,7 +55,7 @@ data class ZashiConfirmationState(
     val message: StringResource,
     val primaryAction: ButtonState,
     val secondaryAction: ButtonState? = null,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
     val style: ZashiConfirmationStyle = ZashiConfirmationStyle.DEFAULT,
 ) : ModalBottomSheetState {
     companion object {
@@ -64,7 +65,7 @@ data class ZashiConfirmationState(
                 title = stringRes("Preview title"),
                 message = stringRes("Preview message"),
                 primaryAction = ButtonState.preview,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }
@@ -193,7 +194,7 @@ private fun ZashiConfirmationBottomSheetPreview() =
                             style = ButtonStyle.PRIMARY,
                             onClick = {}
                         ),
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 )
         )
     }

@@ -3,10 +3,11 @@ package co.electriccoin.zcash.ui.screen.restore.seed
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.SeedTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 
 data class RestoreSeedState(
     val seed: SeedTextFieldState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val dialogButton: IconButtonState,
     val nextButton: ButtonState?
 )

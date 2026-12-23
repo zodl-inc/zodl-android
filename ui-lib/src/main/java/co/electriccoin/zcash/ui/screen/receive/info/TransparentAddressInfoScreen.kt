@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.receive.info
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -18,6 +17,7 @@ import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
+import co.electriccoin.zcash.ui.screen.common.rememberInfoSheetState
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
@@ -26,9 +26,9 @@ import org.koin.compose.koinInject
 @Composable
 fun TransparentAddressInfoScreen() {
     val navigationRouter = koinInject<NavigationRouter>()
-    BackHandler { navigationRouter.back() }
+    val state = rememberInfoSheetState(navigationRouter)
     ZodlInfoBottomSheetView(
-        onBack = navigationRouter::back,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),

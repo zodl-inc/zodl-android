@@ -246,7 +246,7 @@ private fun AppBar(
         title = state.header.getValue(),
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },

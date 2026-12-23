@@ -2,12 +2,16 @@ package co.electriccoin.zcash.ui.screen.viewingkey.scan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.awaitUncovered
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyResult
 import co.electriccoin.zcash.ui.common.usecase.SubmitViewOnlyKeyUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewOnlyKeyCheckException
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollment
 import co.electriccoin.zcash.ui.screen.connecthw.date.HWDateArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
@@ -35,26 +39,28 @@ import kotlin.time.Duration.Companion.milliseconds
  * the paste screen. The key is never logged.
  *
  * When the SDK fails to read a key, nothing is known about it, so the invalid-code sheet would be
- * wrong: the scanner stops taking results, returns to the paste screen and opens the general error
- * screen there, from where the user can scan again.
+ * wrong: the scanner stops taking results and the general error screen takes its place over the paste
+ * screen, from where the user can scan again.
  *
  * Checking a key suspends, so the scanned-once guard runs under a mutex. Every check runs under one
- * parent job that back cancels, so a check still running when the user leaves navigates nowhere.
+ * parent job that the back arrow cancels at once. The back gesture is a plain pop, after which a check
+ * runs until this view model is cleared, so every result navigates only while the scanner is on top.
  */
 internal class ScanVKVM(
     private val submitViewOnlyKey: SubmitViewOnlyKeyUseCase,
     private val navigationRouter: NavigationRouter,
     private val navigateToError: NavigateToErrorUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val validation = MutableStateFlow(ScanValidationState.NONE)
 
     private val isInvalidQrSheetVisible = MutableStateFlow(false)
 
     private val mutex = Mutex()
 
-    private var hasBeenScannedSuccessfully = false
-
-    private var hasCheckFailed = false
+    /** True once a result navigates away, be it a key or a failed check, so no other result follows it. */
+    private var isDone = false
 
     private var sheetJob: Job? = null
 
@@ -76,7 +82,7 @@ internal class ScanVKVM(
             }.stateIn(viewModel = this, initialValue = null)
 
     private fun createState(validation: ScanValidationState) =
-        ScanVKState.create(validation = validation, onBack = ::onBack)
+        ScanVKState.create(validation = validation, back = predictiveBack)
 
     fun onScanned(result: String) = viewModelScope.launch(checkJob) { handle(result) }
 
@@ -89,28 +95,29 @@ internal class ScanVKVM(
             }
         }
 
-    private suspend fun handle(text: String) =
+    private suspend fun handle(text: String, isRetry: Boolean = false) =
         mutex.withLock {
-            if (hasBeenScannedSuccessfully || hasCheckFailed || isInvalidQrSheetVisible.value) return@withLock
+            if (isRetry) isDone = false
+            if (isDone || isInvalidQrSheetVisible.value) return@withLock
             val result =
                 try {
                     submitViewOnlyKey(text)
                 } catch (e: ViewOnlyKeyCheckException) {
-                    hasCheckFailed = true
-                    navigationRouter.back()
-                    navigateToError(ErrorArgs.General(e))
+                    isDone = true
+                    val onDropped = retryIfDropped(text)
+                    navigateToError(ErrorArgs.General(e)) { replaceScanner(it, onDropped) }
                     return@withLock
                 }
             when (result) {
                 SubmitViewOnlyKeyResult.Accepted -> {
-                    hasBeenScannedSuccessfully = true
+                    isDone = true
                     setValidation(ScanValidationState.VALID)
-                    navigationRouter.replace(HWDateArgs(HWWalletEnrollment.ViewOnly))
+                    replaceScanner(HWDateArgs(HWWalletEnrollment.ViewOnly), retryIfDropped(text))
                 }
 
                 SubmitViewOnlyKeyResult.AlreadyImported -> {
-                    hasBeenScannedSuccessfully = true
-                    navigationRouter.replace(AlreadyImportedVKArgs)
+                    isDone = true
+                    replaceScanner(AlreadyImportedVKArgs, retryIfDropped(text))
                 }
 
                 SubmitViewOnlyKeyResult.Invalid -> {
@@ -131,8 +138,30 @@ internal class ScanVKVM(
             viewModelScope.launch {
                 hideInvalidQrSheet()
                 delay(350.milliseconds)
-                navigationRouter.back()
+                navigationRouter.ifOnTop(ScanVKArgs::class, NavigationCommand.Back)
             }
+    }
+
+    private fun replaceScanner(route: Any, onDropped: () -> Unit) =
+        navigationRouter.ifOnTop(
+            route = ScanVKArgs::class,
+            command = NavigationCommand.Replace(listOf(route)),
+            onDropped = onDropped
+        )
+
+    /**
+     * The callback for a navigation that a prompt over the scanner dropped: [text] is checked again once the prompt
+     * closes, because the camera does not report a code that stays in view twice. The callback ends up in the router,
+     * which outlives this screen, so [text], a viewing key, is held by the waiting coroutine alone.
+     */
+    private fun retryIfDropped(text: String): () -> Unit {
+        val dropped = Job()
+        viewModelScope.launch(checkJob) {
+            dropped.join()
+            navigationRouter.awaitUncovered(ScanVKArgs::class)
+            handle(text, isRetry = true)
+        }
+        return { dropped.complete() }
     }
 
     /**

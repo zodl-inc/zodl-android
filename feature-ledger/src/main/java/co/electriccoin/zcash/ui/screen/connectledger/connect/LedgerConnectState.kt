@@ -1,13 +1,15 @@
 package co.electriccoin.zcash.ui.screen.connectledger.connect
 
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+
 data class LedgerConnectState(
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onContinueClick: () -> Unit,
 ) {
     companion object {
         val preview =
             LedgerConnectState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 onContinueClick = {},
             )
     }

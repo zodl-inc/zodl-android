@@ -1,6 +1,8 @@
 package co.electriccoin.zcash.di
 
 import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFulltextFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelProposalFlowUseCase
@@ -16,13 +18,16 @@ import co.electriccoin.zcash.ui.common.usecase.CreateKeystoneAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateKeystoneProposalPCZTEncoderUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateOrUpdateTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.CreateProposalUseCase
+import co.electriccoin.zcash.ui.common.usecase.CreateSwapProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeleteABContactUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeleteSharedQRImagesUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeleteTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeriveKeystoneAccountUnifiedAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.DisconnectUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.EnsureSwapAssetsLoadedUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
+import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ExportTaxUseCase
 import co.electriccoin.zcash.ui.common.usecase.FilterSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.FilterSwapBlockchainsUseCase
@@ -40,9 +45,11 @@ import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetExchangeRateUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetFilteredActivitiesUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetFlexaStatusUseCase
-import co.electriccoin.zcash.ui.common.usecase.GetGiftCardDestinationAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetHomeMessageUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsTPQAvailableUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsTPQMovePendingUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPersistableWalletUseCase
@@ -50,10 +57,14 @@ import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetReloadableSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetSelectedAccountBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedEndpointUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetSpendableBalancePoolsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSupportUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSwapStatusUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTPQBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTotalSpendableBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionDetailByIdUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionFiltersUseCase
@@ -79,7 +90,6 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToColorPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToExportPrivateDataUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToNearPayUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToReceiveUseCase
-import co.electriccoin.zcash.ui.common.usecase.NavigateToRedeemGiftCardUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRequestShieldedUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToRequestZecUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToResetWalletUseCase
@@ -135,11 +145,14 @@ import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.RescanBlockchainUseCase
 import co.electriccoin.zcash.ui.common.usecase.RescanQrUseCase
 import co.electriccoin.zcash.ui.common.usecase.ResetTransactionFiltersUseCase
+import co.electriccoin.zcash.ui.common.usecase.ResolveRecipientAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.RestoreWalletUseCase
 import co.electriccoin.zcash.ui.common.usecase.ResyncErrorMapperUseCase
+import co.electriccoin.zcash.ui.common.usecase.RetireTPQHomePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaveABContactUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaveORSwapUseCase
 import co.electriccoin.zcash.ui.common.usecase.SdkMarginalFeeProvider
+import co.electriccoin.zcash.ui.common.usecase.SelectSwapProviderUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendSupportEmailUseCase
@@ -155,10 +168,8 @@ import co.electriccoin.zcash.ui.common.usecase.ShowErrorUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitIncreaseEphemeralGapLimitUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitKSProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
-import co.electriccoin.zcash.ui.common.usecase.SweepOrphanedGiftCardWalletsUseCase
 import co.electriccoin.zcash.ui.common.usecase.UpdateABContactUseCase
 import co.electriccoin.zcash.ui.common.usecase.UpdateSwapActivityMetadataUseCase
-import co.electriccoin.zcash.ui.common.usecase.ValidateAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateGenericABContactNameUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateSeedUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateSwapABContactAddressUseCase
@@ -175,6 +186,7 @@ import co.electriccoin.zcash.ui.screen.deletewallet.ResetZashiUseCase
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -288,18 +300,22 @@ val useCaseModule =
         factoryOf(::OptInExchangeRateAndTorUseCase)
         factoryOf(::SetAppearanceModeUseCase)
         factoryOf(::NavigateToSwapUseCase)
-        factoryOf(::CancelSwapUseCase)
-        factoryOf(::GetCuratedSwapAssetsUseCase)
-        factoryOf(::EnsureSwapAssetsLoadedUseCase)
+        factoryOf(::EndSwapSessionUseCase)
+        factory { EnsureSwapAssetsLoadedUseCase(swapRepository = get(named(SwapProvider.NEAR))) }
         factoryOf(::FilterSwapAssetsUseCase)
         factoryOf(::FilterSwapBlockchainsUseCase)
         factoryOf(::NavigateToSwapInfoUseCase)
         factoryOf(::GetTotalSpendableBalanceUseCase)
         factoryOf(::GetBalancePoolsUseCase)
+        factoryOf(::GetSpendableBalancePoolsUseCase)
+        factoryOf(::GetTPQBalanceUseCase)
+        factoryOf(::GetIsTPQAvailableUseCase)
+        factoryOf(::GetTPQAddressUseCase)
+        factoryOf(::GetIsTPQMovePendingUseCase)
+        factoryOf(::GetIsWalletSyncingUseCase)
+        factoryOf(::GetSelectedAccountBalanceUseCase)
         factoryOf(::IsABContactHintVisibleUseCase)
-        factoryOf(::RequestSwapQuoteUseCase)
         factoryOf(::CancelSwapQuoteUseCase)
-        factoryOf(::NavigateToSwapQuoteIfAvailableUseCase)
         singleOf(::NavigateToScanGenericAddressUseCase)
         singleOf(::NavigateToSelectABSwapRecipientUseCase)
         singleOf(::NavigateToSelectSwapBlockchainUseCase)
@@ -311,7 +327,29 @@ val useCaseModule =
         singleOf(::NavigateToSelectFiatCurrencyUseCase)
         factoryOf(::ConfirmResyncUseCase)
         factoryOf(::ValidateSwapABContactAddressUseCase)
-        factoryOf(::NavigateToNearPayUseCase)
+        factory {
+            NavigateToNearPayUseCase(
+                swapRepository = get(named(SwapProvider.NEAR)),
+                navigationRouter = get(),
+                rejectIfSelectedAccountCannotSpend = get()
+            )
+        }
+        factory { (swapRepository: SwapRepository) ->
+            GetCuratedSwapAssetsUseCase(swapRepository = swapRepository, simpleSwapAssetProvider = get())
+        }
+        factoryOf(::CancelSwapUseCase)
+        factoryOf(::NavigateToSwapQuoteIfAvailableUseCase)
+        factory { (swapRepository: SwapRepository) ->
+            GetPreselectedSwapAssetUseCase(
+                swapRepository = swapRepository,
+                metadataRepository = get(),
+                simpleSwapAssetProvider = get()
+            )
+        }
+        factoryOf(::RequestSwapQuoteUseCase)
+        singleOf(::CreateSwapProposalUseCase)
+        factoryOf(::SelectSwapProviderUseCase)
+        factoryOf(::ExpiredSwapQuoteGuardUseCase)
         factoryOf(::SaveORSwapUseCase)
         factoryOf(::GetReloadableSwapQuoteUseCase)
         factoryOf(::ShareQRUseCase)
@@ -321,20 +359,25 @@ val useCaseModule =
         factoryOf(::NavigateToExportPrivateDataUseCase)
         factoryOf(::NavigateToResetWalletUseCase)
         factoryOf(::IsScreenTimeoutDisabledDuringRestoreUseCase)
-        singleOf(::UpdateSwapActivityMetadataUseCase)
+        single {
+            UpdateSwapActivityMetadataUseCase(
+                accountDataSource = get(),
+                metadataRepository = get(),
+                getSwapStatus = get()
+            )
+        }
         factoryOf(::WalletBackupMessageUseCaseImpl) bind WalletBackupMessageUseCase::class
-        factoryOf(::ValidateAddressUseCase)
+        factoryOf(::ResolveRecipientAddressUseCase)
         singleOf(::FixEphemeralAddressUseCase)
         factoryOf(::FixEnhancementUseCase)
         factoryOf(::IsEphemeralAddressLockedUseCase)
         singleOf(::SubmitIncreaseEphemeralGapLimitUseCase)
         factoryOf(::CreateIncreaseEphemeralGapLimitProposalUseCase)
         factoryOf(::ResetZashiUseCase)
-        factoryOf(::GetPreselectedSwapAssetUseCase)
         singleOf(::RecoverFromSeedMismatchUseCase)
         factoryOf(::ObserveSeedMismatchUseCase)
         factoryOf(::ObserveKeepScreenOnSyncSessionUseCase)
-        factoryOf(::GetSwapStatusUseCase)
+        factory { GetSwapStatusUseCase(metadataRepository = get(), swapRepository = get()) }
         factoryOf(::ExecuteDebugDBQueryUseCase)
         factoryOf(::SimulateSeedNotRelevantUseCase)
         factoryOf(::SwapSupportMapper)
@@ -342,13 +385,11 @@ val useCaseModule =
         factoryOf(::IsServerAutomaticUseCase)
         factoryOf(::ObserveServerConnectionModeUseCase)
         factoryOf(::ObserveOhttpUnavailablePromptUseCase)
+        factoryOf(::RetireTPQHomePromptUseCase)
         factoryOf(::ObserveOhttpOptInVisibleUseCase)
         factoryOf(::OptOutOfOhttpUseCase)
         factoryOf(::SetTorEnabledUseCase)
-        factoryOf(::GetGiftCardDestinationAddressUseCase)
-        factoryOf(::NavigateToRedeemGiftCardUseCase)
         factoryOf(::HandleExternalLinkUseCase)
         factoryOf(::ReadClipboardTextUseCase)
         factoryOf(::ClearClipboardUseCase)
-        factoryOf(::SweepOrphanedGiftCardWalletsUseCase)
     }

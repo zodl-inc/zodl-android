@@ -1,5 +1,7 @@
 package co.electriccoin.zcash.ui.screen.send
 
+import cash.z.ecc.android.sdk.model.Account
+import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.RecipientAddress
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.Zatoshi
@@ -133,6 +135,9 @@ internal class SendVmMaxHarness {
         const val OWN_UNIFIED = "u1own"
         val MAX = MaxSendAmount(amount = Zatoshi(123_456_789), fee = Zatoshi(10_000))
 
+        /** The SDK account behind every account here: a balance update is not an account switch. */
+        private val ACCOUNT = mockk<Account> { every { accountUuid } returns AccountUuid.new(ByteArray(16)) }
+
         fun account(
             spendable: Long?,
             pending: Long?,
@@ -145,6 +150,7 @@ internal class SendVmMaxHarness {
             every { this@mockk.isShieldedPending } returns isShieldedPending
             every { transparentAddress } returns "t-own"
             every { unifiedAddress } returns OWN_UNIFIED
+            every { sdkAccount } returns ACCOUNT
         }
     }
 }

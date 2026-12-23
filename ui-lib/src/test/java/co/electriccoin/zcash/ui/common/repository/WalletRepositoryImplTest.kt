@@ -15,7 +15,6 @@ import co.electriccoin.zcash.preference.model.entry.PreferenceKey
 import co.electriccoin.zcash.ui.common.datasource.RestoreTimestampDataSource
 import co.electriccoin.zcash.ui.common.model.OnboardingState
 import co.electriccoin.zcash.ui.common.model.WalletRestoringState
-import co.electriccoin.zcash.ui.common.provider.IsIronwoodAnnouncementShownStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProvider
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
 import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
@@ -689,11 +688,6 @@ class WalletRepositoryImplTest {
             events += "restoring=${firstArg<WalletRestoringState>()}"
         }
 
-        val isIronwoodAnnouncementShownStorageProvider =
-            mockk<IsIronwoodAnnouncementShownStorageProvider> {
-                every { observe() } returns flowOf(null)
-            }
-
         val sdkEncryptedPreferenceRecoveryProvider = FakeSdkEncryptedPreferenceRecoveryProvider(events)
 
         val repository =
@@ -707,7 +701,6 @@ class WalletRepositoryImplTest {
                 restoreTimestampDataSource = restoreTimestampDataSource,
                 walletRestoringStateProvider = walletRestoringStateProvider,
                 walletBackupFlagStorageProvider = walletBackupFlagStorageProvider,
-                isIronwoodAnnouncementShownStorageProvider = isIronwoodAnnouncementShownStorageProvider,
                 sdkEncryptedPreferenceRecoveryProvider = sdkEncryptedPreferenceRecoveryProvider,
                 isServerSelectionAutomaticProvider = isServerSelectionAutomaticProvider,
                 isPublicConnectionProvider = isPublicConnectionProvider,

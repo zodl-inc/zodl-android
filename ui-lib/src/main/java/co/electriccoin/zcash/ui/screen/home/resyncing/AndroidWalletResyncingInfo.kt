@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
+import co.electriccoin.zcash.ui.screen.common.rememberInfoSheetState
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
@@ -21,8 +22,9 @@ import org.koin.compose.koinInject
 @Composable
 fun AndroidWalletResyncingInfo() {
     val navigationRouter = koinInject<NavigationRouter>()
+    val state = rememberInfoSheetState(navigationRouter)
     ZodlInfoBottomSheetView(
-        onBack = navigationRouter::back,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),

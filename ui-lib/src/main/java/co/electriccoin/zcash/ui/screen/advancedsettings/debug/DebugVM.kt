@@ -19,11 +19,15 @@ import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.DebugForceBackgroundExecutionUnavailable
+import co.electriccoin.zcash.ui.common.provider.IsTPQBannerDismissedStorageProvider
 import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
 import co.electriccoin.zcash.ui.common.repository.EphemeralAddressRepository
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQ_TEST_TOOLS_ENABLED
 import co.electriccoin.zcash.ui.common.usecase.CopyToClipboardUseCase
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.db.DebugDBArgs
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.orchardbalance.DebugOrchardBalanceArgs
@@ -54,7 +58,11 @@ class DebugVM(
     private val navigationRouter: NavigationRouter,
     private val simulateSeedNotRelevant: SimulateSeedNotRelevantUseCase,
     private val lightWalletEndpointProvider: LightWalletEndpointProvider,
+    private val isTPQBannerDismissed: IsTPQBannerDismissedStorageProvider,
+    private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val confirmationDialog = MutableStateFlow<ZashiConfirmationState?>(null)
     private val isGateBypassEnabled = MutableStateFlow(false)
     private val blackholePrefs = context.getSharedPreferences(BLACKHOLE_PREFS, Context.MODE_PRIVATE)
@@ -76,85 +84,99 @@ class DebugVM(
         viewModelScope.launch { isGateBypassEnabled.value = migrationGate.isNetworkUpgradeGateBypassEnabled() }
     }
 
-    private fun items(isBypassEnabled: Boolean, isBlackholeOn: Boolean) =
-        listOfNotNull(
-            ListItemState(
-                // bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                // smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_unshielded),
-                title = stringRes("Get Current Ephemeral Address"),
-                onClick = ::onGetEphemeralAddressClick
-            ),
-            ListItemState(
-                // bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                // smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_unshielded),
-                title = stringRes("Generate an Ephemeral Address"),
-                onClick = ::onGenerateEphemeralAddressClick
-            ),
-            ListItemState(
-                // bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                // smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_unshielded),
-                title = stringRes("Discover Funds"),
-                onClick = ::onDiscoverFundsClick
-            ),
-            ListItemState(
-                // bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                // smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_unshielded),
-                title = stringRes("Query Database"),
-                onClick = ::onQueryDatabaseClick
-            ),
-            ListItemState(
-                title = stringRes("Current Shield Addresses"),
-                onClick = ::onCurrentShieldAddressesClick
-            ),
-            ListItemState(
-                title = stringRes("Set Mock Orchard Balance (Migration)"),
-                onClick = ::onSetMockOrchardBalanceClick
-            ),
-            ListItemState(
-                title = stringRes("Migration restart"),
-                onClick = ::onMigrationRestartClick
-            ),
-            ListItemState(
-                title = stringRes("Migration: simulate Tor background failure"),
-                onClick = ::onSimulateMigrationTorFailureClick
-            ),
-            ListItemState(
-                title = stringRes("Migration: toggle 'no background execution' (Transfer Ready to Send)"),
-                onClick = ::onToggleBackgroundExecutionUnavailableClick
-            ),
-            ListItemState(
-                title =
-                    stringRes(
-                        if (isBypassEnabled) {
-                            "Migration: ignore the NU7 pause on scheduled migration: ON"
-                        } else {
-                            "Migration: ignore the NU7 pause on scheduled migration: OFF"
-                        }
-                    ),
-                onClick = ::onGateBypassClick
-            ),
-            ListItemState(
-                title = stringRes("Simulate SeedNotRelevant"),
-                onClick = ::onSimulateSeedNotRelevantClick
-            ),
-            ListItemState(
-                title = stringRes("OHTTP relay blackhole (VPN): ${if (isBlackholeOn) "ON" else "OFF"}"),
-                onClick = ::onBlackholeToggleClick
-            ).takeIf { isBlackholeAvailable() }
-        )
+    private fun items(
+        isBypassEnabled: Boolean,
+        isBlackholeOn: Boolean,
+    ) = listOfNotNull(
+        ListItemState(
+            title = stringRes("Get Current Ephemeral Address"),
+            onClick = ::onGetEphemeralAddressClick
+        ),
+        ListItemState(
+            title = stringRes("Generate an Ephemeral Address"),
+            onClick = ::onGenerateEphemeralAddressClick
+        ),
+        ListItemState(
+            title = stringRes("Discover Funds"),
+            onClick = ::onDiscoverFundsClick
+        ),
+        ListItemState(
+            title = stringRes("Query Database"),
+            onClick = ::onQueryDatabaseClick
+        ),
+        ListItemState(
+            title = stringRes("Current Shield Addresses"),
+            onClick = ::onCurrentShieldAddressesClick
+        ),
+        ListItemState(
+            title = stringRes("Set Mock Orchard Balance (Migration)"),
+            onClick = ::onSetMockOrchardBalanceClick
+        ),
+        ListItemState(
+            title = stringRes("Migration restart"),
+            onClick = ::onMigrationRestartClick
+        ),
+        ListItemState(
+            title = stringRes("Migration: simulate Tor background failure"),
+            onClick = ::onSimulateMigrationTorFailureClick
+        ),
+        ListItemState(
+            title = stringRes("Migration: toggle 'no background execution' (Transfer Ready to Send)"),
+            onClick = ::onToggleBackgroundExecutionUnavailableClick
+        ),
+        ListItemState(
+            title =
+                stringRes(
+                    if (isBypassEnabled) {
+                        "Migration: ignore the NU7 pause on scheduled migration: ON"
+                    } else {
+                        "Migration: ignore the NU7 pause on scheduled migration: OFF"
+                    }
+                ),
+            onClick = ::onGateBypassClick
+        ),
+        ListItemState(
+            title = stringRes("Simulate SeedNotRelevant"),
+            onClick = ::onSimulateSeedNotRelevantClick
+        ),
+        ListItemState(
+            title = stringRes("OHTTP relay blackhole (VPN): ${if (isBlackholeOn) "ON" else "OFF"}"),
+            onClick = ::onBlackholeToggleClick
+        ).takeIf { isBlackholeAvailable() },
+        ListItemState(
+            title = stringRes("PQ: reset banner and selection"),
+            onClick = ::onTPQResetClick
+        ).takeIf { TPQ_TEST_TOOLS_ENABLED },
+    )
 
     val state: StateFlow<DebugState> =
-        combine(confirmationDialog, isGateBypassEnabled, isBlackholeOn) { dialog, isBypassEnabled, blackhole ->
+        combine(
+            confirmationDialog,
+            isGateBypassEnabled,
+            isBlackholeOn,
+        ) { dialog, isBypassEnabled, blackhole ->
             DebugState(
-                onBack = ::onBack,
+                back = predictiveBack,
                 items = items(isBypassEnabled, blackhole),
                 confirmationDialog = dialog,
             )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-            initialValue = DebugState(onBack = ::onBack, items = items(false, false), confirmationDialog = null),
+            initialValue =
+                DebugState(
+                    back = predictiveBack,
+                    items = items(false, false),
+                    confirmationDialog = null,
+                ),
         )
+
+    /** Forgets the dismissed-banner flag and the Select Funds choice, so the Home banner comes back. */
+    private fun onTPQResetClick() =
+        viewModelScope.launch {
+            isTPQBannerDismissed.clear()
+            tpqMigrationEntry.clearSelection()
+        }
 
     private fun isBlackholeAvailable() = context.packageManager.resolveActivity(blackholeTrigger, 0) != null
 
@@ -334,7 +356,7 @@ class DebugVM(
                     confirmationDialog.value = null
                     viewModelScope.launch { simulateSeedNotRelevant() }
                 },
-                onBack = { confirmationDialog.value = null },
+                back = BackNavigation.PredictiveBack { confirmationDialog.value = null },
             )
     }
 }

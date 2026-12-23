@@ -106,7 +106,7 @@ data class NearSwapQuoteStatus(
                 MathContext.DECIMAL128
             )
 
-    override val amountInUsd: BigDecimal = response.swapDetails?.amountInUsd ?: quote.amountInUsd
+    override val amountInUsd: BigDecimal? = response.swapDetails?.amountInUsd ?: quote.amountInUsd
 
     override val amountOutFormatted: BigDecimal =
         response.swapDetails?.amountOutFormatted ?: quote.amountOutFormatted

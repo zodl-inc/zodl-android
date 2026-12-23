@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
 import co.electriccoin.zcash.ui.common.model.WalletAccount
@@ -70,6 +71,14 @@ class MigrationHomeMessageSourceViewOnlyTest {
             isBackgroundExecutionAvailableProvider = mockk(relaxed = true),
             navigationRouter = mockk(relaxed = true),
             migrationUpgradeNoticeStorageProvider = mockk(relaxed = true),
+            saplingMigrationGuard =
+                mockk<SaplingMigrationGuard> {
+                    every { steppedAsideBalances } returns MutableStateFlow(emptyMap())
+                },
+            observePendingMigration =
+                mockk<ObservePendingMigrationUseCase> {
+                    every { this@mockk(any()) } returns MutableStateFlow(false)
+                },
         )
 
     private fun zodl() =
@@ -83,6 +92,7 @@ class MigrationHomeMessageSourceViewOnlyTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun viewOnly() =

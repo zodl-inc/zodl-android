@@ -1,10 +1,10 @@
 package co.electriccoin.zcash.ui.screen.voting.proposallist
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationBottomSheet
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.common.LceRenderer
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
@@ -19,7 +19,7 @@ fun VoteProposalListScreen(args: VoteProposalListArgs) {
     ZashiConfirmationBottomSheet(state = ineligibleSheet)
     ZashiConfirmationBottomSheet(state = walletSyncingSheet)
     LceRenderer(state = state) {
-        BackHandler { it.onBack() }
+        ScreenBack(it.back)
         if (state.isLoading && it.proposals == null) {
             VoteProposalListLoadingView(it)
         } else {

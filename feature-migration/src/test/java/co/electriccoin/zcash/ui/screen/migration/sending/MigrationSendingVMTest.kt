@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessArgs
 import co.electriccoin.zcash.ui.screen.migration.torfailure.MigrationTorFailureArgs
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -42,6 +44,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import co.electriccoin.zcash.ui.design.R as DesignR
 
@@ -158,20 +162,7 @@ class MigrationSendingVMTest {
         }
 
     @Test
-    fun onBackNavigatesBackImmediately() =
-        runTest {
-            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
-            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns TransferAttemptOutcome.NothingDue
-            val router = FakeNavigationRouter()
-            val vm = vm(sdk = sdk, router = router)
-
-            vm.onBack()
-
-            assertEquals(1, router.backCount)
-        }
-
-    @Test
-    fun stateOnBackIsNoopWhileSendingIsInProgress() =
+    fun backIsABlockingHandlerWhileSendingIsInProgress() =
         runTest {
             val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
             // A delay that never resolves within this test: keeps sendOnce() suspended mid-flight, so
@@ -193,14 +184,33 @@ class MigrationSendingVMTest {
             val content = vm.state.value.content
             assertTrue(content != null)
             assertTrue(content.failureSheet == null)
-            content.onBack()
+            assertIs<BackNavigation.BackHandler>(content.back).onBack()
 
             assertEquals(0, router.backCount)
             collectJob.cancel()
         }
 
+    /** Nothing collects the state here, so it keeps its initial value without content while the send runs. */
     @Test
-    fun stateOnBackNavigatesBackOnceFailureSheetIsShowing() =
+    fun backBeforeTheFirstContentIsBlockedOnlyWhileSending() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.InvalidNote)
+            val router = FakeNavigationRouter()
+            val vm = vm(sdk = sdk, router = router)
+
+            assertNull(vm.state.value.content)
+            assertIs<BackNavigation.BackHandler>(vm.loadingBack).onBack()
+            assertEquals(0, router.backCount)
+
+            advanceUntilIdle()
+            vm.loadingBack.onBack()
+            assertEquals(1, router.backCount)
+        }
+
+    @Test
+    fun backIsAPlainPopOnceFailureSheetIsShowing() =
         runTest {
             val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
             coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
@@ -215,13 +225,73 @@ class MigrationSendingVMTest {
                 vm.state.value.content
                     ?.failureSheet != null
             )
-            vm.state.value.content
-                ?.onBack
-                ?.invoke()
+            assertIs<BackNavigation.PredictiveBack>(
+                vm.state.value.content
+                    ?.back
+            ).onBack()
 
             assertEquals(1, router.backCount)
             collectJob.cancel()
         }
+
+    @Test
+    fun backOfTheFailureSheetHidesItAndLeavesTheScreen() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.InvalidNote)
+            val router = FakeNavigationRouter()
+            val vm = vm(sdk = sdk, router = router)
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+
+            assertIs<BackNavigation.PredictiveBack>(
+                vm.state.value.content
+                    ?.failureSheet
+                    ?.back
+            ).onBack()
+            advanceUntilIdle()
+
+            assertEquals(
+                null,
+                vm.state.value.content
+                    ?.failureSheet
+            )
+            assertEquals(1, router.backCount)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun backIsAPlainPopOnceTheSendSucceeded() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.Success(TransactionId.new("txid".toByteArray())))
+            assertBackIsAPlainPopWithoutFailureSheet(sdk)
+        }
+
+    @Test
+    fun backIsAPlainPopAfterATorFailureOpenedItsOwnSheet() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            coEvery { sdk.executeNextPendingTransfer(any(), any()) } returns
+                TransferAttemptOutcome.Executed(TransferResult.NetworkError(retryable = false, isTorFailure = true))
+            assertBackIsAPlainPopWithoutFailureSheet(sdk)
+        }
+
+    private fun TestScope.assertBackIsAPlainPopWithoutFailureSheet(sdk: OrchardMigrationSdk) {
+        val router = FakeNavigationRouter()
+        val vm = vm(sdk = sdk, router = router)
+        val collectJob = launch { vm.state.collect {} }
+
+        advanceUntilIdle()
+
+        val content = requireNotNull(vm.state.value.content)
+        assertEquals(null, content.failureSheet)
+        assertIs<BackNavigation.PredictiveBack>(content.back).onBack()
+        assertEquals(1, router.backCount)
+        collectJob.cancel()
+    }
 
     @Test
     fun pendingTorDecisionAtConstructionTimeIsUsedInsteadOfADuplicateDefaultSend() =
@@ -366,10 +436,16 @@ class MigrationSendingVMTest {
 
         override fun backTo(route: KClass<*>) = Unit
 
+        override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
         override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
         override fun backToRoot() = Unit
 
         override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+        override fun onBackStackChanged(routes: List<String?>) = Unit
+
+        override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
     }
 }

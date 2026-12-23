@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.keystonescan
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.migration.component.MigrationFailureBottomSheet
 import co.electriccoin.zcash.ui.screen.scankeystone.view.ScanKeystoneView
 import co.electriccoin.zcash.ui.util.SettingsUtil
@@ -33,11 +33,11 @@ fun MigrationKeystoneScanScreen(args: MigrationKeystoneScanArgs) {
     val state by vm.state.collectAsStateWithLifecycle()
     val failureSheet by vm.failureSheet.collectAsStateWithLifecycle()
 
-    BackHandler { vm.onBack() }
+    ScreenBack(vm.back)
 
     ScanKeystoneView(
         snackbarHostState = snackbarHostState,
-        onBack = { vm.onBack() },
+        onBack = vm.back.onBack,
         onScan = { vm.onScanned(it) },
         onOpenSettings = {
             runCatching {

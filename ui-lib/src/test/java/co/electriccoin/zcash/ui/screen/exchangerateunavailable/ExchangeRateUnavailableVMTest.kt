@@ -112,7 +112,8 @@ class ExchangeRateUnavailableVMTest {
         val fiatProvider = FakePreferredFiatProvider()
         val vm = vm(router = router, optInProvider = optInProvider, fiatProvider = fiatProvider)
 
-        vm.state.value.onBack()
+        vm.state.value.back
+            .onBack()
 
         assertEquals(1, router.backCount)
         assertNull(fiatProvider.stored)
@@ -199,9 +200,15 @@ private class FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

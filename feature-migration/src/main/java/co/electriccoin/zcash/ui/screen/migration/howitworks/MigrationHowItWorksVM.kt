@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestinationUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -20,13 +21,15 @@ class MigrationHowItWorksVM(
     private val errorStateMapper: ErrorMapperUseCase,
     private val getMigrationPrivacyOrReviewDestination: GetMigrationPrivacyOrReviewDestinationUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val lce = mutableLce<Unit>()
 
     val state: StateFlow<LceState<MigrationHowItWorksState>> =
         flowOf(
             MigrationHowItWorksState(
                 onContinue = ::onContinue,
-                onBack = ::onBack,
+                back = predictiveBack,
             )
         ).withLce(lce, errorStateMapper::mapToState)
             .stateIn(this)

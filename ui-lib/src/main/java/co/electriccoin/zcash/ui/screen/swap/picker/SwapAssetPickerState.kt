@@ -4,6 +4,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.screen.home.common.CommonErrorScreenState
 
@@ -11,7 +12,7 @@ data class SwapAssetPickerState(
     val title: StringResource,
     val search: TextFieldState,
     val data: SwapAssetPickerDataState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState
 
 sealed interface SwapAssetPickerDataState {

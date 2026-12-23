@@ -273,10 +273,7 @@ class AutomaticServerRepositoryImpl(
                 }
             }.catch { Twig.error(it) { "Automatic server: the private connection watch failed" } }
 
-    /**
-     * A synchronizer error, or a DISCONNECTED status that lasts [SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS]: no
-     * request identity.
-     */
+    /** A synchronizer error, or a DISCONNECTED status that lasts [DISCONNECTED_GRACE]: no request identity. */
     private fun genericErrors(): Flow<Unit> = connectivityEdges().map { }
 
     /**
@@ -345,8 +342,7 @@ class AutomaticServerRepositoryImpl(
         }
 
     /**
-     * A synchronizer error, or a DISCONNECTED status that lasts [SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS]
-     * ([isDisconnectedFor]).
+     * A synchronizer error, or a DISCONNECTED status that lasts [DISCONNECTED_GRACE] ([isDisconnectedFor]).
      * The grace detector is built inside the `flatMapLatest` lambda, so each synchronizer gets its own: a
      * new synchronizer whose first status is DISCONNECTED (after the previous one ended DISCONNECTED) starts
      * a fresh 20 s timer instead of inheriting the old edge state.
@@ -356,9 +352,8 @@ class AutomaticServerRepositoryImpl(
         merge(
             synchronizerProvider.error.filterNotNull().map { SwitchTrigger.CONNECTIVITY },
             synchronizerProvider.synchronizer
-                .flatMapLatest {
-                    it?.status?.isDisconnectedFor(SERVER_SELECTION_DISCONNECTED_GRACE_SECONDS.seconds) ?: emptyFlow()
-                }.filter { it }
+                .flatMapLatest { it?.status?.isDisconnectedFor() ?: emptyFlow() }
+                .filter { it }
                 .map { SwitchTrigger.CONNECTIVITY },
         )
 

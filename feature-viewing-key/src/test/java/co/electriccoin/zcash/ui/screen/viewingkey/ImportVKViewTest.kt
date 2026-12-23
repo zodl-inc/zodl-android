@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKState
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKTag
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKView
@@ -69,7 +70,7 @@ class ImportVKViewTest {
                         onValueChange = { text = it },
                         onScanClick = { scans++ },
                         onContinueClick = {},
-                        onBack = {},
+                        back = BackNavigation.BackHandler {},
                     )
                 )
             }

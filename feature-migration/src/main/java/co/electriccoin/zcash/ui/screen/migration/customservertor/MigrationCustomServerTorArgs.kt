@@ -37,6 +37,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.serialization.Serializable
@@ -46,8 +47,16 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 
 @Serializable
 data class MigrationCustomServerTorArgs(
-    val mode: MigrationMode
-)
+    val mode: MigrationMode,
+    /** Non-null for the Sapling→Ironwood move of that account; requires [MigrationMode.IMMEDIATE]. */
+    val saplingAccountKeyId: String? = null,
+) {
+    init {
+        require(saplingAccountKeyId == null || mode == MigrationMode.IMMEDIATE) {
+            "The Sapling migration only supports the immediate mode"
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,7 +177,7 @@ private fun Preview() =
                     riskBody = stringRes(DesignR.string.migrationCustomServerTor_riskBodyAutomatic),
                     onContinueWithoutTor = {},
                     onSwitchServer = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

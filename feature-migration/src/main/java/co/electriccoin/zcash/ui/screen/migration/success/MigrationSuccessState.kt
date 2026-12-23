@@ -29,6 +29,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -40,12 +42,14 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 data class MigrationSuccessState(
     val onViewTransaction: (() -> Unit)?,
     val onClose: () -> Unit,
+    val back: BackNavigation,
 )
 
 @Composable
 fun MigrationSuccessScreen(args: MigrationSuccessArgs) {
     val vm = koinViewModel<MigrationSuccessVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
@@ -121,6 +125,7 @@ private fun Preview() =
                 MigrationSuccessState(
                     onViewTransaction = {},
                     onClose = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

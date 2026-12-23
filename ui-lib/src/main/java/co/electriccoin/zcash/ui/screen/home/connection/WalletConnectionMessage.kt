@@ -12,7 +12,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.BlankSurface
-import co.electriccoin.zcash.ui.design.component.ZashiCircularProgressIndicator
+import co.electriccoin.zcash.ui.design.component.ZashiIndeterminateCircularProgressIndicator
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.util.StringResource
@@ -35,7 +35,7 @@ fun WalletConnectionMessage(
         onClick = state.onClick,
         start = {
             if (state.isInProgress) {
-                ZashiCircularProgressIndicator(modifier = Modifier.size(20.dp))
+                ZashiIndeterminateCircularProgressIndicator(modifier = Modifier.size(20.dp))
             } else {
                 Image(
                     painter = painterResource(R.drawable.ic_message_disconnected),

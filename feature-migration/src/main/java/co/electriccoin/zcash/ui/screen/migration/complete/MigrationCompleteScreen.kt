@@ -46,6 +46,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -68,6 +70,7 @@ data class MigrationCompleteState(
     val onMigrateAnyway: () -> Unit,
     val onLockBalance: () -> Unit,
     val onHelp: () -> Unit,
+    val back: BackNavigation,
     val isMigrating: Boolean = false,
     val isLocking: Boolean = false,
     val failureSheet: co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState? = null,
@@ -86,6 +89,7 @@ data class MigrationCompleteArgs(
 fun MigrationCompleteScreen(args: MigrationCompleteArgs) {
     val vm = koinViewModel<MigrationCompleteVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
@@ -386,6 +390,7 @@ private fun PreviewWithDust() =
                     onMigrateAnyway = {},
                     onLockBalance = {},
                     onHelp = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -406,6 +411,7 @@ private fun PreviewWithLockedDust() =
                     onMigrateAnyway = {},
                     onLockBalance = {},
                     onHelp = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -426,6 +432,7 @@ private fun PreviewNoDust() =
                     onMigrateAnyway = {},
                     onLockBalance = {},
                     onHelp = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -447,6 +454,7 @@ private fun PreviewResidueOnly() =
                     onMigrateAnyway = {},
                     onLockBalance = {},
                     onHelp = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

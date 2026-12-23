@@ -70,6 +70,7 @@ abstract class LedgerProposalRepositoryTestBase {
         onProofsCancelled: () -> Unit = {},
     ): Pczt {
         coEvery { accountDataSource.getSelectedAccount() } returns account
+        coEvery { accountDataSource.getAllAccounts() } returns listOf(account)
         coEvery { proposalDataSource.createProposal(any(), any()) } returns
             RegularTransactionProposal(
                 destination = WalletAddress.Unified.new(RECIPIENT),
@@ -108,17 +109,22 @@ abstract class LedgerProposalRepositoryTestBase {
             rssi = -40,
         )
 
-    protected fun ledgerAccount(bound: Boolean = true) =
+    protected fun ledgerAccount(
+        bound: Boolean = true,
+        uuidSeed: Byte = 0,
+        deviceIdentity: String = "tpk0-deadbeef",
+        zip32AccountIndex: Long = 0L,
+    ) =
         LedgerAccount(
-            sdkAccount = Account.new(AccountUuid.new(ByteArray(16) { it.toByte() })),
+            sdkAccount = Account.new(AccountUuid.new(ByteArray(16) { (it + uuidSeed).toByte() })),
             unifiedAddress = "u1secret",
             transparentAddress = "t1secret",
             orchardBalance = null,
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = false,
-            deviceIdentity = if (bound) "tpk0-deadbeef" else null,
-            zip32AccountIndex = if (bound) Zip32AccountIndex.new(0L) else null,
+            deviceIdentity = if (bound) deviceIdentity else null,
+            zip32AccountIndex = if (bound) Zip32AccountIndex.new(zip32AccountIndex) else null,
         )
 
     private companion object {

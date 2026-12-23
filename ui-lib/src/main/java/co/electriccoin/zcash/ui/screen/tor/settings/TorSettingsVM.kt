@@ -6,6 +6,7 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.map
@@ -17,6 +18,8 @@ class TorSettingsVM(
     private val navigationRouter: NavigationRouter,
     private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state =
         isTorEnabledUseCase
             .observe()
@@ -24,7 +27,7 @@ class TorSettingsVM(
                 TorSettingsState(
                     isOptedIn = isEnabled,
                     onSaveClick = ::onOptInClick,
-                    onDismiss = ::onBack
+                    back = predictiveBack
                 )
             }.stateIn(
                 scope = viewModelScope,

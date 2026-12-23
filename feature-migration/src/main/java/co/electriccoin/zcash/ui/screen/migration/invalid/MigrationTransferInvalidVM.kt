@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupArgs
@@ -38,6 +39,8 @@ class MigrationTransferInvalidVM(
     private val navigationRouter: NavigationRouter,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val loadLce = mutableLce<Unit>()
     private val restartLce = mutableLce<Unit>()
 
@@ -97,7 +100,7 @@ class MigrationTransferInvalidVM(
             remainingCount = affectedIndices.size.takeIf { it > 0 } ?: (total - completed),
             invalidRange = stringRes(rangeText),
             onContinue = ::onContinue,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
     }
 

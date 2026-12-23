@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.model.errorCopy
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import com.flexa.core.Flexa.scope
@@ -119,7 +120,7 @@ class ErrorMapperUseCase(
             isSecondaryFirst = isSupportFirst,
             icon = icon ?: R.drawable.ic_reset_zashi_warning,
             onPrimary = error.restart,
-            onBack = error.dismiss,
+            back = BackNavigation.PredictiveBack(error.dismiss),
             onSecondary = {
                 error.dismiss()
                 scope.launch {

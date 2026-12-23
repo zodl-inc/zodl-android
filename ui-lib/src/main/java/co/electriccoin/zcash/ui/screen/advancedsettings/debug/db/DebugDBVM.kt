@@ -6,6 +6,7 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,8 @@ class DebugDBVM(
     private val navigationRouter: NavigationRouter,
     private val executeDebugDBQuery: ExecuteDebugDBQueryUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val output = MutableStateFlow<String?>(null)
 
     private val query = MutableStateFlow("")
@@ -50,7 +53,7 @@ class DebugDBVM(
                 text = stringRes("Execute"),
                 onClick = ::onExecuteClick
             ),
-        onBack = ::onBack
+        back = predictiveBack
     )
 
     private fun onBack() = navigationRouter.back()

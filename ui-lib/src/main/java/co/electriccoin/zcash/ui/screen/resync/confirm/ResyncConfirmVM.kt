@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.ConfirmResyncUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
 import co.electriccoin.zcash.ui.common.usecase.ResyncErrorMapperUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -35,6 +36,8 @@ class ResyncConfirmVM(
     private val getResyncDataFromHeight: GetResyncDataFromHeightUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val initLce = mutableLce<BlockHeight>()
     private val confirmLce = mutableLce<Unit>()
 
@@ -69,7 +72,7 @@ class ResyncConfirmVM(
             title = stringRes(R.string.resyncWallet_title),
             subtitle = stringRes(R.string.resyncWallet_confirmTitle),
             message = stringRes(R.string.confirm_resync_subtitle),
-            onBack = ::onBack,
+            back = predictiveBack,
             confirm =
                 ButtonState(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_confirm),

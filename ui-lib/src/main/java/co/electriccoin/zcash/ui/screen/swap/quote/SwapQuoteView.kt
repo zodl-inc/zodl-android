@@ -1,37 +1,57 @@
+@file:Suppress("TooManyFunctions")
+
 package co.electriccoin.zcash.ui.screen.swap.quote
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import cash.z.ecc.android.sdk.model.Zatoshi
-import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
 import co.electriccoin.zcash.ui.design.component.Spacer
 import co.electriccoin.zcash.ui.design.component.SwapQuoteHeaderState
-import co.electriccoin.zcash.ui.design.component.SwapTokenAmountState
 import co.electriccoin.zcash.ui.design.component.ZashiAutoSizeText
 import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiButtonDefaults
@@ -41,6 +61,7 @@ import co.electriccoin.zcash.ui.design.component.ZashiInfoText
 import co.electriccoin.zcash.ui.design.component.ZashiModalBottomSheetDragHandle
 import co.electriccoin.zcash.ui.design.component.ZashiScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.component.ZashiSwapQuoteHeader
+import co.electriccoin.zcash.ui.design.component.ZodlTabLayout
 import co.electriccoin.zcash.ui.design.component.rememberZashiFrostState
 import co.electriccoin.zcash.ui.design.component.zashiFrostSource
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
@@ -49,12 +70,9 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.ImageResource
+import co.electriccoin.zcash.ui.design.util.PressMorphDefaults
 import co.electriccoin.zcash.ui.design.util.getValue
-import co.electriccoin.zcash.ui.design.util.imageRes
-import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.design.util.stringResByAddress
-import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
-import co.electriccoin.zcash.ui.design.util.withStyle
+import co.electriccoin.zcash.ui.design.util.pressMorph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,7 +167,19 @@ private fun Error(
     }
 }
 
-@Suppress("MagicNumber")
+private enum class SwapQuoteTab { BREAKDOWN, COMPARISON }
+
+/** The corner radius of a provider row in the Comparison tab. */
+private val PROVIDER_ROW_RADIUS = 16.dp
+
+/**
+ * The width of the selected provider row's outer ring, drawn just outside the row. The tab switch clips its content
+ * at its side edges, so the rows sit inset by it horizontally; above and below, the ring draws into the gaps around
+ * the rows.
+ */
+private val PROVIDER_ROW_RING_WIDTH = 2.dp
+
+@Suppress("MagicNumber", "LongMethod")
 @Composable
 private fun Success(
     state: SwapQuoteState.Success,
@@ -182,24 +212,51 @@ private fun Success(
                     color = ZashiColors.Surfaces.bgPrimary
                 )
             }
-            Spacer(32.dp)
-            state.items.forEachIndexed { index, item ->
-                if (index != 0) {
-                    Spacer(12.dp)
+
+            val comparison = state.comparison
+            if (comparison != null) {
+                Spacer(16.dp)
+                var tab by rememberSaveable { mutableStateOf(SwapQuoteTab.COMPARISON) }
+                val tabs =
+                    remember(comparison.breakdownTab, comparison.comparisonTab, tab) {
+                        listOf(
+                            SegmentedControlItem(
+                                text = comparison.breakdownTab,
+                                isSelected = tab == SwapQuoteTab.BREAKDOWN,
+                                onClick = { tab = SwapQuoteTab.BREAKDOWN }
+                            ),
+                            SegmentedControlItem(
+                                text = comparison.comparisonTab,
+                                isSelected = tab == SwapQuoteTab.COMPARISON,
+                                onClick = { tab = SwapQuoteTab.COMPARISON }
+                            ),
+                        )
+                    }
+                ZodlTabLayout(items = tabs, modifier = Modifier.fillMaxWidth())
+                Spacer(24.dp)
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.fillMaxWidth()
+                ) { targetTab ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        when (targetTab) {
+                            SwapQuoteTab.COMPARISON -> ComparisonContent(comparison)
+                            SwapQuoteTab.BREAKDOWN -> BreakdownContent(state)
+                        }
+                        Spacer(24.dp)
+                    }
                 }
-                SwapQuoteInfo(item)
+            } else {
+                Spacer(32.dp)
+                BreakdownContent(state)
             }
-            Spacer(12.dp)
-            ZashiHorizontalDivider()
-            Spacer(12.dp)
-            SwapQuoteInfo(
-                item = state.amount,
-                descriptionStyle = ZashiTypography.textSm,
-                descriptionFontWeight = FontWeight.Medium,
-                descriptionColor = ZashiColors.Text.textPrimary
-            )
+
             if (state.infoText != null) {
-                Spacer(48.dp)
+                if (comparison != null) {
+                    Spacer(24.dp)
+                } else {
+                    Spacer(48.dp)
+                }
                 ZashiInfoText(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     textModifier = Modifier.padding(top = 4.dp),
@@ -217,22 +274,186 @@ private fun Success(
             hazeState = hazeState,
             modifier = Modifier.align(Alignment.TopCenter),
             onHeightChanged = { headerHeight = it },
-            title = {
-                Text(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-                    text = state.title.getValue(),
-                    style = ZashiTypography.header6,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ZashiColors.Text.textPrimary,
-                    textAlign = TextAlign.Center
-                )
-            }
+            title = { SuccessTitle(state) }
         )
     }
 }
+
+@Suppress("MagicNumber")
+@Composable
+private fun SuccessTitle(state: SwapQuoteState.Success) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = state.title.getValue(),
+            style = ZashiTypography.header6,
+            fontWeight = FontWeight.SemiBold,
+            color = ZashiColors.Text.textPrimary,
+            textAlign = TextAlign.Center
+        )
+        (state.providerIcon as? ImageResource.ByDrawable)?.let {
+            Spacer(8.dp)
+            Image(
+                modifier = Modifier.size(28.dp),
+                painter = painterResource(it.resource),
+                contentDescription = null
+            )
+        }
+    }
+}
+
+@Suppress("MagicNumber")
+@Composable
+private fun ColumnScope.BreakdownContent(state: SwapQuoteState.Success) {
+    state.items.forEachIndexed { index, item ->
+        if (index != 0) {
+            Spacer(12.dp)
+        }
+        SwapQuoteInfo(item)
+    }
+    Spacer(12.dp)
+    ZashiHorizontalDivider()
+    Spacer(12.dp)
+    SwapQuoteInfo(
+        item = state.amount,
+        descriptionStyle = ZashiTypography.textSm,
+        descriptionFontWeight = FontWeight.Medium,
+        descriptionColor = ZashiColors.Text.textPrimary
+    )
+}
+
+@Suppress("MagicNumber")
+@Composable
+private fun ComparisonContent(state: SwapQuoteComparisonState) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PROVIDER_ROW_RING_WIDTH)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = state.providerHeader.getValue(),
+                style = ZashiTypography.textSm,
+                color = ZashiColors.Text.textTertiary
+            )
+            Spacer(1f)
+            Text(
+                text = state.amountHeader.getValue(),
+                style = ZashiTypography.textSm,
+                color = ZashiColors.Text.textTertiary
+            )
+        }
+        Spacer(16.dp)
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+            state.rows.forEachIndexed { index, row ->
+                if (index != 0) {
+                    Spacer(8.dp)
+                }
+                ProviderQuoteRow(row)
+            }
+        }
+    }
+}
+
+/**
+ * A provider's quote as a selectable card on the sheet: every card is filled with the primary surface and outlined; the
+ * selected one takes the focused input's dark outline and its outer ring.
+ */
+@Suppress("MagicNumber")
+@Composable
+private fun ProviderQuoteRow(state: SwapProviderQuoteState) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(PROVIDER_ROW_RADIUS)
+    val onClick =
+        if (state.isSelected) {
+            state.onClick
+        } else {
+            {
+                runCatching { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                state.onClick()
+            }
+        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .pressMorph(interactionSource, PressMorphDefaults.PRESSED_SCALE_SUBTLE)
+                .then(
+                    if (state.isSelected) Modifier.selectionRing(ZashiColors.Inputs.Focused.stroke2) else Modifier
+                ).clip(shape)
+                .background(ZashiColors.Surfaces.bgPrimary)
+                .border(
+                    width = 1.dp,
+                    color =
+                        if (state.isSelected) {
+                            ZashiColors.Inputs.Focused.stroke
+                        } else {
+                            ZashiColors.Surfaces.strokeSecondary
+                        },
+                    shape = shape
+                ).selectable(
+                    selected = state.isSelected,
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    role = Role.RadioButton,
+                    onClick = onClick
+                ).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        (state.icon as? ImageResource.ByDrawable)?.let {
+            Image(
+                modifier = Modifier.size(20.dp),
+                painter = painterResource(it.resource),
+                contentDescription = null
+            )
+            Spacer(8.dp)
+        }
+        Text(
+            text = state.name.getValue(),
+            style = ZashiTypography.textMd,
+            fontWeight = FontWeight.Medium,
+            color = ZashiColors.Text.textPrimary
+        )
+        Spacer(1f)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = state.amount.getValue(),
+                style = ZashiTypography.textMd,
+                fontWeight = FontWeight.Medium,
+                color = ZashiColors.Text.textPrimary
+            )
+            Text(
+                text = state.fiatAmount.getValue(),
+                style = ZashiTypography.textXs,
+                color = ZashiColors.Text.textTertiary
+            )
+        }
+    }
+}
+
+/**
+ * Figma's focus ring around a provider row: a [PROVIDER_ROW_RING_WIDTH] wide band drawn just outside the bounds, which
+ * leaves the layout unchanged.
+ */
+private fun Modifier.selectionRing(color: Color): Modifier =
+    drawBehind {
+        val stroke = PROVIDER_ROW_RING_WIDTH.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(-stroke / 2, -stroke / 2),
+            size = Size(size.width + stroke, size.height + stroke),
+            cornerRadius = CornerRadius(PROVIDER_ROW_RADIUS.toPx() + stroke / 2),
+            style = Stroke(width = stroke)
+        )
+    }
 
 @Composable
 fun SwapQuoteInfo(
@@ -277,92 +498,16 @@ fun SwapQuoteInfo(
 
 @PreviewScreens
 @Composable
-private fun SuccessPreview() =
-    ZcashTheme {
-        SwapQuoteView(
-            state =
-                SwapQuoteState.Success(
-                    from =
-                        SwapTokenAmountState(
-                            bigIcon = imageRes(R.drawable.ic_zec_round_full),
-                            smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_zec_shielded),
-                            amount = stringRes("0.0000004214"),
-                            fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
-                            chain = stringRes("Chain"),
-                            token = stringRes("Token")
-                        ),
-                    to =
-                        SwapTokenAmountState(
-                            bigIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
-                            smallIcon = imageRes(co.electriccoin.zcash.ui.design.R.drawable.ic_token_btc),
-                            amount = stringRes("0.0000004214"),
-                            fiatAmount = stringResByDynamicCurrencyNumber(21312, "$"),
-                            chain = stringRes("Chain"),
-                            token = stringRes("Token")
-                        ),
-                    items =
-                        listOf(
-                            SwapQuoteInfoItem(
-                                description = stringRes("Pay from"),
-                                title = stringRes("Zodl").withStyle(),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("Pay to"),
-                                title = stringResByAddress("Asdwae12easdasd"),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("ZEC transaction fee"),
-                                title = stringRes(Zatoshi(1231234)).withStyle(),
-                                subtitle = null
-                            ),
-                            SwapQuoteInfoItem(
-                                description = stringRes("Max slippage 1%"),
-                                title = stringRes(Zatoshi(1231234)).withStyle(),
-                                subtitle = stringResByDynamicCurrencyNumber(23, "$").withStyle()
-                            )
-                        ),
-                    amount =
-                        SwapQuoteInfoItem(
-                            description = stringRes("Total amount"),
-                            title = stringRes(Zatoshi(123213)).withStyle(),
-                            subtitle = stringResByDynamicCurrencyNumber(12312, "$").withStyle()
-                        ),
-                    primaryButton =
-                        ButtonState(
-                            text = stringRes("Confirm"),
-                            onClick = {}
-                        ),
-                    onBack = {},
-                    rotateIcon = false,
-                    infoText = stringRes("Total amount includes max slippage of 0.5%."),
-                    title = stringRes("Pay now")
-                )
-        )
-    }
+private fun SuccessPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.preview) }
 
 @PreviewScreens
 @Composable
-private fun ErrorPreview() =
-    ZcashTheme {
-        SwapQuoteView(
-            state =
-                SwapQuoteState.Error(
-                    icon = imageRes(R.drawable.ic_zec_round_full),
-                    title = stringRes("Title"),
-                    subtitle = stringRes("Subtitle"),
-                    negativeButton =
-                        ButtonState(
-                            text = stringRes("Negative"),
-                            onClick = {}
-                        ),
-                    positiveButton =
-                        ButtonState(
-                            text = stringRes("Positive"),
-                            onClick = {}
-                        ),
-                    onBack = {}
-                )
-        )
-    }
+private fun PayPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewPay) }
+
+@PreviewScreens
+@Composable
+private fun ComparisonPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewComparison) }
+
+@PreviewScreens
+@Composable
+private fun ErrorPreview() = ZcashTheme { SwapQuoteView(state = SwapQuoteState.previewError) }

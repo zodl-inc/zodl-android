@@ -2,11 +2,13 @@ package co.electriccoin.zcash.ui.screen.swap
 
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -24,7 +26,7 @@ import kotlin.test.assertNull
  * into ZEC, and while the selected account is still loading the toggle stays hidden rather than flashing in.
  */
 class SwapVMMapperChangeModeTest {
-    private val mapper = SwapVMMapper()
+    private val mapper = SwapVMMapper(FakeGiftResources)
 
     @BeforeTest
     fun setUp() {
@@ -39,7 +41,7 @@ class SwapVMMapperChangeModeTest {
 
     @Test
     fun spendableAccountShowsChangeModeButton() {
-        val state = mapper.createState(internalState(account(isSpendable = true)), callbacks)
+        val state = mapper.createState(internalState(account(isSpendable = true)), callbacks, back)
 
         val button = assertNotNull(state.changeModeButton)
         assertEquals(R.drawable.ic_swap_change_mode, button.icon)
@@ -47,7 +49,7 @@ class SwapVMMapperChangeModeTest {
 
     @Test
     fun viewOnlyAccountHidesChangeModeButton() {
-        val state = mapper.createState(internalState(account(isSpendable = false)), callbacks)
+        val state = mapper.createState(internalState(account(isSpendable = false)), callbacks, back)
 
         assertNull(state.changeModeButton)
         assertEquals(SwapState.AddressLocation.TOP, state.addressLocation)
@@ -55,7 +57,7 @@ class SwapVMMapperChangeModeTest {
 
     @Test
     fun unloadedAccountHidesChangeModeButton() {
-        val state = mapper.createState(internalState(account = null), callbacks)
+        val state = mapper.createState(internalState(account = null), callbacks, back)
 
         assertNull(state.changeModeButton)
     }
@@ -82,9 +84,10 @@ class SwapVMMapperChangeModeTest {
             isEphemeralAddressLocked = false
         )
 
+    private val back = BackNavigation.PredictiveBack {}
+
     private val callbacks =
         SwapStateCallbacks(
-            onBack = {},
             onSwapInfoClick = {},
             onSwapAssetPickerClick = {},
             onSwapCurrencyTypeClick = {},

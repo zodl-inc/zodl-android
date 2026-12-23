@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.usecase.FixEnhancementUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.hotfix.ephemeral.EphemeralHotfixState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,8 @@ class EnhancementHotfixVM(
     private val navigationRouter: NavigationRouter,
     private val fixEnhancement: FixEnhancementUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val text = MutableStateFlow<String?>(null)
 
     private val isError = MutableStateFlow(false)
@@ -45,7 +48,7 @@ class EnhancementHotfixVM(
                         isEnabled = !text.isNullOrBlank()
                     ),
                 info = null,
-                onBack = ::onBack,
+                back = predictiveBack,
                 title = stringRes("Refresh Transaction Data"),
                 message =
                     stringRes(

@@ -12,7 +12,7 @@ import co.electriccoin.zcash.ui.screen.scan.ScanView
 private fun ScanPreviewContent(state: ScanVKState) =
     ScanView(
         snackbarHostState = SnackbarHostState(),
-        onBack = state.onBack,
+        onBack = state.back.onBack,
         onScan = {},
         onImageScan = {},
         onOpenSettings = {},

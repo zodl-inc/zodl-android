@@ -48,6 +48,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldScrollPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -71,7 +72,7 @@ fun VoteCoinholderPollingView(
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -166,7 +167,7 @@ fun VoteCoinholderPollingLoadingView(state: VoteCoinholderPollingState) {
         topBar = {
             VoteAppBar(
                 title = stringResource(R.string.coinVote_common_screenTitle),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -418,7 +419,7 @@ private fun CoinholderPollingPreviewEmpty() =
                             secondaryStyle = ButtonStyle.PRIMARY,
                             onPrimary = {},
                             onSecondary = {},
-                            onBack = {},
+                            back = BackNavigation.PredictiveBack {},
                         )
                 )
         )

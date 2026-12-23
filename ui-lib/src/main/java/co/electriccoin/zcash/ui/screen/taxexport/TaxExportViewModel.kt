@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.usecase.ExportTaxUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,8 @@ class TaxExportViewModel(
     private val exportTax: ExportTaxUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<TaxExportState> =
         getSelectedWalletAccount
             .observe()
@@ -45,7 +48,7 @@ class TaxExportViewModel(
                     hapticFeedbackType = HapticFeedbackType.Confirm,
                     onClick = ::onExportClick
                 ),
-            onBack = ::onBack,
+            back = predictiveBack,
             text =
                 stringRes(
                     R.string.taxExport_desc,

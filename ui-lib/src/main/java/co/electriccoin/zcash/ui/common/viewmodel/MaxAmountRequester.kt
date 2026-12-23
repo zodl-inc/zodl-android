@@ -51,9 +51,10 @@ class MaxAmountRequester(
     private val reserve = MutableStateFlow<Zatoshi?>(null)
 
     /**
-     * `spendable at tap - baseline` of the last successful Max tap while the Max intent is active, null otherwise:
-     * the real fee of the tap-time proposal plus the buffer. It is what [MaxFillPolicy.netSpendable] subtracts from
-     * the spendable balance of a later refresh. Null also when the tap passed no `spendableAtTap`.
+     * [MaxSendAmount.reserve] of the last successful Max tap while the Max intent is active, null otherwise: the real
+     * fee of the tap-time proposal plus the buffer. It comes from the proposal itself, not from the balance the screen
+     * read at the tap, so a sync that lands between the tap and the proposal cannot skew it. It is what
+     * [MaxFillPolicy.netSpendable] subtracts from the spendable balance of a later refresh.
      */
     val activeReserve: StateFlow<Zatoshi?> = reserve.asStateFlow()
 
@@ -70,15 +71,11 @@ class MaxAmountRequester(
      *
      * The flag is raised before anything is launched, so a second tap in the same frame is ignored.
      *
-     * @param spendableAtTap the shielded spendable balance at the moment of the tap, read synchronously by the
-     * caller. Swap and Pay pass it so the Max intent can record its reserve; Send keeps the amount fixed and may
-     * leave it out.
      * @param onFailure called after [onFailed] when the max amount could not be determined
      * @return whether a request was started
      */
     fun request(
         target: MaxSendTarget,
-        spendableAtTap: Zatoshi? = null,
         onFailure: () -> Unit = {},
         onResolved: suspend (MaxSendAmount) -> Unit
     ): Boolean {
@@ -103,7 +100,7 @@ class MaxAmountRequester(
                     // recipient or amount that is gone
                     if (max != null && requestGeneration == generation) {
                         baseline.update { max.amount }
-                        reserve.update { spendableAtTap?.let { Zatoshi(maxOf(0L, it.value - max.amount.value)) } }
+                        reserve.update { max.reserve }
                         deliver(max, onFailure, onResolved)
                     }
                 } finally {

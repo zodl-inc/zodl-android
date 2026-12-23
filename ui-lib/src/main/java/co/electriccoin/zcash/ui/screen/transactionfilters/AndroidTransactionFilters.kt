@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.transactionfilters
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,7 +13,6 @@ import org.koin.androidx.compose.koinViewModel
 fun TransactionFiltersScreen() {
     val vm = koinViewModel<TransactionFiltersVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler(state != null) { state?.onBack?.invoke() }
     TransactionFiltersView(state = state)
 }
 

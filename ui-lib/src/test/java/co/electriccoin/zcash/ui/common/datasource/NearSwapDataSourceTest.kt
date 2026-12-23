@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.provider.ResponseWithNearErrorException
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
@@ -42,13 +43,14 @@ class NearSwapDataSourceTest {
     private val tokenNameProvider = mockk<TokenNameProvider>(relaxed = true)
     private val blockchainProvider = mockk<BlockchainProvider>(relaxed = true)
     private val synchronizerProvider = mockk<SynchronizerProvider>(relaxed = true)
+    private val addressResolver = SwapAddressResolver(synchronizerProvider)
     private val dataSource =
         NearSwapDataSource(
             nearApiProvider,
             tokenIconProvider,
             tokenNameProvider,
             blockchainProvider,
-            synchronizerProvider
+            addressResolver
         )
 
     private val origin = SwapAssetTestFixture.asset(tokenTicker = "btc", chainTicker = "btc")
@@ -379,7 +381,7 @@ class NearSwapDataSourceTest {
 
             val exception =
                 assertFailsWith<AssetNotFoundException> {
-                    dataSource.checkSwapStatus(depositAddress = "deposit", supportedTokens = listOf(origin))
+                    dataSource.checkSwapStatus(swapMetadata = swapMetadata(), supportedTokens = listOf(origin))
                 }
             assertEquals(true, exception.message?.contains("missing"))
         }
@@ -393,12 +395,14 @@ class NearSwapDataSourceTest {
 
             val exception =
                 assertFailsWith<AssetNotFoundException> {
-                    dataSource.checkSwapStatus(depositAddress = "deposit", supportedTokens = listOf(origin))
+                    dataSource.checkSwapStatus(swapMetadata = swapMetadata(), supportedTokens = listOf(origin))
                 }
             // The origin resolves; the unsupported destination is what's reported missing.
             assertEquals(true, exception.message?.contains("missing"))
         }
     }
+
+    private fun swapMetadata(): TransactionSwapMetadata = mockk { every { depositAddress } returns "deposit" }
 
     private fun statusResponse(
         originAssetId: String,

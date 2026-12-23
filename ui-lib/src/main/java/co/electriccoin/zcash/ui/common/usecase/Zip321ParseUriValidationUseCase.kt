@@ -40,21 +40,29 @@ class Zip321ParseUriValidationUseCase(
                 }
             }
 
-        Twig.info { "Payment Request Zip321 validation result: $paymentRequest." }
+        val result =
+            when (paymentRequest) {
+                is ZIP321.ParserResult.Request -> {
+                    val payments = paymentRequest.paymentRequest.payments
+                    when {
+                        payments.size > 1 -> Zip321ParseUriValidation.MultiplePayments
+                        payments.size == 1 -> Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
+                        else -> Zip321ParseUriValidation.Invalid
+                    }
+                }
 
-        return when (paymentRequest) {
-            is ZIP321.ParserResult.Request -> {
-                Zip321ParseUriValidation.Valid(zip321Uri, paymentRequest.paymentRequest)
+                is ZIP321.ParserResult.SingleAddress -> {
+                    Zip321ParseUriValidation.SingleAddress(paymentRequest.singleRecipient.value)
+                }
+
+                else -> {
+                    Zip321ParseUriValidation.Invalid
+                }
             }
 
-            is ZIP321.ParserResult.SingleAddress -> {
-                Zip321ParseUriValidation.SingleAddress(paymentRequest.singleRecipient.value)
-            }
+        Twig.info { "Payment Request Zip321 validation result: ${result::class.simpleName}." }
 
-            else -> {
-                Zip321ParseUriValidation.Invalid
-            }
-        }
+        return result
     }
 
     /**
@@ -82,10 +90,17 @@ class Zip321ParseUriValidationUseCase(
         }
 
     sealed class Zip321ParseUriValidation {
+        /** A request for exactly one payment, the only kind the app pays. */
         data class Valid(
             val zip321Uri: String,
             val payment: PaymentRequest,
         ) : Zip321ParseUriValidation()
+
+        /**
+         * A well-formed request for more than one payment. It is refused: the app shows and confirms only one
+         * recipient, so any other payment would be signed without the user seeing it.
+         */
+        data object MultiplePayments : Zip321ParseUriValidation()
 
         data class SingleAddress(
             val address: String

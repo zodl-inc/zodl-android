@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.addressbook
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ContactListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Itemizable
 import co.electriccoin.zcash.ui.design.util.StringResource
 
@@ -11,7 +12,7 @@ data class AddressBookState(
     val title: StringResource,
     val items: List<AddressBookItem>,
     val isLoading: Boolean,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val scanButton: ButtonState,
     val manualButton: ButtonState
 )

@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.model.WalletRestoringState
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
@@ -19,6 +20,7 @@ import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.RuntimeMessage
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.voting.VotingHomeMessageSource
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import kotlinx.coroutines.CancellationException
@@ -37,44 +39,65 @@ class GetHomeMessageUseCase(
     private val walletBackupMessageUseCase: WalletBackupMessageUseCase,
     private val crashReportingStorageProvider: CrashReportingStorageProvider,
     private val walletSnapshotDataSource: WalletSnapshotDataSource,
-    private val walletConnectionStatusRepository: WalletConnectionStatusRepository,
+    private val getIsWalletSyncing: GetIsWalletSyncingUseCase,
     private val exchangeRateRepository: ExchangeRateRepository,
     private val accountDataSource: AccountDataSource,
     private val messageAvailabilityDataSource: MessageAvailabilityDataSource,
     private val cache: HomeMessageCacheRepository,
-    private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
     private val migrationHomeMessageSource: MigrationHomeMessageSource,
     private val votingHomeMessageSource: VotingHomeMessageSource,
     private val observeOhttpOptInVisible: ObserveOhttpOptInVisibleUseCase,
+    private val walletConnectionStatusRepository: WalletConnectionStatusRepository,
+    private val tpqMigrationEntry: TPQMigrationEntry,
+    private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
 ) {
-    /**
-     * The home message to show. The 1 s debounce smooths status flapping, and it adds about a second to each delay of
-     * `WalletStatusTimings.kt`.
-     */
+    /** The home message to show. The 1 s debounce smooths status flapping. */
     @OptIn(FlowPreview::class)
     fun observe(): Flow<HomeMessageData?> =
         combine(
-            observeWalletStatus(),
-            observeRuntimeMessageInputs(),
+            observeRuntimeMessage(),
             walletBackupMessageUseCase.observe(),
-            observePrioritizedInputs(),
-        ) { status, runtime, backup, prioritized ->
+            observeIsTorMessageVisible(),
+            observeIsExchangeRateMessageVisible(),
+            combine(
+                votingHomeMessageSource.observeIsCoinholderPollingMessageVisible(),
+                crashReportingStorageProvider.observe().map { it == null },
+                observeOhttpOptInVisible(),
+                observeIsTPQPromptVisible(),
+            ) { isCoinholderPollingVisible, isCrashReportingVisible, isOhttpOptInVisible, isTPQVisible ->
+                TrailingPrioritizedInputs(
+                    isCoinholderPollingVisible,
+                    isCrashReportingVisible,
+                    isOhttpOptInVisible,
+                    isTPQVisible,
+                )
+            },
+        ) { runtime, backup, isTorAvailable, isCCAvailable, trailing ->
             createHomeMessage(
-                statusMessage = status.message,
-                isUpToDate = status.isUpToDate,
+                runtimeMessage = runtime.message,
                 backup = backup,
-                migration = runtime.migration,
-                shieldFunds = runtime.shieldFunds,
-                isCoinholderPollingVisible = prioritized.isCoinholderPollingVisible,
-                isTorVisible = prioritized.isTorVisible,
-                isCurrencyConversionEnabled = prioritized.isCurrencyConversionEnabled,
-                isCrashReportingVisible = prioritized.isCrashReportingVisible,
-                isOhttpOptInVisible = prioritized.isOhttpOptInVisible,
+                isTorVisible = isTorAvailable,
+                isCurrencyConversionEnabled = isCCAvailable,
+                isCoinholderPollingVisible = trailing.isCoinholderPollingVisible,
+                isCrashReportingVisible = trailing.isCrashReportingVisible,
+                isOhttpOptInVisible = trailing.isOhttpOptInVisible,
+                isTPQMigrationVisible = trailing.isTPQMigrationVisible,
+                isWalletReady = runtime.isWalletReady,
             )
         }.distinctUntilChanged()
             .debounce(1.seconds)
             .distinctUntilChanged()
             .map { message -> prioritizeMessage(message) }
+
+    /** The PQ prompt also waits for a full sync (MOB-2974): while the wallet is catching up, funds may be missing. */
+    private fun observeIsTPQPromptVisible(): Flow<Boolean> =
+        combine(
+            tpqMigrationEntry.observeIsHomePromptVisible(),
+            walletSnapshotDataSource
+                .observe()
+                .map { it?.status == Synchronizer.Status.SYNCED }
+                .distinctUntilChanged()
+        ) { isPromptVisible, isSynced -> isPromptVisible && isSynced }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeShieldFundsMessage() =
@@ -86,13 +109,15 @@ class GetHomeMessageUseCase(
                 }
 
                 isShieldFundsMessageEligible(account) -> {
-                    messageAvailabilityDataSource.canShowShieldMessage
-                        .map { canShowShieldMessage ->
-                            when {
-                                !canShowShieldMessage -> null
-                                else -> HomeMessageData.ShieldFunds(transparentBalance)
-                            }
+                    combine(
+                        messageAvailabilityDataSource.canShowShieldMessage,
+                        getIsWalletSyncing.observe(),
+                    ) { canShowShieldMessage, isSyncing ->
+                        when {
+                            !canShowShieldMessage -> null
+                            else -> HomeMessageData.ShieldFunds(transparentBalance, isShieldEnabled = !isSyncing)
                         }
+                    }
                 }
 
                 else -> {
@@ -101,73 +126,66 @@ class GetHomeMessageUseCase(
             }
         }
 
-    /** The connection, error or sync message of [walletStatusMessageFor], and whether the wallet is up to date. */
-    private data class WalletStatusInputs(
-        val message: RuntimeMessage?,
-        val isUpToDate: Boolean,
-    )
-
-    /** The messages that wait for an up-to-date wallet, bundled so the `observe()` combine stays within 5 flows. */
+    /** The [RuntimeMessage] to show, and whether the messages below the wallet's own status may show at all. */
     private data class RuntimeMessageInputs(
-        val migration: MigrationHomeMessage?,
-        val shieldFunds: HomeMessageData.ShieldFunds?,
+        val message: RuntimeMessage?,
+        val isWalletReady: Boolean,
     )
 
     /**
-     * The visibility of the [co.electriccoin.zcash.ui.common.repository.Prioritized] opt-in messages, bundled so the
-     * `observe()` combine stays within kotlinx's 5-flow overload, the same trick as [RuntimeMessageInputs].
+     * [HomeMessageData.CoinholderPolling], [HomeMessageData.CrashReport] and [HomeMessageData.OhttpOptIn] bundled into
+     * one flow purely so the outer `observe()` combine (already at kotlinx's 5-flow overload
+     * ceiling) doesn't need a 6th argument.
      */
-    private data class PrioritizedInputs(
+    private data class TrailingPrioritizedInputs(
         val isCoinholderPollingVisible: Boolean,
-        val isTorVisible: Boolean,
-        val isCurrencyConversionEnabled: Boolean,
         val isCrashReportingVisible: Boolean,
         val isOhttpOptInVisible: Boolean,
+        val isTPQMigrationVisible: Boolean,
     )
 
-    private fun observeWalletStatus(): Flow<WalletStatusInputs> =
+    /**
+     * The connection, error or sync message of [walletStatusMessageFor]; the migration and shield funds messages wait
+     * until the wallet is ready, as a user can't act on them while it is disconnected, erroring or syncing.
+     */
+    private fun observeRuntimeMessage(): Flow<RuntimeMessageInputs> =
+        combine(
+            observeWalletStatus(),
+            migrationHomeMessageSource.observe(),
+            observeShieldFundsMessage(),
+        ) { status, migration, shieldFunds ->
+            status.copy(message = status.message ?: (migration ?: shieldFunds).takeIf { status.isWalletReady })
+        }
+
+    private fun observeWalletStatus(): Flow<RuntimeMessageInputs> =
         combine(
             walletConnectionStatusRepository.status,
             walletSnapshotDataSource.observe(),
             accountDataSource.selectedAccount,
             isTorEnabledStorageProvider.observe(),
         ) { connection, snapshot, account, isTorEnabled ->
-            WalletStatusInputs(
+            RuntimeMessageInputs(
                 message =
                     walletStatusMessageFor(
                         connection = connection,
                         snapshot = snapshot,
                         someBalance = (account?.spendableShieldedBalance?.value ?: 0) > 0,
-                        isTorEnabled = isTorEnabled,
+                        isTorEnabled = isTorEnabled == true,
                     ),
-                isUpToDate = connection == WalletConnectionStatus.UpToDate,
+                isWalletReady = connection.isWalletReady,
             )
-        }
-
-    private fun observeRuntimeMessageInputs(): Flow<RuntimeMessageInputs> =
-        combine(
-            migrationHomeMessageSource.observe(),
-            observeShieldFundsMessage(),
-            ::RuntimeMessageInputs
-        )
-
-    private fun observePrioritizedInputs(): Flow<PrioritizedInputs> =
-        combine(
-            votingHomeMessageSource.observeIsCoinholderPollingMessageVisible(),
-            observeIsTorMessageVisible(),
-            observeIsExchangeRateMessageVisible(),
-            crashReportingStorageProvider.observe().map { it == null },
-            observeOhttpOptInVisible(),
-            ::PrioritizedInputs
-        )
+        }.distinctUntilChanged()
 
     private fun observeIsExchangeRateMessageVisible() =
         exchangeRateRepository.state
             .map { it == ExchangeRateState.OptIn }
             .distinctUntilChanged()
 
-    private fun observeIsTorMessageVisible() =
-        isTorEnabledStorageProvider.observe().map { it == null }.distinctUntilChanged()
+    /**
+     * The Tor opt-in no longer shows on Home (MOB-2989): users run into connection problems with Tor, and OHTTP covers
+     * most of what it was for. Tor stays in Settings, and users who turned it on keep it on.
+     */
+    private fun observeIsTorMessageVisible() = flowOf(false)
 
     private fun prioritizeMessage(message: HomeMessageData?): HomeMessageData? {
         val result =
@@ -196,108 +214,38 @@ class GetHomeMessageUseCase(
 }
 
 /**
- * The message for the wallet's connection and sync, in this order: [HomeMessageData.NoInternet] and
- * [HomeMessageData.Disconnected], then a synchronizer [HomeMessageData.Error] (shown at once), then
- * [HomeMessageData.Connecting] (with the Tor wording when [isTorEnabled]) and [HomeMessageData.Reconnecting], then the
- * sync progress ([HomeMessageData.Restoring], [HomeMessageData.Resyncing] or [HomeMessageData.Syncing], by the
- * snapshot's restoring state). Null when there is none: a delay is still running, or the wallet is up to date.
- */
-internal fun walletStatusMessageFor(
-    connection: WalletConnectionStatus,
-    snapshot: WalletSnapshot?,
-    someBalance: Boolean,
-    isTorEnabled: Boolean?,
-): RuntimeMessage? =
-    when (connection) {
-        WalletConnectionStatus.NoInternet -> {
-            HomeMessageData.NoInternet
-        }
-
-        WalletConnectionStatus.Disconnected -> {
-            HomeMessageData.Disconnected
-        }
-
-        else -> {
-            snapshot?.let(::synchronizerErrorMessageFor)
-                ?: connectionMessageFor(connection, snapshot, someBalance, isTorEnabled)
-        }
-    }
-
-private fun connectionMessageFor(
-    connection: WalletConnectionStatus,
-    snapshot: WalletSnapshot?,
-    someBalance: Boolean,
-    isTorEnabled: Boolean?,
-): RuntimeMessage? =
-    when (connection) {
-        is WalletConnectionStatus.Connecting -> {
-            HomeMessageData.Connecting(
-                isStillConnecting = connection.isStillConnecting,
-                isOverTor = isTorEnabled == true,
-            )
-        }
-
-        WalletConnectionStatus.Reconnecting -> {
-            HomeMessageData.Reconnecting
-        }
-
-        WalletConnectionStatus.SyncRunning -> {
-            snapshot?.let { syncingMessageFor(it, someBalance) }
-        }
-
-        WalletConnectionStatus.Pending,
-        WalletConnectionStatus.UpToDate,
-        WalletConnectionStatus.NoInternet,
-        WalletConnectionStatus.Disconnected -> {
-            null
-        }
-    }
-
-/** A synchronizer error worth showing; a processor error caused by cancellation is not one. */
-private fun synchronizerErrorMessageFor(walletSnapshot: WalletSnapshot): HomeMessageData.Error? {
-    val error = walletSnapshot.synchronizerError
-    return if (error == null || (error is SynchronizerError.Processor && error.cause is CancellationException)) {
-        null
-    } else {
-        HomeMessageData.Error(error)
-    }
-}
-
-/**
- * Resolves the single [HomeMessageData] to show. The wallet's [statusMessage] (see [walletStatusMessageFor]) outranks
- * everything. While the wallet is not up to date ([isUpToDate] false) and there is no status message, a delay is still
- * running, so nothing is shown. Once it is up to date: the urgent [HomeMessageData.Backup] (MOB-1787: [backup] is
- * [WalletBackupData.Available], the seed not backed up and a balance received, as already gated by
- * `WalletBackupMessageUseCase`, snooze included), then [migration], [shieldFunds], and the opt-in messages:
- * Coinholder Polling, Tor, currency conversion, crash reports and the private connection.
+ * Resolves the single [HomeMessageData] to show, applying the MOB-1787 rule that an urgent
+ * [HomeMessageData.Backup] (i.e. [backup] is [WalletBackupData.Available] — seed not backed up
+ * and a balance has been received, as already gated by `WalletBackupMessageUseCase`, snooze
+ * included) outranks every [RuntimeMessage], not just the other [co.electriccoin.zcash.ui.common.repository.Prioritized]
+ * messages. When [backup] is [WalletBackupData.Unavailable], behavior is unchanged from before
+ * MOB-1787: [runtimeMessage], then the remaining opt-in messages in their existing order, which wait while the wallet
+ * is connecting or syncing ([isWalletReady] false).
  *
- * Since MOB-2338 the urgent Backup ranks below the status message on purpose: the user can act on neither while the
- * wallet is connecting or syncing.
+ * The Quantum Safe prompt ranks last, as on iOS: every status message, the backup reminder, shield funds, the Orchard
+ * migration banner and every opt-in message goes first.
  */
-@Suppress("CyclomaticComplexMethod")
 internal fun createHomeMessage(
-    statusMessage: RuntimeMessage?,
-    isUpToDate: Boolean,
+    runtimeMessage: RuntimeMessage?,
     backup: WalletBackupData,
-    migration: MigrationHomeMessage?,
-    shieldFunds: HomeMessageData.ShieldFunds?,
-    isCoinholderPollingVisible: Boolean,
     isTorVisible: Boolean,
     isCurrencyConversionEnabled: Boolean,
+    isCoinholderPollingVisible: Boolean,
     isCrashReportingVisible: Boolean,
-    isOhttpOptInVisible: Boolean,
+    isOhttpOptInVisible: Boolean = false,
+    isTPQMigrationVisible: Boolean = false,
+    isWalletReady: Boolean = true,
 ): HomeMessageData? =
     when {
-        statusMessage != null -> statusMessage
-        !isUpToDate -> null
         backup is WalletBackupData.Available -> HomeMessageData.Backup
-        migration != null -> migration
-        shieldFunds != null -> shieldFunds
+        runtimeMessage != null -> runtimeMessage
+        !isWalletReady -> null
         isCoinholderPollingVisible -> HomeMessageData.CoinholderPolling
         isTorVisible -> HomeMessageData.EnableTor
         isCurrencyConversionEnabled -> HomeMessageData.EnableCurrencyConversion
         isCrashReportingVisible -> HomeMessageData.CrashReport
         isOhttpOptInVisible -> HomeMessageData.OhttpOptIn
+        isTPQMigrationVisible -> HomeMessageData.TPQMigration
         else -> null
     }
 
@@ -307,14 +255,14 @@ internal fun createHomeMessage(
  * standing up the whole use case's dependency graph.
  *
  * MOB-1787: [message] being [RuntimeMessage] or an urgent [HomeMessageData.Backup] (only ever
- * produced by [createHomeMessage] when the seed is unbacked and a balance has been received, and
- * the wallet is up to date with no status message to show) must always win immediately, bypassing
- * the hysteresis below. That hysteresis exists to avoid flicker for optional/dismissible
- * [co.electriccoin.zcash.ui.common.repository.Prioritized] messages — without the
- * [HomeMessageData.Backup] special-case here, a previously-shown [RuntimeMessage] (priority
- * `Int.MAX_VALUE`, such as the connection or sync message that just cleared) cached as
- * [lastShownMessage] would make Backup's finite priority (6) look "lower" and get silently
- * filtered out by [isHigherPriorityMessage] below.
+ * produced by [createHomeMessage] when the seed is unbacked and a balance has been received) must
+ * always win immediately, bypassing the hysteresis below. That hysteresis exists to avoid flicker
+ * for optional/dismissible [co.electriccoin.zcash.ui.common.repository.Prioritized] messages —
+ * without the [HomeMessageData.Backup] special-case here, a previously-shown [RuntimeMessage]
+ * (priority `Int.MAX_VALUE`) cached as [lastShownMessage] would make Backup's finite priority (5)
+ * look "lower" and get silently filtered out by [isHigherPriorityMessage] below.
+ *
+ * The Quantum Safe prompt bypasses the hysteresis too: a sync message shown before it must not hide it.
  */
 internal fun prioritizeHomeMessage(
     message: HomeMessageData?,
@@ -330,7 +278,7 @@ internal fun prioritizeHomeMessage(
             null
         }
 
-        message is RuntimeMessage || message is HomeMessageData.Backup -> {
+        message is RuntimeMessage || message is HomeMessageData.Backup || message is HomeMessageData.TPQMigration -> {
             message
         }
 
@@ -349,6 +297,72 @@ internal fun prioritizeHomeMessage(
         else -> {
             null
         }
+    }
+}
+
+/**
+ * Whether the messages below the wallet's own status may show: the wallet is up to date.
+ */
+private val WalletConnectionStatus.isWalletReady: Boolean
+    get() = this == WalletConnectionStatus.UpToDate
+
+/**
+ * The message for the wallet's connection and sync, in this order: [HomeMessageData.Disconnected], a synchronizer
+ * [HomeMessageData.Error], [HomeMessageData.Connecting] or [HomeMessageData.Reconnecting], then the sync progress.
+ * Null when there is none: a delay is still running, or the wallet is ready.
+ */
+internal fun walletStatusMessageFor(
+    connection: WalletConnectionStatus,
+    snapshot: WalletSnapshot?,
+    someBalance: Boolean,
+    isTorEnabled: Boolean,
+): RuntimeMessage? =
+    when (connection) {
+        WalletConnectionStatus.NoInternet -> {
+            HomeMessageData.NoInternet
+        }
+
+        WalletConnectionStatus.Disconnected -> {
+            HomeMessageData.Disconnected(ConnectionProblem.SERVER_UNREACHABLE)
+        }
+
+        else -> {
+            snapshot?.let(::synchronizerErrorMessageFor)
+                ?: connectionMessageFor(connection, snapshot, someBalance, isTorEnabled)
+        }
+    }
+
+private fun connectionMessageFor(
+    connection: WalletConnectionStatus,
+    snapshot: WalletSnapshot?,
+    someBalance: Boolean,
+    isTorEnabled: Boolean,
+): RuntimeMessage? =
+    when (connection) {
+        is WalletConnectionStatus.Connecting -> {
+            HomeMessageData.Connecting(isStillConnecting = connection.isStillConnecting, isOverTor = isTorEnabled)
+        }
+
+        WalletConnectionStatus.Reconnecting -> {
+            HomeMessageData.Reconnecting
+        }
+
+        WalletConnectionStatus.SyncRunning -> {
+            snapshot?.let { syncingMessageFor(it, someBalance) }
+        }
+
+        else -> {
+            null
+        }
+    }
+
+/** A synchronizer error worth showing; a processor error caused by cancellation is not one. */
+private fun synchronizerErrorMessageFor(walletSnapshot: WalletSnapshot): HomeMessageData.Error? {
+    val error = walletSnapshot.synchronizerError
+    return if (error == null || (error is SynchronizerError.Processor && error.cause is CancellationException)) {
+        null
+    } else {
+        HomeMessageData.Error(error)
     }
 }
 

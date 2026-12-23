@@ -45,6 +45,7 @@ class ApplicationStateProviderImpl : ApplicationStateProvider {
                 )
             }
         } else if (event == Lifecycle.Event.ON_STOP) {
+            OhttpBuildConfiguration.onEnterBackground()
             state.update {
                 it.copy(
                     isAppInForeground = it.isThirdPartyUiShown

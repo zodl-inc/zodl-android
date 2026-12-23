@@ -10,6 +10,7 @@ import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ledger.R
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.model.LEDGER_MAX_ACCOUNT_INDEX
 import co.electriccoin.zcash.ui.common.model.LedgerIssue
 import co.electriccoin.zcash.ui.common.model.LedgerIssueContext
 import co.electriccoin.zcash.ui.common.model.LedgerIssueKind
@@ -22,6 +23,7 @@ import co.electriccoin.zcash.ui.common.usecase.ConnectLedgerDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveLedgerDevicesUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceItemState
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceRowRole
@@ -72,6 +74,12 @@ class LedgerDeviceScanVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    /** Back while the phone connects to the device: it must drop the connection at once, which only [onBack] does. */
+    private val connectingBack = BackNavigation.BackHandler(::onBack)
+
+    /** Back while nothing connects. A plain pop is enough, as a running scan ends in [onCleared] on every way out. */
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val internalState = MutableStateFlow(initialState(ledgerRepairTargetRepository))
 
     private var scanJob: Job? = null
@@ -130,7 +138,7 @@ class LedgerDeviceScanVM(
             errorSheet = internal.issue?.takeIf { internal.isSheetShown }?.let(sheets::sheet),
             permissionRequestNonce = internal.permissionRequestNonce,
             enableBluetoothRequestNonce = internal.enableBluetoothRequestNonce,
-            onBack = ::onBack,
+            back = if (isConnecting) connectingBack else predictiveBack,
         )
     }
 
@@ -255,6 +263,7 @@ class LedgerDeviceScanVM(
                     onValueChange = ::onAccountIndexChange,
                 ),
             hint = stringRes(R.string.ledger_scan_accountIndex_hint, MIN_ACCOUNT_INDEX, MAX_ACCOUNT_INDEX),
+            accountNumbering = stringRes(R.string.ledger_scan_accountIndex_numbering),
             onToggle = ::onAdvancedOptionsToggle,
         )
     }
@@ -594,10 +603,7 @@ private fun parseAccountIndex(text: String): Long? =
 
 private const val MIN_ACCOUNT_INDEX = 0L
 
-/**
- * The highest account the Ledger Zcash app derives, pczt_ledger's `MAX_BIP44_ACCOUNT`.
- */
-private const val MAX_ACCOUNT_INDEX = 100L
+private const val MAX_ACCOUNT_INDEX = LEDGER_MAX_ACCOUNT_INDEX
 
 private data class LedgerScanPageCopy(
     @get:StringRes val title: Int,

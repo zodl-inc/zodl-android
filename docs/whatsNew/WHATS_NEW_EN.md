@@ -14,6 +14,82 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Added:
+
+- We added a fast way to migrate your funds from Sapling to Ironwood in a single transfer. A more private way is coming in a future update.
+
+## [3.23.0 (4446)] - 2026-12-18
+
+### Added:
+
+- We added full NU8 support with Post Quantum (PQ) transparent addresses. In More → Post Quantum, choose which funds to move from each pool. PQ transparent funds are public, and Zodl warns before a payment uses them.
+- We added post-quantum encryption to Private connection.
+
+### Changed:
+
+- New shielded addresses no longer include a Sapling receiver.
+
+### Fixed:
+
+- We fixed sending from a Ledger and made its messages clearer. Update its Zcash app to 3.12.0 or later.
+
+## [3.23.0 (4116)] - 2026-12-08
+
+### Added:
+
+- We added Maya DEX for swaps from ZEC on Mainnet. When Maya and NEAR Intents both return a quote, we select the one that gives you more. You can switch providers before confirming.
+
+### Changed:
+
+- New shielded addresses no longer include a Sapling receiver, so they are shorter. Addresses you shared before keep working.
+- We clarified price tolerance in Swap and Pay.
+
+### Fixed:
+
+- We fixed an issue that could bring back an older quote while a new swap or payment quote was loading.
+
+## [3.22.1 (4025)] - 2026-12-16
+
+### Changed:
+
+- We updated Zodl for the upcoming Zcash network upgrade (NU8), so your wallet keeps working after it activates. Please install this update before the upgrade.
+- This version doesn’t support Post Quantum (PQ) transparent addresses or funds yet. Support is coming in the next Zodl update.
+
+## [3.22.0 (4021)] - 2026-11-30
+
+### Changed:
+
+- We updated Private connection to use several relays. It shows as active only when every relay is independently operated.
+
+### Fixed:
+
+- We now reject Zcash payment requests with more than one payment and show exact amounts for supported requests.
+- We fixed sync progress during catch-up.
+- We now verify voting round content, open only HTTPS links in polls, and keep voting working with Tor off when servers change.
+- We fixed privacy issues when migrating funds.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Changed:
+
+- We made Home show more digits for balances below 0.001 ZEC.
+- We hid amounts for failed transactions in Activity and made their icons easier to recognize.
+
+### Fixed:
+
+- We fixed CrossPay scanning for Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- We fixed a Slipstream sync issue that could show confirmed transactions as failed after you returned to the app.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Added:
+
+- We added a Max button to Send, Swap and CrossPay that fills in your full spendable balance, with fees already taken into account.
+- We added payment request scanning to CrossPay. Scan a Bitcoin, Litecoin, Ethereum or Solana payment QR code and we fill in the address, asset and amount for you.
+
+
 ## [3.21.0 (3881)] - 2026-11-16
 
 ### Added:

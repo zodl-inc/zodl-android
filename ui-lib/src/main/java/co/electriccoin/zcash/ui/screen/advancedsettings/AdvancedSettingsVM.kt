@@ -21,6 +21,7 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToTaxExportUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToWalletBackupUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.advancedsettings.debug.DebugArgs
@@ -48,6 +49,8 @@ class AdvancedSettingsVM(
     private val migrationGate: MigrationGate,
     private val migrationNavigator: MigrationNavigator,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val versionInfo by lazy { getVersionInfo() }
 
     private val restartAvailable = MutableStateFlow(false)
@@ -87,7 +90,7 @@ class AdvancedSettingsVM(
         val selectedAccount = accounts.orEmpty().firstOrNull { it.isSelected }
         val restoring = walletRestoringState == WalletRestoringState.RESTORING
         return AdvancedSettingsState(
-            onBack = ::onBack,
+            back = predictiveBack,
             items =
                 listOfNotNull(
                     ListItemState(
@@ -159,7 +162,7 @@ class AdvancedSettingsVM(
 
     private fun onPrivacyClick() = navigationRouter.forward(TorSettingsArgs)
 
-    fun onBack() = navigationRouter.back()
+    private fun onBack() = navigationRouter.back()
 
     private fun onChooseServerClick() = navigationRouter.forward(ChooseServerArgs)
 

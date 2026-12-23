@@ -118,7 +118,7 @@ internal fun WalletSnapshot?.isServerReached(): Boolean =
  * server while still behind goes straight to [WalletConnectionStatus.SyncRunning].
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun walletConnectionStatusFlow(
+fun walletConnectionStatusFlow(
     snapshots: Flow<WalletSnapshot?>,
     hasNetwork: Flow<Boolean>,
     hasEverReachedServer: MutableStateFlow<Boolean> = MutableStateFlow(false),

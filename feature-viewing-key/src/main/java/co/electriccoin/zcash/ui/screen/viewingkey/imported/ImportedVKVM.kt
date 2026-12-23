@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,6 +23,8 @@ internal class ImportedVKVM(
     metadataRepository: MetadataRepository,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onDone)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<ImportedVKState> =
         observeSelectedWalletAccount
@@ -33,7 +36,7 @@ internal class ImportedVKVM(
             .stateIn(viewModel = this, initialValue = createState(null))
 
     private fun createState(color: Color?) =
-        ImportedVKState.create(color = color, onDoneClick = ::onDone, onBack = ::onDone)
+        ImportedVKState.create(color = color, onDoneClick = ::onDone, back = backHandler)
 
     private fun onDone() = navigationRouter.backToRoot()
 }

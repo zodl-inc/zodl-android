@@ -26,7 +26,7 @@ class TooManyNotesVMTest {
     fun backScrimAndDragAnswerTheCallerWithDismissed() {
         val state = assertNotNull(vm().state.value)
 
-        state.onBack()
+        state.back.onBack()
 
         verify(exactly = 1) { navigateToTooManyNotes.onDismissed(args) }
         verify(exactly = 0) { navigateToTooManyNotes.onOk(any()) }

@@ -42,7 +42,9 @@ import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.Itemizable
 import co.electriccoin.zcash.ui.design.util.PressMorphDefaults
 import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import co.electriccoin.zcash.ui.design.util.getColor
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.orHiddenString
 import co.electriccoin.zcash.ui.design.util.pressMorph
@@ -113,7 +115,7 @@ fun Activity(
                 Row {
                     Text(
                         text = state.title.getValue(),
-                        color = ZashiColors.Text.textPrimary,
+                        color = state.titleColor.getColor(),
                         style = ZashiTypography.textSm,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -156,6 +158,7 @@ data class ActivityState(
     @field:DrawableRes val bigIcon: Int,
     @field:DrawableRes val smallIcon: Int?,
     val title: StringResource,
+    val titleColor: StringResourceColor = StringResourceColor.PRIMARY,
     val subtitle: StringResource?,
     val isShielded: Boolean,
     val value: StyledStringResource?,

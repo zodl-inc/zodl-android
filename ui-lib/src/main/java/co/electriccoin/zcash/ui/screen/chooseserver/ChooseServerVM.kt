@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.RefreshFastestServersUseCase
 import co.electriccoin.zcash.ui.design.component.AlertDialogState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.RadioButtonState
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.chooseserver.ohttpinfo.OhttpInfoArgs
@@ -53,6 +54,8 @@ class ChooseServerVM(
     private val persistServerSelection: PersistServerSelectionUseCase,
     private val navigationRouter: NavigationRouter,
 ) : AndroidViewModel(application) {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val fastestServersFlow = observeFastestServers()
 
     private val innerState =
@@ -81,7 +84,8 @@ class ChooseServerVM(
                 other = createOther(local, persisted, fastest),
                 saveButton = createSaveButton(local, persisted, fastest),
                 dialogState = inner.dialogState,
-                onBack = ::onBack
+                back =
+                    blockableBack.blockedWhile(local.isSaveInProgress)
             )
         }.stateIn(
             scope = viewModelScope,

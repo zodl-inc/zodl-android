@@ -40,6 +40,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.asScaffoldPaddingValues
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -151,7 +152,7 @@ private fun TopAppBar(
         modifier = modifier,
         navigationAction = {
             ZashiTopAppBarCloseNavigation(
-                onBack = innerState.onBack,
+                onBack = innerState.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -185,7 +186,7 @@ private fun Preview() =
         SwapSlippageView(
             state =
                 SwapSlippageState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     picker = SlippagePickerState { },
                     info =
                         SwapSlippageInfoState(

@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.provider
 
 import android.util.Log
 import co.electriccoin.lightwallet.client.OhttpHttpClient
+import co.electriccoin.lightwallet.client.OhttpUnsupportedHostException
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.common.model.voting.CastVoteSignature
 import co.electriccoin.zcash.ui.common.model.voting.ChainActiveRoundResponse
@@ -16,6 +17,7 @@ import co.electriccoin.zcash.ui.common.model.voting.DelegationRegistration
 import co.electriccoin.zcash.ui.common.model.voting.PinnedConfigSource
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthStatus
 import co.electriccoin.zcash.ui.common.model.voting.RoundAuthenticator
+import co.electriccoin.zcash.ui.common.model.voting.RoundContentVerifier
 import co.electriccoin.zcash.ui.common.model.voting.ShareConfirmationResult
 import co.electriccoin.zcash.ui.common.model.voting.SharePayload
 import co.electriccoin.zcash.ui.common.model.voting.StaticVotingConfig
@@ -247,6 +249,9 @@ class KtorVotingApiProvider(
                     authenticateVotingSession(session, decision)
                 }
             }
+        } catch (exception: VotingRoundAuthenticationException) {
+            Log.w(TAG, "Hiding unauthenticated active voting round ${exception.roundIdHex}: ${exception.status}")
+            null
         } catch (exception: Exception) {
             if (exception.isNoActiveRoundFailure()) {
                 null
@@ -589,13 +594,7 @@ class KtorVotingApiProvider(
         // this client is already Tor-backed. Failures become StaticVotingConfigFetchFailedException so
         // the mirror walk retries the next source.
         if (decision.usesOhttp) {
-            val ohttpClient = httpClientProvider.createOhttp()
-            if (!ohttpClient.canHandle(url)) {
-                throw UnsupportedPrivateDestinationException(
-                    "Cannot fetch static voting config from unsupported destination $url with Tor disabled",
-                )
-            }
-            return fetchStaticConfigBytesViaOhttp(ohttpClient, url)
+            return fetchStaticConfigBytesViaOhttp(httpClientProvider.createOhttp(), url)
         }
         return try {
             withTorRequestTimeoutFallback(supportsKtorTimeouts, configRequestTimeoutMillis) {
@@ -734,13 +733,7 @@ class KtorVotingApiProvider(
         decision: co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision
     ): String {
         if (decision.usesOhttp) {
-            val ohttpClient = httpClientProvider.createOhttp()
-            if (!ohttpClient.canHandle(url)) {
-                throw UnsupportedPrivateDestinationException(
-                    "Cannot fetch dynamic voting config from unsupported destination $url with Tor disabled",
-                )
-            }
-            return fetchDynamicConfigBodyViaOhttp(ohttpClient, url, cacheBustToken)
+            return fetchDynamicConfigBodyViaOhttp(httpClientProvider.createOhttp(), url, cacheBustToken)
         }
         return try {
             withTorRequestTimeoutFallback(supportsKtorTimeouts, configRequestTimeoutMillis) {
@@ -807,6 +800,15 @@ class KtorVotingApiProvider(
         if (status != RoundAuthStatus.AUTHENTICATED) {
             throw VotingRoundAuthenticationException(status = status, roundIdHex = roundIdHex)
         }
+        val contentStatus =
+            when (RoundContentVerifier.check(session, votingCryptoClient::deriveRoundId)) {
+                RoundContentVerifier.Result.CONSISTENT -> null
+                RoundContentVerifier.Result.PROPOSALS_HASH_MISMATCH -> RoundAuthStatus.PROPOSALS_HASH_MISMATCH
+                RoundContentVerifier.Result.ROUND_ID_MISMATCH -> RoundAuthStatus.ROUND_ID_MISMATCH
+            }
+        if (contentStatus != null) {
+            throw VotingRoundAuthenticationException(status = contentStatus, roundIdHex = roundIdHex)
+        }
         return session
     }
 
@@ -851,15 +853,15 @@ class KtorVotingApiProvider(
     private fun co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision.directReason() =
         "tor=$isTor, ohttp=$isOhttpAvailable"
 
-    private suspend fun resolveVoteRoute(
-        url: String,
+    /**
+     * A predefined server with Tor off is handed to the SDK as it is: the SDK decides by the OHTTP gateway's own
+     * host list whether the gateway carries it, and refuses it (never going direct) when it does not.
+     */
+    private fun resolveVoteRoute(
         decision: co.electriccoin.zcash.ui.common.model.voting.VotingRouteDecision,
         ohttpClient: OhttpHttpClient,
-    ): VoteRoute {
-        if (decision.usesOhttp && !ohttpClient.canHandle(url)) {
-            error("Cannot reach predefined vote server at unsupported destination $url with Tor disabled")
-        }
-        return if (decision.usesOhttp) {
+    ): VoteRoute =
+        if (decision.usesOhttp) {
             VoteRoute.Ohttp(ohttpClient)
         } else {
             val desc =
@@ -870,7 +872,6 @@ class KtorVotingApiProvider(
                 }
             VoteRoute.Direct(desc)
         }
-    }
 
     /**
      * Executes a GET request to a vote-server URL, routing through OHTTP when Tor is OFF for
@@ -885,7 +886,7 @@ class KtorVotingApiProvider(
     ): T {
         val ohttpClient = httpClientProvider.createOhttp()
 
-        return when (val route = resolveVoteRoute(url, decision, ohttpClient)) {
+        return when (val route = resolveVoteRoute(decision, ohttpClient)) {
             is VoteRoute.Ohttp -> {
                 val response =
                     try {
@@ -895,6 +896,8 @@ class KtorVotingApiProvider(
                                 headers = listOf("Cache-Control" to "no-cache"),
                             ),
                         )
+                    } catch (exception: OhttpUnsupportedHostException) {
+                        throw UnsupportedVoteServerException(exception)
                     } catch (exception: Exception) {
                         exception.rethrowIfCancellation()
                         val errorType = exception::class.simpleName ?: "unknown error"
@@ -1017,10 +1020,11 @@ class KtorVotingApiProvider(
     ): Boolean {
         val ohttpClient = httpClientProvider.createOhttp()
         val url = "$serverUrl/shielded-vote/v1/shares"
+        var refused = false
 
         val success =
             try {
-                when (val route = resolveVoteRoute(serverUrl, decision, ohttpClient)) {
+                when (val route = resolveVoteRoute(decision, ohttpClient)) {
                     is VoteRoute.Ohttp -> {
                         val response =
                             try {
@@ -1036,6 +1040,9 @@ class KtorVotingApiProvider(
                                         body = body.toByteArray(Charsets.UTF_8),
                                     ),
                                 )
+                            } catch (_: OhttpUnsupportedHostException) {
+                                refused = true
+                                null
                             } catch (exception: Exception) {
                                 exception.rethrowIfCancellation()
                                 null
@@ -1066,7 +1073,7 @@ class KtorVotingApiProvider(
 
         if (success) {
             serverHealthTracker.recordSuccess(serverUrl)
-        } else {
+        } else if (!refused) {
             serverHealthTracker.recordFailure(serverUrl)
         }
         return success
@@ -1225,15 +1232,6 @@ internal class DynamicVotingConfigTransientException(
 
 internal fun isRetryableDynamicVotingConfigFailure(throwable: Throwable): Boolean =
     throwable is DynamicVotingConfigTransientException
-
-/**
- * Thrown when a voting API destination cannot be reached via the required privacy transport
- * (OHTTP when Tor is OFF). Prevents silent fallback to direct connections that would expose
- * the device IP.
- */
-internal class UnsupportedPrivateDestinationException(
-    message: String,
-) : VotingConfigException(message)
 
 /**
  * Classifies a dynamic-config fetch's non-2xx response without throwing, so the single `throw`

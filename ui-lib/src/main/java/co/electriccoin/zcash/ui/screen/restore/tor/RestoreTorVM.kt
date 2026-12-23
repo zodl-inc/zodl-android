@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.RestoreWalletUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,8 @@ class RestoreTorVM(
     private val restoreWallet: RestoreWalletUseCase,
     private val errorStateMapper: ErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isChecked = MutableStateFlow(false)
     private val restoreLce = mutableLce<Unit>()
 
@@ -54,7 +57,7 @@ class RestoreTorVM(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_cancel),
                     onClick = ::onBack,
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun onBack() = navigationRouter.back()

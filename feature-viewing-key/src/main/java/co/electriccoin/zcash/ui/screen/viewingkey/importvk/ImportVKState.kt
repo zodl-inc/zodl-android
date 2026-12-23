@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -29,7 +30,7 @@ internal data class ImportVKState(
     val disclaimerIcon: ImageResource.ByDrawable,
     val disclaimer: StringResource,
     val continueButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     override fun toString(): String =
         "ImportVKState(field=<redacted>, canContinue=${continueButton.isEnabled}, " +
@@ -50,7 +51,7 @@ internal data class ImportVKState(
             onValueChange: (String) -> Unit,
             onScanClick: () -> Unit,
             onContinueClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = ImportVKState(
             form =
                 AccountFormState(
@@ -88,7 +89,7 @@ internal data class ImportVKState(
                     isLoading = isSubmitting,
                     onClick = onContinueClick,
                 ),
-            onBack = onBack,
+            back = back,
         )
 
         private fun preview(
@@ -100,7 +101,7 @@ internal data class ImportVKState(
             onValueChange = {},
             onScanClick = {},
             onContinueClick = {},
-            onBack = {},
+            back = BackNavigation.PredictiveBack {},
         )
     }
 }

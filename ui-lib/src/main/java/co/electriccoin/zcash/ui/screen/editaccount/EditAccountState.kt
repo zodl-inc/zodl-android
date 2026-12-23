@@ -11,6 +11,7 @@ import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.component.AccountAvatarState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -31,7 +32,7 @@ internal data class EditAccountState(
     val nameField: AccountNameFieldState,
     val remove: EditAccountRemoveState?,
     val saveButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview: EditAccountState = previewViewOnly(name = "Zodl Vault")
@@ -71,7 +72,7 @@ internal data class EditAccountState(
             onAvatarEditClick: () -> Unit,
             onValueChange: (String) -> Unit,
             onSaveClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ): EditAccountState {
             val saveButton =
                 ButtonState(
@@ -101,7 +102,7 @@ internal data class EditAccountState(
                     ),
                 remove = remove,
                 saveButton = saveButton,
-                onBack = onBack,
+                back = back,
             )
         }
 
@@ -132,7 +133,7 @@ internal data class EditAccountState(
             onAvatarEditClick = {},
             onValueChange = {},
             onSaveClick = {},
-            onBack = {},
+            back = BackNavigation.PredictiveBack {},
         )
 
         private fun previewZodl(image: ImageResource) =
@@ -147,7 +148,7 @@ internal data class EditAccountState(
                 onAvatarEditClick = {},
                 onValueChange = {},
                 onSaveClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         private const val PREVIEW_COLOR = 0xFFBE38F3

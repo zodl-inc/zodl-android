@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.repository.MetadataRepository
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewOnlyAccountFixtures
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.screen.viewingkey.alreadyimported.AlreadyImportedVKVM
 import co.electriccoin.zcash.ui.screen.viewingkey.imported.ImportedVKVM
@@ -27,6 +28,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 /**
  * Both ends of the flow close it: the account is imported and selected, or it was in the wallet
@@ -55,7 +57,7 @@ class VKFlowEndVMTest {
         val state = importedVM().state.value
 
         state.doneButton.onClick()
-        state.onBack()
+        assertIs<BackNavigation.BackHandler>(state.back).onBack()
 
         verify(exactly = 2) { navigationRouter.backToRoot() }
     }

@@ -7,6 +7,237 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Added:
+
+- [MOB-3034] Sapling funds can be moved to Ironwood with a single immediate transfer. Home offers the move to software
+  wallets once they are synced and have spendable Sapling funds, and the review shows the amount, the fee and whatever
+  stays in Sapling. A balance made of too many notes for one transaction is not sent, and there is no scheduled
+  (private) option for Sapling funds yet.
+
+### Changed:
+
+- [MOB-3034] Immediate migration now requires Tor when Tor or the migration Tor option is on, including with a custom
+  server, and fails instead of connecting directly. A new immediate migration waits until the previous one is mined or
+  expires.
+- The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
+  the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
+  back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back
+  arrow and with the system back gesture.
+- The back swipe on a bottom sheet now slides the sheet down with your finger and fades the dim behind it; letting
+  go closes the sheet, a cancelled swipe brings it back. Sheets that cannot be closed with back, such as the cancel
+  prompt while a Swap or Pay quote is loading, keep their current behaviour, and the back swipe on the Swap and Pay
+  form now previews the previous screen too.
+
+### Fixed:
+
+- [MOB-3048] Losing the network with Zodl open (Wi-Fi turned off and no other connection) no longer opens "Private
+  connection unavailable" and its offer to switch to public servers. Zodl now notices the phone is offline and waits.
+  It also counts as offline while an always-on VPN that blocks connections without it is down or reconnecting.
+- Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
+  sliding over it, and rounds that screen's corners to match the display while it slides.
+- Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
+  while the migration is being restarted, nor the migration review and sending screens while the migration is being
+  confirmed or sent.
+- Back from the Keystone account selection returns to the hardware wallet chooser instead of Home.
+- A scan, a tax export, an account choice or a save that finishes just after its screen was left no longer closes or
+  opens another screen, and a payment scan then leaves nothing filled in on the Send form.
+- A code scanned while a prompt covers the scanner opens once the prompt is closed.
+- An error sheet that returns while it is still closing, such as after a failed migration retry, opens fully again.
+- A viewing key pasted during the view only import is cleared from the clipboard when the scanner is opened.
+
+## [3.23.0 (4446)] - 2026-12-18
+
+### Changed:
+
+- [MOB-3042] Shield waits for the sync. The NU8 SDK can't shield while the wallet is behind the chain tip, so Shield
+  is disabled while the wallet syncs, on the balances sheet, the Home shield banner and the sheet it opens. Once a
+  sync has kept going for 4 seconds, the balances sheet says "You can shield once your wallet finishes syncing."
+- [MOB-3042] The disconnected banner now tells an offline phone apart from a server that doesn't answer. With no
+  internet on the phone it still reads "Wallet Disconnected", and its help says "Your phone isn't connected to the
+  internet. Your wallet resumes syncing once you're back online." With the phone online it reads "Can't Reach the
+  Server" and "Reconnecting…", and its help offers another server. With Tor on, it also says Tor isn't connecting
+  reliably and offers Turn Off Tor, which turns Tor off the way Tor settings do.
+- OHTTP: the post-quantum path is switched per network by app-config 1.4.0 (`PQ_ENABLED_MAINNET`,
+  `PQ_ENABLED_TESTNET`) instead of a build constant. It stays off for a network whose post-quantum values are missing
+  or invalid, with one warning.
+- [MOB-3000] Connecting a Ledger now ends with an address check. Zodl shows the account's private (shielded) and public
+  (transparent) addresses in full and asks the Ledger to show its own. Nothing is added or reconnected until the
+  Ledger approves them and you confirm that the addresses match on the Ledger's screen. If they don't match, the
+  Ledger rejects them or the connection is lost, nothing is added. A viewing key that isn't exactly what a Ledger
+  exports (a shielded and a transparent key) fails the check the same way.
+- [MOB-1988] Pay Max: if the Review re-quote lowers an amount of $300 or more below $300, the no-refund warning is
+  shown for the lower amount before it is paid.
+- On the transaction failure screen, OK on the "Too many notes to send at once" sheet now only closes the sheet, as
+  back does, whether the network refused the transaction or it was never created.
+- [MOB-2999] While Send prepares the review, Review shows progress and the recipient, amount and message can't be
+  changed. If they change anyway (a picked contact, a scan) or the account switches, the review is dropped. A
+  proposal that doesn't pay exactly the amount on the form is refused.
+- [MOB-2998] Ledger: the Advanced options card when pairing a Ledger now says, under the account index hint, that the
+  Ledger counts accounts from 1, so index 0 shows on it as "1st Account" and index 1 as "2nd Account".
+- Ledger: the Zcash app on the Ledger must be 3.12.0 or later, the version for NU8. Connecting a Ledger or signing with
+  an older app shows "Update the Zcash app on your Ledger to version 3.12.0 or later in Ledger Live", with Try again.
+- Ledger: a transaction the Ledger can't sign now says that nothing was sent, the funds didn't move, and trying again
+  won't change that.
+- Ledger: Swap and Pay no longer create a proposal for a 0 ZEC amount from a Ledger account; the error dialog says why.
+- Ledger: Send no longer accepts 0 ZEC from a Ledger account, which Zcash app 3.11.1 and later would sign without
+  showing the memo. The amount field says why, Review stays off, and no proposal is created. Other accounts are
+  unchanged.
+- Ledger: the "Transaction Rejected" message now covers both ways the device answers a refusal, that the transaction
+  was rejected on the Ledger or that the Ledger couldn't verify it.
+
+- The Pool Balances sheet ends with a Dismiss button in the secondary style instead of Got it, for every wallet.
+- Quantum Safe: the More row, the Pool Balances tile's Move Funds and the Home prompt hide while a move to the PQ address
+  is pending, and the Home prompt is retired for good once the account holds spendable PQ funds.
+- Quantum Safe: the More row and the Pool Balances tile now replace their sheet with the announcement or Select Funds
+  instead of opening over it.
+- Quantum Safe: the Pool Balances sheet dims empty pools only while the PQ Transparent tile shows, and shows the tile
+  whenever the total includes PQ funds.
+- Quantum Safe: the PQ address QR screen has Share QR Code as a text button above Copy Address, its badge uses the
+  outlined alert icon, the warnings use the error colour, the Edit Amount minimum is the pool card's last line with
+  the amount field outlined in red, the Review acknowledgement checkbox is larger, and the help sheet says the fees to
+  move back are significantly higher, as in Figma.
+
+### Removed:
+
+- The Tor opt-in on Home (MOB-2989): connection problems made it more trouble than help, and OHTTP covers most of what
+  it was for. The Tor toggle stays in Settings and stays on for users who turned it on.
+- The "Ironwood is ready" announcement screen that was shown once after the Ironwood upgrade.
+- [MOB-1396] Swap from ZEC no longer offers Maya DEX and goes through NEAR Intents only. Maya swaps made before this
+  change still show their saved amounts and status.
+
+### Added:
+
+- [PRO-536] Quantum Safe migration, once NU8 is active and only for the Zodl account, not Keystone, Ledger or
+  view-only ones: a flow to move transparent and shielded funds to a Quantum Safe (PQ transparent) address, reachable
+  from the Home "More" sheet, the Pool Balances sheet and a Home prompt. Includes the Select Funds, Edit Amount, Review
+  and success screens, a Quantum Safe card with an explainer on Receive, the `PQ_TRANSPARENT` address type, and
+  Activity rows and details for a move.
+- [MOB-2986] Before a Send, Pay or Swap that uses PQ transparent funds, a warning says that it spends them. Send asks
+  on its confirmation screen, Pay and Swap when you tap Review or Get a Quote, and the quote's Confirm asks only if
+  the proposal turns out to need PQ funds the input screen didn't warn about.
+- Ledger and Keystone: the send form now says under the address field that the account can't send to a TEX
+  address, so the "not supported" message on Review is no longer the only hint. Other accounts are unchanged.
+- Ledger: when shielding, the sign sheet says that the Ledger shows the funds going to the user's own account, named
+  by its number ("1st Account"), as Zcash app 3.11.3 and later do, and that this is expected.
+- Ledger: while the device reviews a payment, the sign sheet shows the complete recipient address, so it can be
+  compared with the one on the device.
+- Ledger: signing passes the other accounts paired with the same Ledger to the device, so a payment to one of your
+  own accounts is shown on the device as that account (Zcash app 3.10.0 or later).
+- Ledger: signing shows a distinct message when the transaction's recipient address couldn't be checked against the
+  payment, and one that points to updating the Zcash app when the connected app version can't show every output.
+
+### Fixed:
+
+- [MOB-3000] When your Ledger is still showing an earlier request, Zodl now asks you to answer it on your Ledger and
+  try again, instead of asking you to unlock a Ledger that is already unlocked.
+- Quantum Safe: the Receive card, the More row and the Pool Balances tile no longer disappear while the server can't be
+  reached once the wallet has scanned past NU8.
+- Quantum Safe: Receive, the address QR and Request show the PQ address of the selected account only, ask for it once
+  per account, and no longer keep asking for a hardware or view-only account.
+- Quantum Safe: an unloaded PQ balance is no longer shown or counted as 0.
+- Quantum Safe: the detail of a move says Moved to PQ Transparent (or moving, or failed) with the move's icon, like its
+  Activity row, instead of Sent.
+- Quantum Safe: the fee on the success receipt is hidden with the other amounts when balances are hidden.
+- Quantum Safe: Move to Ironwood on Edit Amount no longer leaves the sheet unable to close if the navigation is lost,
+  and the swap catalog is refreshed once per visit instead of polled.
+- Quantum Safe: Continue Anyway on the quote's PQ warning lets the sheet close before submitting, and a second tap in
+  that moment no longer submits twice.
+- Quantum Safe: a Keystone account that reaches the move gets the translated Not available yet message.
+- [MOB-1988] Pay Max no longer accepts a re-quote at Review that is still above what the wallet can spend; it shows
+  the Max failure line instead of ending on the Insufficient Funds screen.
+
+## [3.23.0 (4116)] - 2026-12-08
+
+### Added:
+
+- [MOB-1396] Swap from ZEC now also offers Maya DEX (through SwapKit) next to NEAR Intents. When both return a quote,
+  the one that gives more is selected; the provider can be switched before confirming. Maya swaps are mainnet only.
+
+### Changed:
+
+- [#236] Each new shielded address the wallet gives you (on Receive, in Swap and Pay, and when you request ZEC) now
+  has only an Orchard receiver, so it is shorter. ZEC sent to it lands in the Ironwood pool. A wallet or exchange that
+  can only send to Sapling can no longer pay these new addresses. Addresses you shared before keep working.
+- [MOB-1396] Swap and Pay: "Slippage" is now called "Price tolerance", with an updated explanation sheet.
+
+### Fixed:
+
+- [MOB-1396] An older quote no longer comes back while a new swap or payment quote is loading.
+
+## [3.22.1 (4025)] - 2026-12-16
+
+### Changed:
+
+- Zodl keeps syncing and sending after the Zcash NU8 network upgrade, which activates on 17 December 2026. Earlier
+  versions stop syncing at the upgrade and report the server as incompatible. This version uses SDK 8.2.1 and does not
+  support Post Quantum (PQ) transparent addresses or funds yet.
+- Ledger accounts can't send after the upgrade in this version. A payment to a Sapling-only address can be sent only
+  from funds already in the Sapling pool.
+- A scheduled migration to the Ironwood pool is paused until NU8 activates. Migrating right away still works.
+
+## [3.22.0 (4021)] - 2026-11-30
+
+### Fixed:
+
+- [MOB-2432] The alert icon in the "Private connection unavailable" sheet is now red, matching iOS, and follows the app
+  theme.
+
+### Changed:
+
+- [MOB-2664] The Syncing banner now shows a spinner and the plain title "Syncing" while the sync figure reads 100%,
+  instead of "100% Complete". After a long catch-up starts, the figure climbs from 0% as the wallet catches up.
+- OHTTP: each request now goes through one of several independent relays, chosen with signed relay weights
+  (app-config 1.1.0). The Private connection is shown as active only when every relay of the list is an
+  independent one.
+- OHTTP: the list of independent relays now comes from app-config 1.2.0 (`INDEPENDENT_RELAY_URL_SHA256`), shared
+  with iOS, instead of a list in the app. A missing or malformed list means no relay is independent and Private is
+  not shown.
+- [MOB-2568] Wallets & Hardware: the "+ Add Account" button and the sheet it opens are now "+ Add Wallet" and
+  "Add Wallet".
+
+### Fixed:
+
+- [MOB-1341] A ZIP-321 payment request for more than one payment is now refused. Scanning one shows "Multi-recipient
+  payment requests are not supported." and keeps scanning. Before, only the first payment was shown for review while
+  every payment in the request was signed and sent, whichever wallet (Zodl, Keystone or Ledger) signed it.
+- [MOB-1341] The amount shown for a ZIP-321 payment request is now exact. Before, amounts with more than eight
+  significant digits were shown rounded while the exact amount was paid.
+- [MOB-2505] Voting: the wallet now checks that the proposals and answer options a vote server shows belong to the
+  voting round it has verified. A round whose content does not match is not shown.
+- [MOB-2505] Voting: links in poll descriptions that are not https links are no longer shown or opened.
+- [MOB-2574] On Android, voting with Tor turned off keeps working when the voting service adds or replaces its
+  servers. Before, a new server could stop polls from loading or opening until the next app update. Requests to the
+  default voting servers still go only through the private connection, never directly: the app hands each default
+  server to the SDK, which follows the list of servers the private connection carries and refuses any other, and the
+  app then tries the next server. A refused server does not count as an unhealthy one.
+
+## [3.21.2 (3921)] - 2026-11-26
+
+### Fixed:
+
+- [MOB-2374] A sent transaction no longer shows as "Sending failed" when it was mined while the app was in the
+  background for a long time. The row stays "Sending" until the wallet has scanned the block that mined it, and only
+  turns failed once the wallet has scanned past the transaction's expiry height without finding it.
+- [MOB-1970] In Activity, failed and expired transactions show a red icon and their amounts are hidden.
+- [MOB-2641] CrossPay now reads Bitcoin payment QR codes with uppercase addresses, including BTCPay Server invoices.
+- [MOB-2644] After a successful payment, tapping Check Status or Close no longer briefly shows the Sending screen again.
+
+## [3.21.1 (3903)] - 2026-11-19
+
+### Changed:
+
+- The OHTTP configuration now comes from the `com.zodl.android:app-config` dependency instead of `BuildConfig`
+  fields that the build filled from CI secrets or a local AWS cache. Every build, including F-Droid, has the same
+  source of the values.
+
+### Removed:
+
+- The `ZODL_OHTTP_*` Gradle properties and environment variables, the 8 `BuildConfig.OHTTP_*` fields, the
+  `scripts/ohttp-build-values.py` local cache script, the `scripts/check_ohttp_release_values.py` release guard and
+  the OHTTP secrets in the release, deploy, Firebase and E2E workflows. The guard's checks now run as a unit test.
+
 ## [3.21.0 (3881)] - 2026-11-16
 
 ### Added:

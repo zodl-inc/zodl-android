@@ -31,6 +31,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 
 @Composable
@@ -125,7 +126,7 @@ private fun Preview() =
         ThirdPartyScanView(
             ThirdPartyScanState(
                 onScanClick = {},
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
         )
     }

@@ -59,7 +59,8 @@ fun ShieldFundsMessage(
                 state =
                     ButtonState(
                         onClick = state.onButtonClick,
-                        text = stringRes(stringResource(R.string.smartBanner_content_shield_button))
+                        text = stringRes(stringResource(R.string.smartBanner_content_shield_button)),
+                        isEnabled = state.isButtonEnabled
                     )
             )
         }
@@ -70,6 +71,8 @@ class ShieldFundsMessageState(
     val subtitle: StringResource,
     val onClick: (() -> Unit)?,
     val onButtonClick: () -> Unit,
+    /** `false` while the wallet syncs: the SDK can't shield until the wallet reaches the chain tip. */
+    val isButtonEnabled: Boolean = true,
 ) : HomeMessageState
 
 @PreviewScreens

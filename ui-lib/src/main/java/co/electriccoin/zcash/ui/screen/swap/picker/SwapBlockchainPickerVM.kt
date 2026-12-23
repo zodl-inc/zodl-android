@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.SwapBlockchainData
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
 import co.electriccoin.zcash.ui.design.component.listitem.ListItemState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,8 @@ class SwapBlockchainPickerVM(
     private val swapRepository: SwapRepository,
     ensureSwapAssetsLoaded: EnsureSwapAssetsLoadedUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     init {
         // Ensure assets are loaded even if user hasn't visited swap screen before
         viewModelScope.launch {
@@ -112,7 +115,7 @@ class SwapBlockchainPickerVM(
                         )
                     }
                 },
-            onBack = ::onBack,
+            back = predictiveBack,
             search = search,
             title = stringRes(R.string.swapAndPay_addressBookSelectChain)
         )

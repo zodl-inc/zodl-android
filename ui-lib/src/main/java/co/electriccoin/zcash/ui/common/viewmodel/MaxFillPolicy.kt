@@ -16,9 +16,9 @@ object MaxFillPolicy {
      * The shielded spendable balance as comparable with the baseline: [currentSpendable] minus [reserveAtTap],
      * floored at zero.
      *
-     * [reserveAtTap] is `spendable at tap - baseline` ([MaxAmountRequester.activeReserve]), measured when the Max
-     * tap was resolved. It therefore equals the real fee of the tap-time proposal (5000 zat per action, so it grows
-     * with the number of notes spent) plus the buffer, not a single marginal fee. The baseline is net of that
+     * [reserveAtTap] is [MaxAmountRequester.activeReserve]: the real fee of the tap-time proposal (5000 zat per
+     * action, so it grows with the number of notes spent) plus the buffer, read from the proposal itself, not a single
+     * marginal fee. The baseline is net of that
      * reserve, so the balance it is compared with must be net of it too; with the gross balance a drop to just above
      * the baseline would keep the fill at the baseline, and the quote or proposal would then fail for fees.
      */

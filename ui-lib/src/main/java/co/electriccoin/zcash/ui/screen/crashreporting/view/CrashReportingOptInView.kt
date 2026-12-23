@@ -54,7 +54,7 @@ fun CrashReportingOptIn(state: CrashReportingOptInState) {
     BlankBgScaffold(
         topBar = {
             CloseButtonBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()

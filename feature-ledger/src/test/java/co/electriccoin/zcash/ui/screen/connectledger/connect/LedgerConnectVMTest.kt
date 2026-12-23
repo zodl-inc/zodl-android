@@ -29,6 +29,7 @@ class LedgerConnectVMTest {
 
         LedgerConnectVM(navigationRouter)
             .state.value
+            .back
             .onBack()
 
         verify(exactly = 1) { navigationRouter.back() }
@@ -40,6 +41,7 @@ class LedgerConnectVMTest {
 
         LedgerConnectedVM(navigationRouter)
             .state.value
+            .back
             .onBack()
 
         verify(exactly = 1) { navigationRouter.backToRoot() }

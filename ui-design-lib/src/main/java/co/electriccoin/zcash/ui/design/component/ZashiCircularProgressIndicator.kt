@@ -33,9 +33,9 @@ fun ZashiCircularProgressIndicator(
     )
 }
 
-/** Indeterminate variant: spins without a progress value. */
+/** The indeterminate [ZashiCircularProgressIndicator]: same colors and stroke, the caller sets the size. */
 @Composable
-fun ZashiCircularProgressIndicator(
+fun ZashiIndeterminateCircularProgressIndicator(
     modifier: Modifier = Modifier,
     colors: ZashiCircularProgressIndicatorColors =
         LocalZashiCircularProgressIndicatorColors.current
@@ -45,6 +45,7 @@ fun ZashiCircularProgressIndicator(
         modifier = modifier,
         color = colors.progressColor,
         trackColor = colors.trackColor,
+        gapSize = 0.dp,
         strokeWidth = 3.dp
     )
 }

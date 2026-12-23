@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.SeedTextFieldState
 import co.electriccoin.zcash.ui.design.component.SeedWordInnerTextFieldState
 import co.electriccoin.zcash.ui.design.component.SeedWordTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeight
 import co.electriccoin.zcash.ui.screen.restore.info.SeedInfo
@@ -38,6 +39,8 @@ class RestoreSeedVM(
     private val navigationRouter: NavigationRouter,
     private val validateSeed: ValidateSeedUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val suggestions =
         flow {
             val result = withContext(Dispatchers.IO) { Mnemonics.getCachedWords(Locale.ENGLISH.language) }
@@ -132,7 +135,7 @@ class RestoreSeedVM(
                             word.copy(isError = !seedValidations[index])
                         }
             ),
-        onBack = ::onBack,
+        back = predictiveBack,
         dialogButton =
             IconButtonState(
                 icon = R.drawable.ic_help,

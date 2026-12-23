@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.compose.AccountNameFieldState
 import co.electriccoin.zcash.ui.common.model.AccountNameLimit
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.viewingkey.vkAvatar
 import co.electriccoin.zcash.viewingkey.R
@@ -25,7 +26,7 @@ internal data class NameVKState(
     val form: AccountFormState,
     val nameField: AccountNameFieldState,
     val continueButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview: NameVKState = preview(name = "")
@@ -54,7 +55,7 @@ internal data class NameVKState(
             onAvatarEditClick: () -> Unit,
             onValueChange: (String) -> Unit,
             onContinueClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ): NameVKState {
             val continueButton =
                 ButtonState(
@@ -84,7 +85,7 @@ internal data class NameVKState(
                         isEnabled = !isImporting,
                     ),
                 continueButton = continueButton,
-                onBack = onBack,
+                back = back,
             )
         }
 
@@ -101,7 +102,7 @@ internal data class NameVKState(
             onAvatarEditClick = {},
             onValueChange = {},
             onContinueClick = {},
-            onBack = {},
+            back = BackNavigation.PredictiveBack {},
         )
 
         private const val PREVIEW_COLOR = 0xFFBE38F3

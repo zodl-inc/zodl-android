@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.voting.scankeystone
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +11,7 @@ import co.electriccoin.zcash.di.koinActivityViewModel
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.viewmodel.WalletViewModel
 import co.electriccoin.zcash.ui.design.component.CircularScreenProgressIndicator
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.scankeystone.view.ScanKeystoneView
 import co.electriccoin.zcash.ui.screen.voting.scankeystone.viewmodel.ScanKeystoneVotingPCZTViewModel
 import co.electriccoin.zcash.ui.util.SettingsUtil
@@ -30,14 +30,14 @@ internal fun WrapScanKeystoneVotingPCZTRequest(args: ScanKeystoneVotingPCZTReque
     val validationState by viewModel.validationState.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    BackHandler { viewModel.onBack() }
+    ScreenBack(viewModel.back)
 
     if (synchronizer == null) {
         CircularScreenProgressIndicator()
     } else {
         ScanKeystoneView(
             snackbarHostState = snackbarHostState,
-            onBack = viewModel::onBack,
+            onBack = viewModel.back.onBack,
             onScan = { viewModel.onScanned(it) },
             onOpenSettings = {
                 runCatching {

@@ -1,8 +1,11 @@
 package co.electriccoin.zcash.ui.screen.swap
 
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SwapAssetTestFixture
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.MaxVariant
@@ -41,15 +44,19 @@ class SwapVMMaxQuoteRefreshTest {
         Dispatchers.resetMain()
     }
 
-    /** Quotes differ by amount, so the repository's state flow emits each one. */
-    private fun SwapVmHarness.refreshQuote() {
+    /**
+     * Quotes differ by amount, so the repository's state flow emits each one. [provider] is the provider of the
+     * selected quote the aggregated repository emits.
+     */
+    private fun SwapVmHarness.refreshQuote(provider: SwapProvider = SwapProvider.NEAR) {
         quoteCounter++
         quoteFlow.value =
             SwapQuoteData.Success(
                 FakeSwapQuote(
                     destinationAsset = SwapAssetTestFixture.asset(),
                     mode = SwapMode.EXACT_INPUT,
-                    amountInFormatted = BigDecimal(quoteCounter)
+                    amountInFormatted = BigDecimal(quoteCounter),
+                    provider = provider
                 )
             )
     }
@@ -60,10 +67,65 @@ class SwapVMMaxQuoteRefreshTest {
 
     private fun SwapVmHarness.fill(): BigDecimal? = capturedState.amountTextState.amount
 
-    /** The account holds `baseline + reserve` at the tap, so the reserve captured at the tap is [reserve]. */
-    private fun TestScope.tappedMax(baseline: Long = 100_000_000, reserve: Long = 20_000): SwapVmHarness =
-        maxHarness(max = Zatoshi(baseline), account = spendableAccount(Zatoshi(baseline + reserve)))
-            .also { it.onMaxClick() }
+    /** The proposal reserves [reserve] (its fee plus the buffer); the account holds `baseline + reserve` at the tap. */
+    private fun TestScope.tappedMax(
+        baseline: Long = 100_000_000,
+        reserve: Long = 20_000,
+        spendableAtTap: Long = baseline + reserve
+    ): SwapVmHarness =
+        maxHarness(
+            max = Zatoshi(baseline),
+            account = spendableAccount(Zatoshi(spendableAtTap)),
+            reserve = Zatoshi(reserve)
+        ).also { it.onMaxClick() }
+
+    /** A software account that can spend [pq] of PQ transparent funds on top of its [shielded] ones. */
+    private fun pqAccount(shielded: Long, pq: Long) =
+        zodlAccount(
+            shielded = shielded,
+            tpq = TPQBalance(spendable = Zatoshi(pq), pending = Zatoshi(0L)),
+            isTPQSpendingEnabled = true
+        )
+
+    /**
+     * Max never spends PQ transparent funds, so they must not offset a shielded drop: the fill falls by the whole drop,
+     * also when it is smaller than the PQ funds (X <= P) and when it is larger (X > P).
+     */
+    @Test
+    fun spendablePqFundsDoNotOffsetAShieldedDrop() =
+        runTest {
+            val pq = 30_000_000L
+            val harness =
+                maxHarness(
+                    max = Zatoshi(100_000_000),
+                    account = pqAccount(shielded = 100_020_000, pq = pq),
+                    reserve = Zatoshi(20_000)
+                ).also { it.onMaxClick() }
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("1").compareTo(harness.fill()))
+
+            // X = 0.1 ZEC < P: the fill drops by all of X, not by X - P (nothing)
+            harness.accountFlow.value = pqAccount(shielded = 90_020_000, pq = pq)
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("0.9").compareTo(harness.fill()))
+
+            // X = 0.4 ZEC > P: the fill drops by all of X, not by X - P
+            harness.accountFlow.value = pqAccount(shielded = 60_020_000, pq = pq)
+            harness.refreshQuote()
+            assertEquals(0, BigDecimal("0.6").compareTo(harness.fill()))
+        }
+
+    @Test
+    fun aBalanceTheScreenReadAtTheTapDoesNotChangeTheReserve() =
+        runTest {
+            // A sync landed between the proposal and the tap's balance read: the screen saw 0.05 ZEC more than the
+            // proposal spent. The reserve still is the proposal's 20_000, not 0.05 ZEC + 20_000.
+            val harness = tappedMax(spendableAtTap = 105_020_000)
+            harness.setSpendable(60_000_000)
+            harness.refreshQuote()
+
+            assertEquals(0, BigDecimal("0.5998").compareTo(harness.fill()))
+        }
 
     @Test
     fun aRefreshWithEnoughFundsKeepsTheBaseline() =
@@ -147,6 +209,27 @@ class SwapVMMaxQuoteRefreshTest {
             coVerify(exactly = 0) {
                 harness.requestSwapQuote.requestFlexInputIntoZec(any(), any(), any(), any(), any())
             }
+        }
+
+    /**
+     * The repository emits the selected quote of the round, NEAR's or Maya's, and a provider switch emits the newly
+     * selected one: Max refills from each, whichever provider quoted it.
+     */
+    @Test
+    fun maxFollowsTheSelectedQuoteOfEitherProvider() =
+        runTest {
+            val harness = tappedMax()
+            harness.setSpendable(60_000_000)
+            harness.refreshQuote(provider = SwapProvider.MAYA)
+            assertEquals(0, BigDecimal("0.5998").compareTo(harness.fill()))
+
+            harness.setSpendable(80_000_000)
+            harness.refreshQuote(provider = SwapProvider.NEAR)
+            assertEquals(0, BigDecimal("0.7998").compareTo(harness.fill()))
+
+            harness.setSpendable(500_000_000)
+            harness.refreshQuote(provider = SwapProvider.MAYA)
+            assertEquals(0, BigDecimal("1").compareTo(harness.fill()))
         }
 
     @Test

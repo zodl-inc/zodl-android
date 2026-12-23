@@ -34,7 +34,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * The "Add Account" sheet offers a hardware wallet only while a vendor is unconnected, always offers
+ * The "Add Wallet" sheet offers a hardware wallet only while a vendor is unconnected, always offers
  * the viewing key import, and hides itself before its choice replaces it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

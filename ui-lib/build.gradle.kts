@@ -222,6 +222,8 @@ dependencies {
 
     api(libs.keystone)
 
+    implementation(libs.zodl.app.config)
+
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.kotlinx.coroutines.test)

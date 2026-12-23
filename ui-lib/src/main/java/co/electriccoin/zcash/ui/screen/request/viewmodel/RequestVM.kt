@@ -10,13 +10,16 @@ import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 import co.electriccoin.zcash.ui.common.provider.GetZcashCurrencyProvider
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
+import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321BuildUriUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,7 +48,7 @@ import java.text.DecimalFormatSymbols
 
 @Suppress("TooManyFunctions")
 class RequestVM(
-    private val addressTypeOrdinal: Int,
+    addressTypeOrdinal: Int,
     private val application: Application,
     exchangeRateRepository: ExchangeRateRepository,
     getZcashCurrency: GetZcashCurrencyProvider,
@@ -53,7 +57,12 @@ class RequestVM(
     private val navigationRouter: NavigationRouter,
     private val shareQR: ShareQRUseCase,
     private val observeAccountIcon: ObserveAccountIconUseCase,
+    getTPQAddress: GetTPQAddressUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     companion object {
         private const val MAX_ZCASH_SUPPLY = 21_000_000
         private const val DEFAULT_MEMO = ""
@@ -87,17 +96,26 @@ class RequestVM(
 
     private val stage = MutableStateFlow(RequestStage.AMOUNT)
 
+    private val addressType = ReceiveAddressType.fromOrdinal(addressTypeOrdinal)
+
+    /** The PQ address is asked once per account, not on every keystroke of the amount or the memo. */
+    private val accountWithTPQAddress =
+        combine(
+            observeSelectedWalletAccount.require(),
+            if (addressType == ReceiveAddressType.TPQ) getTPQAddress.observe() else flowOf(null),
+            ::Pair
+        )
+
     internal val state =
         combine(
             request,
             stage,
             exchangeRateRepository.state,
-            observeSelectedWalletAccount.require(),
+            accountWithTPQAddress,
             observeAccountIcon.observeAll()
-        ) { request, currentStage, exchangeRateUsd, account, colors ->
+        ) { request, currentStage, exchangeRateUsd, (account, tpqAddress), colors ->
             val walletAddress =
-                account.fromReceiveAddressType(ReceiveAddressType.fromOrdinal(addressTypeOrdinal))
-                    ?: return@combine RequestState.Loading
+                account.fromReceiveAddressType(addressType, tpqAddress) ?: return@combine RequestState.Loading
 
             when (currentStage) {
                 RequestStage.AMOUNT -> {
@@ -107,7 +125,7 @@ class RequestVM(
                         zcashCurrency = getZcashCurrency(),
                         onAmount = { onAmount(resolveExchangeRateValue(exchangeRateUsd), it) },
                         onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        onBack = { onBack() },
+                        back = predictiveBack,
                     ) { onNextClick(walletAddress, zip321BuildUriUseCase, exchangeRateUsd) }
                 }
 
@@ -123,7 +141,7 @@ class RequestVM(
                         request = request,
                         onMemo = { onMemo(it) },
                         onDone = { onMemoDone(walletAddress.address, zip321BuildUriUseCase) },
-                        onBack = ::onBack,
+                        back = backHandler,
                         zcashCurrency = getZcashCurrency(),
                     )
                 }
@@ -131,7 +149,7 @@ class RequestVM(
                 RequestStage.QR_CODE -> {
                     RequestState.QrCode(
                         icon =
-                            if (walletAddress is WalletAddress.Transparent) {
+                            if (walletAddress.isTransparentLike()) {
                                 R.drawable.ic_zec_qr_transparent
                             } else {
                                 R.drawable.ic_zec_qr_shielded
@@ -147,7 +165,7 @@ class RequestVM(
                                         stringRes(R.string.request_qr_code_share_chooser_title, CURRENCY_TICKER),
                                     filenamePrefix = TEMP_FILE_NAME_PREFIX,
                                     centerIcon =
-                                        if (walletAddress is WalletAddress.Transparent) {
+                                        if (walletAddress.isTransparentLike()) {
                                             R.drawable.ic_zec_qr_transparent
                                         } else {
                                             R.drawable.ic_zec_qr_shielded
@@ -155,7 +173,7 @@ class RequestVM(
                                 )
                             }
                         },
-                        onBack = ::onBack,
+                        back = backHandler,
                         onClose = ::onClose,
                         zcashCurrency = getZcashCurrency(),
                     )
@@ -173,7 +191,7 @@ class RequestVM(
         exchangeRateUsd: ExchangeRateState
     ) {
         when (walletAddress) {
-            is WalletAddress.Transparent -> {
+            is WalletAddress.Transparent, is WalletAddress.TPQ -> {
                 onAmountAndMemoDone(
                     walletAddress.address,
                     zip321BuildUriUseCase,
@@ -318,7 +336,7 @@ class RequestVM(
             } ?: newAmount
     }
 
-    internal fun onBack() {
+    private fun onBack() {
         when (stage.value) {
             RequestStage.AMOUNT -> {
                 navigationRouter.back()
@@ -329,8 +347,10 @@ class RequestVM(
             }
 
             RequestStage.QR_CODE -> {
-                when (ReceiveAddressType.fromOrdinal(addressTypeOrdinal)) {
-                    ReceiveAddressType.Transparent -> stage.update { RequestStage.AMOUNT }
+                when (addressType) {
+                    ReceiveAddressType.Transparent,
+                    ReceiveAddressType.TPQ -> stage.update { RequestStage.AMOUNT }
+
                     ReceiveAddressType.Unified, ReceiveAddressType.Sapling -> stage.update { RequestStage.MEMO }
                 }
             }

@@ -14,18 +14,20 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.common.InfoSheetState
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DepositSwapInfoView(onBack: () -> Unit) {
+fun DepositSwapInfoView(state: InfoSheetState) {
     ZodlInfoBottomSheetView(
-        onBack = onBack,
+        state = state,
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
-                onClick = onBack,
+                onClick = state.back.onBack,
             ),
     ) {
         Text(
@@ -63,4 +65,4 @@ fun DepositSwapInfoView(onBack: () -> Unit) {
 
 @PreviewScreens
 @Composable
-private fun Preview() = ZcashTheme { DepositSwapInfoView { } }
+private fun Preview() = ZcashTheme { DepositSwapInfoView(InfoSheetState(back = BackNavigation.PredictiveBack {})) }

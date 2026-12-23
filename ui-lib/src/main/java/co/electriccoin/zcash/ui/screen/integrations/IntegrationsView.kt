@@ -42,6 +42,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -168,7 +169,7 @@ private fun IntegrationSettings() =
                 ),
             state =
                 IntegrationsState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     disabledInfo = stringRes("Disabled info"),
                     items =
                         persistentListOf(

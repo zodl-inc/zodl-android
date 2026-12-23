@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.connectledger.scan
 
 import co.electriccoin.zcash.ledger.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceItemState
@@ -40,7 +41,7 @@ data class LedgerDeviceScanState(
      * Bluetooth on; the screen keys its launch effect on it.
      */
     val enableBluetoothRequestNonce: Int,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val previewSearching =
@@ -62,7 +63,7 @@ data class LedgerDeviceScanState(
                 errorSheet = null,
                 permissionRequestNonce = 0,
                 enableBluetoothRequestNonce = 0,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewSelect =

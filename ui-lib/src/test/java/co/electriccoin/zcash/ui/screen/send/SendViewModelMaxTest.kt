@@ -32,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -58,6 +59,29 @@ class SendViewModelMaxTest {
 
     @AfterTest
     fun tearDown() = harness.tearDown()
+
+    /** While Review builds the proposal the chip is off, so Max cannot change the amount under it (MOB-2999). */
+    @Test
+    fun theChipIsOffWhileReviewBuildsTheProposal() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            coEvery { harness.createProposal.invoke(any(), any()) } coAnswers { gate.await() }
+            val vm = harness.newViewModel()
+            vm.recipient()
+            assertTrue(vm.maxChipState.value.isEnabled)
+
+            vm.onCreateZecSendClick(mockk<ZecSend>(relaxed = true), mockk<AmountState>(relaxed = true)) { }
+            runCurrent()
+
+            assertFalse(vm.maxChipState.value.isEnabled)
+            vm.onMaxClick()
+            coVerify(exactly = 0) { harness.maxSendAmountDataSource.proposeMaxSendAmount(any(), any(), any(), any()) }
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertTrue(vm.maxChipState.value.isEnabled)
+        }
 
     @Test
     fun invalidAddressDoesNothing() =

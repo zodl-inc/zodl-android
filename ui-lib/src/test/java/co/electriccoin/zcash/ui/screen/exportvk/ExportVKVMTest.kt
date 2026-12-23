@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.exportvk
 import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavBackStackEntry
 import cash.z.ecc.android.sdk.model.Account
+import cash.z.ecc.android.sdk.model.TPQBalance
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -171,7 +172,7 @@ class ExportVKVMTest {
             val router = FakeNavigationRouter()
             val vm = startedVm(router = router)
 
-            requireNotNull(vm.state.value).onBack()
+            requireNotNull(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
         }
@@ -198,6 +199,7 @@ class ExportVKVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystoneAccount() =
@@ -262,9 +264,15 @@ private class FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

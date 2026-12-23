@@ -3,17 +3,25 @@ package co.electriccoin.zcash.ui.screen.migration.privacy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
+import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.error.ErrorArgs
+import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,15 +31,41 @@ class MigrationPrivacyVM(
     private val args: MigrationPrivacyArgs,
     private val navigationRouter: NavigationRouter,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
+    private val navigateToError: NavigateToErrorUseCase,
 ) : ViewModel() {
-    // Always shown with Tor defaulted ON, independent of the global setting's actual current
-    // value — the sheet is only ever reached when the global setting is off, but the migration's
-    // own choice still starts from the privacy-preferred default rather than mirroring that off
-    // state.
-    private val useTor = MutableStateFlow(true)
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
+    // Pinned when the sheet opens, so a later account switch can't redirect the write.
+    private val accountKeyId =
+        viewModelScope.async {
+            args.saplingAccountKeyId ?: isMigrationTorEnabledStorageProvider.currentAccountKeyId()
+        }
+
+    // Starts from the account's saved migration choice (ON when unset), independent of the global
+    // setting. Null until loaded, so nothing can be confirmed before the saved value is known.
+    private val useTor = MutableStateFlow<Boolean?>(null)
+
+    private var confirmJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            useTor.value =
+                try {
+                    isMigrationTorEnabledStorageProvider.get(accountKeyId.await())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception
+                ) {
+                    Twig.error(e) { "Unable to read the migration Tor choice" }
+                    true
+                }
+        }
+    }
 
     val state: StateFlow<MigrationPrivacyState?> =
         useTor
+            .filterNotNull()
             .map { tor ->
                 MigrationPrivacyState(
                     body =
@@ -47,7 +81,7 @@ class MigrationPrivacyVM(
                             onClick = { onTorToggle(!tor) },
                         ),
                     onConfirm = ::onConfirm,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -64,15 +98,47 @@ class MigrationPrivacyVM(
     }
 
     private fun onConfirm() {
-        val chosenUseTor = useTor.value
-        viewModelScope.launch { isMigrationTorEnabledStorageProvider.store(chosenUseTor) }
+        val chosenUseTor = useTor.value ?: return
+        if (confirmJob?.isActive == true) return
+        confirmJob = viewModelScope.launch { storeAndContinue(chosenUseTor) }
+    }
+
+    // Navigates only once the choice is saved; on failure the sheet stays up for another attempt.
+    private suspend fun storeAndContinue(chosenUseTor: Boolean) {
+        try {
+            val key = accountKeyId.await()
+            isMigrationTorEnabledStorageProvider.store(key, chosenUseTor)
+            // The Orchard flow continues with the selected account, so it must still be the same one.
+            if (args.saplingAccountKeyId == null &&
+                isMigrationTorEnabledStorageProvider.currentAccountKeyId() != key
+            ) {
+                navigationRouter.back()
+                return
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Exception
+        ) {
+            Twig.error(e) { "Unable to save the migration Tor choice" }
+            navigateToError(ErrorArgs.General(e))
+            return
+        }
         navigationRouter.forward(
             when (args.mode) {
-                MigrationMode.IMMEDIATE -> MigrationReviewArgs(mode = args.mode)
-                MigrationMode.AUTOMATIC -> MigrationBatteryArgs
+                MigrationMode.IMMEDIATE -> {
+                    MigrationReviewArgs(mode = args.mode, saplingAccountKeyId = args.saplingAccountKeyId)
+                }
+
+                MigrationMode.AUTOMATIC -> {
+                    MigrationBatteryArgs
+                }
             }
         )
     }
 
-    private fun onBack() = navigationRouter.back()
+    private fun onBack() {
+        confirmJob?.cancel()
+        navigationRouter.back()
+    }
 }
