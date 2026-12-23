@@ -51,6 +51,7 @@ abstract class WalletConnectionStatusTestBase {
     protected val staleSyncing = snapshot(Synchronizer.Status.SYNCING, isChainTipFresh = false)
     protected val staleSynced = snapshot(Synchronizer.Status.SYNCED, isChainTipFresh = false)
     protected val disconnected = snapshot(Synchronizer.Status.DISCONNECTED, isChainTipFresh = true)
+    protected val staleDisconnected = snapshot(Synchronizer.Status.DISCONNECTED, isChainTipFresh = false)
     protected val initializing = snapshot(Synchronizer.Status.INITIALIZING, isChainTipFresh = false)
 
     protected fun TestScope.start() {

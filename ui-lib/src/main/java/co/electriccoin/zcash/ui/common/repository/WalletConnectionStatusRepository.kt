@@ -124,8 +124,10 @@ class WalletConnectionStatusRepositoryImpl(
  * - A reached server with a wallet that is behind is [WalletConnectionStatus.SyncRunning] once the wallet has not been
  *   up to date for [SYNC_NOTICE_DELAY], time spent connecting included.
  * - In the background the synchronizer is stopped, so no timer advances and the status keeps its last value. On the
- *   return a server that is not reached opens a new episode, and so a reconnect grace that was running starts again;
- *   with a chain tip that has gone stale it is a new connect instead. The other timers go on where they stopped.
+ *   return a server that is not reached opens a new episode, and so a reconnect grace that was running starts again.
+ *   With a stale chain tip it is a new connect instead, unless the wallet was left offline. The snapshot is still the
+ *   one from before the stop at that moment, so a tip that turns stale only once the synchronizer runs again also makes
+ *   it a new connect, counted from the return. The other timers go on where they stopped.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun walletConnectionStatusFlow(
@@ -139,6 +141,7 @@ fun walletConnectionStatusFlow(
         snapshot?.let {
             ConnectionInputs(
                 isServerReached = it.isServerReached(),
+                isNewSynchronizer = it.status == Synchronizer.Status.INITIALIZING,
                 isSynced = it.status == Synchronizer.Status.SYNCED,
                 isChainTipFresh = it.isChainTipFresh,
                 networkState = network,
@@ -167,6 +170,7 @@ private fun WalletSnapshot.isServerReached(): Boolean =
 
 private data class ConnectionInputs(
     val isServerReached: Boolean,
+    val isNewSynchronizer: Boolean,
     val isSynced: Boolean,
     val isChainTipFresh: Boolean,
     val networkState: NetworkState,
@@ -174,6 +178,10 @@ private data class ConnectionInputs(
     val isInForeground: Boolean,
 ) {
     val isUnconfirmedAndUnreached = networkState == NetworkState.UNCONFIRMED && !isServerReached
+
+    /** Whether only the network, Tor or the foreground differ from [other], and not the synchronizer's own state. */
+    fun hasSameSnapshotAs(other: ConnectionInputs) =
+        this == other.copy(networkState = networkState, isTorEnabled = isTorEnabled, isInForeground = isInForeground)
 }
 
 /** One stretch of time in which there is a network but no server is reached: [ladder] climbed from [since]. */
@@ -226,7 +234,7 @@ private fun networkBackLadder(isTorEnabled: Boolean) =
     )
 
 /** The latest [inputs] with the starts of everything that is being timed. */
-private class ConnectionTimeline(
+private data class ConnectionTimeline(
     val inputs: ConnectionInputs,
     /** Since when the network is [NetworkState.UNCONFIRMED] and no server is reached; null while that is not so. */
     val unconfirmedSince: ComparableTimeMark?,
@@ -238,21 +246,40 @@ private class ConnectionTimeline(
     val isCatchingUp: Boolean,
     /** Set while the app is in the background. */
     val pause: BackgroundPause?,
+    /**
+     * When the app returned to the foreground, while what was decided then still rests on the chain tip from before the
+     * stop; see [provisionalResumeOf].
+     */
+    val provisionalResume: ComparableTimeMark?,
 ) {
     val isUpToDateOrCatchingUp = behindSince == null || isCatchingUp
 
     fun isOfflineAt(now: ComparableTimeMark) = inputs.isOfflineAt(now, unconfirmedSince)
 
     fun shiftedBy(duration: Duration) =
-        ConnectionTimeline(
-            inputs = inputs,
+        copy(
             unconfirmedSince = unconfirmedSince?.plus(duration),
             episode = episode?.shiftedBy(duration),
             networkBack = networkBack?.shiftedBy(duration),
             behindSince = behindSince?.plus(duration),
-            isCatchingUp = isCatchingUp,
-            pause = pause,
         )
+
+    /**
+     * This timeline with what a return to the foreground decided corrected, when [next] is the first to show that the
+     * chain tip went stale during the stop: a new connect, counted from the return. The tip of a new synchronizer says
+     * nothing about the stop.
+     */
+    fun correctedBy(
+        next: ConnectionInputs,
+        now: ComparableTimeMark
+    ): ConnectionTimeline {
+        val isCorrection = !next.isChainTipFresh && !next.isNewSynchronizer && !isOfflineAt(now)
+        return if (provisionalResume != null && isCorrection) {
+            copy(episode = UnreachableEpisode(provisionalResume, CONNECT_LADDER), networkBack = null)
+        } else {
+            this
+        }
+    }
 
     fun statusAt(now: ComparableTimeMark): WalletConnectionStatus =
         when {
@@ -327,7 +354,7 @@ private fun connectionTimelineOf(
         }
 
         else -> {
-            nextTimelineOf(previous, inputs, now)
+            nextTimelineOf(previous?.correctedBy(inputs, now), inputs, now)
         }
     }
 }
@@ -362,8 +389,35 @@ private fun nextTimelineOf(
         behindSince = if (isUpToDate) null else previous?.behindSince ?: now,
         isCatchingUp = isReached && !isUpToDate && previous?.isUpToDateOrCatchingUp == true,
         pause = pause,
+        provisionalResume =
+            provisionalResumeOf(previous, inputs, now, resumedFrom).takeIf { pause == null && !isOffline },
     )
 }
+
+/**
+ * Since when the decisions of a return to the foreground are provisional: the snapshot stays the one from before the
+ * stop until the restarted synchronizer publishes, and only then can the chain tip turn out to be stale. It ends with
+ * - the tip going stale, which [ConnectionTimeline.correctedBy] acts on;
+ * - a snapshot that differs from the one at the return and has the server reached with a fresh tip. The unchanged
+ *   snapshot reading as reached proves nothing, whatever the network does meanwhile. The synchronizer publishes the tip
+ *   before its status, so a changed status comes with the current tip;
+ * - the wallet reading as offline, after which the network's return decides.
+ *
+ * A wallet that was left offline reconnects either way, so nothing is provisional then.
+ */
+private fun provisionalResumeOf(
+    previous: ConnectionTimeline?,
+    inputs: ConnectionInputs,
+    now: ComparableTimeMark,
+    resumedFrom: BackgroundPause?,
+): ComparableTimeMark? =
+    when {
+        !inputs.isChainTipFresh -> null
+        resumedFrom != null -> now.takeIf { resumedFrom.status != OFFLINE }
+        previous == null || previous.isOfflineAt(now) -> null
+        inputs.isServerReached && !inputs.hasSameSnapshotAs(previous.inputs) -> null
+        else -> previous.provisionalResume
+    }
 
 /**
  * The episode that runs from the network's return, for a wallet that is not offline: a new one when it was offline

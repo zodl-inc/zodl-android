@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.SyncRun
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus.UpToDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -20,6 +21,15 @@ import kotlin.test.assertFalse
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
+    private fun TestScope.leaveSyncedWithinTheGrace() {
+        startUpToDate()
+        network.value = NetworkState.NONE
+        at(1_000)
+        network.value = NetworkState.ONLINE
+        at(5_000)
+        leave()
+    }
+
     @Test
     fun `a launch left while connecting connects from zero on the return`() =
         runTest {
@@ -63,13 +73,14 @@ class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
             at(10_000)
             leave()
             at(600_000)
-            snapshots.value = staleSyncing
-            runCurrent()
-            assertEquals(serverUnreachable, latest)
-
             comeBack()
             assertEquals(Pending, latest)
-            assertTurnsInto(connecting, 602_000)
+            at(601_999)
+            assertEquals(Pending, latest)
+
+            snapshots.value = staleDisconnected
+            at(602_000)
+            assertEquals(connecting, latest)
             assertTurnsInto(stillConnecting, 615_000)
             assertTurnsInto(serverUnreachable, 630_000)
         }
@@ -142,12 +153,139 @@ class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
             at(5_000)
             leave()
             at(600_000)
-            snapshots.value = staleSyncing
             comeBack()
-            assertEquals(Pending, latest)
-            assertTurnsInto(connecting, 602_000)
+            assertEquals(Reconnecting, latest)
+            at(602_000)
+            snapshots.value = staleDisconnected
+            runCurrent()
+            assertEquals(connecting, latest)
             assertTurnsInto(stillConnecting, 615_000)
             assertTurnsInto(serverUnreachable, 630_000)
+        }
+
+    @Test
+    fun `a synced wallet left within the reconnect grace connects anew once the tip is stale`() =
+        runTest {
+            leaveSyncedWithinTheGrace()
+            at(3_600_000)
+            comeBack()
+            assertEquals(UpToDate, latest)
+            at(3_602_000)
+            snapshots.value = staleSynced
+            runCurrent()
+            assertEquals(connecting, latest)
+            snapshots.value = staleSyncing
+            assertTurnsInto(stillConnecting, 3_615_000)
+            assertTurnsInto(serverUnreachable, 3_630_000)
+            assertEquals(listOf(Pending, UpToDate, offline, UpToDate), seen.take(4))
+            assertFalse(Reconnecting in seen)
+        }
+
+    @Test
+    fun `a network change over the snapshot from before the stop proves nothing about the tip`() =
+        runTest {
+            leaveSyncedWithinTheGrace()
+            at(600_000)
+            comeBack()
+            at(601_000)
+            network.value = NetworkState.UNCONFIRMED
+            at(601_500)
+            network.value = NetworkState.ONLINE
+            at(602_000)
+            assertEquals(UpToDate, latest)
+            snapshots.value = staleSyncing
+            runCurrent()
+            assertEquals(connecting, latest)
+        }
+
+    @Test
+    fun `a wallet left offline keeps its reconnect when the tip turns out stale`() =
+        runTest {
+            startUpToDate()
+            network.value = NetworkState.NONE
+            at(1_000)
+            leave()
+            at(100_000)
+            network.value = NetworkState.ONLINE
+            snapshots.value = disconnected
+            at(600_000)
+            comeBack()
+            assertEquals(Reconnecting, latest)
+            at(602_000)
+            snapshots.value = staleSyncing
+            assertTurnsInto(serverUnreachable, 635_000)
+        }
+
+    @Test
+    fun `a network lost and back after the return reconnects, whatever the tip says next`() =
+        runTest {
+            startUpToDate()
+            leave()
+            at(600_000)
+            comeBack()
+            at(600_500)
+            network.value = NetworkState.NONE
+            at(601_000)
+            network.value = NetworkState.ONLINE
+            at(602_000)
+            snapshots.value = staleSyncing
+            runCurrent()
+            assertEquals(Reconnecting, latest)
+            assertTurnsInto(serverUnreachable, 636_000)
+        }
+
+    @Test
+    fun `after a short stop a wallet that reached its server treats a later swap as a new one`() =
+        runTest {
+            startUpToDate()
+            at(10_000)
+            leave()
+            at(20_000)
+            comeBack()
+            at(22_000)
+            snapshots.value = reachedSyncing
+            at(23_000)
+            snapshots.value = reachedSynced
+            at(60_000)
+            assertEquals(UpToDate, latest)
+
+            snapshots.value = staleSyncing
+            runCurrent()
+            assertEquals(Pending, latest)
+            assertTurnsInto(connecting, 62_000)
+            assertTurnsInto(stillConnecting, 75_000)
+        }
+
+    @Test
+    fun `a synchronizer swap before anything else changed is not taken for a stale tip after the stop`() =
+        runTest {
+            startUpToDate()
+            leave()
+            at(20_000)
+            comeBack()
+            at(60_000)
+            snapshots.value = initializing
+            runCurrent()
+            assertEquals(Pending, latest)
+            snapshots.value = staleSyncing
+            assertTurnsInto(connecting, 62_000)
+        }
+
+    @Test
+    fun `a synchronizer swap in an outage after a short stop keeps the ladder`() =
+        runTest {
+            startUpToDate()
+            snapshots.value = disconnected
+            at(1_000)
+            leave()
+            at(20_000)
+            comeBack()
+            assertTurnsInto(Reconnecting, 25_000)
+            at(27_000)
+            snapshots.value = initializing
+            at(28_000)
+            snapshots.value = staleSyncing
+            assertTurnsInto(serverUnreachable, 30_000)
         }
 
     @Test
@@ -281,6 +419,7 @@ class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
                 comeBack()
             }
             assertEquals(listOf<WalletConnectionStatus>(Pending), seen)
+            assertTurnsInto(SyncRunning, 181_000)
         }
 
     @Test
