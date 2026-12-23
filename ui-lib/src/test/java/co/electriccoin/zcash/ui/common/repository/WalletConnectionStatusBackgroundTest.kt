@@ -202,12 +202,12 @@ class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
     fun `a wallet left offline keeps its reconnect when the tip turns out stale`() =
         runTest {
             startUpToDate()
+            snapshots.value = disconnected
             network.value = NetworkState.NONE
             at(1_000)
             leave()
             at(100_000)
             network.value = NetworkState.ONLINE
-            snapshots.value = disconnected
             at(600_000)
             comeBack()
             assertEquals(Reconnecting, latest)

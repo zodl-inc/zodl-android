@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 interface WalletSnapshotDataSource {
+    /**
+     * The state of the current synchronizer. A snapshot never carries a chain tip freshness that is older than its
+     * status: the synchronizer publishes the freshness first, but two flows that are collected side by side can arrive
+     * in the other order, so the freshness is read when the snapshot is built and its flow only triggers a new one.
+     */
     fun observe(): StateFlow<WalletSnapshot?>
 }
 
@@ -36,19 +41,19 @@ class WalletSnapshotDataSourceImpl(
                     flowOf(null)
                 } else {
                     combine(
-                        combine(synchronizer.status, synchronizer.isChainTipFresh, ::Pair),
+                        combine(synchronizer.status, synchronizer.isChainTipFresh) { status, _ -> status },
                         synchronizer.progress,
                         synchronizerProvider.error,
                         synchronizer.areFundsSpendable,
                         walletRestoringStateProvider.observe()
-                    ) { (status, isChainTipFresh), progress, error, isSpendable, restoringState ->
+                    ) { status, progress, error, isSpendable, restoringState ->
                         WalletSnapshot(
                             status = status,
                             progress = progress,
                             synchronizerError = error,
                             isSpendable = isSpendable,
                             restoringState = restoringState,
-                            isChainTipFresh = isChainTipFresh,
+                            isChainTipFresh = synchronizer.isChainTipFresh.value,
                         )
                     }
                 }

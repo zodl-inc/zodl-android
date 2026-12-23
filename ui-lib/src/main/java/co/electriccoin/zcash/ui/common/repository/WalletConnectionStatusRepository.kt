@@ -400,7 +400,8 @@ private fun nextTimelineOf(
  * - the tip going stale, which [ConnectionTimeline.correctedBy] acts on;
  * - a snapshot that differs from the one at the return and has the server reached with a fresh tip. The unchanged
  *   snapshot reading as reached proves nothing, whatever the network does meanwhile. The synchronizer publishes the tip
- *   before its status, so a changed status comes with the current tip;
+ *   before its status and [WalletSnapshotDataSource.observe] never pairs a status with an older tip, so a changed
+ *   status comes with the current tip;
  * - the wallet reading as offline, after which the network's return decides.
  *
  * A wallet that was left offline reconnects either way, so nothing is provisional then.
