@@ -1,11 +1,14 @@
 package co.electriccoin.zcash.ui.screen.restore.length
 
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.screen.restore.info.SeedInfo
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedArgs
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -18,7 +21,12 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RestoreLengthVMTest {
-    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+    private val routesLeftBackStack = MutableSharedFlow<Set<String>>()
+
+    private val navigationRouter =
+        mockk<NavigationRouter>(relaxed = true) {
+            every { observeRoutesLeftBackStack() } returns routesLeftBackStack
+        }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -65,15 +73,14 @@ class RestoreLengthVMTest {
             vm.state.value.options[0]
                 .onClick()
 
-            // A rotation hides the screen too, without leaving it
-            vm.onHidden()
-            assertEquals(listOf(true, false, false), vm.checked())
-
             vm.state.value.nextButton
                 .onClick()
+
+            // Closing the help sheet keeps the choice
+            routesLeftBackStack.emit(setOfNotNull(SeedInfo::class.qualifiedName))
             assertEquals(listOf(true, false, false), vm.checked())
 
-            vm.onHidden()
+            routesLeftBackStack.emit(setOf("${RestoreSeedArgs::class.qualifiedName}/{wordCount}"))
             assertEquals(listOf(false, false, true), vm.checked())
         }
 

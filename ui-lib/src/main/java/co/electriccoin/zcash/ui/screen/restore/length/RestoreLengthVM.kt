@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class RestoreLengthVM(
     private val navigationRouter: NavigationRouter,
@@ -25,8 +27,6 @@ class RestoreLengthVM(
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
     private val selectedWordCount = MutableStateFlow(DEFAULT_WORD_COUNT)
-
-    private var isLeftForGrid = false
 
     val state: StateFlow<RestoreLengthState> =
         selectedWordCount
@@ -36,6 +36,16 @@ class RestoreLengthVM(
                 started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
                 initialValue = createState(selectedWordCount.value)
             )
+
+    init {
+        // The choice isn't remembered: coming back from the grid shows the default again
+        viewModelScope.launch {
+            navigationRouter
+                .observeRoutesLeftBackStack()
+                .filter { routes -> routes.any(::isGridRoute) }
+                .collect { selectedWordCount.update { DEFAULT_WORD_COUNT } }
+        }
+    }
 
     private fun createState(selected: Int) =
         RestoreLengthState(
@@ -62,26 +72,15 @@ class RestoreLengthVM(
 
     private fun onOptionClick(wordCount: Int) = selectedWordCount.update { wordCount }
 
-    private fun onNextClick() {
-        isLeftForGrid = true
-        navigationRouter.forward(RestoreSeedArgs(selectedWordCount.value))
-    }
-
-    /**
-     * The choice isn't remembered: coming back from the grid shows the default again. It is reset once the screen is
-     * off, so the cards don't change during the transition, and only after Next, so a rotation keeps the choice.
-     */
-    fun onHidden() {
-        if (isLeftForGrid) {
-            isLeftForGrid = false
-            selectedWordCount.update { DEFAULT_WORD_COUNT }
-        }
-    }
+    private fun onNextClick() = navigationRouter.forward(RestoreSeedArgs(selectedWordCount.value))
 
     private fun onInfoButtonClick() = navigationRouter.forward(SeedInfo)
 
     private fun onBack() = navigationRouter.back()
 }
+
+/** The grid's route also holds its argument, as `<class name>/{wordCount}`. */
+private fun isGridRoute(route: String) = route.substringBefore('/') == RestoreSeedArgs::class.qualifiedName
 
 /** The phrase lengths the SDK's `SeedPhrase` accepts. */
 @Suppress("MagicNumber")
