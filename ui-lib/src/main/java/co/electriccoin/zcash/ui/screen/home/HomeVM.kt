@@ -114,7 +114,9 @@ class HomeVM(
             createMessageState(message, isShieldFundsInfoEnabled)
         }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(0, 0),
+            // Never reset to null while Home is covered: on return that would blink the banner until
+            // the preference is read again.
+            started = SharingStarted.Eagerly,
             initialValue = null
         )
 

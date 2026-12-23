@@ -14,6 +14,12 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Añadido:
+
+- Añadimos una forma rápida de migrar tus fondos de Sapling a Ironwood en una sola transferencia. Una forma más privada llegará en una próxima actualización.
+
 ## [3.23.0 (4446)] - 2026-12-18
 
 ### Añadido:

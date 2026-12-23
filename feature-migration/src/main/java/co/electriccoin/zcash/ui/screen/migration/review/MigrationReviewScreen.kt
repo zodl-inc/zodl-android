@@ -124,15 +124,30 @@ fun MigrationReviewView(state: MigrationReviewState) {
                         .fillMaxSize()
                         .padding(horizontal = ZashiDimensions.Spacing.spacing3xl),
             ) {
-                when (state.mode) {
-                    MigrationMode.IMMEDIATE -> {
+                when {
+                    state.stillConfirming != null -> {
+                        StillConfirmingReviewContent(
+                            state = state.stillConfirming,
+                            paddingValues = padding
+                        )
+                    }
+
+                    state.sapling != null -> {
+                        SaplingReviewContent(
+                            state = state,
+                            sapling = state.sapling,
+                            paddingValues = padding
+                        )
+                    }
+
+                    state.mode == MigrationMode.IMMEDIATE -> {
                         ImmediateReviewContent(
                             state = state,
                             paddingValues = padding
                         )
                     }
 
-                    MigrationMode.AUTOMATIC -> {
+                    else -> {
                         PrivacyReviewContent(
                             state = state,
                             paddingValues = padding,

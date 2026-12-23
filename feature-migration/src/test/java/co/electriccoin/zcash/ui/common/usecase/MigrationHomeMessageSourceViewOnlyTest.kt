@@ -71,6 +71,14 @@ class MigrationHomeMessageSourceViewOnlyTest {
             isBackgroundExecutionAvailableProvider = mockk(relaxed = true),
             navigationRouter = mockk(relaxed = true),
             migrationUpgradeNoticeStorageProvider = mockk(relaxed = true),
+            saplingMigrationGuard =
+                mockk<SaplingMigrationGuard> {
+                    every { steppedAsideBalances } returns MutableStateFlow(emptyMap())
+                },
+            observePendingMigration =
+                mockk<ObservePendingMigrationUseCase> {
+                    every { this@mockk(any()) } returns MutableStateFlow(false)
+                },
         )
 
     private fun zodl() =

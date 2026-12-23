@@ -133,6 +133,7 @@ fun MigrationMessage(
                 state =
                     ButtonState(
                         onClick = state.onButtonClick,
+                        isEnabled = state.isButtonEnabled,
                         text = stringRes(stringResource(R.string.general_more))
                     ),
                 // MOB-1620: pinned to ZashiLightColors like the rest of this banner (see the

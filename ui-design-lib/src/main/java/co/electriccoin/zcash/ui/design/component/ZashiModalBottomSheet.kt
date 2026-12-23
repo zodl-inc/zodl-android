@@ -46,6 +46,7 @@ fun ZashiModalBottomSheet(
     shape: Shape = ZashiModalBottomSheetDefaults.SheetShape,
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     dragHandle: @Composable (() -> Unit)? = { ZashiModalBottomSheetDragHandle() },
+    containerColor: Color = ZashiModalBottomSheetDefaults.ContainerColor,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -55,7 +56,7 @@ fun ZashiModalBottomSheet(
         sheetGesturesEnabled = sheetGesturesEnabled,
         scrimColor = scrimColor,
         shape = shape,
-        containerColor = ZashiModalBottomSheetDefaults.ContainerColor,
+        containerColor = containerColor,
         dragHandle = dragHandle,
         properties = properties,
         content = content,
@@ -64,7 +65,10 @@ fun ZashiModalBottomSheet(
 }
 
 @Composable
-fun ZashiModalBottomSheetDragHandle() {
+fun ZashiModalBottomSheetDragHandle(
+    width: Dp = 42.dp,
+    height: Dp = 6.dp,
+) {
     Box(
         modifier =
             Modifier
@@ -76,8 +80,8 @@ fun ZashiModalBottomSheetDragHandle() {
             modifier =
                 Modifier
                     .padding(top = 8.dp)
-                    .height(6.dp)
-                    .width(42.dp)
+                    .height(height)
+                    .width(width)
                     .background(ZashiColors.Surfaces.bgQuaternary, CircleShape)
         )
     }

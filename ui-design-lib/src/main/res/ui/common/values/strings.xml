@@ -1560,8 +1560,8 @@ Your vote can no longer be submitted.</string>
     <string name="migrationSuccess_subtitle">Your ZEC was successfully\nmigrated to Ironwood.</string>
     <string name="migrationSuccess_viewTransaction">View Transaction</string>
 
-    <string name="migrationSending_title">Sending...</string>
-    <string name="migrationSending_subtitle">Your ZEC is being migrated to\nIronwood...</string>
+    <string name="migrationSending_title">Sending…</string>
+    <string name="migrationSending_subtitle">Your ZEC is being migrated to\nIronwood…</string>
 
     <string name="migrationProgress_subtitleComplete">All %1$d transfers are complete.</string>
     <string name="migrationProgress_subtitlePreStart">Your balance splits into %1$d transfers over %2$s. There are %3$d remaining transfers.</string>
@@ -1617,18 +1617,18 @@ Your vote can no longer be submitted.</string>
     <string name="migrationTorFailure_riskBody">Without Tor, your IP address is exposed to the server and could be linked to the migration amounts.</string>
 
     <string name="migrationSetup_title">Move to Ironwood</string>
-    <string name="migrationSetup_bodyPrefix">"Latest Zcash network upgrade requires moving your "</string>
+    <string name="migrationSetup_bodyPrefix">"The latest Zcash network upgrade requires moving your "</string>
     <string name="migrationSetup_bodyFiatSuffix">" (%1$s)"</string>
     <string name="migrationSetup_bodySuffix">" from the Orchard pool to the new Ironwood pool. Your funds are safe."</string>
-    <string name="migrationSetup_findOutMore">Find out more</string>
+    <string name="migrationSetup_findOutMore">Find Out More</string>
     <string name="migrationSetup_immediateWarning">All funds transferred in this transaction will be revealed on-chain.</string>
     <string name="migrationSetup_automaticWarning">The amount of an individual transfer across pools is revealed on-chain.</string>
     <string name="migrationSetup_automaticTitle">Migrate with Privacy</string>
     <string name="migrationSetup_automaticSubtitle">Split transfers over time · Scheduled in background · Maximum privacy</string>
     <string name="migrationSetup_immediateTitle">Migrate Immediately</string>
     <string name="migrationSetup_immediateSubtitle">Single transfer · Sends now · Less privacy</string>
-    <string name="migrationSetup_automaticPausedSubtitle">Available after the network upgrade, about %1$s</string>
-    <string name="migrationSetup_automaticPausedSubtitleNoDate">Available after the network upgrade</string>
+    <string name="migrationSetup_automaticPausedSubtitle">Available after the network upgrade, about %1$s.</string>
+    <string name="migrationSetup_automaticPausedSubtitleNoDate">Available after the network upgrade.</string>
     <string name="migrationUpgradePaused_title">Migration is paused</string>
     <string name="migrationUpgradePaused_message">A scheduled migration cannot start before the network upgrade. Please try again after it.</string>
     <string name="migrationTipUnavailable_title">Zodl is still syncing</string>
@@ -1682,7 +1682,7 @@ Your vote can no longer be submitted.</string>
     <string name="migrationReview_immediateBody">Your full Orchard balance will be transferred to Ironwood in a single on-chain transfer. Once confirmed, this transfer cannot be cancelled.</string>
     <string name="migrationReview_feeLabel">Fee</string>
     <string name="migrationReview_amountLabel">Amount</string>
-    <string name="migrationReview_signing">Signing...</string>
+    <string name="migrationReview_signing">Signing…</string>
     <string name="migrationReview_confirm">Confirm</string>
     <string name="migrationReview_confirmTransferPlanTitle">Confirm Transfer Plan</string>
     <string name="migrationReview_privacyBody">Your balance splits into %1$d transfers over %2$s. Approve once and we\'ll handle the rest — just keep the app running in the background. Amounts are randomized for privacy. If we miss a window, Zodl will prompt you on next open.</string>

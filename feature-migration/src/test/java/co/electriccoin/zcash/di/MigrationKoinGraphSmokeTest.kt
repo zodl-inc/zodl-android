@@ -41,6 +41,7 @@ import co.electriccoin.zcash.ui.common.provider.HasLockedOrchardDustStorageProvi
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
+import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.LastNetworkActivityStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PendingMigrationTorFailureStorageProvider
@@ -62,9 +63,11 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ViewTransactionDetailAfterSuccessfulProposalUseCase
+import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.migration.battery.MigrationBatteryVM
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
 import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteVM
@@ -102,6 +105,7 @@ import org.koin.dsl.module
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertSame
 
 /**
  * Smoke-tests that every migration ViewModel can be resolved through the Koin [featureMigrationModule]
@@ -140,6 +144,7 @@ class MigrationKoinGraphSmokeTest {
 
                 // UseCases
                 factory { mockk<ErrorMapperUseCase>(relaxed = true) }
+                factory { mockk<NavigateToErrorUseCase>(relaxed = true) }
                 factory { mockk<GetOrchardMigrationSdkUseCase>(relaxed = true) }
                 factory { mockk<GetSelectedWalletAccountUseCase>(relaxed = true) }
                 factory { mockk<GetOrchardBalanceUseCase>(relaxed = true) }
@@ -172,6 +177,7 @@ class MigrationKoinGraphSmokeTest {
                 single<SynchronizerProvider> { mockk(relaxed = true) }
                 single<LastNetworkActivityStorageProvider> { mockk(relaxed = true) }
                 single<IsMigrationTorEnabledStorageProvider> { mockk(relaxed = true) }
+                single<IsTorEnabledStorageProvider> { mockk(relaxed = true) }
                 single<PendingMigrationTorFailureStorageProvider> { mockk(relaxed = true) }
                 single<HasSeenMigrationCompleteStorageProvider> { mockk(relaxed = true) }
                 single<MigrationUpgradeNoticeStorageProvider> { mockk(relaxed = true) }
@@ -235,6 +241,15 @@ class MigrationKoinGraphSmokeTest {
     @Test
     fun migrationReviewVM_resolvesFromKoin() {
         koin.koin.get<MigrationReviewVM>()
+    }
+
+    /** The guard parameter defaults to null, which would only surface when the Sapling move is opened. */
+    @Test
+    fun migrationReviewVM_getsTheSaplingGuardInsteadOfItsDefault() {
+        val viewModel = koin.koin.get<MigrationReviewVM>()
+        val field = MigrationReviewVM::class.java.getDeclaredField("saplingGuard").apply { isAccessible = true }
+
+        assertSame(koin.koin.get<SaplingMigrationGuard>(), field.get(viewModel))
     }
 
     @Test

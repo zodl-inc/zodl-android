@@ -5,11 +5,14 @@ import cash.z.ecc.android.sdk.AttentionReason
 import cash.z.ecc.android.sdk.MigrationBlocker
 import cash.z.ecc.android.sdk.MigrationState
 import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.migration.MigrationHomeMessageSource
+import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.migration.LiveMigrationSnapshot
 import co.electriccoin.zcash.ui.common.model.migration.MIGRATION_DUST_THRESHOLD_ZATOSHI
 import co.electriccoin.zcash.ui.common.model.migration.MIGRATION_RESIDUAL_MIN_ZATOSHI
@@ -24,6 +27,7 @@ import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailablePr
 import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessageData
+import co.electriccoin.zcash.ui.common.repository.SaplingMigrationHomeMessageData
 import co.electriccoin.zcash.ui.design.util.getString
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.home.HomeMessageState
@@ -33,23 +37,47 @@ import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
 import co.electriccoin.zcash.ui.screen.migration.invalid.MigrationTransferInvalidArgs
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressArgs
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupArgs
+import co.electriccoin.zcash.ui.screen.migration.setup.SaplingMigrationSetupArgs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlin.time.Clock
 import kotlin.time.Instant
 import co.electriccoin.zcash.ui.design.R as DesignR
 
 private const val PERCENT_MULTIPLIER = 100
 
-/** The banner payload [data] and whether the Orchard balance it was decided on had loaded yet. */
+/**
+ * The Orchard banner payload [data], whether the Orchard balance it was decided on had loaded yet, and the Sapling
+ * offer [sapling] that, when present, Home shows instead. [data] alone decides [MigrationHomeMessageSourceImpl.entry].
+ * [isStartOffer] is true when [data] only offers to start a new Orchard migration. A [saplingClaim] without [sapling]
+ * means a Sapling offer is not ruled out yet, so Home does not offer to start the Orchard one in the meantime.
+ * [activeRunAccountKeyId] is the account with an Orchard migration under way, null when there is none.
+ */
 private data class Banner(
     val data: MigrationHomeMessageData?,
     val isBalanceLoaded: Boolean,
+    val sapling: SaplingMigrationHomeMessageData? = null,
+    val isStartOffer: Boolean = false,
+    val saplingClaim: SaplingClaim? = null,
+    val activeRunAccountKeyId: String? = null,
+) {
+    /** Drops what would start a new migration from either pool; an existing run keeps its banner. */
+    fun withoutStartOffers() = copy(data = data.takeUnless { isStartOffer }, sapling = null)
+}
+
+/** An account whose Sapling funds may rank ahead of starting an Orchard migration. */
+private data class SaplingClaim(
+    val accountKeyId: String,
+    val availableZatoshi: Long?,
+    val isFullySynced: Boolean,
 )
 
 /** The banner phase + title/subtitle override for one [MigrationMessageState] — replaces an
@@ -77,23 +105,55 @@ class MigrationHomeMessageSourceImpl(
     private val isBackgroundExecutionAvailableProvider: IsBackgroundExecutionAvailableProvider,
     private val navigationRouter: NavigationRouter,
     private val migrationUpgradeNoticeStorageProvider: MigrationUpgradeNoticeStorageProvider,
+    private val saplingMigrationGuard: SaplingMigrationGuard,
+    private val observePendingMigration: ObservePendingMigrationUseCase,
 ) : MigrationHomeMessageSource {
-    override fun observe(): Flow<MigrationHomeMessage?> = observeBanner().map { it.data }
+    /**
+     * The newest decision [observe] made. Home shows it with a delay, so a tap is checked against this one rather than
+     * only against the payload the tapped banner was built from.
+     */
+    @Volatile
+    private var latestBanner: Banner? = null
+
+    override fun observe(): Flow<MigrationHomeMessage?> =
+        observeHomeBanner()
+            .onEach { latestBanner = it }
+            .map { it.sapling ?: it.data }
+
+    /**
+     * [observeBanner] with the Sapling offer dropped while the user's step-aside holds for its balance, so Home falls
+     * through to the Orchard banner and returns to the offer once the AVAILABLE Sapling balance changes. Otherwise,
+     * while a Sapling offer is not ruled out but cannot be shown, the Orchard start offer is held back.
+     */
+    private fun observeHomeBanner(): Flow<Banner> =
+        combine(
+            observeBanner(isGatedOnPending = true),
+            saplingMigrationGuard.steppedAsideBalances
+        ) { banner, _ ->
+            val claim = banner.saplingClaim
+            when {
+                claim == null -> banner
+                saplingMigrationGuard.isSteppedAside(claim) -> banner.copy(sapling = null)
+                banner.sapling == null -> banner.withoutStartOffers()
+                else -> banner
+            }
+        }
 
     /**
      * Where an entry into the Orchard migration lands right now, decided by [migrationEntryOf] on the banner payload.
      * The Orchard balance starts out unloaded, and without it the celebration and residue banners cannot be told
      * apart from no banner at all, so this waits for a payload, or for the balance to load, before deciding. The
      * balance loads with the synchronizer's first balance snapshot, which the PQ Edit Amount drawer offering this entry
-     * has already waited for. An account that cannot migrate has no banner and resolves at once.
+     * has already waited for. An account that cannot migrate has no banner and resolves at once. A pending migration
+     * does not change where the entry lands: the destination screens have to refuse to start a new one themselves.
      */
     internal suspend fun entry(): Any =
-        observeBanner()
+        observeBanner(isGatedOnPending = false)
             .first { it.data != null || it.isBalanceLoaded }
             .let { migrationEntryOf(it.data) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun observeBanner(): Flow<Banner> =
+    private fun observeBanner(isGatedOnPending: Boolean): Flow<Banner> =
         accountDataSource.selectedAccount.flatMapLatest { account ->
             if (account == null || !account.isSpendable) {
                 return@flatMapLatest flowOf(Banner(data = null, isBalanceLoaded = true))
@@ -122,6 +182,16 @@ class MigrationHomeMessageSourceImpl(
                 migrationUpgradeNoticeStorageProvider.observePendingForSelected(),
             ) { hasSeenComplete, readout, orchardBalance, walletSnapshot, isUpgradeNoticePending ->
                 val isFullySynced = walletSnapshot?.status == Synchronizer.Status.SYNCED
+                // Every new block takes a synced wallet through SYNCING, so the Sapling banner must not wait for
+                // SYNCED, or Home flips to the Orchard offer each time. Acting on it still does, in the guard.
+                val isSaplingBannerSyncReady =
+                    when (walletSnapshot?.status) {
+                        null,
+                        Synchronizer.Status.STOPPED,
+                        Synchronizer.Status.INITIALIZING -> false
+
+                        else -> true
+                    }
                 val sdkState = readout?.migrationState
                 val states = readout?.states
                 val snapshot =
@@ -172,28 +242,60 @@ class MigrationHomeMessageSourceImpl(
                 val migratableOrchardTotal =
                     runCatching { getOrchardMigrationSdk().migratableOrchardTotal() }
                         .getOrDefault(orchardBalanceZatoshi ?: 0L)
+                val orchardData =
+                    migrationMessageFor(
+                        sdkState = sdkState,
+                        snapshot = snapshot,
+                        hasSeenComplete = hasSeenComplete,
+                        orchardBalanceZatoshi = orchardBalanceZatoshi,
+                        migratableOrchardTotalZatoshi = migratableOrchardTotal,
+                        dustThresholdZatoshi = dustThreshold,
+                        isFullySynced = isFullySynced,
+                        isBackgroundExecutionAvailable = isBackgroundExecutionAvailableProvider.isAvailable(),
+                        hasOverdueTransfers = readout?.hasOverdueTransfers ?: false,
+                        attentionKind = attentionKind,
+                        attentionRangeText = attentionRangeText,
+                        isUpgradeNoticePending = isUpgradeNoticePending,
+                    )
                 Banner(
-                    data =
-                        migrationMessageFor(
-                            sdkState = sdkState,
-                            snapshot = snapshot,
-                            hasSeenComplete = hasSeenComplete,
-                            orchardBalanceZatoshi = orchardBalanceZatoshi,
-                            migratableOrchardTotalZatoshi = migratableOrchardTotal,
-                            dustThresholdZatoshi = dustThreshold,
-                            isFullySynced = isFullySynced,
-                            isBackgroundExecutionAvailable = isBackgroundExecutionAvailableProvider.isAvailable(),
-                            hasOverdueTransfers = readout?.hasOverdueTransfers ?: false,
-                            attentionKind = attentionKind,
-                            attentionRangeText = attentionRangeText,
-                            isUpgradeNoticePending = isUpgradeNoticePending,
-                        ),
+                    data = orchardData,
                     isBalanceLoaded = orchardBalanceZatoshi != null,
+                    sapling =
+                        saplingMigrationMessageFor(
+                            account = account,
+                            accountKeyId = accountKeyId,
+                            isFullySynced = isSaplingBannerSyncReady,
+                            isMigrationStateKnown = readout != null,
+                            migrationState = sdkState,
+                            orchardBalanceZatoshi = orchardBalanceZatoshi,
+                            orchardMessage = orchardData,
+                        )?.copy(isActionable = isFullySynced),
+                    // An active run stays reachable even while its banner reads like an offer (unsigned schedule).
+                    isStartOffer = orchardData.isOrchardOfferOrNone() && !sdkState.isActiveOrchardMigration(),
+                    saplingClaim =
+                        SaplingClaim(
+                            accountKeyId = accountKeyId,
+                            availableZatoshi = account.saplingBalance?.available?.value,
+                            isFullySynced = isFullySynced,
+                        ).takeIf { account.mayHaveSaplingToMove(isFullySynced) },
+                    activeRunAccountKeyId = accountKeyId.takeIf { sdkState.isActiveOrchardMigration() },
                 )
-            }
+            }.withPendingMigrationGate(account.sdkAccount.accountUuid.takeIf { isGatedOnPending })
         }
 
+    /**
+     * Offers stay hidden until [accountUuid] is known to have no pending migration; the rest is never delayed. A null
+     * [accountUuid] leaves the banner ungated.
+     */
+    private fun Flow<Banner>.withPendingMigrationGate(accountUuid: AccountUuid?): Flow<Banner> {
+        if (accountUuid == null) return this
+        return combine(this, observePendingMigration(accountUuid).onStart { emit(null) }) { banner, hasPending ->
+            if (hasPending == false) banner else banner.withoutStartOffers()
+        }.distinctUntilChanged()
+    }
+
     override fun createMessageState(data: MigrationHomeMessage): HomeMessageState {
+        if (data is SaplingMigrationHomeMessageData) return createSaplingMessageState(data)
         data as MigrationHomeMessageData
         val percent =
             if (data.totalCount > 0) {
@@ -280,8 +382,57 @@ class MigrationHomeMessageSourceImpl(
             title = bannerCopy.title,
             progressLabel = bannerCopy.subtitle,
             progressPercent = percent.toFloat(),
-            onClick = { navigationRouter.forward(migrationEntryOf(data)) },
-            onButtonClick = { navigationRouter.forward(migrationEntryOf(data)) },
+            onClick = { openOrchardEntry(data) },
+            onButtonClick = { openOrchardEntry(data) },
+        )
+    }
+
+    /** A tap on a start offer that went stale must not start an Orchard migration that Sapling now ranks above. */
+    private fun openOrchardEntry(data: MigrationHomeMessageData) {
+        // An active run can read like a new start (split pending), and must stay reachable.
+        val isMidRun = latestBanner.isMidRun(accountDataSource.selectedAccountNow())
+        if (data.isNewOrchardStart() && !isMidRun && isSaplingAheadOfOrchardStart()) return
+        navigationRouter.forward(migrationEntryOf(data))
+    }
+
+    private fun isSaplingAheadOfOrchardStart(): Boolean {
+        val account = accountDataSource.selectedAccountNow() ?: return false
+        val isFullySynced = walletSnapshotDataSource.isFullySyncedNow()
+        return account.mayHaveSaplingToMove(isFullySynced) &&
+            !saplingMigrationGuard.isSteppedAside(
+                SaplingClaim(
+                    accountKeyId = account.sdkAccount.accountUuid.toStorageKeyId(),
+                    availableZatoshi = account.saplingBalance?.available?.value,
+                    isFullySynced = isFullySynced,
+                )
+            )
+    }
+
+    /** The Sapling offer: Sapling-only copy, opening the Sapling setup screen for the account it was decided on. */
+    private fun createSaplingMessageState(data: SaplingMigrationHomeMessageData): HomeMessageState {
+        // Re-checked at tap time; the setup screen then runs the full guard.
+        val onOpen: () -> Unit = {
+            val account =
+                accountDataSource
+                    .selectedAccountNow()
+                    ?.takeIf { it.sdkAccount.accountUuid.toStorageKeyId() == data.accountKeyId }
+            val available = (account as? ZodlAccount)?.saplingBalance?.available?.value ?: 0L
+            // The latest offer is gone once a run, a pending migration or a step-aside rules the move out.
+            val isStillOffered = data.isActionable && latestBanner?.sapling?.accountKeyId == data.accountKeyId
+            if (isStillOffered &&
+                walletSnapshotDataSource.isFullySyncedNow() &&
+                available >= SAPLING_MIGRATION_MIN_ZATOSHI
+            ) {
+                navigationRouter.forward(SaplingMigrationSetupArgs(data.accountKeyId))
+            }
+        }
+        return MigrationMessageState(
+            phase = MigrationBannerPhase.REQUIRED,
+            title = stringRes(DesignR.string.saplingMigrationHome_title).getString(context),
+            progressLabel = stringRes(DesignR.string.saplingMigrationHome_subtitle).getString(context),
+            onClick = onOpen.takeIf { data.isActionable },
+            onButtonClick = onOpen,
+            isButtonEnabled = data.isActionable,
         )
     }
 
@@ -321,6 +472,81 @@ internal fun migrationEntryOf(data: MigrationHomeMessageData?): Any =
         data.isReadyToSend || data.isRunActive -> MigrationProgressArgs
         else -> MigrationSetupArgs
     }
+
+/**
+ * A balance read mid-sync may be transient, so only a synced one may release a step-aside; until then any recorded
+ * step-aside holds.
+ */
+private fun SaplingMigrationGuard.isSteppedAside(claim: SaplingClaim): Boolean =
+    if (claim.isFullySynced && claim.availableZatoshi != null) {
+        isSteppedAside(claim.accountKeyId, claim.availableZatoshi)
+    } else {
+        claim.accountKeyId in steppedAsideBalances.value
+    }
+
+private fun AccountDataSource.selectedAccountNow(): WalletAccount? = allAccounts.value?.firstOrNull { it.isSelected }
+
+private fun WalletSnapshotDataSource.isFullySyncedNow(): Boolean =
+    observe().value?.status == Synchronizer.Status.SYNCED
+
+private fun Banner?.isMidRun(account: WalletAccount?): Boolean {
+    val accountKeyId = account?.sdkAccount?.accountUuid?.toStorageKeyId() ?: return false
+    return this?.activeRunAccountKeyId == accountKeyId
+}
+
+/** Whether [this] offers to start a new Orchard migration, as opposed to reaching one the engine already holds. */
+private fun MigrationHomeMessageData.isNewOrchardStart(): Boolean = isOrchardOfferOrNone() && totalCount == 0
+
+/**
+ * Whether a software account's Sapling funds are, or may turn out to be, enough to move. An unloaded balance may. While
+ * not synced, pending funds count too, as scanning can hold spendable notes back as pending.
+ */
+private fun WalletAccount.mayHaveSaplingToMove(isFullySynced: Boolean): Boolean {
+    if (this !is ZodlAccount) return false
+    val zatoshi =
+        saplingBalance?.let {
+            if (isFullySynced) {
+                it.available.value
+            } else {
+                it.available.value + it.changePending.value + it.valuePending.value
+            }
+        }
+    return zatoshi == null || zatoshi >= SAPLING_MIGRATION_MIN_ZATOSHI
+}
+
+/**
+ * The Sapling offer for the Home banner, ahead of the Orchard offers ("Migrate now", residue) but behind every other
+ * Orchard message; null unless [saplingMigrationIneligibility] finds [account] eligible. Step-asides are applied
+ * separately, against the guard's live map.
+ */
+@Suppress("LongParameterList")
+internal fun saplingMigrationMessageFor(
+    account: WalletAccount?,
+    accountKeyId: String,
+    isFullySynced: Boolean,
+    isMigrationStateKnown: Boolean,
+    migrationState: MigrationState?,
+    orchardBalanceZatoshi: Long?,
+    orchardMessage: MigrationHomeMessageData?,
+): SaplingMigrationHomeMessageData? {
+    val ineligibility =
+        saplingMigrationIneligibility(
+            account = account,
+            accountKeyId = accountKeyId,
+            isFullySynced = isFullySynced,
+            isMigrationStateKnown = isMigrationStateKnown,
+            migrationState = migrationState,
+            orchardBalanceZatoshi = orchardBalanceZatoshi,
+            orchardMessage = orchardMessage,
+            steppedAsideAtBalanceZatoshi = null,
+        )
+    val available = account?.saplingBalance?.available?.value
+    return if (ineligibility == null && available != null) {
+        SaplingMigrationHomeMessageData(accountKeyId = accountKeyId, availableZatoshi = available)
+    } else {
+        null
+    }
+}
 
 /**
  * The migration home-banner decision — a pure function over LIVE inputs only (engine state,

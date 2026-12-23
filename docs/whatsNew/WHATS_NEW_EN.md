@@ -14,6 +14,12 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Added:
+
+- We added a fast way to migrate your funds from Sapling to Ironwood in a single transfer. A more private way is coming in a future update.
+
 ## [3.23.0 (4446)] - 2026-12-18
 
 ### Added:

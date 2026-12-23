@@ -2,7 +2,9 @@ package co.electriccoin.zcash.ui.screen.migration.complete
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cash.z.ecc.android.sdk.model.AccountUuid
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -38,7 +40,9 @@ import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObservePendingMigrationUseCase
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -71,6 +75,8 @@ class MigrationCompleteVM(
     private val keystoneProposalRepository: KeystoneProposalRepository,
     private val migrationScheduler: MigrationScheduler,
     private val migrationNotifier: MigrationNotifier,
+    private val isImmediateMigrationTorRequired: IsImmediateMigrationTorRequiredUseCase,
+    private val observePendingMigration: ObservePendingMigrationUseCase,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
@@ -88,7 +94,8 @@ class MigrationCompleteVM(
     // could pick different notes) or re-prompting biometrics.
     private data class MigrateAnywayProposal(
         val proposal: Proposal,
-        val amountZatoshi: Zatoshi
+        val amountZatoshi: Zatoshi,
+        val accountUuid: AccountUuid
     )
 
     private var pendingMigrateAnywayProposal: MigrateAnywayProposal? = null
@@ -216,7 +223,9 @@ class MigrationCompleteVM(
                             if (it is SubmitResult.GrpcFailure) {
                                 {
                                     migrateAnywayFailure.value = null
-                                    migrateAnywayLce.execute { retryMigrateAnyway() }
+                                    migrateAnywayLce.guardLoading {
+                                        migrateAnywayLce.execute { retryMigrateAnyway() }
+                                    }
                                 }
                             } else {
                                 null
@@ -320,24 +329,44 @@ class MigrationCompleteVM(
             } catch (_: BiometricsCancelledException) {
                 return@execute
             }
-            val sdk = getOrchardMigrationSdk()
+            val accountUuid = getSelectedWalletAccount().sdkAccount.accountUuid
+            observePendingMigration.requireNone(accountUuid)
+            val accountKeyId = accountUuid.toStorageKeyId()
+            val requireTor = isImmediateMigrationTorRequired.withoutPrompt(accountKeyId)
+            val sdk = checkNotNull(getOrchardMigrationSdk(accountKeyId)) { "No account to propose the migration for" }
             val amount = getOrchardBalance()
-            val proposal = sdk.proposeImmediateMigration()
-            pendingMigrateAnywayProposal = MigrateAnywayProposal(proposal, amount)
-            submitMigrateAnyway(proposal, amount)
+            val proposal =
+                if (requireTor) {
+                    sdk.proposeImmediateMigration(
+                        source = TransactionPool.ORCHARD,
+                        destination = TransactionPool.IRONWOOD,
+                        requireTor = true,
+                    )
+                } else {
+                    sdk.proposeImmediateMigration()
+                }
+            submitMigrateAnyway(MigrateAnywayProposal(proposal, amount, accountUuid))
         }
 
     private suspend fun retryMigrateAnyway() {
         val cached = pendingMigrateAnywayProposal ?: return
-        submitMigrateAnyway(cached.proposal, cached.amountZatoshi)
+        submitMigrateAnyway(cached)
     }
 
-    private suspend fun submitMigrateAnyway(proposal: Proposal, amountZatoshi: Zatoshi) {
+    private suspend fun submitMigrateAnyway(candidate: MigrateAnywayProposal) {
+        val (proposal, amountZatoshi, accountUuid) = candidate
         val account = getSelectedWalletAccount()
         if (account is LedgerAccount) {
             throw AccountOperationUnsupportedException.ledger()
         }
         account.requireSpendable()
+        // A refused proposal is dropped, so a later retry can never send a stale one.
+        pendingMigrateAnywayProposal = null
+        check(account.sdkAccount.accountUuid == accountUuid) {
+            "The selected account changed since the migration was proposed"
+        }
+        observePendingMigration.requireNone(accountUuid)
+        pendingMigrateAnywayProposal = candidate
         if (account is KeystoneAccount) {
             // Keystone can't sign in-process — adopt the already-built send-max proposal into the
             // app's existing generic external-signer pipeline exactly as an ordinary Keystone send

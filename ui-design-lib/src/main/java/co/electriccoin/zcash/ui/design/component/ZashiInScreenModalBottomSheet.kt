@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
+import co.electriccoin.zcash.ui.design.animation.NavigationTheme
+import co.electriccoin.zcash.ui.design.animation.currentNavigationTheme
+import co.electriccoin.zcash.ui.design.theme.colors.Gray
+import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.isActive
 
@@ -33,6 +37,9 @@ import kotlinx.coroutines.isActive
  * follows the state turning null only resets the sheet state for the next show. A new non-null state arriving
  * instead brings the sheet back up, and so does the same state still being shown a moment later. A new non-null
  * state arriving while the sheet is still hiding shows its content at once and opens the sheet fully again.
+ *
+ * [isProminent] sets the sheet further apart from the screen on the light theme, with a warm charcoal dim behind a
+ * white sheet. The dark themes look the same either way.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,11 +49,17 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
     sheetState: SheetState = rememberInScreenModalBottomSheetState(),
     shape: Shape = ZashiModalBottomSheetDefaults.SheetShape,
     dragHandle: @Composable (() -> Unit)? = { ZashiModalBottomSheetDragHandle() },
+    isProminent: Boolean = false,
     content: @Composable ColumnScope.(T) -> Unit = {},
 ) {
     var normalizedState: T? by remember { mutableStateOf(state) }
     var isHideUnfinished by remember { mutableStateOf(false) }
-    val scrimMaxAmount = currentSheetScrimMaxAmount()
+    val isProminentOnLight = isProminent && currentNavigationTheme() == NavigationTheme.LIGHT
+    // The window can only dim in black, so a tinted dim is the sheet's own scrim, with the window dim turned off.
+    val scrimColor = if (isProminentOnLight) Gray.`950`.copy(alpha = PROMINENT_SCRIM_ALPHA) else Color.Transparent
+    val scrimMaxAmount = if (isProminentOnLight) 0f else currentSheetScrimMaxAmount()
+    val containerColor =
+        if (isProminentOnLight) ZashiColors.Surfaces.bgPrimary else ZashiModalBottomSheetDefaults.ContainerColor
     val predictiveBack = rememberSheetPredictiveBackState(normalizedState != null)
 
     normalizedState?.let {
@@ -54,10 +67,11 @@ fun <T : ModalBottomSheetState> ZashiInScreenModalBottomSheet(
             onDismissRequest = { if (!predictiveBack.isActive) it.back.onBack() },
             modifier = predictiveBack.modifier.then(modifier),
             sheetState = sheetState,
-            scrimColor = Color.Transparent,
+            scrimColor = scrimColor,
             shape = shape,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-            dragHandle = dragHandle
+            dragHandle = dragHandle,
+            containerColor = containerColor
         ) {
             val sheetWindow = currentDialogWindow()
             val setScrim: (Float) -> Unit = { sheetWindow?.setSheetScrim(fraction = it, maxAmount = scrimMaxAmount) }
@@ -136,3 +150,5 @@ fun rememberInScreenModalBottomSheetState(
 interface ModalBottomSheetState {
     val back: BackNavigation
 }
+
+private const val PROMINENT_SCRIM_ALPHA = 0.64f

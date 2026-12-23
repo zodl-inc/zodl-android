@@ -393,6 +393,8 @@ class MigrationReviewPlanShapeTest {
             keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true),
             submitProposal = mockk<SubmitProposalUseCase>(relaxed = true),
             synchronizerProvider = mockk<SynchronizerProvider>(relaxed = true),
+            isImmediateMigrationTorRequired = mockk(relaxed = true),
+            observePendingMigration = mockk(relaxed = true),
         )
     }
 
