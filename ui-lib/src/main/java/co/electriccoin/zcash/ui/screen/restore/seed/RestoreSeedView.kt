@@ -65,6 +65,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
 import java.util.Locale
@@ -148,9 +149,9 @@ private fun Content(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = stringResource(R.string.restoreWallet_info),
+            text = state.message.getValue(),
             style = ZashiTypography.textSm,
-            color = ZashiColors.Text.textPrimary
+            color = ZashiColors.Text.textTertiary
         )
         Spacer(Modifier.height(20.dp))
         ZashiSeedTextField(
@@ -159,13 +160,11 @@ private fun Content(
             wordModifier = { Modifier.testTag(RestoreSeedTag.SEED_WORD_TEXT_FIELD) }
         )
         Spacer(Modifier.weight(1f))
-        state.nextButton?.let {
-            Spacer(Modifier.height(28.dp))
-            ZashiButton(
-                state = state.nextButton,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Spacer(Modifier.height(28.dp))
+        ZashiButton(
+            state = state.nextButton,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -334,6 +333,7 @@ private fun Preview() =
         RestoreSeedView(
             state =
                 RestoreSeedState(
+                    message = stringRes(R.string.restoreWallet_info, 24),
                     seed =
                         SeedTextFieldState(
                             values =

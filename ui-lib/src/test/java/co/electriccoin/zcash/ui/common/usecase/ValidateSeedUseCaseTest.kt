@@ -9,48 +9,38 @@ class ValidateSeedUseCaseTest {
     private val validateSeed = ValidateSeedUseCase()
 
     @Test
-    fun acceptsTwelveWordsWithEmptyFieldsAfterThem() {
-        val words = List(11) { "abandon" } + "about"
-
-        val seed = validateSeed(words + List(12) { "" })
-
-        assertEquals(words, assertNotNull(seed).split)
-    }
+    fun acceptsTwelveWords() = assertAccepted(List(11) { "abandon" } + "about")
 
     @Test
-    fun acceptsEighteenWordsWithEmptyFieldsAfterThem() {
-        val words = List(17) { "abandon" } + "agent"
-
-        val seed = validateSeed(words + List(6) { " " })
-
-        assertEquals(words, assertNotNull(seed).split)
-    }
+    fun acceptsEighteenWords() = assertAccepted(List(17) { "abandon" } + "agent")
 
     @Test
-    fun acceptsTwentyFourWords() {
-        val words = List(23) { "abandon" } + "art"
+    fun acceptsTwentyFourWords() = assertAccepted(List(23) { "abandon" } + "art")
 
-        assertEquals(words, assertNotNull(validateSeed(words)).split)
+    @Test
+    fun rejectsAValidShorterPhraseWithEmptyFieldsAfterIt() {
+        assertNull(validateSeed(List(11) { "abandon" } + "about" + List(12) { "" }))
+        assertNull(validateSeed(List(17) { "abandon" } + "agent" + List(6) { " " }))
     }
 
     @Test
     fun rejectsUnsupportedWordCount() {
-        val words = List(14) { "abandon" } + "about"
-
-        assertNull(validateSeed(words + List(9) { "" }))
+        assertNull(validateSeed(List(14) { "abandon" } + "address"))
     }
 
     @Test
     fun rejectsMissingWordInTheMiddle() {
         val words = List(11) { "abandon" } + "about"
 
-        assertNull(validateSeed(words.take(6) + "" + words.drop(7) + List(12) { "" }))
+        assertNull(validateSeed(words.take(6) + "" + words.drop(7)))
     }
 
     @Test
     fun rejectsInvalidChecksum() {
-        val words = List(11) { "abandon" } + "abandon"
+        assertNull(validateSeed(List(12) { "abandon" }))
+    }
 
-        assertNull(validateSeed(words + List(12) { "" }))
+    private fun assertAccepted(words: List<String>) {
+        assertEquals(words, assertNotNull(validateSeed(words)).split)
     }
 }

@@ -607,8 +607,10 @@
         https://play.google.com/store/apps/details?id=co.electriccoin.zcash</string>
 
     <!-- ===== restore ===== -->
-    <string name="restore_subtitle">Frase de Recuperación</string>
-    <string name="restoreWallet_info">Por favor, ingresa tu frase secreta de recuperación de 12, 18 o 24 palabras en el orden correcto. Si tiene menos de 24 palabras, deja vacíos los campos restantes.</string>
+    <string name="restore_subtitle">Frase Secreta de Recuperación</string>
+    <string name="restoreWallet_length_info">¿Cuántas palabras tiene tu frase? Las frases creadas en Zodl tienen 24 palabras.</string>
+    <string name="restoreWallet_length_option">%1$d palabras</string>
+    <string name="restoreWallet_info">Por favor, ingresa tu frase secreta de recuperación de %1$d palabras en el orden correcto.</string>
     <string name="restore_dialog_message_1_bold_part">La Frase Secreta de Recuperación</string>
     <string name="restore_dialog_message_1">es un conjunto único de palabras que aparecen en un orden preciso. Puede usarse para obtener control total de tus fondos desde cualquier dispositivo a través de cualquier app de billetera Zcash. Piénsala como la llave maestra de tu billetera. Está guardada en la Configuración Avanzada de Zodl.</string>
     <string name="restore_dialog_message_2_bold_part">La Altura de Cumpleaños de la Billetera</string>

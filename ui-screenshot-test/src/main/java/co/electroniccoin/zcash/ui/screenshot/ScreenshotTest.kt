@@ -54,6 +54,7 @@ import co.electriccoin.zcash.ui.screen.feedback.FeedbackArgs
 import co.electriccoin.zcash.ui.screen.home.HomeTags
 import co.electriccoin.zcash.ui.screen.more.MoreArgs
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeightTags
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthTags
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedTag
 import co.electriccoin.zcash.ui.screen.restore.tor.RestoreTorTags
 import co.electriccoin.zcash.ui.screen.send.SendTag
@@ -229,6 +230,25 @@ class ScreenshotTest : UiTestPrerequisites() {
                 resContext.getString(R.string.root_existingWallet_restore),
                 ignoreCase = true
             ).assertExists()
+
+        // The length step comes first, with 24 words already picked
+        composeTestRule.waitUntilAtLeastOneExists(
+            hasTestTag(RestoreLengthTags.NEXT_BTN),
+            DEFAULT_TIMEOUT_MILLISECONDS
+        )
+        takeScreenshot(tag, "Import Length")
+        composeTestRule.onNodeWithTag(RestoreLengthTags.NEXT_BTN).also {
+            it.performScrollTo()
+            it.performClick()
+        }
+        composeTestRule.waitUntilDoesNotExist(
+            hasTestTag(RestoreLengthTags.NEXT_BTN),
+            DEFAULT_TIMEOUT_MILLISECONDS
+        )
+        composeTestRule.waitUntilAtLeastOneExists(
+            hasTestTag(RestoreSeedTag.SEED_WORD_TEXT_FIELD),
+            DEFAULT_TIMEOUT_MILLISECONDS
+        )
 
         takeScreenshot(tag, "Import 1")
 

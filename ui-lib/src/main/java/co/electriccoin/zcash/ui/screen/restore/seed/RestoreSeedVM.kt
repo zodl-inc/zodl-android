@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class RestoreSeedVM(
+    private val args: RestoreSeedArgs,
     private val navigationRouter: NavigationRouter,
     private val validateSeed: ValidateSeedUseCase
 ) : ViewModel() {
@@ -51,10 +52,9 @@ class RestoreSeedVM(
             initialValue = null
         )
 
-    @Suppress("MagicNumber")
     private val seedWords =
         MutableStateFlow(
-            (0..23).map { index ->
+            List(args.wordCount) { index ->
                 SeedWordTextFieldState(
                     innerState =
                         SeedWordInnerTextFieldState(
@@ -127,6 +127,7 @@ class RestoreSeedVM(
         seedValidations: List<Boolean>,
         seedPhrase: SeedPhrase?
     ) = RestoreSeedState(
+        message = stringRes(R.string.restoreWallet_info, args.wordCount),
         seed =
             SeedTextFieldState(
                 values =
@@ -144,8 +145,9 @@ class RestoreSeedVM(
         nextButton =
             ButtonState(
                 text = stringRes(R.string.general_next),
+                isEnabled = seedPhrase != null,
                 onClick = ::onNextClicked,
-            ).takeIf { seedPhrase != null }
+            )
     )
 
     private fun onBack() {
@@ -169,7 +171,7 @@ class RestoreSeedVM(
     ) {
         if (BuildConfig.DEBUG) {
             val seed = validateSeed(state.value.trim().split(" "))
-            if (seed != null) {
+            if (seed?.split?.size == args.wordCount) {
                 prefillSeed(seed)
             } else {
                 updateSeedWord(index, state)
@@ -192,9 +194,8 @@ class RestoreSeedVM(
 
     private fun prefillSeed(seed: SeedPhrase) {
         seedWords.update { fields ->
-            // A phrase shorter than the form clears the fields after it, so no earlier words stay behind it.
-            fields.mapIndexed { index, field ->
-                field.copy(innerState = field.innerState.copy(value = seed.split.getOrElse(index) { "" }))
+            fields.zip(seed.split) { field, word ->
+                field.copy(innerState = field.innerState.copy(value = word))
             }
         }
     }
