@@ -298,11 +298,14 @@ class WalletConnectionStatusBackgroundTest : WalletConnectionStatusTestBase() {
             at(40_000)
             leave()
             at(60_000)
-            snapshots.value = disconnected
             comeBack()
+            assertEquals(UpToDate, latest)
+            at(63_000)
+            snapshots.value = disconnected
+            runCurrent()
             assertEquals(Pending, latest)
-            assertTurnsInto(Reconnecting, 65_000)
-            assertTurnsInto(serverUnreachable, 70_000)
+            assertTurnsInto(Reconnecting, 68_000)
+            assertTurnsInto(serverUnreachable, 73_000)
         }
 
     @Test

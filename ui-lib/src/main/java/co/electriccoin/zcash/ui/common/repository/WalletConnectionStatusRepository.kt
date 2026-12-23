@@ -113,10 +113,14 @@ class WalletConnectionStatusRepositoryImpl(
  * - Without a wallet (a null snapshot) nothing shows, no timer runs and everything remembered is dropped.
  * - [NetworkState.NONE] is [ConnectionProblem.OFFLINE] at once, whatever the synchronizer says.
  *   [NetworkState.UNCONFIRMED] is only once no server has been reached over it for [UNCONFIRMED_NETWORK_GRACE]:
- *   Android's check can fail although the server answers.
+ *   Android's check can fail although the server answers. A connect over Tor waits for
+ *   [CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR].
  * - A server that is not reached while there is a network opens an [UnreachableEpisode], whose ladder is chosen when
  *   it opens and kept until a server is reached or the device goes offline. The server is never blamed while Android
  *   has not confirmed the network.
+ * - A connect over Tor blames the server only after [CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR]. Tor turning on
+ *   during a connect, which is also how a setting that is read late arrives, moves the connect to that time, counted
+ *   from its start. Tor turning off leaves a running connect as it is.
  * - For [reconnectGraceFor] after the network returned to a wallet that read as offline, a server that is not reached
  *   is [WalletConnectionStatus.Reconnecting] at once and is blamed only when that grace, counted from the return, is
  *   over. This holds also when the synchronizer still says synced or syncing at the return and reports the loss
@@ -179,6 +183,15 @@ private data class ConnectionInputs(
 ) {
     val isUnconfirmedAndUnreached = networkState == NetworkState.UNCONFIRMED && !isServerReached
 
+    /** Whether there is a network over which no server is reached, which is what an [UnreachableEpisode] times. */
+    val isUnreachedOverNetwork = networkState != NetworkState.NONE && !isServerReached
+
+    /** Whether there is no network, or an unconfirmed one has lasted until [offlineFrom]. */
+    fun isOfflineAt(
+        now: ComparableTimeMark,
+        offlineFrom: ComparableTimeMark?
+    ) = networkState == NetworkState.NONE || (offlineFrom != null && now >= offlineFrom)
+
     /** Whether only the network, Tor or the foreground differ from [other], and not the synchronizer's own state. */
     fun hasSameSnapshotAs(other: ConnectionInputs) =
         this == other.copy(networkState = networkState, isTorEnabled = isTorEnabled, isInForeground = isInForeground)
@@ -189,7 +202,13 @@ private class UnreachableEpisode(
     val since: ComparableTimeMark,
     val ladder: List<LadderStep>,
 ) {
+    val isConnectOverTor = ladder === CONNECT_LADDER_WITH_TOR
+
     fun shiftedBy(duration: Duration) = UnreachableEpisode(since + duration, ladder)
+
+    /** The same episode with the times for Tor when it is a connect and Tor is on now. */
+    fun withTorTimes(isTorEnabled: Boolean) =
+        if (isTorEnabled && ladder === CONNECT_LADDER) UnreachableEpisode(since, CONNECT_LADDER_WITH_TOR) else this
 
     /** Whether the ladder still has a step to climb at [now]. */
     fun isClimbingAt(now: ComparableTimeMark) = now - since < ladder.last().delay
@@ -212,11 +231,15 @@ private val OFFLINE = WalletConnectionStatus.Problem(ConnectionProblem.OFFLINE)
 private val SERVER_UNREACHABLE = WalletConnectionStatus.Problem(ConnectionProblem.SERVER_UNREACHABLE)
 
 /** No server reached since the start: a launch, a new synchronizer, a resume after a long stop. */
-private val CONNECT_LADDER =
+private val CONNECT_LADDER = connectLadder(isTorEnabled = false)
+
+private val CONNECT_LADDER_WITH_TOR = connectLadder(isTorEnabled = true)
+
+private fun connectLadder(isTorEnabled: Boolean) =
     listOf(
         LadderStep(CONNECTING_MESSAGE_DELAY, WalletConnectionStatus.Connecting(isStillConnecting = false)),
         LadderStep(STILL_CONNECTING_MESSAGE_DELAY, WalletConnectionStatus.Connecting(isStillConnecting = true)),
-        LadderStep(CONNECTING_SERVER_UNREACHABLE_DELAY, SERVER_UNREACHABLE),
+        LadderStep(connectingServerUnreachableDelayFor(isTorEnabled), SERVER_UNREACHABLE),
     )
 
 /** The server answered in this run and stopped. */
@@ -238,6 +261,7 @@ private data class ConnectionTimeline(
     val inputs: ConnectionInputs,
     /** Since when the network is [NetworkState.UNCONFIRMED] and no server is reached; null while that is not so. */
     val unconfirmedSince: ComparableTimeMark?,
+    /** Runs on while an unconfirmed network reads as offline, so that its times are not taken for new ones. */
     val episode: UnreachableEpisode?,
     /** The episode of any server loss that begins within the grace after the network returned; null outside it. */
     val networkBack: UnreachableEpisode?,
@@ -254,7 +278,9 @@ private data class ConnectionTimeline(
 ) {
     val isUpToDateOrCatchingUp = behindSince == null || isCatchingUp
 
-    fun isOfflineAt(now: ComparableTimeMark) = inputs.isOfflineAt(now, unconfirmedSince)
+    private val offlineFrom = offlineFrom(unconfirmedSince, episode)
+
+    fun isOfflineAt(now: ComparableTimeMark) = inputs.isOfflineAt(now, offlineFrom)
 
     fun shiftedBy(duration: Duration) =
         copy(
@@ -309,27 +335,25 @@ private data class ConnectionTimeline(
 
     private fun stepMarks(): List<ComparableTimeMark> =
         buildList {
-            unconfirmedSince?.let { add(it + UNCONFIRMED_NETWORK_GRACE) }
+            offlineFrom?.let { add(it) }
             episode?.let { episode -> episode.ladder.forEach { add(episode.since + it.delay) } }
             behindSince?.let { add(it + SYNC_NOTICE_DELAY) }
         }
 }
 
-private fun ConnectionInputs.isOfflineAt(
-    now: ComparableTimeMark,
-    unconfirmedSince: ComparableTimeMark?
-): Boolean =
-    when (networkState) {
-        NetworkState.NONE -> {
-            true
-        }
-
-        NetworkState.UNCONFIRMED -> {
-            !isServerReached && unconfirmedSince != null && now - unconfirmedSince >= UNCONFIRMED_NETWORK_GRACE
-        }
-
-        NetworkState.ONLINE -> {
-            false
+/**
+ * From when a wallet that has reached no server since [unconfirmedSince] over an unconfirmed network reads as offline;
+ * null while the network is not the question. Only a connect over Tor ([episode]) gets the longer grace.
+ */
+private fun offlineFrom(
+    unconfirmedSince: ComparableTimeMark?,
+    episode: UnreachableEpisode?,
+): ComparableTimeMark? =
+    unconfirmedSince?.let {
+        if (episode?.isConnectOverTor == true) {
+            maxOf(it, episode.since) + CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR
+        } else {
+            it + UNCONFIRMED_NETWORK_GRACE
         }
     }
 
@@ -367,25 +391,22 @@ private fun nextTimelineOf(
     resumedFrom: BackgroundPause? = null,
 ): ConnectionTimeline {
     val unconfirmedSince = if (inputs.isUnconfirmedAndUnreached) previous?.unconfirmedSince ?: now else null
-    val isOffline = inputs.isOfflineAt(now, unconfirmedSince)
+    val networkBack =
+        if (pause != null) previous?.networkBack else networkBackEpisodeOf(previous, inputs, now, resumedFrom)
+    val episode =
+        if (inputs.isUnreachedOverNetwork) {
+            networkBack ?: ordinaryEpisodeOf(previous?.takeIf { resumedFrom == null }, inputs, now)
+        } else {
+            null
+        }
+    val isOffline = inputs.isOfflineAt(now, offlineFrom(unconfirmedSince, episode))
     val isReached = inputs.isServerReached && !isOffline
     val isUpToDate = isReached && inputs.isSynced
-    val networkBack =
-        if (pause != null) {
-            previous?.networkBack
-        } else {
-            networkBackEpisodeOf(previous, inputs, now, resumedFrom).takeUnless { isOffline }
-        }
     return ConnectionTimeline(
         inputs = inputs,
         unconfirmedSince = unconfirmedSince,
-        episode =
-            if (isOffline || isReached) {
-                null
-            } else {
-                networkBack ?: ordinaryEpisodeOf(previous?.takeIf { resumedFrom == null }, inputs, now)
-            },
-        networkBack = networkBack,
+        episode = episode,
+        networkBack = networkBack.takeIf { pause != null || !isOffline },
         behindSince = if (isUpToDate) null else previous?.behindSince ?: now,
         isCatchingUp = isReached && !isUpToDate && previous?.isUpToDateOrCatchingUp == true,
         pause = pause,
@@ -450,6 +471,9 @@ private fun ordinaryEpisodeOf(
     previous: ConnectionTimeline?,
     inputs: ConnectionInputs,
     now: ComparableTimeMark,
-): UnreachableEpisode =
-    previous?.episode
-        ?: UnreachableEpisode(now, if (inputs.isChainTipFresh) MID_SESSION_LADDER else CONNECT_LADDER)
+): UnreachableEpisode {
+    val episode =
+        previous?.episode
+            ?: UnreachableEpisode(now, if (inputs.isChainTipFresh) MID_SESSION_LADDER else CONNECT_LADDER)
+    return episode.withTorTimes(inputs.isTorEnabled)
+}

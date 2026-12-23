@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.repository
 
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -18,6 +19,16 @@ internal val STILL_CONNECTING_MESSAGE_DELAY = 15.seconds
 /** When a start that reaches no server becomes [ConnectionProblem.SERVER_UNREACHABLE], counted from the same start. */
 internal val CONNECTING_SERVER_UNREACHABLE_DELAY = 30.seconds
 
+/**
+ * [CONNECTING_SERVER_UNREACHABLE_DELAY] while Tor is on: Tor bootstraps its circuits at a start, which takes up to 60 s
+ * before a server can answer at all, so a slow but healthy start must not read as a problem. The same time as
+ * [RECONNECT_GRACE_WITH_TOR], for the same reason.
+ */
+internal val CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR = 75.seconds
+
+internal fun connectingServerUnreachableDelayFor(isTorEnabled: Boolean): Duration =
+    if (isTorEnabled) CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR else CONNECTING_SERVER_UNREACHABLE_DELAY
+
 /** How long a server that answered earlier in this run must stay silent before Home says "Reconnecting…". */
 internal val RECONNECTING_MESSAGE_DELAY = 5.seconds
 
@@ -30,3 +41,10 @@ internal val RECONNECTING_SERVER_UNREACHABLE_DELAY = 10.seconds
  * two, and a network that is missing altogether needs no such wait.
  */
 internal val UNCONFIRMED_NETWORK_GRACE = 20.seconds
+
+/**
+ * [UNCONFIRMED_NETWORK_GRACE] for a start over Tor, which can't reach a server while Tor bootstraps, whatever the
+ * network is like. It counts from the start or from the network turning unconfirmed, whichever is later. A server lost
+ * later in the run keeps the shorter grace, with Tor too.
+ */
+internal val CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR = CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR
