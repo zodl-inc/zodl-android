@@ -57,5 +57,25 @@ class RestoreLengthVMTest {
             }
         }
 
+    @Test
+    fun comingBackFromTheGridShowsTwentyFourWordsAgain() =
+        runTest(UnconfinedTestDispatcher()) {
+            val vm = RestoreLengthVM(navigationRouter)
+            backgroundScope.launch { vm.state.collect {} }
+            vm.state.value.options[0]
+                .onClick()
+
+            // A rotation hides the screen too, without leaving it
+            vm.onHidden()
+            assertEquals(listOf(true, false, false), vm.checked())
+
+            vm.state.value.nextButton
+                .onClick()
+            assertEquals(listOf(true, false, false), vm.checked())
+
+            vm.onHidden()
+            assertEquals(listOf(false, false, true), vm.checked())
+        }
+
     private fun RestoreLengthVM.checked() = state.value.options.map { it.isChecked }
 }

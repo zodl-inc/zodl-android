@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.screen.restore.length
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +29,9 @@ import co.electriccoin.zcash.ui.design.component.ZashiIconButton
 import co.electriccoin.zcash.ui.design.component.ZashiSmallTopAppBar
 import co.electriccoin.zcash.ui.design.component.ZashiTopAppBarBackNavigation
 import co.electriccoin.zcash.ui.design.component.ZodlCompactRadioOptionCard
+import co.electriccoin.zcash.ui.design.component.rememberZashiFrostState
+import co.electriccoin.zcash.ui.design.component.zashiFrostSource
+import co.electriccoin.zcash.ui.design.component.zashiFrostedHeader
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
@@ -38,25 +43,46 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 
 @Composable
 fun RestoreLengthView(state: RestoreLengthState) {
+    val hazeState = rememberZashiFrostState()
+
     BlankBgScaffold(
-        topBar = { AppBar(state) },
-        content = { padding ->
-            Content(
+        topBar = {
+            AppBar(
                 state = state,
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .scaffoldPadding(padding)
+                        .fillMaxWidth()
+                        .zashiFrostedHeader(hazeState)
             )
+        },
+        content = { padding ->
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .zashiFrostSource(hazeState)
+            ) {
+                Content(
+                    state = state,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .scaffoldPadding(padding)
+                )
+            }
         }
     )
 }
 
 @Composable
-private fun AppBar(state: RestoreLengthState) {
+private fun AppBar(
+    state: RestoreLengthState,
+    modifier: Modifier = Modifier
+) {
     ZashiSmallTopAppBar(
         title = stringResource(R.string.root_existingWallet_restore),
+        modifier = modifier,
         navigationAction = {
             ZashiTopAppBarBackNavigation(
                 onBack = state.back.onBack,
@@ -67,6 +93,10 @@ private fun AppBar(state: RestoreLengthState) {
             ZashiIconButton(state.dialogButton, modifier = Modifier.size(40.dp))
             Spacer(Modifier.width(20.dp))
         },
+        colors =
+            ZcashTheme.colors.topAppBarColors.copyColors(
+                containerColor = Color.Transparent
+            ),
     )
 }
 

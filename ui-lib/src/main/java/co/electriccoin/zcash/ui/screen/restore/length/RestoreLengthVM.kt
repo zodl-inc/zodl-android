@@ -26,6 +26,8 @@ class RestoreLengthVM(
 
     private val selectedWordCount = MutableStateFlow(DEFAULT_WORD_COUNT)
 
+    private var isLeftForGrid = false
+
     val state: StateFlow<RestoreLengthState> =
         selectedWordCount
             .map(::createState)
@@ -60,7 +62,21 @@ class RestoreLengthVM(
 
     private fun onOptionClick(wordCount: Int) = selectedWordCount.update { wordCount }
 
-    private fun onNextClick() = navigationRouter.forward(RestoreSeedArgs(selectedWordCount.value))
+    private fun onNextClick() {
+        isLeftForGrid = true
+        navigationRouter.forward(RestoreSeedArgs(selectedWordCount.value))
+    }
+
+    /**
+     * The choice isn't remembered: coming back from the grid shows the default again. It is reset once the screen is
+     * off, so the cards don't change during the transition, and only after Next, so a rotation keeps the choice.
+     */
+    fun onHidden() {
+        if (isLeftForGrid) {
+            isLeftForGrid = false
+            selectedWordCount.update { DEFAULT_WORD_COUNT }
+        }
+    }
 
     private fun onInfoButtonClick() = navigationRouter.forward(SeedInfo)
 

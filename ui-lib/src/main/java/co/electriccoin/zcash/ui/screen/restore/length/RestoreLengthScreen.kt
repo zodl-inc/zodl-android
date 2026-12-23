@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.restore.length
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.common.compose.SecureScreen
@@ -15,6 +16,9 @@ fun RestoreLengthScreen() {
     SecureScreen()
     ScreenBack(state.back)
     RestoreLengthView(state)
+    DisposableEffect(vm) {
+        onDispose { vm.onHidden() }
+    }
 }
 
 @Serializable
