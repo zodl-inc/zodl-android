@@ -1,0 +1,2 @@
+Añadido:
+- Añadimos una forma rápida de migrar tus fondos de Sapling a Ironwood en una sola transferencia. Una forma más privada llegará en una próxima actualización.

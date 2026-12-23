@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.viewingkey
 
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import cash.z.ecc.android.sdk.model.BlockHeight
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -28,6 +27,7 @@ import co.electriccoin.zcash.ui.screen.viewingkey.remove.RemoveVKAccountArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.remove.RemoveVKAccountScreen
 import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.scan.ScanVKScreen
+import co.electriccoin.zcash.ui.screenComposable
 
 /**
  * The module's own copy and images for everything ui-lib shows about a view-only account.
@@ -121,10 +121,10 @@ internal class ViewOnlyNavContributorImpl : ViewOnlyNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
             dialogComposable<AddVKAccountArgs> { AddVKAccountScreen() }
-            composable<ImportVKArgs> { ImportVKScreen() }
-            composable<ScanVKArgs> { ScanVKScreen() }
-            composable<NameVKArgs> { NameVKScreen() }
-            composable<ImportedVKArgs> { ImportedVKScreen() }
+            screenComposable<ImportVKArgs> { ImportVKScreen() }
+            screenComposable<ScanVKArgs> { ScanVKScreen() }
+            screenComposable<NameVKArgs> { NameVKScreen() }
+            screenComposable<ImportedVKArgs> { ImportedVKScreen() }
             dialogComposable<AlreadyImportedVKArgs> { AlreadyImportedVKScreen() }
             dialogComposable<RemoveVKAccountArgs> { RemoveVKAccountScreen(it.toRoute()) }
         }

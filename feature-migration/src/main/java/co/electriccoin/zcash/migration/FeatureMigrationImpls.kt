@@ -3,7 +3,6 @@ package co.electriccoin.zcash.migration
 import android.content.Context
 import android.content.Intent
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import cash.z.ecc.android.sdk.InternalTestingApi
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -59,10 +58,12 @@ import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingArgs
 import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingScreen
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupArgs
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupScreen
+import co.electriccoin.zcash.ui.screen.migration.setup.SaplingMigrationSetupArgs
 import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessArgs
 import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessScreen
 import co.electriccoin.zcash.ui.screen.migration.torfailure.MigrationTorFailureArgs
 import co.electriccoin.zcash.ui.screen.migration.torfailure.MigrationTorFailureScreen
+import co.electriccoin.zcash.ui.screenComposable
 import co.electriccoin.zcash.work.MigrationScheduler
 import co.electriccoin.zcash.work.MigrationWorker
 import kotlinx.coroutines.CoroutineScope
@@ -251,24 +252,27 @@ class MigrationNavigatorImpl(
 class MigrationNavContributorImpl : MigrationNavContributor {
     override fun contribute(navGraphBuilder: NavGraphBuilder) {
         with(navGraphBuilder) {
-            composable<MigrationSetupArgs> { MigrationSetupScreen() }
-            composable<MigrationHowItWorksArgs> { MigrationHowItWorksScreen() }
-            composable<MigrationReviewArgs> { MigrationReviewScreen(it.toRoute()) }
-            composable<MigrationKeystoneSignArgs> { MigrationKeystoneSignScreen(it.toRoute()) }
-            composable<MigrationKeystoneScanArgs> { MigrationKeystoneScanScreen(it.toRoute()) }
-            composable<MigrationBatteryArgs> { MigrationBatteryScreen() }
-            composable<MigrationNotificationArgs> { MigrationNotificationScreen() }
+            screenComposable<MigrationSetupArgs> { MigrationSetupScreen() }
+            screenComposable<SaplingMigrationSetupArgs> {
+                MigrationSetupScreen(saplingAccountKeyId = it.toRoute<SaplingMigrationSetupArgs>().accountKeyId)
+            }
+            screenComposable<MigrationHowItWorksArgs> { MigrationHowItWorksScreen() }
+            screenComposable<MigrationReviewArgs> { MigrationReviewScreen(it.toRoute()) }
+            screenComposable<MigrationKeystoneSignArgs> { MigrationKeystoneSignScreen(it.toRoute()) }
+            screenComposable<MigrationKeystoneScanArgs> { MigrationKeystoneScanScreen(it.toRoute()) }
+            screenComposable<MigrationBatteryArgs> { MigrationBatteryScreen() }
+            screenComposable<MigrationNotificationArgs> { MigrationNotificationScreen() }
             dialogComposable<MigrationPrivacyArgs> { MigrationPrivacyScreen(it.toRoute()) }
             dialogComposable<MigrationCustomServerTorArgs> { MigrationCustomServerTorScreen(it.toRoute()) }
             dialogComposable<MigrationTorFailureArgs> { MigrationTorFailureScreen() }
             dialogComposable<MigrationLockExplainerArgs> { MigrationLockExplainerScreen() }
-            composable<MigrationSendingArgs> { MigrationSendingScreen() }
-            composable<MigrationSuccessArgs> { MigrationSuccessScreen(it.toRoute()) }
-            composable<MigrationScheduledArgs> { MigrationScheduledScreen() }
-            composable<MigrationCompleteArgs> { MigrationCompleteScreen(it.toRoute()) }
-            composable<MigrationProgressArgs> { MigrationProgressScreen() }
-            composable<MigrationTransferInvalidArgs> { MigrationTransferInvalidScreen() }
-            composable<MigrationRestartArgs> { MigrationRestartScreen() }
+            screenComposable<MigrationSendingArgs> { MigrationSendingScreen() }
+            screenComposable<MigrationSuccessArgs> { MigrationSuccessScreen(it.toRoute()) }
+            screenComposable<MigrationScheduledArgs> { MigrationScheduledScreen() }
+            screenComposable<MigrationCompleteArgs> { MigrationCompleteScreen(it.toRoute()) }
+            screenComposable<MigrationProgressArgs> { MigrationProgressScreen() }
+            screenComposable<MigrationTransferInvalidArgs> { MigrationTransferInvalidScreen() }
+            screenComposable<MigrationRestartArgs> { MigrationRestartScreen() }
         }
     }
 }

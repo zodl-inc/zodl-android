@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.connecthw.neworactive
 import androidx.annotation.DrawableRes
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connecthw.HWWalletEnrollmentTag
@@ -15,7 +16,7 @@ data class HWNewOrActiveState(
     val activeDevice: ButtonState,
     val newDeviceTestTag: String,
     val activeDeviceTestTag: String,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val previewKeystone =
@@ -31,7 +32,7 @@ data class HWNewOrActiveState(
                 activeDevice = ButtonState(stringRes("Connect active device")) {},
                 newDeviceTestTag = HWWalletEnrollmentTag.KEYSTONE_NEW_DEVICE,
                 activeDeviceTestTag = HWWalletEnrollmentTag.KEYSTONE_ACTIVE_DEVICE,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewLedger =

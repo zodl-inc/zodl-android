@@ -533,7 +533,8 @@ class AccountListVMTest {
             val vm = vm(listOf(zodl(id = 1, isSelected = true)), navigationRouter = navigationRouter)
             collect(vm)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }

@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.usecase.ResetTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.UpdateSwapActivityMetadataUseCase
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.swap.detail.SwapDetailArgs
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailArgs
@@ -48,6 +49,8 @@ class ActivityHistoryVM(
     private val restoreTimestampDataSource: RestoreTimestampDataSource,
     private val updateSwapActivityMetadata: UpdateSwapActivityMetadataUseCase
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val search =
         transactionFilterRepository.fulltextFilter
             .map {
@@ -177,7 +180,7 @@ class ActivityHistoryVM(
                 }.flatten()
 
         return ActivityHistoryState.Data(
-            onBack = ::onBack,
+            back = predictiveBack,
             items = items,
             filterButton =
                 IconButtonState(
@@ -202,7 +205,7 @@ class ActivityHistoryVM(
 
     private fun createLoadingState(filtersSize: Int) =
         ActivityHistoryState.Loading(
-            onBack = ::onBack,
+            back = predictiveBack,
             filterButton =
                 IconButtonState(
                     icon =
@@ -219,7 +222,7 @@ class ActivityHistoryVM(
 
     private fun createEmptyState(filtersSize: Int) =
         ActivityHistoryState.Empty(
-            onBack = ::onBack,
+            back = predictiveBack,
             filterButton =
                 IconButtonState(
                     icon =

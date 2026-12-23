@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import co.electriccoin.zcash.ledger.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceItemState
@@ -26,7 +27,7 @@ data class LedgerSignSheetState(
      * Bluetooth on; the screen keys its launch effect on it.
      */
     val enableBluetoothRequestNonce: Int,
-    override val onBack: () -> Unit = {},
+    override val back: BackNavigation = BackNavigation.BackHandler {},
 ) : ModalBottomSheetState {
     companion object {
         private val previewCancel = ButtonState(stringRes("Cancel Transaction"))

@@ -101,7 +101,7 @@ class WalletOptionsVMTest {
             val state = assertNotNull(vm.state.value)
             state.options.single().onClick()
             state.options.single().onClick()
-            state.onBack()
+            state.back.onBack()
             advanceTimeBy(SHEET_HIDE_DELAY_MS + 1)
 
             verify(exactly = 1) { navigationRouter.replace(any()) }

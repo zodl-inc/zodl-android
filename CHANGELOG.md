@@ -7,6 +7,46 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.24.0 (4530)] - 2026-12-22
+
+### Added:
+
+- [MOB-3034] Sapling funds can be moved to Ironwood with a single immediate transfer. Home offers the move to software
+  wallets once they are synced and have spendable Sapling funds, and the review shows the amount, the fee and whatever
+  stays in Sapling. A balance made of too many notes for one transaction is not sent, and there is no scheduled
+  (private) option for Sapling funds yet.
+
+### Changed:
+
+- [MOB-3034] Immediate migration now requires Tor when Tor or the migration Tor option is on, including with a custom
+  server, and fails instead of connecting directly. A new immediate migration waits until the previous one is mined or
+  expires.
+- The back swipe now previews the previous screen while you drag on most screens, and lets go without leaving when
+  the swipe is cancelled. Screens that are busy sending or saving, or that ask before leaving, keep their current
+  back behaviour, and back from Send, migration sending and the voting results now behaves the same with the back
+  arrow and with the system back gesture.
+- The back swipe on a bottom sheet now slides the sheet down with your finger and fades the dim behind it; letting
+  go closes the sheet, a cancelled swipe brings it back. Sheets that cannot be closed with back, such as the cancel
+  prompt while a Swap or Pay quote is loading, keep their current behaviour, and the back swipe on the Swap and Pay
+  form now previews the previous screen too.
+
+### Fixed:
+
+- [MOB-3048] Losing the network with Zodl open (Wi-Fi turned off and no other connection) no longer opens "Private
+  connection unavailable" and its offer to switch to public servers. Zodl now notices the phone is offline and waits.
+  It also counts as offline while an always-on VPN that blocks connections without it is down or reconnecting.
+- Moving between screens now dims the screen being covered and draws a soft shadow on the edge of the screen
+  sliding over it, and rounds that screen's corners to match the display while it slides.
+- Back no longer leaves the wallet reset screen while the wallet is being reset, nor the migration restart screen
+  while the migration is being restarted, nor the migration review and sending screens while the migration is being
+  confirmed or sent.
+- Back from the Keystone account selection returns to the hardware wallet chooser instead of Home.
+- A scan, a tax export, an account choice or a save that finishes just after its screen was left no longer closes or
+  opens another screen, and a payment scan then leaves nothing filled in on the Send form.
+- A code scanned while a prompt covers the scanner opens once the prompt is closed.
+- An error sheet that returns while it is still closing, such as after a failed migration retry, opens fully again.
+- A viewing key pasted during the view only import is cleared from the clipboard when the scanner is opened.
+
 ## [3.23.0 (4446)] - 2026-12-18
 
 ### Changed:

@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.swap.info
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -17,7 +18,7 @@ data class SwapInfoState(
     val message: StringResource,
     val primaryButton: ButtonState,
     val secondaryButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview: SwapInfoState =
@@ -30,14 +31,14 @@ data class SwapInfoState(
                     ),
                 message = stringRes(R.string.swap_info_message),
                 onLearnMoreClick = {},
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         fun create(
             providerIcons: List<ImageResource.ByDrawable>,
             message: StringResource,
             onLearnMoreClick: () -> Unit,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = SwapInfoState(
             title = stringRes(R.string.swapAndPay_help_swapWith),
             providerIcons = providerIcons,
@@ -45,14 +46,14 @@ data class SwapInfoState(
             primaryButton =
                 ButtonState(
                     text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_dismiss),
-                    onClick = onBack,
+                    onClick = back.onBack,
                 ),
             secondaryButton =
                 ButtonState(
                     text = stringRes(R.string.swap_info_learn_more),
                     onClick = onLearnMoreClick,
                 ),
-            onBack = onBack,
+            back = back,
         )
     }
 }

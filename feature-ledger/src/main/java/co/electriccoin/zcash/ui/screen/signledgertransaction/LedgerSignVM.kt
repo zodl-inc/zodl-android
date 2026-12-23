@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.SelectLedgerSigningDeviceUseCase
 import co.electriccoin.zcash.ui.common.usecase.StartLedgerSigningUseCase
 import co.electriccoin.zcash.ui.common.usecase.SubmitLedgerProposalUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerDeviceItemState
@@ -84,6 +85,10 @@ class LedgerSignVM(
 
     private val hasProposal = CompletableDeferred<Boolean>()
 
+    private val issueBack = BackNavigation.PredictiveBack(::onCancelClick)
+
+    private val busyBack = BackNavigation.BackHandler {}
+
     /**
      * What the sheet adds to the review phase: the recipient to compare with the device, and whether
      * the transaction is a shielding.
@@ -117,7 +122,7 @@ class LedgerSignVM(
                     ),
                 permissionRequestNonce = permissionNonce,
                 enableBluetoothRequestNonce = enableBluetoothNonce,
-                onBack = { onBack(content) },
+                back = if (content is LedgerSignContent.Issue) issueBack else busyBack,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -385,13 +390,6 @@ class LedgerSignVM(
     }
 
     private fun onCancelClick() = cancelLedgerSigning()
-
-    /**
-     * Back acts as Cancel Transaction once the session has failed or the permissions were denied.
-     */
-    private fun onBack(content: LedgerSignContent) {
-        if (content is LedgerSignContent.Issue) onCancelClick()
-    }
 
     override fun onCleared() {
         cancelLedgerSigning.stopSession()

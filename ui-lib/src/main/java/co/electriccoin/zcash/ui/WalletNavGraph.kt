@@ -4,10 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
 import androidx.navigation.toRoute
+import co.electriccoin.zcash.ui.common.gift.GiftNavContributor
 import co.electriccoin.zcash.ui.common.ledger.LedgerNavContributor
 import co.electriccoin.zcash.ui.common.migration.MigrationNavContributor
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationNavContributor
@@ -146,12 +146,6 @@ import co.electriccoin.zcash.ui.screen.receive.info.ShieldedAddressInfoArgs
 import co.electriccoin.zcash.ui.screen.receive.info.ShieldedAddressInfoScreen
 import co.electriccoin.zcash.ui.screen.receive.info.TransparentAddressInfoArgs
 import co.electriccoin.zcash.ui.screen.receive.info.TransparentAddressInfoScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.RedeemGiftScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.ScanGiftCardScreen
-import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkArgs
-import co.electriccoin.zcash.ui.screen.redeemgift.paste.PasteGiftCardLinkScreen
 import co.electriccoin.zcash.ui.screen.request.RequestArgs
 import co.electriccoin.zcash.ui.screen.request.RequestScreen
 import co.electriccoin.zcash.ui.screen.restore.info.AndroidSeedInfo
@@ -249,7 +243,7 @@ fun NavGraphBuilder.walletNavGraph(
     navigationRouter: NavigationRouter,
 ) {
     navigation<MainAppGraph>(startDestination = HomeArgs) {
-        composable<HomeArgs> {
+        screenComposable<HomeArgs> {
             AndroidHome()
 
             val isEnoughSpace by storageCheckViewModel.isEnoughSpace.collectAsStateWithLifecycle()
@@ -257,41 +251,41 @@ fun NavGraphBuilder.walletNavGraph(
                 navigationRouter.forward(NavigationTargets.NOT_ENOUGH_SPACE)
             }
         }
-        composable<MoreArgs> { MoreScreen() }
-        composable<AdvancedSettingsArgs> { AdvancedSettingsScreen() }
-        composable<ChooseServerArgs> { ChooseServerScreen() }
+        screenComposable<MoreArgs> { MoreScreen() }
+        screenComposable<AdvancedSettingsArgs> { AdvancedSettingsScreen() }
+        screenComposable<ChooseServerArgs> { ChooseServerScreen() }
         dialogComposable<OhttpInfoArgs> { OhttpInfoScreen() }
         dialogComposable<OhttpUnavailableArgs> { OhttpUnavailableScreen() }
-        composable<OhttpOptInArgs> { OhttpOptInScreen() }
-        composable<WalletBackup> { AndroidWalletBackup(it.toRoute()) }
-        composable<FeedbackArgs> { FeedbackScreen() }
-        composable<ResetZashiArgs> { ResetZashiScreen() }
-        composable<AboutArgs> { AboutScreen() }
-        composable(NavigationTargets.WHATS_NEW) { WrapWhatsNew() }
+        screenComposable<OhttpOptInArgs> { OhttpOptInScreen() }
+        screenComposable<WalletBackup> { AndroidWalletBackup(it.toRoute()) }
+        screenComposable<FeedbackArgs> { FeedbackScreen() }
+        screenComposable<ResetZashiArgs> { ResetZashiScreen() }
+        screenComposable<AboutArgs> { AboutScreen() }
+        screenComposable(NavigationTargets.WHATS_NEW) { WrapWhatsNew() }
         dialogComposable<IntegrationsArgs> { IntegrationsScreen() }
-        composable<ExchangeRateSettingsArgs> { ExchangeRateSettingsScreen() }
-        composable(NavigationTargets.CRASH_REPORTING_OPT_IN) { AndroidCrashReportingOptIn() }
-        composable<ScanKeystoneSignInRequest> { WrapScanKeystoneSignInRequest() }
-        composable<ScanKeystonePCZTRequest> { WrapScanKeystonePCZTRequest() }
-        composable<SignKeystoneTransactionArgs> { SignKeystoneTransactionScreen() }
-        composable<AccountListArgs> { AccountListScreen() }
+        screenComposable<ExchangeRateSettingsArgs> { ExchangeRateSettingsScreen() }
+        screenComposable(NavigationTargets.CRASH_REPORTING_OPT_IN) { AndroidCrashReportingOptIn() }
+        screenComposable<ScanKeystoneSignInRequest> { WrapScanKeystoneSignInRequest() }
+        screenComposable<ScanKeystonePCZTRequest> { WrapScanKeystonePCZTRequest() }
+        screenComposable<SignKeystoneTransactionArgs> { SignKeystoneTransactionScreen() }
+        screenComposable<AccountListArgs> { AccountListScreen() }
         dialogComposable<WalletOptionsArgs> { WalletOptionsScreen(it.toRoute()) }
-        composable<EditAccountArgs> { EditAccountScreen(it.toRoute()) }
-        composable<ScanArgs> { ScanZashiAddressScreen(it.toRoute()) }
-        composable(NavigationTargets.EXPORT_PRIVATE_DATA) { WrapExportPrivateData() }
-        composable<ExportVKArgs> { ExportVKScreen() }
+        screenComposable<EditAccountArgs> { EditAccountScreen(it.toRoute()) }
+        screenComposable<ScanArgs> { ScanZashiAddressScreen(it.toRoute()) }
+        screenComposable(NavigationTargets.EXPORT_PRIVATE_DATA) { WrapExportPrivateData() }
+        screenComposable<ExportVKArgs> { ExportVKScreen() }
         dialogComposable<ExportVKConfirmArgs> { ExportVKConfirmScreen() }
-        composable<VKDetailArgs> { VKDetailScreen(it.toRoute()) }
-        composable(NavigationTargets.NOT_ENOUGH_SPACE) {
+        screenComposable<VKDetailArgs> { VKDetailScreen(it.toRoute()) }
+        screenComposable(NavigationTargets.NOT_ENOUGH_SPACE) {
             WrapNotEnoughSpace(
                 goPrevious = { navigationRouter.back() },
                 goSettings = { navigationRouter.forward(MoreArgs) }
             )
         }
-        composable<AddressBookArgs> { AddressBookScreen() }
-        composable<SelectABRecipientArgs> { SelectABRecipientScreen() }
-        composable<AddZashiABContactArgs> { AddZashiABContactScreen(it.toRoute()) }
-        composable(
+        screenComposable<AddressBookArgs> { AddressBookScreen() }
+        screenComposable<SelectABRecipientArgs> { SelectABRecipientScreen() }
+        screenComposable<AddZashiABContactArgs> { AddZashiABContactScreen(it.toRoute()) }
+        screenComposable(
             route = "${NavigationTargets.QR_CODE}/{${NavigationArgs.ADDRESS_TYPE}}",
             arguments = listOf(navArgument(NavigationArgs.ADDRESS_TYPE) { type = NavType.Companion.IntType })
         ) { backStackEntry ->
@@ -299,40 +293,40 @@ fun NavGraphBuilder.walletNavGraph(
                 backStackEntry.arguments?.getInt(NavigationArgs.ADDRESS_TYPE) ?: ReceiveAddressType.Unified.ordinal
             QrCodeScreen(addressType)
         }
-        composable<RequestArgs> { RequestScreen(it.toRoute()) }
-        composable<ConnectKeystoneArgs> { ConnectKeystoneScreen() }
-        composable<ChooseHWWalletArgs> { ChooseHWWalletScreen() }
+        screenComposable<RequestArgs> { RequestScreen(it.toRoute()) }
+        screenComposable<ConnectKeystoneArgs> { ConnectKeystoneScreen() }
+        screenComposable<ChooseHWWalletArgs> { ChooseHWWalletScreen() }
         dialogComposable<KeystoneExplainerScreenArgs> { KeystoneExplainerScreen() }
-        composable<HWNewOrActiveArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
+        screenComposable<HWNewOrActiveArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
             HWNewOrActiveScreen(it.toRoute())
         }
-        composable<HWDateArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
+        screenComposable<HWDateArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
             HWFirstTransactionScreen(it.toRoute())
         }
-        composable<HWEstimationArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
+        screenComposable<HWEstimationArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
             HWFirstTransactionEstimationScreen(it.toRoute())
         }
-        composable<HWHeightArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
+        screenComposable<HWHeightArgs>(typeMap = HWWalletEnrollmentNavType.typeMap) {
             HWWBHScreen(it.toRoute())
         }
-        composable<KeystoneConnectedArgs> { KeystoneConnectedScreen() }
-        composable<KeepOpenArgs> { KeepOpenScreen(it.toRoute()) }
+        screenComposable<KeystoneConnectedArgs> { KeystoneConnectedScreen() }
+        screenComposable<KeepOpenArgs> { KeepOpenScreen(it.toRoute()) }
         dialogComposable<HeightInfoArgs> { HeightInfoScreen() }
-        composable<SelectKeystoneAccount> { AndroidSelectKeystoneAccount(it.toRoute()) }
-        composable<ReviewTransactionArgs> { AndroidReviewTransaction() }
-        composable<TransactionProgressArgs> { TransactionProgressScreen(it.toRoute()) }
-        composable<ActivityHistoryArgs> { ActivityHistoryScreen() }
+        screenComposable<SelectKeystoneAccount> { AndroidSelectKeystoneAccount(it.toRoute()) }
+        screenComposable<ReviewTransactionArgs> { AndroidReviewTransaction() }
+        screenComposable<TransactionProgressArgs> { TransactionProgressScreen(it.toRoute()) }
+        screenComposable<ActivityHistoryArgs> { ActivityHistoryScreen() }
         dialogComposable<TransactionFiltersArgs> { TransactionFiltersScreen() }
-        composable<TransactionDetailArgs> { TransactionDetailScreen(it.toRoute()) }
+        screenComposable<TransactionDetailArgs> { TransactionDetailScreen(it.toRoute()) }
         dialogComposable<TransactionNote> { AndroidTransactionNote(it.toRoute()) }
-        composable<TaxExport> { AndroidTaxExport() }
-        composable<ReceiveArgs> { ReceiveScreen() }
-        composable<Send> { WrapSend(it.toRoute()) }
+        screenComposable<TaxExport> { AndroidTaxExport() }
+        screenComposable<ReceiveArgs> { ReceiveScreen() }
+        screenComposable<Send> { WrapSend(it.toRoute()) }
         dialogComposable<TEXUnsupportedArgs> { AndroidTEXUnsupported(it.toRoute()) }
         dialogComposable<InsufficientFundsArgs> { InsufficientFundsScreen() }
         dialogComposable<TooManyNotesArgs> { TooManyNotesScreen(it.toRoute()) }
         dialogComposable<SeedInfo> { AndroidSeedInfo() }
-        composable<WalletBackupDetail> { AndroidWalletBackupDetail(it.toRoute()) }
+        screenComposable<WalletBackupDetail> { AndroidWalletBackupDetail(it.toRoute()) }
         dialogComposable<SeedBackupInfo> { AndroidWalletBackupInfo() }
         dialogComposable<ShieldFundsInfo> { AndroidShieldFundsInfo() }
         dialogComposable<WalletDisconnectedInfo> { AndroidWalletDisconnectedInfo() }
@@ -346,52 +340,49 @@ fun NavGraphBuilder.walletNavGraph(
         dialogComposable<SyncErrorArgs> { SyncErrorScreen() }
         dialogComposable<SpendableBalanceArgs> { SpendableBalanceScreen() }
         dialogComposable<BalanceBreakdownArgs> { BalanceBreakdownScreen() }
-        composable<CrashReportOptIn> { AndroidCrashReportOptIn() }
-        composable<ThirdPartyScan> { AndroidThirdPartyScan() }
-        composable<ScanGiftCardArgs> { ScanGiftCardScreen(it.toRoute()) }
-        composable<PasteGiftCardLinkArgs> { PasteGiftCardLinkScreen() }
-        composable<RedeemGiftArgs> { RedeemGiftScreen(it.toRoute()) }
+        screenComposable<CrashReportOptIn> { AndroidCrashReportOptIn() }
+        screenComposable<ThirdPartyScan> { AndroidThirdPartyScan() }
         dialogComposable<SwapAssetPickerArgs> { SwapAssetPickerScreen(it.toRoute()) }
         dialogComposable<SwapBlockchainPickerArgs> { SwapBlockchainPickerScreen(it.toRoute()) }
         dialogComposable<CurrencyConversionPickerArgs> { CurrencyConversionPickerScreen(it.toRoute()) }
-        composable<SwapArgs> { SwapScreen() }
+        screenComposable<SwapArgs> { SwapScreen() }
         dialogComposable<SwapSlippageArgs> { SwapSlippageScreen(it.toRoute()) }
         dialogComposable<ColorPickerArgs> { ColorPickerScreen(it.toRoute()) }
         dialogComposable<SwapRefundWarningArgs> { SwapRefundWarningScreen(it.toRoute()) }
         dialogComposable<SwapInfoArgs> { SwapInfoScreen() }
         dialogComposable<DepositSwapInfoArgs> { DepositSwapInfoScreen() }
         dialogComposable<SwapQuoteArgs> { SwapQuoteScreen() }
-        composable<ScanGenericAddressArgs> { ScanGenericAddressScreen(it.toRoute()) }
-        composable<SelectABSwapRecipientArgs> { SelectSwapABRecipientScreen(it.toRoute()) }
-        composable<AddSwapABContactArgs> { AddSwapABContactScreen(it.toRoute()) }
-        composable<AddGenericABContactArgs> { AddGenericABContactScreen(it.toRoute()) }
-        composable<UpdateGenericABContactArgs> { UpdateGenericABContactScreen(it.toRoute()) }
-        composable<TorSettingsArgs> { TorSettingsScreen() }
-        composable<ThemeSettingsArgs> { ThemeSettingsScreen() }
+        screenComposable<ScanGenericAddressArgs> { ScanGenericAddressScreen(it.toRoute()) }
+        screenComposable<SelectABSwapRecipientArgs> { SelectSwapABRecipientScreen(it.toRoute()) }
+        screenComposable<AddSwapABContactArgs> { AddSwapABContactScreen(it.toRoute()) }
+        screenComposable<AddGenericABContactArgs> { AddGenericABContactScreen(it.toRoute()) }
+        screenComposable<UpdateGenericABContactArgs> { UpdateGenericABContactScreen(it.toRoute()) }
+        screenComposable<TorSettingsArgs> { TorSettingsScreen() }
+        screenComposable<ThemeSettingsArgs> { ThemeSettingsScreen() }
         dialogComposable<ThemeDarkLookArgs> { ThemeDarkLookScreen(it.toRoute()) }
-        composable<TorOptInArgs> { TorOptInScreen() }
+        screenComposable<TorOptInArgs> { TorOptInScreen() }
         dialogComposable<ShieldedAddressInfoArgs> { ShieldedAddressInfoScreen() }
         dialogComposable<TransparentAddressInfoArgs> { TransparentAddressInfoScreen() }
-        composable<ExchangeRateOptInArgs> { ExchangeRateOptInScreen() }
-        composable<PayArgs> { PayScreen() }
+        screenComposable<ExchangeRateOptInArgs> { ExchangeRateOptInScreen() }
+        screenComposable<PayArgs> { PayScreen() }
         dialogComposable<PayInfoArgs> { PayInfoScreen() }
-        composable<ORSwapConfirmationArgs> { ORSwapConfirmationScreen() }
-        composable<SwapDetailArgs> { SwapDetailScreen(it.toRoute()) }
+        screenComposable<ORSwapConfirmationArgs> { ORSwapConfirmationScreen() }
+        screenComposable<SwapDetailArgs> { SwapDetailScreen(it.toRoute()) }
         dialogComposable<SwapRefundAddressInfoArgs> { SwapRefundAddressInfoScreen(it.toRoute()) }
         dialogComposable<SwapSupportArgs> { SwapSupportScreen(it.toRoute()) }
         dialogComposable<SwapQuoteMismatchArgs> { SwapQuoteMismatchScreen(it.toRoute()) }
         dialogComposable<EphemeralHotfixArgs> { EphemeralHotfixScreen(it.toRoute()) }
         dialogComposable<EnhancementHotfixArgs> { EnhancementHotfixScreen() }
         dialogComposable<EphemeralLockArgs> { EphemeralLockScreen() }
-        composable<DebugArgs> { DebugScreen() }
-        composable<DebugDBArgs> { DebugDBScreen() }
-        composable<DebugOrchardBalanceArgs> { DebugOrchardBalanceScreen() }
+        screenComposable<DebugArgs> { DebugScreen() }
+        screenComposable<DebugDBArgs> { DebugDBScreen() }
+        screenComposable<DebugOrchardBalanceArgs> { DebugOrchardBalanceScreen() }
         dialogComposable<DebugTextArgs> { DebugTextScreen(it.toRoute()) }
-        composable<ResyncConfirmArgs> { ResyncConfirmScreen() }
-        composable<ResyncDateArgs> { ResyncDateScreen(it.toRoute()) }
-        composable<ResyncEstimationArgs> { ResyncEstimationScreen(it.toRoute()) }
-        composable<ResyncHeightArgs> { ResyncHeightScreen() }
-        composable<DisconnectArgs> { DisconnectScreen(it.toRoute()) }
+        screenComposable<ResyncConfirmArgs> { ResyncConfirmScreen() }
+        screenComposable<ResyncDateArgs> { ResyncDateScreen(it.toRoute()) }
+        screenComposable<ResyncEstimationArgs> { ResyncEstimationScreen(it.toRoute()) }
+        screenComposable<ResyncHeightArgs> { ResyncHeightScreen() }
+        screenComposable<DisconnectArgs> { DisconnectScreen(it.toRoute()) }
         // Migration destinations are contributed by the feature-migration module — see
         // MigrationNavContributor in MigrationContracts.kt (wired via Koin in the app module).
         org.koin.mp.KoinPlatform.getKoin().getAll<MigrationNavContributor>().forEach {
@@ -406,6 +397,9 @@ fun NavGraphBuilder.walletNavGraph(
             it.contribute(this)
         }
         org.koin.mp.KoinPlatform.getKoin().getAll<LedgerNavContributor>().forEach {
+            it.contribute(this)
+        }
+        org.koin.mp.KoinPlatform.getKoin().getAll<GiftNavContributor>().forEach {
             it.contribute(this)
         }
         org.koin.mp.KoinPlatform.getKoin().getAll<ViewOnlyNavContributor>().forEach {

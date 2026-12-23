@@ -18,7 +18,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerStepLayout
 @Composable
 fun LedgerTurnOnView(state: LedgerTurnOnState) {
     LedgerStepLayout(
-        navigationAction = { ZashiTopAppBarBackNavigation(state.onBack) },
+        navigationAction = { ZashiTopAppBarBackNavigation(state.back.onBack) },
         step = 1,
         title = stringResource(R.string.ledger_connect_turnOn_title),
         description = stringResource(R.string.ledger_connect_turnOn_message),

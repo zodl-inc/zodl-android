@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.BlockHeightState
 import co.electriccoin.zcash.ui.screen.heightinfo.HeightInfoArgs
@@ -29,6 +30,8 @@ class ResyncHeightVM(
     private val confirmResync: ConfirmResyncUseCase,
     private val errorStateMapper: ResyncErrorMapperUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val blockHeightText = MutableStateFlow(NumberTextFieldInnerState())
     private val confirmLce = mutableLce<Unit>()
 
@@ -51,7 +54,7 @@ class ResyncHeightVM(
         return BlockHeightState(
             title = stringRes(R.string.resyncWallet_title),
             logo = null,
-            onBack = ::onBack,
+            back = predictiveBack,
             dialogButton =
                 IconButtonState(
                     icon = R.drawable.ic_help,

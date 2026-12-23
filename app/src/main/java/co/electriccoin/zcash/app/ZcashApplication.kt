@@ -14,12 +14,14 @@ import co.electriccoin.zcash.di.providerModule
 import co.electriccoin.zcash.di.repositoryModule
 import co.electriccoin.zcash.di.useCaseModule
 import co.electriccoin.zcash.di.viewModelModule
+import co.electriccoin.zcash.gift.di.featureGiftModule
 import co.electriccoin.zcash.ledger.di.featureLedgerModule
 import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.spackle.StrictModeCompat
 import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.spackle.process.ProcessNameCompat
 import co.electriccoin.zcash.tpqmigration.di.featureTPQMigrationModule
+import co.electriccoin.zcash.ui.common.gift.GiftAppHooks
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationNotifier
 import co.electriccoin.zcash.ui.common.provider.OhttpBuildConfiguration
@@ -30,11 +32,11 @@ import co.electriccoin.zcash.ui.common.repository.FlexaRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
 import co.electriccoin.zcash.ui.common.usecase.RetireTPQHomePromptUseCase
-import co.electriccoin.zcash.ui.common.usecase.SweepOrphanedGiftCardWalletsUseCase
 import co.electriccoin.zcash.viewingkey.di.featureViewingKeyModule
 import co.electriccoin.zcash.voting.di.featureVotingModule
 import com.zodl.appconfig.AppConfig
@@ -60,8 +62,9 @@ class ZcashApplication : CoroutineApplication() {
     private val automaticServerRepository: AutomaticServerRepository by inject()
     private val migrationNotifier: MigrationNotifier by inject()
     private val observeSeedMismatch: ObserveSeedMismatchUseCase by inject()
+    private val endSwapSession: EndSwapSessionUseCase by inject()
     private val observeKeepScreenOnSyncSession: ObserveKeepScreenOnSyncSessionUseCase by inject()
-    private val sweepOrphanedGiftCardWallets: SweepOrphanedGiftCardWalletsUseCase by inject()
+    private val giftAppHooks: GiftAppHooks by inject()
     private val observeOhttpUnavailablePrompt: ObserveOhttpUnavailablePromptUseCase by inject()
     private val retireTPQHomePrompt: RetireTPQHomePromptUseCase by inject()
 
@@ -99,6 +102,7 @@ class ZcashApplication : CoroutineApplication() {
                 featureTPQMigrationModule,
                 featureVotingModule,
                 featureLedgerModule,
+                featureGiftModule,
                 featureViewingKeyModule
             )
         }
@@ -115,8 +119,9 @@ class ZcashApplication : CoroutineApplication() {
         automaticServerRepository.init()
         walletRepository.init()
         applicationScope.launch { observeSeedMismatch() }
+        applicationScope.launch { endSwapSession() }
         applicationScope.launch { observeKeepScreenOnSyncSession() }
-        applicationScope.launch { sweepOrphanedGiftCardWallets() }
+        applicationScope.launch { giftAppHooks.sweepOrphanedWallets() }
         applicationScope.launch { observeOhttpUnavailablePrompt() }
         applicationScope.launch { retireTPQHomePrompt() }
     }

@@ -68,6 +68,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Compose
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
@@ -103,7 +104,7 @@ fun ReviewTransactionView(state: ReviewTransactionState) {
                     ),
                 navigationAction = {
                     ZashiTopAppBarBackNavigation(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
                     )
                 },
@@ -633,7 +634,7 @@ private fun Preview() =
                         ButtonState(
                             stringRes("Confirm with Keystone")
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }
@@ -663,7 +664,7 @@ private fun ColoredSenderPreview() =
                             ),
                         ),
                     primaryButton = ButtonState(stringRes("Send")),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }
@@ -722,7 +723,7 @@ private fun TransparentPreview() =
                         ButtonState(
                             stringRes("Confirm with Keystone")
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }
@@ -792,7 +793,7 @@ private fun Zip321Preview() =
                         ButtonState(
                             stringRes(co.electriccoin.zcash.ui.R.string.keystone_confirm)
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }
@@ -884,7 +885,7 @@ private fun PayPreview() =
                         ButtonState(
                             stringRes("Pay")
                         ),
-                    onBack = {},
+                    back = BackNavigation.BackHandler {},
                 )
         )
     }

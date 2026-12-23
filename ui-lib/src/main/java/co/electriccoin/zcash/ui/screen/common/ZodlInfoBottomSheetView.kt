@@ -40,43 +40,9 @@ import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
  * The sheet's drag handle is replaced by a pinned [ZashiFrostedSheetHeader] band which [content]
  * scrolls underneath. The band carries the handle only: every caller supplies its own title from
  * inside [content], so the shell has no title element of its own to pin.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ZodlInfoBottomSheetView(
-    onBack: (() -> Unit)? = null,
-    primaryButton: ButtonState? = null,
-    secondaryButton: ButtonState? = null,
-    sheetState: SheetState = rememberScreenModalBottomSheetState(),
-    contentPadding: PaddingValues = ZodlInfoBottomSheetDefaults.contentPadding,
-    hero: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    ZodlInfoBottomSheetView(
-        state =
-            remember(onBack) {
-                onBack?.let { dismiss ->
-                    object : ModalBottomSheetState {
-                        override val onBack: () -> Unit = dismiss
-                    }
-                }
-            },
-        primaryButton = primaryButton,
-        secondaryButton = secondaryButton,
-        sheetState = sheetState,
-        contentPadding = contentPadding,
-        hero = hero,
-        content = { content() },
-    )
-}
-
-object ZodlInfoBottomSheetDefaults {
-    val contentPadding = PaddingValues(horizontal = 24.dp)
-}
-
-/**
- * The sheet-as-screen variant: [state] null keeps the sheet hidden, otherwise [content] receives the
- * non-null state, and the wrapper wires [ModalBottomSheetState.onBack] to back press, scrim tap and drag.
+ *
+ * [state] null keeps the sheet hidden, otherwise [content] receives the non-null state, and the wrapper wires
+ * [ModalBottomSheetState.back] to back press, scrim tap and drag.
  * [hero] is an optional full-width illustration above the padded content (e.g. the Quantum Safe announcement).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,4 +112,8 @@ fun <T : ModalBottomSheetState> ZodlInfoBottomSheetView(
             )
         }
     }
+}
+
+object ZodlInfoBottomSheetDefaults {
+    val contentPadding = PaddingValues(horizontal = 24.dp)
 }

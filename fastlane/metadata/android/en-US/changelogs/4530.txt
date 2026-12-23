@@ -1,0 +1,2 @@
+Added:
+- We added a fast way to migrate your funds from Sapling to Ironwood in a single transfer. A more private way is coming in a future update.

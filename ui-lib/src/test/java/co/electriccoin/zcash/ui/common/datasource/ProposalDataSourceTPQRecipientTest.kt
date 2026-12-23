@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ui.common.datasource
 
 import cash.z.ecc.android.sdk.Synchronizer
-import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Proposal
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
@@ -23,7 +22,6 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
-import org.zecdev.zip321.parser.ParserContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -96,7 +94,7 @@ class ProposalDataSourceTPQRecipientTest {
     fun aZip321RequestToATPQOnlyAddressHasATPQDestination() =
         runBlocking<Unit> {
             val synchronizer = sdkSynchronizer { every { network } returns ZcashNetwork.Testnet }
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             val uri = "zcash:$address?amount=1.5"
             coEvery { synchronizer.validateAddress(address) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(address) } returns true
@@ -112,7 +110,7 @@ class ProposalDataSourceTPQRecipientTest {
     fun aZip321RequestToATPQOnlyAddressIsRefusedForALedgerAccount() =
         runBlocking {
             val synchronizer = sdkSynchronizer { every { network } returns ZcashNetwork.Mainnet }
-            val address = WalletAddressFixture.UNIFIED_ADDRESS_STRING
+            val address = ProposalDataSourceTestAddresses.unified
             coEvery { synchronizer.validateAddress(address) } returns AddressType.Unified
             coEvery { synchronizer.isTPQAddress(address) } returns true
 
@@ -235,7 +233,7 @@ class ProposalDataSourceTPQRecipientTest {
             amount = Zatoshi(AMOUNT),
             memoAddress = MAYA_UA,
             memo = MEMO,
-            context = ParserContext.MAINNET
+            context = ProposalDataSourceTestAddresses.parserContext
         )
 }
 
@@ -243,10 +241,8 @@ private const val RECIPIENT = "recipient"
 
 private const val AMOUNT = 100_000L
 
-private const val VAULT = "t1bRYLAuvtUspdxYJmYSHtoHVYbzDNHpy6r"
+private val VAULT = ProposalDataSourceTestAddresses.vault
 
-private const val MAYA_UA =
-    "u1fcwchlpy2u0t9hdl8wcku8dmvrhwz6lk0jwj2z56ylxhacpn9jnx5sgftx8kv7s97ay37gclcm495panxkz0pyq5479s7vn" +
-        "r90a03sdppp4mupw6vmesh7sf2ym99f4gjl9utaw4eyup53vn7hthu7shms0ct79876xtjk7r8qg4p582"
+private val MAYA_UA = ProposalDataSourceTestAddresses.mayaUnified
 
 private const val MEMO = "=:ETH.USDC:0xdestination/u1refund:213858300/3/0:_/nc:15/0"

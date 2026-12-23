@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetTransactionsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ListTransactionData
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -37,6 +38,8 @@ class SpendableBalanceVM(
     private val shieldFunds: ShieldFundsUseCase,
     getIsWalletSyncing: GetIsWalletSyncingUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     /**
      * The SDK refuses to shield while the wallet is behind the chain tip, so Shield is disabled while it syncs, and
      * once the sync has kept going for [co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY] the sheet says
@@ -85,7 +88,7 @@ class SpendableBalanceVM(
             title = stringRes(R.string.balances_spendableBalance_title),
             message = createMessage(balances, transactions, canShield, sync),
             positive = createPositiveButton(canShield),
-            onBack = ::onBack,
+            back = predictiveBack,
             rows = createInfoRows(balances, transactions),
             shieldButton = createShieldButtonState(balances, canShield, sync)
         )

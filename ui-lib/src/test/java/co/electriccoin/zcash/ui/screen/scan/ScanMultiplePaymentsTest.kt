@@ -3,14 +3,12 @@ package co.electriccoin.zcash.ui.screen.scan
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.fixture.WalletAddressFixture
 import cash.z.ecc.android.sdk.type.AddressType
+import co.electriccoin.zcash.ui.common.gift.FakeGiftNavigator
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
-import co.electriccoin.zcash.ui.common.repository.GiftCardLinkStoreImpl
 import co.electriccoin.zcash.ui.common.usecase.NavigateToScanGenericAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnAddressScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.OnZip321ScannedUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321ParseUriValidationUseCase
-import co.electriccoin.zcash.ui.screen.redeemgift.RecordingNavigationRouter
-import co.electriccoin.zcash.ui.screen.redeemgift.navigateToRedeemGiftCard
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -37,9 +35,7 @@ import kotlin.test.assertEquals
 class ScanMultiplePaymentsTest {
     private lateinit var dispatcher: TestDispatcher
 
-    private val router = RecordingNavigationRouter()
-
-    private val navigateToRedeemGiftCard = navigateToRedeemGiftCard(GiftCardLinkStoreImpl(), router)
+    private val giftNavigator = FakeGiftNavigator()
 
     private val sdkSynchronizer =
         mockk<Synchronizer> {
@@ -76,7 +72,8 @@ class ScanMultiplePaymentsTest {
                     zip321ParseUriValidationUseCase = parser,
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
+                    navigationRouter = mockk(relaxed = true),
                 )
 
             for (uri in MULTI_PAYMENT_URIS) {
@@ -84,13 +81,13 @@ class ScanMultiplePaymentsTest {
 
                 assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.state.value, uri)
             }
-            coVerify(exactly = 0) { onZip321Scanned(any(), any()) }
-            coVerify(exactly = 0) { onAddressScanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onZip321Scanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onAddressScanned(any(), any(), any(), any()) }
 
             vm.onScanned(SINGLE_PAYMENT_URI).join()
 
             assertEquals(ScanValidationState.VALID, vm.state.value)
-            coVerify(exactly = 1) { onZip321Scanned(any(), any()) }
+            coVerify(exactly = 1) { onZip321Scanned(any(), any(), any()) }
         }
 
     @Test
@@ -105,14 +102,15 @@ class ScanMultiplePaymentsTest {
                     zip321ParseUriValidationUseCase = parser,
                     onAddressScanned = onAddressScanned,
                     zip321Scanned = onZip321Scanned,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
+                    navigationRouter = mockk(relaxed = true),
                 )
 
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(MULTI_PAYMENT_URIS.first()))
 
             assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.awaitValidation())
-            coVerify(exactly = 0) { onZip321Scanned(any(), any()) }
-            coVerify(exactly = 0) { onAddressScanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onZip321Scanned(any(), any(), any()) }
+            coVerify(exactly = 0) { onAddressScanned(any(), any(), any(), any()) }
         }
 
     @Test
@@ -122,10 +120,11 @@ class ScanMultiplePaymentsTest {
             val args = ScanGenericAddressArgs()
             val vm =
                 ScanGenericAddressVM(
+                    navigationRouter = mockk(relaxed = true),
                     args = args,
                     parseZip321 = parser,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             for (uri in MULTI_PAYMENT_URIS) {
@@ -134,7 +133,7 @@ class ScanMultiplePaymentsTest {
                 assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.state.value, uri)
             }
             coVerify(exactly = 0) { navigateToScanAddress.onScanned(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { navigateToScanAddress.onScanRedirected(any()) }
+            coVerify(exactly = 0) { navigateToScanAddress.onScanCancelled(any()) }
 
             vm.onScanned(SINGLE_PAYMENT_URI).join()
 
@@ -148,17 +147,18 @@ class ScanMultiplePaymentsTest {
             val navigateToScanAddress = mockk<NavigateToScanGenericAddressUseCase>(relaxed = true)
             val vm =
                 ScanGenericAddressVM(
+                    navigationRouter = mockk(relaxed = true),
                     args = ScanGenericAddressArgs(),
                     parseZip321 = parser,
                     navigateToScanAddress = navigateToScanAddress,
-                    navigateToRedeemGiftCard = navigateToRedeemGiftCard,
+                    giftNavigator = giftNavigator,
                 )
 
             vm.onImageScanned(ImageToQrCodeResult.SingleCode(MULTI_PAYMENT_URIS.first()))
 
             assertEquals(ScanValidationState.MULTIPLE_PAYMENTS, vm.awaitValidation())
             coVerify(exactly = 0) { navigateToScanAddress.onScanned(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { navigateToScanAddress.onScanRedirected(any()) }
+            coVerify(exactly = 0) { navigateToScanAddress.onScanCancelled(any()) }
         }
 
     /**

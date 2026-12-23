@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.voting.signkeystone
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +35,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
@@ -55,17 +56,11 @@ fun SignKeystoneVotingScreen(args: SignKeystoneVotingArgs) {
     val errorSheet by vm.errorSheet.collectAsStateWithLifecycle()
     val scanNoticeSheet by vm.scanNoticeSheet.collectAsStateWithLifecycle()
 
-    BackHandler {
-        if (state != null) {
-            state?.onBack?.invoke()
-        } else {
-            vm.onScreenBack()
-        }
-    }
+    ScreenBack(state?.back ?: vm.loadingBack)
 
     when {
         state != null -> AuthorizeVoteSignKeystoneView(requireNotNull(state))
-        else -> SignKeystoneVotingLoadingView(onBack = vm::onScreenBack)
+        else -> SignKeystoneVotingLoadingView(onBack = vm.loadingBack.onBack)
     }
 
     ZashiConfirmationBottomSheet(state = errorSheet)
@@ -80,7 +75,7 @@ data class SignKeystoneVotingArgs(
 )
 
 data class SkipKeystoneBundlesBottomSheetState(
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
     val message: StringResource,
     val skipButton: ButtonState,
     val cancelButton: ButtonState
@@ -161,7 +156,7 @@ private fun SkipKeystoneBundlesBottomSheetPreview() =
         SkipKeystoneBundlesBottomSheet(
             state =
                 SkipKeystoneBundlesBottomSheetState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     message = stringRes("You still have unsigned bundles. Do you want to skip the remaining ones?"),
                     skipButton = ButtonState(text = stringRes("Skip remaining"), onClick = {}),
                     cancelButton = ButtonState(text = stringRes("Cancel"), onClick = {})

@@ -32,7 +32,8 @@ class TPQMigrationAnnouncementVMTest {
 
     @Test
     fun closingTheSheetAnyOtherWayKeepsTheBanner() {
-        vm.state.value.onBack()
+        vm.state.value.back
+            .onBack()
 
         verify(exactly = 1) { router.back() }
         verify(exactly = 0) { entry.onAnnouncementDismissed() }

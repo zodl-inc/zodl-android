@@ -1,9 +1,9 @@
 package co.electriccoin.zcash.ui.screen.connectledger.verifyaddress
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerBluetoothPermissionGate
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
@@ -22,7 +22,7 @@ fun LedgerVerifyAddressScreen() {
         onBluetoothEnableDeclined = vm::onBluetoothEnableDeclined,
     )
 
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
 
     LedgerVerifyAddressView(state)
 }

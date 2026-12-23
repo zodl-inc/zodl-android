@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.receive
 
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -11,7 +12,7 @@ import co.electriccoin.zcash.ui.design.util.stringResByAddress
 data class ReceiveState(
     val items: List<ReceiveAddressState>?,
     val isLoading: Boolean,
-    val onBack: () -> Unit
+    val back: BackNavigation
 )
 
 data class ReceiveAddressState(

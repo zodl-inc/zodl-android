@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.model.SwapBlockchain
 import co.electriccoin.zcash.ui.common.usecase.ContactAddressValidationResult
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectSwapBlockchainUseCase
@@ -16,6 +17,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateSwapABContactAddressUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.PickerState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.contact.ABContactState
 import co.electriccoin.zcash.ui.screen.contact.RefusedGiftCardLinkAddress
@@ -36,14 +38,17 @@ class AddSwapABContactVM(
     private val validateGenericABContactName: ValidateGenericABContactNameUseCase,
     private val saveABContact: SaveABContactUseCase,
     private val navigationRouter: NavigationRouter,
-    private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase
+    private val navigateToSelectSwapBlockchain: NavigateToSelectSwapBlockchainUseCase,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
     private val contactName = MutableStateFlow("")
     private val selectedBlockchain = MutableStateFlow<SwapBlockchain?>(null)
     private val isSavingContact = MutableStateFlow(false)
 
-    private val refusedGiftCardLink = RefusedGiftCardLinkAddress()
+    private val refusedGiftCardLink = RefusedGiftCardLinkAddress(giftResources)
 
     private val blockChainPickerState =
         selectedBlockchain
@@ -72,7 +77,7 @@ class AddSwapABContactVM(
                     }
 
                     ContactAddressValidationResult.GiftCardLink -> {
-                        stringRes(R.string.contact_error_giftCardLink)
+                        giftResources.contactLinkError()
                     }
 
                     ContactAddressValidationResult.Valid -> {
@@ -169,7 +174,7 @@ class AddSwapABContactVM(
                 chain = picker,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

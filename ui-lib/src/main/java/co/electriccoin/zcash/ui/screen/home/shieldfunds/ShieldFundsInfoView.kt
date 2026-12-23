@@ -29,6 +29,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.getValue
@@ -112,7 +113,7 @@ private fun Preview() =
         ShieldFundsInfoView(
             state =
                 ShieldFundsInfoState(
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     primaryButton = ButtonState(text = stringRes("Remind me later"), onClick = {}),
                     secondaryButton = ButtonState(text = stringRes("Not now"), onClick = {}),
                     subtitle =

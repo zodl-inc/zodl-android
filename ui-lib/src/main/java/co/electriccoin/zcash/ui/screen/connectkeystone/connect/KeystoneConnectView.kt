@@ -38,6 +38,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 
@@ -53,7 +54,7 @@ fun ConnectKeystoneView(state: KeystoneConnectState) {
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
-                    ZashiTopAppBarCloseNavigation(state.onBackClick)
+                    ZashiTopAppBarCloseNavigation(state.back.onBack)
                 },
                 regularActions = {
                     ZashiIconButton(
@@ -195,7 +196,7 @@ private fun ConnectKeystoneViewPreview() =
         ConnectKeystoneView(
             state =
                 KeystoneConnectState(
-                    onBackClick = {},
+                    back = BackNavigation.PredictiveBack {},
                     onContinueClick = {},
                     onViewKeystoneTutorialClicked = {},
                 )

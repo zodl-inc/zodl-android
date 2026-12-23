@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.requestFocusWhenHidden
@@ -103,7 +104,7 @@ private fun TooManyNotesContent(
 }
 
 /**
- * The too-many-notes sheet with its single "OK" button (Figma 9162:2867). [ok] runs the owner's action, [onBack]
+ * The too-many-notes sheet with its single "OK" button (Figma 9162:2867). [ok] runs the owner's action, [back]
  * (back press, scrim tap or drag) only dismisses the sheet.
  *
  * Use [create] where there is an amount to change: OK dismisses the sheet, clears the amount and focuses the amount
@@ -115,7 +116,7 @@ data class MaxTooManyNotesSheetState(
     val title: StringResource,
     val body: StringResource,
     val ok: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         /** [onOk] is the whole OK action (dismiss, clear the amount, focus it); [onDismiss] is back/scrim only. */
@@ -131,7 +132,7 @@ data class MaxTooManyNotesSheetState(
                     style = ButtonStyle.PRIMARY,
                     onClick = onOk
                 ),
-            onBack = onDismiss
+            back = BackNavigation.PredictiveBack(onDismiss)
         )
 
         /** The sheet of a too-large transaction, refused by the network or never created: OK only dismisses. */

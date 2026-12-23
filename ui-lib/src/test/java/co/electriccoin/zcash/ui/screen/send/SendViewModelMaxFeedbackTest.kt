@@ -307,6 +307,7 @@ class SendViewModelMaxFeedbackTest {
             vm.onMaxClick()
 
             vm.tooManyNotesSheet.value
+                ?.back
                 ?.onBack
                 ?.invoke()
 
@@ -326,6 +327,7 @@ class SendViewModelMaxFeedbackTest {
             vm.onMaxClick()
 
             vm.tooManyNotesSheet.value
+                ?.back
                 ?.onBack
                 ?.invoke()
 

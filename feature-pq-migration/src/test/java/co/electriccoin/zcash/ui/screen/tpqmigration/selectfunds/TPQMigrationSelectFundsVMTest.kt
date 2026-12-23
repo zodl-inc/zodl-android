@@ -14,14 +14,18 @@ import co.electriccoin.zcash.ui.common.spendablePoolsOf
 import co.electriccoin.zcash.ui.common.testPools
 import co.electriccoin.zcash.ui.common.usecase.CreateTPQMigrationProposalUseCase
 import co.electriccoin.zcash.ui.design.R
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.tpqmigration.editamount.TPQMigrationEditAmountArgs
 import co.electriccoin.zcash.ui.screen.tpqmigration.help.TPQMigrationHelpArgs
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -37,6 +41,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -156,16 +161,68 @@ class TPQMigrationSelectFundsVMTest {
         }
 
     @Test
-    fun backClearsTheSelectionAndNavigatesBack() =
+    fun backIsAPlainPopWhileNoProposalIsBuilt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val vm = vm()
+            backgroundScope.launch { vm.state.collect() }
+
+            assertIs<BackNavigation.PredictiveBack>(assertNotNull(vm.state.value).back).onBack()
+
+            verify(exactly = 1) { router.back() }
+        }
+
+    @Test
+    fun backWhileTheProposalIsBuiltCancelsIt() =
+        runTest(UnconfinedTestDispatcher()) {
+            var isCancelled = false
+            coEvery { createProposal() } coAnswers {
+                try {
+                    awaitCancellation()
+                } finally {
+                    isCancelled = true
+                }
+            }
+            val vm = vm()
+            backgroundScope.launch { vm.state.collect() }
+            assertNotNull(vm.state.value).reviewButton.onClick()
+
+            assertIs<BackNavigation.BackHandler>(assertNotNull(vm.state.value).back).onBack()
+
+            assertTrue(isCancelled)
+            verify(exactly = 1) { router.back() }
+        }
+
+    /** A sheet opened meanwhile would cover this screen, and the finished review would open nothing. */
+    @Test
+    fun helpAndEditAmountAreIgnoredWhileTheProposalIsBuilt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val isBuilt = CompletableDeferred<Unit>()
+            coEvery { createProposal() } coAnswers { isBuilt.await() }
+            val vm = vm()
+            backgroundScope.launch { vm.state.collect() }
+            repository.onShieldedToggled()
+            assertNotNull(vm.state.value).reviewButton.onClick()
+
+            assertNotNull(vm.state.value).helpButton.onClick()
+            assertNotNull(assertNotNull(vm.state.value).shielded().editAmountButton).onClick()
+            verify(exactly = 0) { router.forward(*anyVararg()) }
+
+            isBuilt.complete(Unit)
+            assertNotNull(vm.state.value).helpButton.onClick()
+            verify(exactly = 1) { router.forward(TPQMigrationHelpArgs) }
+        }
+
+    @Test
+    fun theSelectionSurvivesTheReviewAndBackIsAPlainPopAgain() =
         runTest(UnconfinedTestDispatcher()) {
             val vm = vm()
             backgroundScope.launch { vm.state.collect() }
             repository.onShieldedToggled()
 
-            assertNotNull(vm.state.value).onBack()
+            assertNotNull(vm.state.value).reviewButton.onClick()
 
-            assertEquals(false, repository.selection.value.includeShielded)
-            verify(exactly = 1) { router.back() }
+            assertTrue(repository.selection.value.includeShielded)
+            assertIs<BackNavigation.PredictiveBack>(assertNotNull(vm.state.value).back)
         }
 
     private fun TPQMigrationSelectFundsState.transparent() = assertNotNull(transparent)

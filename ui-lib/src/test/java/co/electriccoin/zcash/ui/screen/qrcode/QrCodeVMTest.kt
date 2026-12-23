@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCa
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -239,12 +240,27 @@ class QrCodeVMTest {
         }
 
     @Test
+    fun backIsBlockedWhileLoadingAndAPlainPopOnceTheQrIsPrepared() =
+        runTest(dispatcher) {
+            val router = FakeNavigationRouter()
+            val loading =
+                startedVm(account = keystoneAccount(), addressType = ReceiveAddressType.Sapling, router = router)
+            val prepared = startedVm(router = router)
+
+            assertIs<BackNavigation.BackHandler>(loading.state.value.back).onBack()
+            assertEquals(0, router.backCount)
+
+            assertIs<BackNavigation.PredictiveBack>(prepared.state.value.back).onBack()
+            assertEquals(1, router.backCount)
+        }
+
+    @Test
     fun backNavigatesBack() =
         runTest(dispatcher) {
             val router = FakeNavigationRouter()
             val vm = startedVm(router = router)
 
-            assertIs<QrCodeState.Prepared>(vm.state.value).onBack()
+            assertIs<QrCodeState.Prepared>(vm.state.value).back.onBack()
 
             assertEquals(1, router.backCount)
         }
@@ -364,9 +380,15 @@ private class FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

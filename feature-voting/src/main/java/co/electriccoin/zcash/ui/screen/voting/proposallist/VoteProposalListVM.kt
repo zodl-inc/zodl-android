@@ -28,10 +28,10 @@ import co.electriccoin.zcash.ui.common.usecase.PrepareVotingRoundUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.voting.ZATOSHI_PER_ZEC
-import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
 import co.electriccoin.zcash.ui.screen.voting.confirmsubmission.VoteConfirmSubmissionArgs
 import co.electriccoin.zcash.ui.screen.voting.polldescription.VotePollDescriptionArgs
 import co.electriccoin.zcash.ui.screen.voting.proposaldetail.VoteProposalDetailArgs
@@ -67,6 +67,14 @@ class VoteProposalListVM(
     private val getVersionInfo: GetVersionInfoProvider,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
 ) : ViewModel() {
+    private val dismissIneligibleErrorSheetBack = BackNavigation.PredictiveBack(::dismissIneligibleErrorSheet)
+
+    private val dismissPreparationErrorSheetBack = BackNavigation.PredictiveBack(::dismissPreparationErrorSheet)
+
+    private val dismissWalletSyncingSheetBack = BackNavigation.PredictiveBack(::dismissWalletSyncingSheet)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val preparationErrorSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     val ineligibleSheet = MutableStateFlow<ZashiConfirmationState?>(null)
     val walletSyncingSheet = MutableStateFlow<ZashiConfirmationState?>(null)
@@ -138,7 +146,7 @@ class VoteProposalListVM(
                 onViewMore = null,
                 proposals = null,
                 ctaButton = null,
-                onBack = ::onBack,
+                back = predictiveBack,
             )
 
     val state: StateFlow<LceState<VoteProposalListState>> =
@@ -267,7 +275,7 @@ class VoteProposalListVM(
                     style = ButtonStyle.TERTIARY,
                     onClick = ::goBackFromPreparationErrorSheet
                 ),
-            onBack = ::dismissPreparationErrorSheet
+            back = dismissPreparationErrorSheetBack
         )
     }
 
@@ -295,7 +303,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissIneligibleErrorSheet,
-            onBack = ::dismissIneligibleErrorSheet,
+            back = dismissIneligibleErrorSheetBack,
         )
 
     private fun dismissWalletSyncingSheet() {
@@ -310,7 +318,7 @@ class VoteProposalListVM(
             primaryText = stringRes(R.string.coinVote_common_gotIt),
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::dismissWalletSyncingSheet,
-            onBack = ::dismissWalletSyncingSheet,
+            back = dismissWalletSyncingSheetBack,
         )
 
     private fun buildIneligibleMessage(
@@ -391,7 +399,7 @@ class VoteProposalListVM(
                 },
             proposals = proposals.map { buildProposalRow(it, displayedChoices, round.id) },
             ctaButton = buildCtaButton(mode, proposals, displayedChoices, round.id),
-            onBack = ::onBack,
+            back = predictiveBack,
             onRoundTitleLongClick =
                 if (mode == VoteProposalListMode.VOTING && getVersionInfo().isDebuggable) {
                     { fillAllProposalsWithFirstOption(round.id, proposals) }
@@ -604,12 +612,7 @@ class VoteProposalListVM(
         )
     }
 
-    private fun onBack() {
-        when (args.mode) {
-            VoteProposalListMode.VOTED -> navigationRouter.backTo(VoteCoinholderPollingArgs::class)
-            else -> navigationRouter.back()
-        }
-    }
+    private fun onBack() = navigationRouter.back()
 
     private fun snapshotHeightFor(roundId: String): Long =
         votingApiRepository.snapshot.value.rounds

@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.BalancePools
 import co.electriccoin.zcash.ui.common.usecase.GetBalancePoolsUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -34,6 +35,8 @@ class BalanceBreakdownVM(
     private val navigationRouter: NavigationRouter,
     private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<BalanceBreakdownState?> =
         combine(
             getBalancePools.observe().filterNotNull(),
@@ -72,7 +75,7 @@ class BalanceBreakdownVM(
                     },
                 ),
             tpqPool = tpqPool,
-            onBack = ::onBack,
+            back = predictiveBack,
         )
     }
 

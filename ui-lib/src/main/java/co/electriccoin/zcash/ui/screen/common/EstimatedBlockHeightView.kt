@@ -131,7 +131,7 @@ private fun AppBar(
         modifier = modifier,
         title = state.title?.getValue(),
         navigationAction = {
-            ZashiTopAppBarBackNavigation(onBack = state.onBack)
+            ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
         },
         regularActions = {
             ZashiIconButton(state.dialogButton, modifier = Modifier.size(40.dp))

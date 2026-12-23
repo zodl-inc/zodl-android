@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.common.provider.getOrSystem
 import co.electriccoin.zcash.ui.common.usecase.SetAppearanceModeUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.theme.AppearanceMode
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +29,8 @@ internal class ThemeDarkLookVM(
     private val isOledEnabledStorageProvider: IsOledEnabledStorageProvider,
     private val setAppearanceMode: SetAppearanceModeUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private var storedMode = AppearanceMode.SYSTEM
 
     private var storedOledEnabled = false
@@ -68,7 +71,7 @@ internal class ThemeDarkLookVM(
                     isEnabled = isSaveEnabled(oledEnabled),
                     hapticFeedbackType = HapticFeedbackType.Confirm
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     /**

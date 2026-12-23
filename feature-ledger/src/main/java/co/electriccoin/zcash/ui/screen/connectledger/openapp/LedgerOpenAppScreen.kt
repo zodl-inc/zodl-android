@@ -1,9 +1,9 @@
 package co.electriccoin.zcash.ui.screen.connectledger.openapp
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerBluetoothPermissionGate
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
@@ -23,7 +23,7 @@ fun LedgerOpenAppScreen(args: LedgerOpenAppArgs) {
         onBluetoothEnableDeclined = vm::onBluetoothEnableDeclined,
     )
 
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
 
     LedgerOpenAppView(state)
 }

@@ -38,6 +38,7 @@ import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.SendMaxChipState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation
@@ -81,6 +82,8 @@ class TPQMigrationEditAmountVM(
     private val migrationNavigator: MigrationNavigator,
     getTPQMinMovable: GetTPQMinMovableUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val draft = MutableStateFlow(Draft())
 
     /** Move to Ironwood is looking up where the Orchard migration stands: its button shows progress. */
@@ -189,7 +192,7 @@ class TPQMigrationEditAmountVM(
             isDoneEnabled =
                 amounts.values.all { it != null } && currentMinimum != null && moving.isMovable(currentMinimum),
             onDoneClick = ::onDoneClick,
-            onBack = ::onBack
+            back = predictiveBack
         )
     }
 

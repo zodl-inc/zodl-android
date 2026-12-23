@@ -2,11 +2,11 @@
 
 package co.electriccoin.zcash.ui.screen.feedback
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.electriccoin.zcash.ui.design.component.AppAlertDialog
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 
@@ -15,7 +15,7 @@ internal fun FeedbackScreen() {
     val vm = koinViewModel<FeedbackVM>()
     val state by vm.state.collectAsStateWithLifecycle()
     val dialogState by vm.dialogState.collectAsStateWithLifecycle()
-    BackHandler(enabled = state != null) { state?.onBack?.invoke() }
+    ScreenBack(state?.back)
     state?.let { FeedbackView(state = it) }
     dialogState?.let { AppAlertDialog(state = it) }
 }

@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCa
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321BuildUriUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -58,6 +59,10 @@ class RequestVM(
     private val observeAccountIcon: ObserveAccountIconUseCase,
     getTPQAddress: GetTPQAddressUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     companion object {
         private const val MAX_ZCASH_SUPPLY = 21_000_000
         private const val DEFAULT_MEMO = ""
@@ -120,7 +125,7 @@ class RequestVM(
                         zcashCurrency = getZcashCurrency(),
                         onAmount = { onAmount(resolveExchangeRateValue(exchangeRateUsd), it) },
                         onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        onBack = { onBack() },
+                        back = predictiveBack,
                     ) { onNextClick(walletAddress, zip321BuildUriUseCase, exchangeRateUsd) }
                 }
 
@@ -136,7 +141,7 @@ class RequestVM(
                         request = request,
                         onMemo = { onMemo(it) },
                         onDone = { onMemoDone(walletAddress.address, zip321BuildUriUseCase) },
-                        onBack = ::onBack,
+                        back = backHandler,
                         zcashCurrency = getZcashCurrency(),
                     )
                 }
@@ -168,7 +173,7 @@ class RequestVM(
                                 )
                             }
                         },
-                        onBack = ::onBack,
+                        back = backHandler,
                         onClose = ::onClose,
                         zcashCurrency = getZcashCurrency(),
                     )
@@ -331,7 +336,7 @@ class RequestVM(
             } ?: newAmount
     }
 
-    internal fun onBack() {
+    private fun onBack() {
         when (stage.value) {
             RequestStage.AMOUNT -> {
                 navigationRouter.back()

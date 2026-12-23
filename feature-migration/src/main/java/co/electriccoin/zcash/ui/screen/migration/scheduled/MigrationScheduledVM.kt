@@ -28,6 +28,7 @@ import co.electriccoin.zcash.ui.common.usecase.FinalizeMigrationScheduleUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +53,8 @@ class MigrationScheduledVM(
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
     private val synchronizerProvider: SynchronizerProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val loadLce = mutableLce<LiveMigrationSnapshot?>()
 
     // True while a completed Keystone batch's accumulated signatures are still being applied,
@@ -183,9 +186,12 @@ class MigrationScheduledVM(
                     duration = stringRes(formatMigrationDuration(span)),
                     backgroundHint = backgroundHint,
                     onDone = ::onDone,
+                    back = predictiveBack,
                 )
             }.withLce(loadLce, errorStateMapper::mapToState)
             .stateIn(this)
 
     private fun onDone() = navigationRouter.backToRoot()
+
+    private fun onBack() = navigationRouter.back()
 }

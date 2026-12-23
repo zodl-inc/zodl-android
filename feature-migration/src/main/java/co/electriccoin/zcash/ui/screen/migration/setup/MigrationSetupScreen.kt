@@ -2,7 +2,6 @@
 
 package co.electriccoin.zcash.ui.screen.migration.setup
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +62,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -70,17 +71,24 @@ import co.electriccoin.zcash.ui.screen.common.LceRenderer
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIcons
 import co.electriccoin.zcash.ui.screen.common.WalletHeaderIconsState
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 import co.electriccoin.zcash.ui.design.R as DesignR
 
+/** [saplingAccountKeyId] non-null opens the Sapling→Ironwood move for that account instead of the Orchard one. */
 @Composable
-fun MigrationSetupScreen() {
-    val vm = koinViewModel<MigrationSetupVM>()
+fun MigrationSetupScreen(saplingAccountKeyId: String? = null) {
+    val vm =
+        if (saplingAccountKeyId == null) {
+            koinViewModel<MigrationSetupVM>()
+        } else {
+            koinViewModel<MigrationSetupVM> { parametersOf(saplingAccountKeyId) }
+        }
     val state by vm.state.collectAsStateWithLifecycle()
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { s ->
-        BackHandler { s.onBack() }
+        ScreenBack(s.back)
         MigrationSetupView(s)
     }
 }
@@ -99,7 +107,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -136,6 +144,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                         buildMigrationBodyText(
                             zecAmount = state.orchardBalance.getValue(),
                             fiatAmount = state.fiatBalance?.getValue(),
+                            isSapling = state.isSapling,
                             emphasisColor = ZashiColors.Text.textPrimary,
                         ),
                     style = ZashiTypography.textSm,
@@ -177,6 +186,7 @@ fun MigrationSetupView(state: MigrationSetupState) {
                         ButtonState(
                             text = stringRes(DesignR.string.general_next),
                             onClick = state.onConfirm,
+                            isLoading = state.isConfirmLoading,
                         ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -191,11 +201,15 @@ fun MigrationSetupView(state: MigrationSetupState) {
 private fun buildMigrationBodyText(
     zecAmount: String,
     fiatAmount: String?,
+    isSapling: Boolean,
     emphasisColor: Color
 ): androidx.compose.ui.text.AnnotatedString {
     val prefix = stringRes(DesignR.string.migrationSetup_bodyPrefix).getValue()
     val fiatSuffix = fiatAmount?.let { stringRes(DesignR.string.migrationSetup_bodyFiatSuffix, it).getValue() }
-    val suffix = stringRes(DesignR.string.migrationSetup_bodySuffix).getValue()
+    val suffix =
+        stringRes(
+            if (isSapling) DesignR.string.migrationSetup_saplingBodySuffix else DesignR.string.migrationSetup_bodySuffix
+        ).getValue()
     return buildAnnotatedString {
         append(prefix)
         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = emphasisColor)) {
@@ -409,7 +423,7 @@ private fun Preview() =
                     onModeChange = {},
                     onFindOutMore = {},
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -428,7 +442,7 @@ private fun PreviewImmediateSelected() =
                     onModeChange = {},
                     onFindOutMore = {},
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -447,7 +461,7 @@ private fun PreviewScheduledPaused() =
                     onModeChange = {},
                     onFindOutMore = {},
                     onConfirm = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     gate =
                         MigrationSetupGate.ScheduledPaused(
                             stringRes(DesignR.string.migrationSetup_automaticPausedSubtitle, "Nov 6, 2026")
