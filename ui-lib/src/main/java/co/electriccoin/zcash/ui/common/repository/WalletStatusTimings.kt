@@ -22,7 +22,8 @@ internal val CONNECTING_SERVER_UNREACHABLE_DELAY = 30.seconds
 /**
  * [CONNECTING_SERVER_UNREACHABLE_DELAY] while Tor is on: Tor bootstraps its circuits at a start, which takes up to 60 s
  * before a server can answer at all, so a slow but healthy start must not read as a problem. The same time as
- * [RECONNECT_GRACE_WITH_TOR], for the same reason.
+ * [RECONNECT_GRACE_WITH_TOR], for the same reason. Until then such a start does not read as
+ * [ConnectionProblem.OFFLINE] over an unconfirmed network either.
  */
 internal val CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR = 75.seconds
 
@@ -38,13 +39,7 @@ internal val RECONNECTING_SERVER_UNREACHABLE_DELAY = 10.seconds
 /**
  * How long a wallet must reach no server over a network that Android leaves unconfirmed (a captive portal, a failed
  * validation, a VPN that blocks it) before it reads as [ConnectionProblem.OFFLINE]. It counts from the later of the
- * two, and a network that is missing altogether needs no such wait.
+ * two, and a network that is missing altogether needs no such wait. A start over Tor also waits at least
+ * [CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR] from its beginning.
  */
 internal val UNCONFIRMED_NETWORK_GRACE = 20.seconds
-
-/**
- * [UNCONFIRMED_NETWORK_GRACE] for a start over Tor, which can't reach a server while Tor bootstraps, whatever the
- * network is like. It counts from the start or from the network turning unconfirmed, whichever is later. A server lost
- * later in the run keeps the shorter grace, with Tor too.
- */
-internal val CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR = CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR

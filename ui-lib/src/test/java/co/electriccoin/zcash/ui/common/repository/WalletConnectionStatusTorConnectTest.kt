@@ -197,6 +197,36 @@ class WalletConnectionStatusTorConnectTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
+    fun `a network that turns unconfirmed late in a connect over Tor is offline after the usual grace`() =
+        runTest {
+            torEnabled.value = true
+            snapshots.value = initializing
+            start()
+            at(70_000)
+            network.value = NetworkState.UNCONFIRMED
+            at(89_999)
+            assertEquals(stillConnecting, latest)
+            at(90_000)
+            assertEquals(offline, latest)
+            assertFalse(serverUnreachable in seen)
+        }
+
+    @Test
+    fun `a network that turns unconfirmed after the server was blamed over Tor is offline after the usual grace`() =
+        runTest {
+            torEnabled.value = true
+            snapshots.value = initializing
+            start()
+            at(80_000)
+            assertEquals(serverUnreachable, latest)
+            network.value = NetworkState.UNCONFIRMED
+            at(99_999)
+            assertEquals(stillConnecting, latest)
+            at(100_000)
+            assertEquals(offline, latest)
+        }
+
+    @Test
     fun `a network confirmed during a launch over Tor does not shorten it`() =
         runTest {
             torEnabled.value = true

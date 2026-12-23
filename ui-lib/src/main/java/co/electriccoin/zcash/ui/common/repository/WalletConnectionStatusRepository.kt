@@ -113,8 +113,8 @@ class WalletConnectionStatusRepositoryImpl(
  * - Without a wallet (a null snapshot) nothing shows, no timer runs and everything remembered is dropped.
  * - [NetworkState.NONE] is [ConnectionProblem.OFFLINE] at once, whatever the synchronizer says.
  *   [NetworkState.UNCONFIRMED] is only once no server has been reached over it for [UNCONFIRMED_NETWORK_GRACE]:
- *   Android's check can fail although the server answers. A connect over Tor waits for
- *   [CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR].
+ *   Android's check can fail although the server answers. A connect over Tor also waits
+ *   at least [CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR] from its start.
  * - A server that is not reached while there is a network opens an [UnreachableEpisode], whose ladder is chosen when
  *   it opens and kept until a server is reached or the device goes offline. The server is never blamed while Android
  *   has not confirmed the network.
@@ -343,17 +343,19 @@ private data class ConnectionTimeline(
 
 /**
  * From when a wallet that has reached no server since [unconfirmedSince] over an unconfirmed network reads as offline;
- * null while the network is not the question. Only a connect over Tor ([episode]) gets the longer grace.
+ * null while the network is not the question. That is [UNCONFIRMED_NETWORK_GRACE] later, but for a connect over Tor
+ * ([episode]) not before its server would be blamed.
  */
 private fun offlineFrom(
     unconfirmedSince: ComparableTimeMark?,
     episode: UnreachableEpisode?,
 ): ComparableTimeMark? =
     unconfirmedSince?.let {
+        val graceEnd = it + UNCONFIRMED_NETWORK_GRACE
         if (episode?.isConnectOverTor == true) {
-            maxOf(it, episode.since) + CONNECTING_UNCONFIRMED_NETWORK_GRACE_WITH_TOR
+            maxOf(graceEnd, episode.since + CONNECTING_SERVER_UNREACHABLE_DELAY_WITH_TOR)
         } else {
-            it + UNCONFIRMED_NETWORK_GRACE
+            graceEnd
         }
     }
 
