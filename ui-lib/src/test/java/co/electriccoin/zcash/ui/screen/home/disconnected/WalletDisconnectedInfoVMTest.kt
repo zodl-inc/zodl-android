@@ -2,8 +2,8 @@ package co.electriccoin.zcash.ui.screen.home.disconnected
 
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -29,12 +29,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * The disconnected help sheet (MOB-3042): Offline for an offline phone, Can't Reach the Server for an online one, which
- * offers another server and, while Tor is on, turning Tor off.
+ * The disconnected help sheet (MOB-3042): No Internet Connection for an offline phone, Can't Reach the Server for an
+ * online one, which offers another server and, while Tor is on, turning Tor off. It names the banner's problem.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletDisconnectedInfoVMTest {
-    private val online = MutableStateFlow(true)
+    private val problem = MutableStateFlow<ConnectionProblem?>(ConnectionProblem.SERVER_UNREACHABLE)
     private val torEnabled = MutableStateFlow(false)
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val optInExchangeRateAndTor = mockk<OptInExchangeRateAndTorUseCase>(relaxed = true)
@@ -52,7 +52,7 @@ class WalletDisconnectedInfoVMTest {
     @Test
     fun anOfflinePhoneGetsTheOfflineHelp() =
         runTest {
-            online.value = false
+            problem.value = ConnectionProblem.OFFLINE
             torEnabled.value = true
             val state = state(vm())
 
@@ -97,13 +97,34 @@ class WalletDisconnectedInfoVMTest {
         }
 
     @Test
-    fun theSheetFollowsThePhoneConnection() =
+    fun theSheetFollowsTheProblem() =
         runTest {
             val vm = vm()
             assertEquals(stringRes(R.string.smartBanner_content_serverUnreachable_title), state(vm).title)
 
-            online.value = false
+            problem.value = ConnectionProblem.OFFLINE
             assertEquals(stringRes(R.string.smartBanner_content_disconnected_title), state(vm).title)
+        }
+
+    @Test
+    fun theSheetKeepsItsProblemOnceItClears() =
+        runTest {
+            problem.value = ConnectionProblem.OFFLINE
+            val vm = vm()
+            assertEquals(stringRes(R.string.smartBanner_content_disconnected_title), state(vm).title)
+
+            problem.value = null
+            assertEquals(stringRes(R.string.smartBanner_content_disconnected_title), state(vm).title)
+            verify(exactly = 0) { navigationRouter.back() }
+        }
+
+    @Test
+    fun theSheetAndTheBannerShareTheTitle() =
+        runTest {
+            for (next in ConnectionProblem.entries) {
+                problem.value = next
+                assertEquals(WalletDisconnectedMessageState.create(next) {}.title, state(vm()).title, "$next")
+            }
         }
 
     @Test
@@ -119,8 +140,10 @@ class WalletDisconnectedInfoVMTest {
 
     private fun vm() =
         WalletDisconnectedInfoVM(
-            networkConnectivityProvider =
-                mockk<NetworkConnectivityProvider> { every { observeOnline() } returns online },
+            walletConnectionStatusRepository =
+                mockk<WalletConnectionStatusRepository> {
+                    every { this@mockk.problem } returns this@WalletDisconnectedInfoVMTest.problem
+                },
             isTorEnabledUseCase = mockk<IsTorEnabledUseCase> { every { observe() } returns torEnabled },
             navigationRouter = navigationRouter,
             optInExchangeRateAndTor = optInExchangeRateAndTor,

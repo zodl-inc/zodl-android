@@ -7,6 +7,15 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Changed:
+
+- [MOB-2338] Home now shows what the wallet's connection is doing. "Connecting…" and "Still Connecting…" appear while
+  Zodl reaches a server after a start, "Reconnecting…" when a server stops answering or the network has just come back,
+  and "Can't Reach the Server" only after that has lasted a while. Without a network, "No Internet Connection" appears
+  at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
+  however far behind the wallet is, and other messages on Home wait until the wallet is connected and synced; the
+  backup reminder still comes first.
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Added:

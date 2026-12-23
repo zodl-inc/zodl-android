@@ -45,9 +45,13 @@ class GetHomeMessageUseCaseStatusPriorityTest {
     )
 
     @Test
-    fun `no internet and disconnected outrank a synchronizer error`() {
-        assertEquals(HomeMessageData.NoInternet, statusMessage(WalletConnectionStatus.NoInternet, errorSnapshot))
-        assertEquals(HomeMessageData.Disconnected(ConnectionProblem.SERVER_UNREACHABLE), statusMessage(WalletConnectionStatus.Disconnected, errorSnapshot))
+    fun `a connection problem outranks a synchronizer error`() {
+        for (problem in ConnectionProblem.entries) {
+            assertEquals(
+                HomeMessageData.Disconnected(problem),
+                statusMessage(WalletConnectionStatus.Problem(problem), errorSnapshot)
+            )
+        }
     }
 
     @Test
@@ -58,6 +62,7 @@ class GetHomeMessageUseCaseStatusPriorityTest {
                 WalletConnectionStatus.Connecting(isStillConnecting = false),
                 WalletConnectionStatus.Reconnecting,
                 WalletConnectionStatus.SyncRunning,
+                WalletConnectionStatus.CatchingUp,
                 WalletConnectionStatus.UpToDate,
             )
         for (connection in connections) {
@@ -107,8 +112,9 @@ class GetHomeMessageUseCaseStatusPriorityTest {
     }
 
     @Test
-    fun `nothing is shown while pending, up to date, or without a snapshot`() {
+    fun `nothing is shown while pending, catching up, up to date, or without a snapshot`() {
         assertNull(statusMessage(WalletConnectionStatus.Pending))
+        assertNull(statusMessage(WalletConnectionStatus.CatchingUp))
         assertNull(statusMessage(WalletConnectionStatus.UpToDate, snapshot(status = Synchronizer.Status.SYNCED)))
         assertNull(statusMessage(WalletConnectionStatus.SyncRunning, snapshot = null))
     }

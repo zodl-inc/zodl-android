@@ -1,32 +1,31 @@
 package co.electriccoin.zcash.ui.common.repository
 
+import kotlin.time.Duration.Companion.seconds
+
 /**
- * Delays, in seconds, behind the home connection status ([WalletConnectionStatusRepository]), each turned into a
- * `Duration` where it is used. Product ranges (MOB-2338):
+ * How long the wallet must fail to reach a server after a start (a launch, a new synchronizer, a resume after a long
+ * stop) before Home says "Connecting…" (MOB-2338): a quick connect shows no message at all.
  *
- * - At launch, while no server has been reached yet in this process: nothing for the first
- *   [CONNECTING_MESSAGE_DELAY_SECONDS] (a quick connect shows no message at all), then "Connecting…", from
- *   [STILL_CONNECTING_MESSAGE_DELAY_SECONDS] "Still Connecting…" ("Still Connecting over Tor…" with Tor on), and from
- *   [LAUNCH_DISCONNECTED_MESSAGE_DELAY_SECONDS] "Disconnected", which stays until a server is reached.
- * - Mid-session, once a server has been reached: a server that stops answering shows nothing for the first
- *   [RECONNECTING_MESSAGE_DELAY_SECONDS], then "Reconnecting…", and from [DISCONNECTED_MESSAGE_DELAY_SECONDS]
- *   "Disconnected", which stays until a server is reached again.
- * - A wallet that is reached but not up to date shows its syncing, restoring or resyncing progress only once it has
- *   been behind for [SYNCING_MESSAGE_DELAY_SECONDS], counted from the start of the episode (the synchronizer start, or
- *   the status leaving SYNCED), so a short catch-up shows nothing.
- *
- * Each delay counts while the device has a network only; "No Internet Connection" shows at once without one, and the
- * count starts afresh when the network returns. `GetHomeMessageUseCase` debounces the home message by 1 s on top, so
- * each message appears about one second after the delay listed here.
+ * All delays in this file are counted by [walletConnectionStatusFlow]. `GetHomeMessageUseCase` debounces the message
+ * by 1 s on top, so each message appears about one second after the delay listed here.
  */
-internal const val CONNECTING_MESSAGE_DELAY_SECONDS = 2L
+internal val CONNECTING_MESSAGE_DELAY = 2.seconds
 
-internal const val STILL_CONNECTING_MESSAGE_DELAY_SECONDS = 15L
+/** When [CONNECTING_MESSAGE_DELAY]'s message becomes "Still Connecting…", counted from the same start. */
+internal val STILL_CONNECTING_MESSAGE_DELAY = 15.seconds
 
-internal const val LAUNCH_DISCONNECTED_MESSAGE_DELAY_SECONDS = 30L
+/** When a start that reaches no server becomes [ConnectionProblem.SERVER_UNREACHABLE], counted from the same start. */
+internal val CONNECTING_SERVER_UNREACHABLE_DELAY = 30.seconds
 
-internal const val RECONNECTING_MESSAGE_DELAY_SECONDS = 5L
+/** How long a server that answered earlier in this run must stay silent before Home says "Reconnecting…". */
+internal val RECONNECTING_MESSAGE_DELAY = 5.seconds
 
-internal const val DISCONNECTED_MESSAGE_DELAY_SECONDS = 10L
+/** When the silence of [RECONNECTING_MESSAGE_DELAY] becomes [ConnectionProblem.SERVER_UNREACHABLE]. */
+internal val RECONNECTING_SERVER_UNREACHABLE_DELAY = 10.seconds
 
-internal const val SYNCING_MESSAGE_DELAY_SECONDS = 3L
+/**
+ * How long Android may leave a network unconfirmed (a captive portal, a failed validation, a VPN that blocks it)
+ * before a wallet that reaches no server reads as [ConnectionProblem.OFFLINE]. A network that is missing altogether
+ * needs no such wait.
+ */
+internal val UNCONFIRMED_NETWORK_GRACE = 20.seconds

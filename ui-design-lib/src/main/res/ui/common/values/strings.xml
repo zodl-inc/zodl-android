@@ -428,10 +428,8 @@
     <string name="smartBanner_content_backup_title">Wallet Backup Required</string>
     <string name="smartBanner_content_backup_info">Prevent potential loss of funds</string>
     <string name="smartBanner_content_backup_button">Start</string>
-    <string name="smartBanner_content_disconnected_title">Wallet Disconnected</string>
-    <string name="smartBanner_content_disconnected_info">Check your connection and reload Zodl</string>
-    <string name="home_message_no_internet_title">No Internet Connection</string>
-    <string name="home_message_no_internet_subtitle">Check your Wi-Fi or mobile data</string>
+    <string name="smartBanner_content_disconnected_title">No Internet Connection</string>
+    <string name="smartBanner_content_disconnected_info">Check your Wi-Fi or mobile data</string>
     <string name="home_message_connecting_title">Connecting…</string>
     <string name="home_message_still_connecting_title">Still Connecting…</string>
     <string name="home_message_still_connecting_tor_title">Still Connecting over Tor…</string>

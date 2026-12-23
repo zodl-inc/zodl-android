@@ -253,15 +253,6 @@ class HomeVM(
                 )
             }
 
-            HomeMessageData.NoInternet -> {
-                WalletConnectionMessageState(
-                    title = stringRes(R.string.home_message_no_internet_title),
-                    subtitle = stringRes(R.string.home_message_no_internet_subtitle),
-                    isInProgress = false,
-                    onClick = ::onWalletDisconnectedMessageClick
-                )
-            }
-
             is HomeMessageData.Connecting -> {
                 WalletConnectionMessageState(
                     title =
@@ -270,18 +261,14 @@ class HomeVM(
                             data.isOverTor -> stringRes(R.string.home_message_still_connecting_tor_title)
                             else -> stringRes(R.string.home_message_still_connecting_title)
                         },
-                    subtitle = stringRes(R.string.home_message_connecting_subtitle),
-                    isInProgress = true,
-                    onClick = null
+                    subtitle = stringRes(R.string.home_message_connecting_subtitle)
                 )
             }
 
             HomeMessageData.Reconnecting -> {
                 WalletConnectionMessageState(
                     title = stringRes(R.string.home_message_reconnecting_title),
-                    subtitle = stringRes(R.string.home_message_reconnecting_subtitle),
-                    isInProgress = true,
-                    onClick = null
+                    subtitle = stringRes(R.string.home_message_reconnecting_subtitle)
                 )
             }
 

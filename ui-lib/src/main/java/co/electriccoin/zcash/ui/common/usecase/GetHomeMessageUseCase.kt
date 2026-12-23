@@ -12,7 +12,6 @@ import co.electriccoin.zcash.ui.common.model.WalletRestoringState
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
-import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
@@ -20,6 +19,7 @@ import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.RuntimeMessage
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
+import co.electriccoin.zcash.ui.common.repository.WalletStatusMessage
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.voting.VotingHomeMessageSource
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
@@ -73,21 +73,25 @@ class GetHomeMessageUseCase(
                 )
             },
         ) { runtime, backup, isTorAvailable, isCCAvailable, trailing ->
-            createHomeMessage(
-                runtimeMessage = runtime.message,
-                backup = backup,
-                isTorVisible = isTorAvailable,
-                isCurrencyConversionEnabled = isCCAvailable,
-                isCoinholderPollingVisible = trailing.isCoinholderPollingVisible,
-                isCrashReportingVisible = trailing.isCrashReportingVisible,
-                isOhttpOptInVisible = trailing.isOhttpOptInVisible,
-                isTPQMigrationVisible = trailing.isTPQMigrationVisible,
+            HomeMessageCandidate(
+                message =
+                    createHomeMessage(
+                        runtimeMessage = runtime.message,
+                        backup = backup,
+                        isTorVisible = isTorAvailable,
+                        isCurrencyConversionEnabled = isCCAvailable,
+                        isCoinholderPollingVisible = trailing.isCoinholderPollingVisible,
+                        isCrashReportingVisible = trailing.isCrashReportingVisible,
+                        isOhttpOptInVisible = trailing.isOhttpOptInVisible,
+                        isTPQMigrationVisible = trailing.isTPQMigrationVisible,
+                        isWalletReady = runtime.isWalletReady,
+                    ),
                 isWalletReady = runtime.isWalletReady,
             )
         }.distinctUntilChanged()
             .debounce(1.seconds)
             .distinctUntilChanged()
-            .map { message -> prioritizeMessage(message) }
+            .map { candidate -> prioritizeMessage(candidate) }
 
     /** The PQ prompt also waits for a full sync (MOB-2974): while the wallet is catching up, funds may be missing. */
     private fun observeIsTPQPromptVisible(): Flow<Boolean> =
@@ -125,6 +129,12 @@ class GetHomeMessageUseCase(
                 }
             }
         }
+
+    /** The message to show before the hysteresis, and [RuntimeMessageInputs.isWalletReady]. */
+    private data class HomeMessageCandidate(
+        val message: HomeMessageData?,
+        val isWalletReady: Boolean,
+    )
 
     /** The [RuntimeMessage] to show, and whether the messages below the wallet's own status may show at all. */
     private data class RuntimeMessageInputs(
@@ -187,7 +197,18 @@ class GetHomeMessageUseCase(
      */
     private fun observeIsTorMessageVisible() = flowOf(false)
 
-    private fun prioritizeMessage(message: HomeMessageData?): HomeMessageData? {
+    /**
+     * Applies the hysteresis of [prioritizeHomeMessage] and remembers what was shown. The wallet's connection and sync
+     * status, and the gap while one of its delays runs, leave that memory untouched: a launch that shows Connecting
+     * must not suppress the opt-in messages, and one that was on screen returns after an interruption.
+     */
+    private fun prioritizeMessage(candidate: HomeMessageCandidate): HomeMessageData? {
+        val message = candidate.message
+        if (message is WalletStatusMessage || (message == null && !candidate.isWalletReady)) {
+            Twig.debug { "Home message: wallet status ${message?.let { it::class.simpleName }}" }
+            return message
+        }
+
         val result =
             prioritizeHomeMessage(
                 message = message,
@@ -301,10 +322,11 @@ internal fun prioritizeHomeMessage(
 }
 
 /**
- * Whether the messages below the wallet's own status may show: the wallet is up to date.
+ * Whether the messages below the wallet's own status may show: the wallet is up to date, or catching up briefly after
+ * having been so.
  */
 private val WalletConnectionStatus.isWalletReady: Boolean
-    get() = this == WalletConnectionStatus.UpToDate
+    get() = this == WalletConnectionStatus.UpToDate || this == WalletConnectionStatus.CatchingUp
 
 /**
  * The message for the wallet's connection and sync, in this order: [HomeMessageData.Disconnected], a synchronizer
@@ -317,19 +339,11 @@ internal fun walletStatusMessageFor(
     someBalance: Boolean,
     isTorEnabled: Boolean,
 ): RuntimeMessage? =
-    when (connection) {
-        WalletConnectionStatus.NoInternet -> {
-            HomeMessageData.NoInternet
-        }
-
-        WalletConnectionStatus.Disconnected -> {
-            HomeMessageData.Disconnected(ConnectionProblem.SERVER_UNREACHABLE)
-        }
-
-        else -> {
-            snapshot?.let(::synchronizerErrorMessageFor)
-                ?: connectionMessageFor(connection, snapshot, someBalance, isTorEnabled)
-        }
+    if (connection is WalletConnectionStatus.Problem) {
+        HomeMessageData.Disconnected(connection.problem)
+    } else {
+        snapshot?.let(::synchronizerErrorMessageFor)
+            ?: connectionMessageFor(connection, snapshot, someBalance, isTorEnabled)
     }
 
 private fun connectionMessageFor(

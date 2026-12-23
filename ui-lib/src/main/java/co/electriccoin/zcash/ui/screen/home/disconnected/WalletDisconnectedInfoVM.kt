@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
@@ -16,16 +17,18 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * The help sheet behind the disconnected banner. It follows the phone's connection while open, with the banner's rule:
- * an offline phone gets the Offline help, an online one Can't Reach the Server, which offers another server and, while
- * Tor is on, Turn Off Tor.
+ * The help sheet behind the disconnected banner. It names the banner's problem, from the same
+ * [WalletConnectionStatusRepository], and follows it while open; once the problem clears it keeps the last one. An
+ * offline phone gets the No Internet Connection help, a server that doesn't answer Can't Reach the Server, which offers
+ * another server and, while Tor is on, Turn Off Tor.
  */
 class WalletDisconnectedInfoVM(
-    networkConnectivityProvider: NetworkConnectivityProvider,
+    walletConnectionStatusRepository: WalletConnectionStatusRepository,
     isTorEnabledUseCase: IsTorEnabledUseCase,
     private val navigationRouter: NavigationRouter,
     private val optInExchangeRateAndTor: OptInExchangeRateAndTorUseCase,
@@ -34,10 +37,13 @@ class WalletDisconnectedInfoVM(
 
     val state: StateFlow<WalletDisconnectedInfoState?> =
         combine(
-            networkConnectivityProvider.observeOnline(),
+            walletConnectionStatusRepository.problem.filterNotNull(),
             isTorEnabledUseCase.observe(),
-        ) { isOnline, isTorEnabled ->
-            if (isOnline) createServerUnreachableState(isTorEnabled) else createOfflineState()
+        ) { problem, isTorEnabled ->
+            when (problem) {
+                ConnectionProblem.OFFLINE -> createOfflineState()
+                ConnectionProblem.SERVER_UNREACHABLE -> createServerUnreachableState(isTorEnabled)
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
