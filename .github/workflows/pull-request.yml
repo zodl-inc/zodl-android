@@ -680,8 +680,8 @@ jobs:
     permissions:
       contents: read
     env:
-      # PR builds only need x86_64 for smoke testing; deploy workflow refuses live SDK_COMMIT_PIN anyway.
-      RUST_ANDROID_ABIS: x86_64
+      # Release APKs package ARM libraries only and run on Firebase MediumPhone.arm.
+      RUST_ANDROID_ABIS: arm64
     steps:
       - name: Checkout
         timeout-minutes: 1
@@ -727,7 +727,7 @@ jobs:
       - name: Build Store APK
         # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
         # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, x86_64 only,
+        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only,
         # across both mainnet/testnet variants. Warm-cache runs complete in <45 min.
         timeout-minutes: 120
         env:
@@ -757,6 +757,10 @@ jobs:
               exit 1
             fi
           fi
+      - name: Verify the Firebase APK includes the ARM64 wallet library
+        run: |
+          apk=app/build/outputs/apk_from_bundle/zcashmainnetStoreRelease/app-zcashmainnet-store-release-universal.apk
+          unzip -t "$apk" lib/arm64-v8a/libzcashwalletsdk.so
       - name: Rust compilation cache statistics
         if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
         timeout-minutes: 1

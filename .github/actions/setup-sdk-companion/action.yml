@@ -151,18 +151,18 @@ runs:
         CHANNEL="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)"
         rustup toolchain install "${CHANNEL}"
         rustup default "${CHANNEL}"
-        rustup target add --toolchain "${CHANNEL}" x86_64-linux-android
-    - name: Limit the companion SDK build to x86_64
+        case "${RUST_ANDROID_ABIS:-x86_64}" in
+          x86_64) target=x86_64-linux-android ;;
+          arm64) target=aarch64-linux-android ;;
+          *) echo "::error::Expected a single supported companion ABI (x86_64 or arm64)"; exit 1 ;;
+        esac
+        rustup target add --toolchain "${CHANNEL}" "$target"
+    - name: Match the companion SDK target to the job's Android ABI
       if: steps.pin.outputs.commit != ''
       shell: bash
       run: |
-        # rust-android-gradle reads rust.targets from the SDK build's own root
-        # local.properties and uses it in place of backend-lib's four-ABI list. CI only
-        # needs x86_64 (the emulator jobs run x86_64 images); building all four ABIs cold
-        # overran both runner disk and job timeouts. APKs from a pinned CI run therefore
-        # carry only x86_64 native code -- fine, since the branch gate above keeps
-        # SDK_COMMIT_PIN off release branches.
-        echo "rust.targets=x86_64" >> .sdk-companion/local.properties
+        # Emulator jobs default to x86_64. Only the Firebase release job needs ARM64.
+        echo "rust.targets=${RUST_ANDROID_ABIS:-x86_64}" >> .sdk-companion/local.properties
     - name: Authorize cargo against the private slipstream repositories (companion SDK)
       if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
       id: slipstream-token
@@ -234,7 +234,7 @@ runs:
         cache-all-crates: "true"
         # Shared key with SDK repo's own Rust cache for potential cross-workflow warmup.
         # The commit pin ensures cache invalidation when SDK_COMMIT_PIN changes.
-        shared-key: "android-rust-${{ steps.pin.outputs.commit }}"
+        shared-key: "android-rust-${{ steps.pin.outputs.commit }}${{ env.RUST_ANDROID_ABIS == 'arm64' && '-arm64' || '' }}"
         save-if: "true"
     - name: Export SDK composite build override
       if: steps.pin.outputs.commit != ''
