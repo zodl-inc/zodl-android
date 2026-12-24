@@ -45,6 +45,10 @@ object StrictModeCompat {
                         // builder.detectNonSdkApiUsage();
                     }
 
+                    // Unencrypted network traffic is never acceptable in a wallet, so crash on it
+                    // even in builds that only log other violations.
+                    penaltyDeathOnCleartextNetwork()
+
                     if (isCrashOnViolation) {
                         penaltyDeath()
                     } else {
