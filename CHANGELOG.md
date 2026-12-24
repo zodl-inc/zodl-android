@@ -7,6 +7,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Changed:
+- Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
+  and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes
+  on a slow circuit.
+- OHTTP: app-config 1.4.1 (no value or switch change).
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Added:
