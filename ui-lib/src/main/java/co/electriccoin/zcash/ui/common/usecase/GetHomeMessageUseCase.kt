@@ -238,10 +238,12 @@ class GetHomeMessageUseCase(
  * Resolves the single [HomeMessageData] to show, applying the MOB-1787 rule that an urgent
  * [HomeMessageData.Backup] (i.e. [backup] is [WalletBackupData.Available] — seed not backed up
  * and a balance has been received, as already gated by `WalletBackupMessageUseCase`, snooze
- * included) outranks every [RuntimeMessage], not just the other [co.electriccoin.zcash.ui.common.repository.Prioritized]
- * messages. When [backup] is [WalletBackupData.Unavailable], behavior is unchanged from before
- * MOB-1787: [runtimeMessage], then the remaining opt-in messages in their existing order, which wait while the wallet
- * is connecting or syncing ([isWalletReady] false).
+ * included) outranks everything except the wallet's own status (MOB-2338): the migration and shield funds messages as
+ * well as the other [co.electriccoin.zcash.ui.common.repository.Prioritized] messages.
+ *
+ * The wallet's status ([isWalletStatus]) goes first. While the wallet is connecting or syncing ([isWalletReady] false)
+ * and has no status message yet, nothing shows, a due backup included. After the backup come the rest of
+ * [runtimeMessage] and the opt-in messages in their existing order.
  *
  * The Quantum Safe prompt ranks last, as on iOS: every status message, the backup reminder, shield funds, the Orchard
  * migration banner and every opt-in message goes first.
@@ -258,9 +260,10 @@ internal fun createHomeMessage(
     isWalletReady: Boolean = true,
 ): HomeMessageData? =
     when {
+        runtimeMessage?.isWalletStatus == true -> runtimeMessage
+        !isWalletReady -> null
         backup is WalletBackupData.Available -> HomeMessageData.Backup
         runtimeMessage != null -> runtimeMessage
-        !isWalletReady -> null
         isCoinholderPollingVisible -> HomeMessageData.CoinholderPolling
         isTorVisible -> HomeMessageData.EnableTor
         isCurrencyConversionEnabled -> HomeMessageData.EnableCurrencyConversion
@@ -271,17 +274,29 @@ internal fun createHomeMessage(
     }
 
 /**
+ * Whether the message says how the wallet itself is doing, an error included, and so goes before a due backup. This is
+ * more than [WalletStatusMessage], which is about not counting as a shown message: an error does count.
+ */
+private val RuntimeMessage.isWalletStatus: Boolean
+    get() =
+        when (this) {
+            is WalletStatusMessage, is HomeMessageData.Error, HomeMessageData.Updating -> true
+            is MigrationHomeMessage, is HomeMessageData.ShieldFunds -> false
+        }
+
+/**
  * Pure decision function behind [GetHomeMessageUseCase]'s `prioritizeMessage` — extracted (like
  * [createHomeMessage] and [syncingMessageFor]) so its logic is directly unit-testable without
  * standing up the whole use case's dependency graph.
  *
  * MOB-1787: [message] being [RuntimeMessage] or an urgent [HomeMessageData.Backup] (only ever
- * produced by [createHomeMessage] when the seed is unbacked and a balance has been received) must
- * always win immediately, bypassing the hysteresis below. That hysteresis exists to avoid flicker
- * for optional/dismissible [co.electriccoin.zcash.ui.common.repository.Prioritized] messages —
- * without the [HomeMessageData.Backup] special-case here, a previously-shown [RuntimeMessage]
- * (priority `Int.MAX_VALUE`) cached as [lastShownMessage] would make Backup's finite priority (5)
- * look "lower" and get silently filtered out by [isHigherPriorityMessage] below.
+ * produced by [createHomeMessage] when the seed is unbacked, a balance has been received and the
+ * wallet's own status has nothing to say) must always show immediately, bypassing the hysteresis
+ * below. That hysteresis exists to avoid flicker for optional/dismissible
+ * [co.electriccoin.zcash.ui.common.repository.Prioritized] messages — without the
+ * [HomeMessageData.Backup] special-case here, a previously-shown [RuntimeMessage]
+ * (priority `Int.MAX_VALUE`), e.g. an error, cached as [lastShownMessage] would make Backup's
+ * finite priority (6) look "lower" and get silently filtered out by [isHigherPriorityMessage] below.
  *
  * The Quantum Safe prompt bypasses the hysteresis too: a sync message shown before it must not hide it.
  */

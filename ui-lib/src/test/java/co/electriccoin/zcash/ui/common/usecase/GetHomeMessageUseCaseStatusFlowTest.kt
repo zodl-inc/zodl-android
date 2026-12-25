@@ -117,21 +117,63 @@ class GetHomeMessageUseCaseStatusFlowTest {
         }
 
     @Test
-    fun `the backup reminder outranks every status`() =
+    fun `a due backup waits for connecting and syncing, then outranks everything else`() =
         runTest {
             backup.value = urgentBackup
+            account.value = shieldableAccount()
+            migration.value = FakeMigrationMessage
+            ohttpOptIn.value = true
+            coinholderPolling.value = true
             snapshot.value = connecting()
             start()
-            step(60_000)
-            network.value = NetworkState.NONE
-            step(10_000)
-            network.value = NetworkState.ONLINE
-            step(10_000)
-            snapshot.value = syncing()
-            step(10_000)
-            snapshot.value = syncing().copy(synchronizerError = SynchronizerError.Critical(cause = null))
-            step(10_000)
+            assertNull(seen.last())
+            step(1_000)
+            assertIs<HomeMessageData.Connecting>(seen.last())
 
+            snapshot.value = syncing()
+            step(3_000)
+            assertIs<HomeMessageData.Syncing>(seen.last())
+            snapshot.value = synced()
+            step(1_000)
+            assertEquals(HomeMessageData.Backup, seen.last())
+            assertEquals(1, seen.count { it == HomeMessageData.Backup })
+        }
+
+    @Test
+    fun `a due backup steps aside for a problem and an error and returns once they are over`() =
+        runTest {
+            backup.value = urgentBackup
+            snapshot.value = synced()
+            start()
+            assertEquals(HomeMessageData.Backup, seen.last())
+
+            network.value = NetworkState.NONE
+            step(1_000)
+            assertEquals(HomeMessageData.Disconnected(ConnectionProblem.OFFLINE), seen.last())
+            network.value = NetworkState.ONLINE
+            step(1_000)
+            assertEquals(HomeMessageData.Backup, seen.last())
+
+            snapshot.value = synced().copy(synchronizerError = SynchronizerError.Critical(cause = null))
+            step(1_000)
+            assertIs<HomeMessageData.Error>(seen.last())
+            snapshot.value = synced()
+            step(1_000)
+            assertEquals(HomeMessageData.Backup, seen.last())
+        }
+
+    @Test
+    fun `a brief catch-up keeps the backup reminder on screen`() =
+        runTest {
+            backup.value = urgentBackup
+            snapshot.value = synced()
+            start()
+            repeat(3) {
+                snapshot.value = syncing()
+                step(3_500)
+                snapshot.value = synced()
+                step(10_000)
+            }
             assertEquals(listOf<HomeMessageData?>(HomeMessageData.Backup), seen.distinct())
         }
 
