@@ -20,14 +20,13 @@ class SyncProgressPercentageTest {
             synchronizerError = null,
             isSpendable = true,
             restoringState = restoring,
-            blocksRemaining = 0,
-            behindSeconds = 0,
+            isChainTipFresh = true,
         )
 
     @Test
     fun syncingConvertsFractionsToPercentWithoutPrematureRounding() {
         for ((fraction, percent) in fractions) {
-            val result = syncingMessageFor(snapshot(fraction, WalletRestoringState.SYNCING), true, true)
+            val result = syncingMessageFor(snapshot(fraction, WalletRestoringState.SYNCING), true)
             assertEquals(percent, assertIs<HomeMessageData.Syncing>(result).progress, absoluteTolerance = 0.0001f)
         }
     }
@@ -35,8 +34,8 @@ class SyncProgressPercentageTest {
     @Test
     fun restoringAndResyncingUseTheSamePercentageScale() {
         for ((fraction, percent) in fractions) {
-            val restore = syncingMessageFor(snapshot(fraction, WalletRestoringState.RESTORING), false, true)
-            val resync = syncingMessageFor(snapshot(fraction, WalletRestoringState.RESYNCING), false, true)
+            val restore = syncingMessageFor(snapshot(fraction, WalletRestoringState.RESTORING), true)
+            val resync = syncingMessageFor(snapshot(fraction, WalletRestoringState.RESYNCING), true)
             assertEquals(percent, assertIs<HomeMessageData.Restoring>(restore).progress, absoluteTolerance = 0.0001f)
             assertEquals(percent, assertIs<HomeMessageData.Resyncing>(resync).progress, absoluteTolerance = 0.0001f)
         }
@@ -47,7 +46,7 @@ class SyncProgressPercentageTest {
         for (ready in listOf(false, true)) {
             for (balance in listOf(false, true)) {
                 val snap = snapshot(0.5f, WalletRestoringState.RESTORING).copy(isSpendable = ready)
-                val result = assertIs<HomeMessageData.Restoring>(syncingMessageFor(snap, false, balance))
+                val result = assertIs<HomeMessageData.Restoring>(syncingMessageFor(snap, balance))
                 assertEquals(ready && balance, result.isSpendable)
             }
         }
@@ -64,7 +63,7 @@ class SyncProgressPercentageTest {
         for (status in Synchronizer.Status.entries.filter { it != Synchronizer.Status.SYNCING }) {
             for (restoring in restoringStates) {
                 val snap = snapshot(1f, restoring).copy(status = status)
-                assertNull(syncingMessageFor(snap, true, true), "$status / $restoring")
+                assertNull(syncingMessageFor(snap, true), "$status / $restoring")
             }
         }
     }

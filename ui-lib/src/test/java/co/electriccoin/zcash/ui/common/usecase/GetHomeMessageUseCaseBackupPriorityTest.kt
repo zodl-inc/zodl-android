@@ -1,21 +1,27 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SynchronizerError
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
+import co.electriccoin.zcash.ui.common.repository.RuntimeMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * MOB-1787 — an unbacked seed that has received a balance (WalletBackupMessageUseCase's
  * WalletBackupData.Available, MOB-909's balance-gated condition) must outrank every home-screen
- * widget, including RuntimeMessage states like migration and sync errors, which previously always
- * won unconditionally via [createHomeMessage]'s `runtimeMessage != null` short-circuit.
+ * widget, including the RuntimeMessage states migration and shield funds. MOB-2338: only the wallet's
+ * own status goes first, so the reminder waits until the wallet is connected and synced.
  */
 class GetHomeMessageUseCaseBackupPriorityTest {
     /** Minimal concrete [MigrationHomeMessage] stand-in — the real implementation lives in the
      * feature-migration module, which ui-lib does not depend on. */
     private object FakeMigrationMessage : MigrationHomeMessage()
+
+    private val backupDue = WalletBackupData.Available(WalletBackupLockoutDuration.TWO_DAYS)
 
     private val syncError = HomeMessageData.Error(SynchronizerError.Critical(cause = null))
 
@@ -35,19 +41,57 @@ class GetHomeMessageUseCaseBackupPriorityTest {
     }
 
     @Test
-    fun `balance received and not backed up outranks active sync error message`() {
-        val result =
-            createHomeMessage(
-                runtimeMessage = syncError,
-                backup = WalletBackupData.Available(WalletBackupLockoutDuration.TWO_DAYS),
-                isTorVisible = false,
-                isCurrencyConversionEnabled = false,
-                isCoinholderPollingVisible = false,
-                isCrashReportingVisible = false,
+    fun `balance received and not backed up outranks shield funds and every opt-in`() {
+        for (runtimeMessage in listOf(HomeMessageData.ShieldFunds(Zatoshi(1_000L)), FakeMigrationMessage, null)) {
+            assertEquals(
+                HomeMessageData.Backup,
+                withEveryOptIn(runtimeMessage, isWalletReady = true),
+                "$runtimeMessage"
             )
-
-        assertEquals(HomeMessageData.Backup, result)
+        }
     }
+
+    @Test
+    fun `every wallet status and an error go before a due backup`() {
+        val statuses =
+            listOf(
+                HomeMessageData.Disconnected(ConnectionProblem.OFFLINE),
+                HomeMessageData.Disconnected(ConnectionProblem.SERVER_UNREACHABLE),
+                HomeMessageData.Connecting(isStillConnecting = false, isOverTor = false),
+                HomeMessageData.Connecting(isStillConnecting = true, isOverTor = true),
+                HomeMessageData.Reconnecting,
+                HomeMessageData.Restoring(isSpendable = true, progress = 0.4f),
+                HomeMessageData.Resyncing(progress = 0.4f),
+                HomeMessageData.Syncing(progress = 0.4f),
+                HomeMessageData.Updating,
+                syncError,
+            )
+        for (status in statuses) {
+            for (isWalletReady in listOf(true, false)) {
+                assertEquals(status, withEveryOptIn(status, isWalletReady), "$status, ready: $isWalletReady")
+            }
+        }
+    }
+
+    @Test
+    fun `a due backup waits while the wallet is not ready and has no message yet`() {
+        assertNull(withEveryOptIn(runtimeMessage = null, isWalletReady = false))
+    }
+
+    private fun withEveryOptIn(
+        runtimeMessage: RuntimeMessage?,
+        isWalletReady: Boolean
+    ) = createHomeMessage(
+        runtimeMessage = runtimeMessage,
+        backup = backupDue,
+        isTorVisible = true,
+        isCurrencyConversionEnabled = true,
+        isCoinholderPollingVisible = true,
+        isCrashReportingVisible = true,
+        isOhttpOptInVisible = true,
+        isTPQMigrationVisible = true,
+        isWalletReady = isWalletReady,
+    )
 
     /**
      * Regression guard for the other half of the branch: only [WalletBackupData.Available] jumps the
@@ -117,6 +161,18 @@ class GetHomeMessageUseCaseBackupPriorityTest {
             )
 
         assertEquals(HomeMessageData.Backup, result)
+    }
+
+    @Test
+    fun `urgent backup is shown immediately after an error`() {
+        assertEquals(
+            HomeMessageData.Backup,
+            prioritizeHomeMessage(
+                message = HomeMessageData.Backup,
+                lastMessage = syncError,
+                lastShownMessage = syncError,
+            )
+        )
     }
 
     @Test

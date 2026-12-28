@@ -23,10 +23,11 @@ import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
-fun AndroidWalletDisconnectedInfo() {
-    val vm = koinViewModel<WalletDisconnectedInfoVM>()
+fun AndroidWalletDisconnectedInfo(args: WalletDisconnectedInfo) {
+    val vm = koinViewModel<WalletDisconnectedInfoVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
     WalletDisconnectedInfoView(state)
 }
@@ -70,8 +71,11 @@ fun WalletDisconnectedInfoView(state: WalletDisconnectedInfoState?) {
     }
 }
 
+/** The help sheet for the problem that the tapped banner showed: no internet if [isOffline], else a silent server. */
 @Serializable
-object WalletDisconnectedInfo
+data class WalletDisconnectedInfo(
+    val isOffline: Boolean
+)
 
 @PreviewScreens
 @Composable

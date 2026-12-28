@@ -307,8 +307,12 @@ runs:
         cat > "${HOME}/.gradle/init.d/prebuilt-rust-native-libs.gradle" <<'GRADLE'
         // CI only (setup-sdk-companion prebuilt-native-libs): the native libraries were built by an
         // earlier job of this workflow run and copied into build/rustJniLibs; never run cargo here.
+        // cleanRustJniLibs deletes that directory. The cargoBuild tasks depend on it, and the
+        // dependencies of a disabled task still run, so it is disabled too. An SDK without that task
+        // just has no match.
         allprojects {
-            tasks.matching { it.name.startsWith("cargoBuild") }.configureEach { enabled = false }
+            tasks.matching { it.name.startsWith("cargoBuild") || it.name == "cleanRustJniLibs" }
+                .configureEach { enabled = false }
         }
         GRADLE
         echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."
