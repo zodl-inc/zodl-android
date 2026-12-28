@@ -9,6 +9,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Added:
 
+- [MOB-1934] When Tor can't connect while the phone is online, for example on a network that blocks it, Zodl now says so
+  in a "Can't connect over Tor" sheet. Tor can be turned off temporarily from there, only until the app is closed, or
+  the connection retried; the Tor setting itself stays on.
 - [MOB-3110] Restoring a wallet now accepts 12- and 18-word recovery phrases made by other wallets and devices, as well
   as 24-word ones. A new step asks how many words your phrase has, and the next screen shows only that many fields. New
   wallets still get a 24-word phrase.
@@ -37,13 +40,19 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
   however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
   is connected and synced; the backup reminder then comes first.
+- [MOB-1934] "Turn Off Tor" on the "Can't Reach the Server" sheet is now temporary too: Tor is back on after the app is
+  closed. Turning it off for good stays in Advanced Settings.
 
 ### Fixed:
 
+- [MOB-3122] Zodl no longer offers to turn off Tor, or to continue a migration without it, while the phone has no
+  internet connection.
 - [MOB-1896] A swap or CrossPay payment keeps its swap details when the app is closed while the payment is being sent,
   instead of showing as an ordinary send. A pending CrossPay payment is now described as a payment, not as a swap.
 - [MOB-1896] A swap or CrossPay payment is no longer sent, for the first time or again, when its quote is about to
   expire. A quote now counts as expired 6 minutes before its deadline, so confirming it later asks for a new one.
+- [MOB-1896] A confirmed payment that did not reach the network, an ordinary send included, is now sent again
+  automatically while Zodl is open, also after a restart, until it is mined or expires.
 
 ## [3.24.0 (4530)] - 2026-12-22
 

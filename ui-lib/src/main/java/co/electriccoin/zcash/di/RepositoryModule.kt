@@ -33,6 +33,8 @@ import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.MINIMUM_EVALUATION_INTERVAL
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.MockOrchardBalanceRepository
 import co.electriccoin.zcash.ui.common.repository.MockOrchardBalanceRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
@@ -42,6 +44,8 @@ import co.electriccoin.zcash.ui.common.repository.SwapRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapkitSwapRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepositoryImpl
+import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
+import co.electriccoin.zcash.ui.common.repository.TorFailureRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TransactionRepository
@@ -93,6 +97,8 @@ val repositoryModule =
         singleOf(::HomeMessageCacheRepositoryImpl) bind HomeMessageCacheRepository::class
         singleOf(::WalletSnapshotRepositoryImpl) bind WalletSnapshotRepository::class
         singleOf(::WalletConnectionStatusRepositoryImpl) bind WalletConnectionStatusRepository::class
+        singleOf(::TorFailureRepositoryImpl) bind TorFailureRepository::class
+        singleOf(::MigrationSendRepositoryImpl) bind MigrationSendRepository::class
         singleOf(::ApplicationStateRepositoryImpl) bind ApplicationStateRepository::class
         single { EvaluationInterval(minimumInterval = MINIMUM_EVALUATION_INTERVAL) }
         // The request-health outage detection (MOB-2300), on in every build type: the outage is confirmed from the

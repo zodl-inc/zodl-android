@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.privateconnection.RequestHealthDetection
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
+import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
 import io.mockk.every
 import io.mockk.mockk
@@ -26,7 +27,8 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
     private val unavailable = MutableStateFlow(false)
     private val foreground = MutableStateFlow(true)
     private val locked = MutableStateFlow(false)
-    private val inTransaction = MutableStateFlow(false)
+    private val sendInProgress = MutableStateFlow(false)
+    private val isConfirmed = MutableStateFlow(true)
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
 
     private var detection = true
@@ -35,12 +37,13 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
             automaticServerRepository =
                 mockk<AutomaticServerRepository> {
                     every { ohttpUnavailable } returns unavailable
-                    every { isTransactionInProgress } returns inTransaction
                 },
+            getSendInProgress = mockk { every { observe() } returns sendInProgress },
             applicationStateProvider = mockk<ApplicationStateProvider> { every { isInForeground } returns foreground },
             appAccessLockProvider = mockk<AppAccessLockProvider> { every { isLocked } returns locked },
             navigationRouter = navigationRouter,
             requestHealthDetection = RequestHealthDetection { detection },
+            torFailureRepository = mockk<TorFailureRepository> { every { isOhttpOutageConfirmed } returns isConfirmed },
         )
 
     /**
@@ -120,13 +123,28 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
     @Test
     fun aSendOrSigningFlowInProgressHoldsThePromptBack() =
         runTest {
-            inTransaction.value = true
+            sendInProgress.value = true
             backgroundScope.launch { useCase() }
             unavailable.value = true
             runCurrent()
             verify(exactly = 0) { navigationRouter.custom(any()) }
 
-            inTransaction.value = false
+            sendInProgress.value = false
+            runCurrent()
+            verify(exactly = 1) { navigationRouter.custom(any()) }
+        }
+
+    /** MOB-1934: a failing Tor breaks the private connection too, so the prompt waits for the Tor check. */
+    @Test
+    fun anOutageThatTorMayExplainHoldsThePromptBack() =
+        runTest {
+            isConfirmed.value = false
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            runCurrent()
+            verify(exactly = 0) { navigationRouter.custom(any()) }
+
+            isConfirmed.value = true
             runCurrent()
             verify(exactly = 1) { navigationRouter.custom(any()) }
         }
