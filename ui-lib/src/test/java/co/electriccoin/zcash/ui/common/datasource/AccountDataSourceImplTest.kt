@@ -57,6 +57,7 @@ class AccountDataSourceImplTest {
     private fun accountBalance(
         available: Long,
         unshielded: Long,
+        unshieldedLocked: Long? = null,
     ): Map<AccountUuid, AccountBalance> =
         mapOf(
             accountUuid to
@@ -65,6 +66,7 @@ class AccountDataSourceImplTest {
                     orchard = zeroBalance().copy(available = Zatoshi(available)),
                     ironwood = zeroBalance(),
                     unshielded = Zatoshi(unshielded),
+                    unshieldedLocked = unshieldedLocked?.let { Zatoshi(it) },
                 )
         )
 
@@ -174,6 +176,42 @@ class AccountDataSourceImplTest {
             assertEquals(Zatoshi(0), zashiAccount.ironwoodBalance?.available)
             assertEquals(Zatoshi(750_000L), zashiAccount.totalBalance)
             assertEquals(Zatoshi(500_000L), zashiAccount.spendableShieldedBalance)
+        }
+
+    @Test
+    fun everyKindOfAccountCarriesTheLockedPartOfItsTransparentBalance() =
+        runBlocking {
+            listOf(null, "keystone", "ledger", VIEW_ONLY_KEYSOURCE).forEach { source ->
+                val sdkAccount =
+                    mockk<Account> {
+                        every { accountUuid } returns this@AccountDataSourceImplTest.accountUuid
+                        every { keySource } returns source
+                        every { accountName } returns null
+                        every { ufvk } returns null
+                        every { hdAccountIndex } returns null
+                    }
+                listOf(200_000L, null).forEach { locked ->
+                    val dataSource =
+                        dataSource(
+                            walletBalances =
+                                MutableStateFlow(
+                                    accountBalance(
+                                        available = 0L,
+                                        unshielded = 250_000L,
+                                        unshieldedLocked = locked
+                                    )
+                                ),
+                            sdkAccount = sdkAccount,
+                        )
+
+                    val account =
+                        withTimeout(5_000) { dataSource.allAccounts.filterNotNull().first() }.single()
+
+                    assertEquals(locked?.let { Zatoshi(it) }, account.transparentLockedBalance, "key source $source")
+                    assertEquals(Zatoshi(250_000L), account.totalTransparentBalance, "key source $source")
+                    assertEquals(locked == null, account.isShieldingAvailable, "key source $source")
+                }
+            }
         }
 
     @Test

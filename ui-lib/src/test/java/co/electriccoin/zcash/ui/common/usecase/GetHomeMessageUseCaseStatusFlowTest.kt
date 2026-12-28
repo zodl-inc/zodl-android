@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.common.model.SynchronizerError
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.WalletRestoringState
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
+import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.provider.NetworkState
 import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
@@ -94,6 +95,17 @@ class GetHomeMessageUseCaseStatusFlowTest {
                 ),
                 seen
             )
+        }
+
+    @Test
+    fun `shield funds shows only the transparent funds that are not locked`() =
+        runTest {
+            account.value =
+                zodlAccount(transparent = AMOUNT.value, transparentLocked = LOCKED.value)
+            snapshot.value = synced()
+            start()
+
+            assertEquals(HomeMessageData.ShieldFunds(AMOUNT - LOCKED, isShieldEnabled = true), seen.last())
         }
 
     @Test
@@ -297,7 +309,7 @@ class GetHomeMessageUseCaseStatusFlowTest {
 
     private fun shieldableAccount(): WalletAccount =
         mockk {
-            every { transparentBalance } returns AMOUNT
+            every { shieldableTransparentBalance } returns AMOUNT
             every { spendableShieldedBalance } returns Zatoshi(0)
             every { isSpendable } returns true
             every { isShieldingAvailable } returns true
@@ -332,5 +344,6 @@ class GetHomeMessageUseCaseStatusFlowTest {
 
     private companion object {
         val AMOUNT = Zatoshi(500_000)
+        val LOCKED = Zatoshi(200_000)
     }
 }

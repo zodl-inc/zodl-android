@@ -7,8 +7,8 @@ import cash.z.ecc.android.sdk.model.Zatoshi
  * ([ZodlAccount.isTPQSpendingEnabled]), its spendable PQ transparent funds ([WalletAccount.spendableShieldedBalance]).
  *
  * The transparent-only reason uses [WalletAccount.isShieldingAvailable], the same threshold that offers shielding
- * elsewhere in the app. The reasons do not change what Max or the primary button do (they are all "not now"); they
- * only say why.
+ * elsewhere in the app; transparent funds that are locked for now count as confirming. The reasons do not change what
+ * Max or the primary button do (they are all "not now"); they only say why.
  */
 sealed interface Spendability {
     /**
@@ -40,10 +40,16 @@ sealed interface Spendability {
     ) : Spendability {
         /** Why nothing is spendable. At most one applies; [TransparentOnly] wins over [FundsConfirming]. */
         enum class Reason {
-            /** Transparent funds above the shielding threshold: the pill shows 0 and its sheet offers Shield. */
+            /**
+             * Transparent funds that can be shielded, above the shielding threshold: the pill shows 0 and its sheet
+             * offers Shield.
+             */
             TransparentOnly,
 
-            /** Shielded funds are pending; the user can only wait. */
+            /**
+             * Shielded funds are pending, or transparent funds above the shielding threshold are locked
+             * ([WalletAccount.transparentLockedBalance]); the user can only wait.
+             */
             FundsConfirming,
 
             /** Nothing to wait for and nothing to shield. */
@@ -68,10 +74,19 @@ val WalletAccount.spendability: Spendability
             when {
                 isShieldingAvailable -> Spendability.Nothing.Reason.TransparentOnly
                 isShieldedPending == true -> Spendability.Nothing.Reason.FundsConfirming
+                isTransparentLockedForNow -> Spendability.Nothing.Reason.FundsConfirming
                 else -> Spendability.Nothing.Reason.Empty
             }
         return Spendability.Nothing(reason)
     }
+
+/**
+ * Whether the account holds transparent funds above the shielding threshold that cannot be shielded only because they
+ * are locked for now ([WalletAccount.transparentLockedBalance]), with no shielded funds pending. False while the
+ * transparent balance is not known.
+ */
+val WalletAccount.isTransparentLockedForNow: Boolean
+    get() = isShieldingAvailable == false && isTransparentAboveDust == true && isShieldedPending != true
 
 /**
  * The spendable shielded funds a Max proposal can spend: [WalletAccount.spendableShieldedOnlyBalance], null while the

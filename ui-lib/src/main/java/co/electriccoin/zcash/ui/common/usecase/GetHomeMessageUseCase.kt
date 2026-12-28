@@ -106,9 +106,9 @@ class GetHomeMessageUseCase(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeShieldFundsMessage() =
         accountDataSource.selectedAccount.flatMapLatest { account ->
-            val transparentBalance = account?.transparentBalance
+            val shieldableBalance = account?.shieldableTransparentBalance
             when {
-                account == null || transparentBalance == null -> {
+                account == null || shieldableBalance == null -> {
                     flowOf(null)
                 }
 
@@ -119,7 +119,7 @@ class GetHomeMessageUseCase(
                     ) { canShowShieldMessage, isSyncing ->
                         when {
                             !canShowShieldMessage -> null
-                            else -> HomeMessageData.ShieldFunds(transparentBalance, isShieldEnabled = !isSyncing)
+                            else -> HomeMessageData.ShieldFunds(shieldableBalance, isShieldEnabled = !isSyncing)
                         }
                     }
                 }

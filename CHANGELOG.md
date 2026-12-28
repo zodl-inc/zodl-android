@@ -21,6 +21,15 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
+- [MOB-3121] Sync over Tor is faster: the wallet is up to date as soon as the blocks are scanned, and memos, sent
+  outputs and fees of some transactions are filled in shortly after. Until then such a payment shows its amount with
+  the fee included and no recipient, a pool migration of a restored wallet shows only its fee, and a restored
+  wallet's own shielding can show as Received. Transparent funds found that late can stay locked for up to 100 blocks;
+  they count in the balance, and shielding is offered once they are unlocked. The balance sheet says so instead of
+  saying that Zodl is scanning. The tax export warns when transactions of the exported year are still missing details,
+  and can be continued anyway.
+- [MOB-3121] A migration transaction can now wait longer before it is sent over Tor, so that it is not sent next to the
+  wallet's other requests.
 - Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
   and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes
   on a slow circuit.
@@ -31,8 +40,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
   however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
   is connected and synced; the backup reminder then comes first.
-- [MOB-1934] "Turn Off Tor" on the "Can't Reach the Server" sheet is now temporary too: Tor is back on after the app is
-  closed. Turning it off for good stays in Advanced Settings.
+- [MOB-1934] "Turn Off Tor Temporarily" on the "Can't Reach the Server" sheet is now temporary too: Tor is back on
+  after the app is closed. Turning it off for good stays in Advanced Settings.
 
 ### Fixed:
 

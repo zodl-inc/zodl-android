@@ -415,7 +415,7 @@ internal fun loadedBalances(
     pendingShieldedBalance = Zatoshi(pending),
     isShieldedPending = pending > 0,
     isShieldingAvailable = transparent > 0,
-    transparentBalance = Zatoshi(transparent),
+    shieldableTransparentBalance = Zatoshi(transparent),
 )
 
 internal fun zecAssetWithPrice(price: BigDecimal?): SwapAsset =

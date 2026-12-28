@@ -766,7 +766,7 @@ class MigrationDriveOnce(
         /**
          * How long a caller that lost the lock race waits before trying again. Deliberately
          * larger than a "normal" step's duration: when the winner is a forced broadcast window
-         * (up to ~13 minutes: privacy buffer + broadcast timeout), a short retry here would have
+         * (up to ~15 minutes: privacy buffer + broadcast timeout), a short retry here would have
          * the worker hammering `MigrationScheduler.schedule()` (WorkManager REPLACE + heartbeat
          * write + alarm re-arm) every few seconds for the whole window.
          */
@@ -789,7 +789,14 @@ private suspend fun OrchardMigrationSdk.snapshot(): LiveMigrationSnapshot? =
 private val STATUS_READ_TIMEOUT = 2.seconds
 internal val SYNC_TIMEOUT = 3.minutes
 internal val REARM_FLOOR = 60.seconds
-private val BROADCAST_ATTEMPT_TIMEOUT = 3.minutes
+
+/**
+ * The time limit of one broadcast attempt, the retries included. The SDK can first wait for the sync engine to finish
+ * the transaction fetches it has in progress (with Tor on, a slice of up to 256 transactions, after the sync is already
+ * reported as done), and only then sends. A run that syncs first still fits WorkManager's 10 minute execution limit:
+ * [SYNC_TIMEOUT] and this one make 8 minutes.
+ */
+private val BROADCAST_ATTEMPT_TIMEOUT = 5.minutes
 
 /**
  * Re-arm delay for the preparation fast-track: back-to-back scheduling for ready prep batches

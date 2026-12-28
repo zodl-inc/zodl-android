@@ -52,6 +52,7 @@ class ExactOutputVMMapperMaxTest {
             every { spendableShieldedBalance } returns spendable?.let { Zatoshi(it) }
             every { pendingShieldedBalance } returns pending?.let { Zatoshi(it) }
             every { isShieldingAvailable } returns false
+            every { isTransparentAboveDust } returns false
             every { isShieldedPending } returns ((pending ?: 0) > 0)
         }
 
@@ -62,6 +63,7 @@ class ExactOutputVMMapperMaxTest {
             every { spendableShieldedBalance } returns Zatoshi(0)
             every { pendingShieldedBalance } returns Zatoshi(if (isShieldedPending) 5 else 0)
             every { this@mockk.isShieldingAvailable } returns isShieldingAvailable
+            every { isTransparentAboveDust } returns isShieldingAvailable
             every { this@mockk.isShieldedPending } returns isShieldedPending
         }
 

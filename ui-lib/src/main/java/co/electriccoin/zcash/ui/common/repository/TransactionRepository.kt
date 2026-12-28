@@ -143,20 +143,15 @@ class TransactionRepositoryImpl(
                                                                     outputs =
                                                                         batchedOutputs[transaction.txId].orEmpty(),
                                                                     recipient =
-                                                                        batchedRecipients[transaction.txId]
-                                                                            .orEmpty()
-                                                                            .let { recipients ->
-                                                                                selectDisplayRecipient(recipients)
-                                                                                    ?: recipients
-                                                                                        .firstNotNullOfOrNull {
-                                                                                            it.accountUuid
-                                                                                        }?.let {
-                                                                                            ownUnifiedAddress(
-                                                                                                synchronizer,
-                                                                                                it
-                                                                                            )
-                                                                                        }
+                                                                        displayRecipient(
+                                                                            transaction = transaction,
+                                                                            recipients =
+                                                                                batchedRecipients[transaction.txId]
+                                                                                    .orEmpty(),
+                                                                            ownAddress = {
+                                                                                ownUnifiedAddress(synchronizer, it)
                                                                             }
+                                                                        )
                                                                 )
                                                             val key = transaction.txId.txIdString()
                                                             if (transaction.raw != null) {
@@ -393,7 +388,7 @@ class TransactionRepositoryImpl(
      * Resolves the wallet's own unified address for [uuid] — the display recipient of a
      * wallet-internal transaction (e.g. an Orchard->Ironwood pool migration), whose outputs
      * carry only the receiving account and no stored address string in the wallet database.
-     * Failures degrade to null (the detail screen renders the row empty), rethrowing
+     * Failures degrade to null (the detail screen leaves the row out), rethrowing
      * cancellation per the coroutine exception-handling convention.
      */
     @Suppress("TooGenericExceptionCaught")
@@ -568,6 +563,14 @@ internal data class TxDetails(
 )
 
 /**
+ * Whether this transaction is mined but its details have not arrived. With Tor on, the sync engine fetches them only
+ * after the wallet is synced. Until then the wallet knows just the outputs it received itself: what was sent to others
+ * is missing, and nothing tells the change of a payment from a transfer within the wallet.
+ */
+internal val TransactionOverview.isMissingDetails: Boolean
+    get() = minedHeight != null && raw == null
+
+/**
  * For an ordinary external send, [TransactionOverview.netValue] correctly nets out change
  * returned to this account. Three same-account cases collapse it down to just the fee instead of
  * the real value, and all need [TransactionOverview.totalReceived] instead:
@@ -585,9 +588,16 @@ internal data class TxDetails(
  *   [totalReceived] to genuinely not-yet-broadcast rows (for which the migration schema provides
  *   the crossing amount). A mined transaction can have `raw == null` indefinitely if unenhanced
  *   after a restore, so [minedHeight] != null is the terminal indicator of confirmation.
+ *
+ * A mined transaction whose details have not arrived ([isMissingDetails]) always shows [netValue], ahead of the rules
+ * above. Both note counts are 0 for it whatever it is, so an ordinary payment looks like a cross-pool transfer, and
+ * [totalReceived] would show its change as the amount sent. [netValue] is what left the wallet, the fee included. A
+ * pool migration on a restored wallet therefore shows only its fee until its details arrive.
  */
 internal fun sentTransactionAmount(transaction: TransactionOverview): Zatoshi =
-    if ((transaction.sentNoteCount == 0 && transaction.receivedNoteCount == 0) ||
+    if (transaction.isMissingDetails) {
+        transaction.netValue
+    } else if ((transaction.sentNoteCount == 0 && transaction.receivedNoteCount == 0) ||
         (
             transaction.raw == null && transaction.minedHeight == null &&
                 (transaction.zip318Kind == Zip318Kind.PREPARATION || transaction.zip318Kind == Zip318Kind.TRANSFER)
@@ -607,5 +617,24 @@ internal fun sentTransactionAmount(transaction: TransactionOverview): Zatoshi =
  */
 internal fun selectDisplayRecipient(recipients: List<TransactionRecipient>): String? =
     recipients.sortedBy { it.accountUuid != null }.firstNotNullOfOrNull { it.addressValue }
+
+/**
+ * The address to display as the recipient of [transaction]: the one [selectDisplayRecipient] chooses, else the wallet's
+ * own address ([ownAddress]) for a transfer within the wallet that stored none.
+ *
+ * While the details are missing ([isMissingDetails]) only an external recipient counts: the stored internal output can
+ * be the change of a payment, so the wallet's own address would be shown for a payment to someone else.
+ */
+internal suspend fun displayRecipient(
+    transaction: TransactionOverview,
+    recipients: List<TransactionRecipient>,
+    ownAddress: suspend (AccountUuid) -> String?
+): String? =
+    if (transaction.isMissingDetails) {
+        selectDisplayRecipient(recipients.filter { it.accountUuid == null })
+    } else {
+        selectDisplayRecipient(recipients)
+            ?: recipients.firstNotNullOfOrNull { it.accountUuid }?.let { ownAddress(it) }
+    }
 
 private const val TRANSACTIONS_RETRY_DELAY_CAP = 10L
