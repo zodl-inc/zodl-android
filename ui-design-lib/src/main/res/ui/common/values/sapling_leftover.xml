@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saplingLeftoverHome_title">%1$s left in Sapling</string>
+    <string name="saplingLeftover_title">Funds Left in Sapling</string>
+    <string name="saplingLeftover_subtitle">A small balance is still sitting in Sapling.</string>
+    <string name="saplingLeftover_leftLabel">Left in Sapling</string>
+    <string name="saplingLeftover_lockedLabel">Locked in Sapling</string>
+    <string name="saplingLeftover_pendingLabel">Pending in Sapling</string>
+    <string name="saplingLeftover_remainingTitle">Sapling balance remaining</string>
+    <string name="saplingLeftover_remainingBody">%1$s is still in Sapling. Moving an amount this specific would link your Ironwood funds back to your Sapling history. We recommend locking it instead.</string>
+    <string name="saplingLeftover_lockedTitle">Sapling balance locked</string>
+    <string name="saplingLeftover_lockedBody">%1$s is now locked in Sapling. Locking keeps this amount unspendable to protect your privacy.</string>
+</resources>
