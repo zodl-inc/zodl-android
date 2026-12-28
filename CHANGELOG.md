@@ -9,6 +9,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Added:
 
+- [MOB-3110] Restoring a wallet now accepts 12- and 18-word recovery phrases made by other wallets and devices, as well
+  as 24-word ones. A new step asks how many words your phrase has, and the next screen shows only that many fields. New
+  wallets still get a 24-word phrase.
 - [MOB-3120] A small Sapling balance left next to Ironwood funds now has its own Home banner. It opens a screen where
   the balance can be locked, so that spending it cannot link the Ironwood funds to the Sapling history, or moved to
   Ironwood anyway. Orchard funds are not affected by either choice.
