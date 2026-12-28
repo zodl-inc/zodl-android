@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -131,6 +132,43 @@ class MultiEndpointSubmitVerdictTest {
             val failure = assertIs<SubmitResult.Failure>(results.toSubmitResult(emptyMap()))
             assertEquals(SubmitRejection.TOO_LARGE, failure.rejection)
         }
+
+    /** Nothing was sent to any endpoint and nothing will be, so it is neither pending nor rejected. */
+    @Test
+    fun everyEndpointRefusedForTheSubmitDeadlineIsFailed() =
+        runTest {
+            val transaction = transaction(22)
+            val results =
+                submit(
+                    transaction,
+                    A to { deadlinePassed(transaction) },
+                    B to { deadlinePassed(transaction) }
+                )
+
+            val failure = assertIs<SubmitResult.Failure>(results.toSubmitResult(emptyMap()))
+            assertEquals(TransactionSubmitResult.Failure.CODE_SUBMIT_DEADLINE_PASSED, failure.code)
+            assertNull(failure.rejection)
+        }
+
+    /** The other endpoint may have received the transaction, so it must not be reported as not sent. */
+    @Test
+    fun aRefusalForTheSubmitDeadlineBesideAnotherFailureIsPending() {
+        val transaction = transaction(23)
+        listOf(transportFailure(transaction), transient(transaction)).forEach { other ->
+            listOf(A to B, B to A).forEach { (refusing, failing) ->
+                runTest {
+                    val results =
+                        submit(
+                            transaction,
+                            refusing to { deadlinePassed(transaction) },
+                            failing to { other }
+                        )
+
+                    assertIs<SubmitResult.GrpcFailure>(results.toSubmitResult(emptyMap()))
+                }
+            }
+        }
+    }
 
     @Test
     fun everyEndpointRefusingTransientlyIsPending() =
@@ -284,6 +322,14 @@ class MultiEndpointSubmitVerdictTest {
             grpcError = false,
             code = -26,
             description = "mempool full"
+        )
+
+    private fun deadlinePassed(transaction: CreatedTransaction) =
+        TransactionSubmitResult.Failure(
+            transaction.txId,
+            false,
+            TransactionSubmitResult.Failure.CODE_SUBMIT_DEADLINE_PASSED,
+            "The submit deadline is near or past"
         )
 
     private fun transportFailure(transaction: CreatedTransaction) =

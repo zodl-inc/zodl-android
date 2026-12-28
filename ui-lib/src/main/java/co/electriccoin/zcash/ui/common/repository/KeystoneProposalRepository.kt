@@ -21,6 +21,7 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwarePolicy
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -332,7 +333,8 @@ class KeystoneProposalRepositoryImpl(
                                 proposalDataSource.submitTransaction(
                                     pcztWithProofs = pcztWithProofs,
                                     pcztWithSignatures = pcztWithSignatures,
-                                    beforeSending = beforeSending
+                                    beforeSending = beforeSending,
+                                    submitDeadline = transactionProposal.submitDeadline
                                 )
                             submitState.update { SubmitProposalState.Result(result) }
                             if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
