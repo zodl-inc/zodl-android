@@ -11,6 +11,7 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -123,6 +124,44 @@ class NetworkConnectivityProviderTest {
         }
 
     @Test
+    fun theNetworkStateTellsAMissingNetworkFromAnUnconfirmedOne() =
+        runTest {
+            val callback = slot<ConnectivityManager.NetworkCallback>()
+            val seen = observeState(callback)
+
+            callback.captured.onCapabilitiesChanged(wifi, unvalidated)
+            callback.captured.onCapabilitiesChanged(wifi, validated)
+            callback.captured.onBlockedStatusChanged(wifi, true)
+            callback.captured.onLost(wifi)
+            callback.captured.onCapabilitiesChanged(cellular, capabilities(internet = false, validated = false))
+            callback.captured.onCapabilitiesChanged(cellular, validated)
+
+            assertEquals(
+                listOf(
+                    NetworkState.ONLINE,
+                    NetworkState.UNCONFIRMED,
+                    NetworkState.ONLINE,
+                    NetworkState.UNCONFIRMED,
+                    NetworkState.NONE,
+                    NetworkState.ONLINE,
+                ),
+                seen
+            )
+        }
+
+    @Test
+    fun aLateLossOfTheOldDefaultNetworkKeepsTheNetworkState() =
+        runTest {
+            val callback = slot<ConnectivityManager.NetworkCallback>()
+            val seen = observeState(callback)
+
+            callback.captured.onCapabilitiesChanged(cellular, unvalidated)
+            callback.captured.onLost(wifi)
+
+            assertEquals(listOf(NetworkState.ONLINE, NetworkState.UNCONFIRMED), seen)
+        }
+
+    @Test
     fun theStateTracksTheBlockedStatusPerNetwork() {
         val state = DefaultNetworkOnlineState<String>()
         assertTrue(state.onCapabilitiesChanged("wifi", isOnline = true))
@@ -153,17 +192,25 @@ class NetworkConnectivityProviderTest {
      * Collects [NetworkConnectivityProviderImpl.observeOnline] at once and returns what it emits. Its manager's
      * `activeNetwork` stays Wi-Fi and validated throughout, the stale answer a callback can get.
      */
-    private fun TestScope.observe(callback: CapturingSlot<ConnectivityManager.NetworkCallback>): List<Boolean> {
-        val manager = manager(callback)
-        val provider =
-            NetworkConnectivityProviderImpl(
-                mockk<Context> { every { getSystemService(Context.CONNECTIVITY_SERVICE) } returns manager }
-            )
-        val seen = mutableListOf<Boolean>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            provider.observeOnline().collect { seen += it }
-        }
+    private fun TestScope.observe(callback: CapturingSlot<ConnectivityManager.NetworkCallback>): List<Boolean> =
+        collect(provider(callback).observeOnline())
+
+    /** The same as [observe] for [NetworkConnectivityProviderImpl.observeNetworkState]. */
+    private fun TestScope.observeState(
+        callback: CapturingSlot<ConnectivityManager.NetworkCallback>
+    ): List<NetworkState> = collect(provider(callback).observeNetworkState())
+
+    private fun <T> TestScope.collect(flow: Flow<T>): List<T> {
+        val seen = mutableListOf<T>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect { seen += it } }
         return seen
+    }
+
+    private fun provider(callback: CapturingSlot<ConnectivityManager.NetworkCallback>): NetworkConnectivityProvider {
+        val manager = manager(callback)
+        return NetworkConnectivityProviderImpl(
+            mockk<Context> { every { getSystemService(Context.CONNECTIVITY_SERVICE) } returns manager }
+        )
     }
 
     private fun manager(callback: CapturingSlot<ConnectivityManager.NetworkCallback>) =

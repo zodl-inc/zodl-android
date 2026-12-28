@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.migration.MigrationHomeMessageSource
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
@@ -31,6 +32,7 @@ import co.electriccoin.zcash.ui.screen.home.backup.SeedBackupInfo
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupDetail
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupMessageState
 import co.electriccoin.zcash.ui.screen.home.coinholderpolling.CoinholderPollingMessageState
+import co.electriccoin.zcash.ui.screen.home.connection.WalletConnectionMessageState
 import co.electriccoin.zcash.ui.screen.home.currency.EnableCurrencyConversionMessageState
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedMessageState
@@ -248,7 +250,26 @@ class HomeVM(
             is HomeMessageData.Disconnected -> {
                 WalletDisconnectedMessageState.create(
                     problem = data.problem,
-                    onClick = ::onWalletDisconnectedMessageClick
+                    onClick = { onWalletDisconnectedMessageClick(data.problem) }
+                )
+            }
+
+            is HomeMessageData.Connecting -> {
+                WalletConnectionMessageState(
+                    title =
+                        when {
+                            !data.isStillConnecting -> stringRes(R.string.home_message_connecting_title)
+                            data.isOverTor -> stringRes(R.string.home_message_still_connecting_tor_title)
+                            else -> stringRes(R.string.home_message_still_connecting_title)
+                        },
+                    subtitle = stringRes(R.string.home_message_connecting_subtitle)
+                )
+            }
+
+            HomeMessageData.Reconnecting -> {
+                WalletConnectionMessageState(
+                    title = stringRes(R.string.home_message_reconnecting_title),
+                    subtitle = stringRes(R.string.home_message_reconnecting_subtitle)
                 )
             }
 
@@ -377,8 +398,8 @@ class HomeVM(
 
     private fun onEnableCurrencyConversionClick() = navigationRouter.forward(ExchangeRateOptInArgs)
 
-    private fun onWalletDisconnectedMessageClick() =
-        navigationRouter.forward(WalletDisconnectedInfo)
+    private fun onWalletDisconnectedMessageClick(problem: ConnectionProblem) =
+        navigationRouter.forward(WalletDisconnectedInfo(isOffline = problem == ConnectionProblem.OFFLINE))
 
     private fun onWalletBackupMessageClick() = navigationRouter.forward(SeedBackupInfo)
 

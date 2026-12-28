@@ -8,6 +8,7 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Changed:
+
 - [MOB-3121] Sync over Tor is faster: the wallet is up to date as soon as the blocks are scanned, and memos, sent
   outputs and fees of some transactions are filled in shortly after. Until then such a payment shows its amount with
   the fee included and no recipient, and a pool migration of a restored wallet shows only its fee. Transparent funds
@@ -19,6 +20,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes
   on a slow circuit.
 - OHTTP: app-config 1.4.1 (no value or switch change).
+- [MOB-2338] Home now shows what the wallet's connection is doing. "Connecting…" and "Still Connecting…" appear while
+  Zodl reaches a server after a start, "Reconnecting…" when a server stops answering or the network has just come back,
+  and "Can't Reach the Server" only after that has lasted a while. Without a network, "No Internet Connection" appears
+  at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
+  however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
+  is connected and synced; the backup reminder then comes first.
 
 ## [3.24.0 (4530)] - 2026-12-22
 

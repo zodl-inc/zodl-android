@@ -404,7 +404,7 @@
     <string name="smartBanner_content_backup_title">Respaldo de la Wallet Requerido</string>
     <string name="smartBanner_content_backup_info">Evita la posible pérdida de fondos</string>
     <string name="smartBanner_content_backup_button">Iniciar</string>
-    <string name="smartBanner_content_disconnected_info">Revisa tu conexión y recarga Zodl</string>
+    <string name="smartBanner_content_disconnected_info">Revisa tu Wi-Fi o datos móviles</string>
     <!-- MOB-3042: needs translation review -->
     <string name="smartBanner_content_serverUnreachable_title">No se puede conectar con el servidor</string>
     <string name="smartBanner_content_serverUnreachable_info">Reconectando…</string>
@@ -439,7 +439,13 @@
     <string name="smartBanner_help_shield_title">Siempre Proteger Fondos Transparentes</string>
     <string name="smartBanner_help_shield_info1">Para proteger la privacidad del usuario, Zodl no permite gastar %s transparentes. Toca el botón "Proteger" abajo para hacer que tus fondos transparentes sean utilizables y tu balance total en Zodl sea privado.</string>
     <string name="smartBanner_help_shield_info2">Esto creará una transacción de protección dentro de la wallet, consolidando tus fondos transparentes y protegidos. (Comisión típica: %1$s %2$s)</string>
-    <string name="smartBanner_content_disconnected_title">Wallet Desconectada</string>
+    <string name="smartBanner_content_disconnected_title">Sin Conexión a Internet</string>
+    <string name="home_message_connecting_title">Conectando…</string>
+    <string name="home_message_still_connecting_title">Aún Conectando…</string>
+    <string name="home_message_still_connecting_tor_title">Aún Conectando mediante Tor…</string>
+    <string name="home_message_connecting_subtitle">Tu balance se actualizará en breve</string>
+    <string name="home_message_reconnecting_title">Reconectando…</string>
+    <string name="home_message_reconnecting_subtitle">Intentando conectar con el servidor</string>
     <!-- MOB-3042: needs translation review -->
     <string name="smartBanner_help_diconnected_info">Tu teléfono no está conectado a internet. Tu billetera retomará la sincronización cuando vuelvas a estar en línea.</string>
     <string name="smartBanner_help_serverUnreachable_info">Tu billetera sigue intentando reconectarse y retomará la sincronización cuando el servidor responda. Si esto continúa, revisa tu conexión a internet o cambia a otro servidor.</string>
