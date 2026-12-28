@@ -110,7 +110,9 @@ interface ProposalDataSource {
     /**
      * Creates the transaction of a signed PCZT and submits it. [beforeSending] runs once the transactions are created
      * and stored and before any of them is sent, with the ids the result will carry in [SubmitResult.txIds]. It is
-     * not called when no transaction was created. Sending waits for it and does not happen if it throws.
+     * not called when no transaction was created. Sending waits for it. If it throws, this call sends nothing, but the
+     * transactions stay stored and the SDK's Slipstream engine sends them by itself after about a minute with the
+     * wallet open, unless [submitDeadline] is near.
      * The SDK never sends the transactions once [submitDeadline] is near, for the first time or again; `null` sets no
      * deadline. A swap deposit passes its own, [TransactionProposal.submitDeadline].
      */
