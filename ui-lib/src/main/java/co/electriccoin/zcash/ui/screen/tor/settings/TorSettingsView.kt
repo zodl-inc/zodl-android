@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,12 +28,6 @@ import co.electriccoin.zcash.ui.screen.exchangerate.settings.Option
 @Composable
 fun TorSettingsView(state: TorSettingsState) {
     var isOptInSelected by remember(state.isOptedIn) { mutableStateOf(state.isOptedIn) }
-
-    val isButtonDisabled by remember {
-        derivedStateOf {
-            (state.isOptedIn && isOptInSelected) || (!state.isOptedIn && !isOptInSelected)
-        }
-    }
 
     ZashiBaseSettingsOptIn(
         header = stringResource(R.string.torSetup_title),
@@ -70,7 +63,7 @@ fun TorSettingsView(state: TorSettingsState) {
                 text = stringResource(R.string.currencyConversion_saveBtn),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { state.onSaveClick(isOptInSelected) },
-                enabled = !isButtonDisabled,
+                enabled = state.canSave(isOptInSelected),
                 colors = ZashiButtonDefaults.primaryColors(),
                 hapticFeedbackType = HapticFeedbackType.Confirm
             )
@@ -87,6 +80,7 @@ private fun SettingsExchangeRateOptInPreview() =
                 state =
                     TorSettingsState(
                         isOptedIn = true,
+                        isOffForSession = false,
                         onSaveClick = {},
                         back = BackNavigation.PredictiveBack {}
                     )

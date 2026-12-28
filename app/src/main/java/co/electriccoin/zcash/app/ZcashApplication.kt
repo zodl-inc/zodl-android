@@ -30,6 +30,7 @@ import co.electriccoin.zcash.ui.common.repository.ApplicationStateRepository
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
 import co.electriccoin.zcash.ui.common.repository.FlexaRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
+import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
@@ -37,6 +38,7 @@ import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveKeepScreenOnSyncSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSeedMismatchUseCase
+import co.electriccoin.zcash.ui.common.usecase.PromptTorFailureUseCase
 import co.electriccoin.zcash.ui.common.usecase.RetireTPQHomePromptUseCase
 import co.electriccoin.zcash.viewingkey.di.featureViewingKeyModule
 import co.electriccoin.zcash.voting.di.featureVotingModule
@@ -56,6 +58,7 @@ class ZcashApplication : CoroutineApplication() {
     private val homeMessageCacheRepository: HomeMessageCacheRepository by inject()
     private val walletSnapshotRepository: WalletSnapshotRepository by inject()
     private val walletConnectionStatusRepository: WalletConnectionStatusRepository by inject()
+    private val torFailureRepository: TorFailureRepository by inject()
     private val crashReportingStorageProvider: CrashReportingStorageProvider by inject()
     private val applicationStateRepository: ApplicationStateRepository by inject {
         parametersOf(ProcessLifecycleOwner.get().lifecycle)
@@ -68,6 +71,7 @@ class ZcashApplication : CoroutineApplication() {
     private val observeKeepScreenOnSyncSession: ObserveKeepScreenOnSyncSessionUseCase by inject()
     private val giftAppHooks: GiftAppHooks by inject()
     private val observeOhttpUnavailablePrompt: ObserveOhttpUnavailablePromptUseCase by inject()
+    private val promptTorFailure: PromptTorFailureUseCase by inject()
     private val retireTPQHomePrompt: RetireTPQHomePromptUseCase by inject()
 
     override fun onCreate() {
@@ -118,6 +122,7 @@ class ZcashApplication : CoroutineApplication() {
         homeMessageCacheRepository.init()
         walletSnapshotRepository.init()
         walletConnectionStatusRepository.init()
+        torFailureRepository.init()
         applicationStateRepository.init()
         automaticServerRepository.init()
         walletRepository.init()
@@ -126,6 +131,7 @@ class ZcashApplication : CoroutineApplication() {
         applicationScope.launch { observeKeepScreenOnSyncSession() }
         applicationScope.launch { giftAppHooks.sweepOrphanedWallets() }
         applicationScope.launch { observeOhttpUnavailablePrompt() }
+        applicationScope.launch { promptTorFailure() }
         applicationScope.launch { retireTPQHomePrompt() }
     }
 

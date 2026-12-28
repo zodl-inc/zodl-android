@@ -263,6 +263,13 @@
     <string name="ohttpUnavailableSheet_torBody">Oculta tu dirección IP enviando el tráfico a través de la red Tor.</string>
     <string name="ohttpUnavailableSheet_keepWaiting">Seguir esperando</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Cambiar a servidores públicos</string>
+    <string name="torFailureSheet_title">No se puede conectar a través de Tor</string>
+    <string name="torFailureSheet_body">No pudimos establecer una conexión Tor. Es posible que tu red esté bloqueando el tráfico de Tor. Puedes probar una VPN de confianza.</string>
+    <string name="torFailureSheet_warning">%1$s Desactivar Tor %2$s a la red.</string>
+    <string name="torFailureSheet_warningImportant">Importante:</string>
+    <string name="torFailureSheet_warningExposesIp">expone tu dirección IP</string>
+    <string name="torFailureSheet_turnOff">Desactivar Tor temporalmente</string>
+    <string name="torFailureSheet_retry">Reintentar conexión</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Escanea el código QR de tu dispositivo para conectarte.</string>

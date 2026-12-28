@@ -7,6 +7,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- [MOB-1934] When Tor can't connect while the phone is online, for example on a network that blocks it, Zodl now says so
+  in a "Can't connect over Tor" sheet. Tor can be turned off temporarily from there, only until the app is closed, or
+  the connection retried; the Tor setting itself stays on.
+
 ### Changed:
 
 - Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
@@ -19,6 +25,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
   however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
   is connected and synced; the backup reminder then comes first.
+
+### Fixed:
+
+- [MOB-3122] Zodl no longer offers to turn off Tor, or to continue a migration without it, while the phone has no
+  internet connection.
 
 ## [3.24.0 (4530)] - 2026-12-22
 
