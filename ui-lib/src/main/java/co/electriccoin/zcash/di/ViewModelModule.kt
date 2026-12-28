@@ -67,6 +67,7 @@ import co.electriccoin.zcash.ui.screen.request.viewmodel.RequestVM
 import co.electriccoin.zcash.ui.screen.restore.date.RestoreDateVM
 import co.electriccoin.zcash.ui.screen.restore.estimation.RestoreEstimationVM
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeightVM
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthVM
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedVM
 import co.electriccoin.zcash.ui.screen.restore.tor.RestoreTorVM
 import co.electriccoin.zcash.ui.screen.resync.confirm.ResyncConfirmVM
@@ -130,6 +131,7 @@ val viewModelModule =
         viewModelOf(::AuthenticationViewModel)
         viewModelOf(::OldHomeViewModel)
         viewModelOf(::StorageCheckViewModel)
+        viewModelOf(::RestoreLengthVM)
         viewModelOf(::RestoreSeedVM)
         viewModelOf(::MoreVM)
         viewModelOf(::AdvancedSettingsVM)

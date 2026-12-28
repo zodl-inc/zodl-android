@@ -25,6 +25,8 @@ import co.electriccoin.zcash.ui.screen.restore.height.AndroidRestoreHeight
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeight
 import co.electriccoin.zcash.ui.screen.restore.info.AndroidSeedInfo
 import co.electriccoin.zcash.ui.screen.restore.info.SeedInfo
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthArgs
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthScreen
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedArgs
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedScreen
 import co.electriccoin.zcash.ui.screen.restore.tor.RestoreTorArgs
@@ -52,7 +54,7 @@ fun NavGraphBuilder.onboardingNavGraph(
                                 .getBirthday(ZcashNetwork.Companion.fromResources(activity.applicationContext))
                         )
                     } else {
-                        navigationRouter.forward(RestoreSeedArgs)
+                        navigationRouter.forward(RestoreLengthArgs)
                     }
                 },
                 onCreateWallet = {
@@ -73,7 +75,8 @@ fun NavGraphBuilder.onboardingNavGraph(
                 }
             )
         }
-        screenComposable<RestoreSeedArgs> { RestoreSeedScreen() }
+        screenComposable<RestoreLengthArgs> { RestoreLengthScreen() }
+        screenComposable<RestoreSeedArgs> { RestoreSeedScreen(it.toRoute()) }
         screenComposable<RestoreHeight> { AndroidRestoreHeight(it.toRoute()) }
         screenComposable<RestoreDateArgs> { RestoreDateScreen(it.toRoute()) }
         screenComposable<RestoreEstimationArgs> { RestoreEstimationScreen(it.toRoute()) }
