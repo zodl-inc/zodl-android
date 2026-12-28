@@ -26,6 +26,7 @@ import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.LedgerIssue
@@ -106,7 +107,8 @@ interface LedgerProposalRepository : LedgerProposalPipeline {
      */
     fun failSignedSessionWithoutProposal()
 
-    suspend fun submit(): SubmitResult
+    /** Submits the signed proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 }
 
 @Suppress("TooManyFunctions")
@@ -569,7 +571,7 @@ class LedgerProposalRepositoryImpl(
     }
 
     @Suppress("UseCheckOrError", "ThrowingExceptionsWithoutMessageOrCause", "TooGenericExceptionCaught")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -594,7 +596,9 @@ class LedgerProposalRepositoryImpl(
                             val result =
                                 proposalDataSource.submitTransaction(
                                     pcztWithProofs = pcztWithProofs,
-                                    pcztWithSignatures = pcztWithSignatures
+                                    pcztWithSignatures = pcztWithSignatures,
+                                    beforeSending = beforeSending,
+                                    submitDeadline = transactionProposal.submitDeadline
                                 )
                             submitState.update { SubmitProposalState.Result(result) }
                             if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()

@@ -26,7 +26,7 @@ class ZashiProposalRepositoryTPQTest {
 
     private val proposalDataSource =
         mockk<ProposalDataSource>(relaxed = true) {
-            coEvery { submitTransaction(any(), any(), any(), any()) } returns result
+            coEvery { submitTransaction(any(), any(), any(), any(), any()) } returns result
         }
 
     private val tpqEntry = mockk<co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry>(relaxed = true)
@@ -61,8 +61,21 @@ class ZashiProposalRepositoryTPQTest {
 
             assertIs<SubmitResult.Success>(submitted)
             assertEquals(listOf("abc"), submitted.txIds)
-            coVerify(exactly = 1) { proposalDataSource.submitTransaction(proposal, account, seed, any()) }
+            coVerify(exactly = 1) { proposalDataSource.submitTransaction(proposal, account, seed, any(), any()) }
             assertIs<SubmitProposalState.Result>(repository.submitState.value)
+        }
+
+    @Test
+    fun submitPassesTheHookOnToRunBeforeSending() =
+        runBlocking<Unit> {
+            repository.setTPQMigrationProposal(proposal)
+            val beforeSending: suspend (List<String>) -> Unit = {}
+
+            repository.submit(beforeSending)
+
+            coVerify(exactly = 1) {
+                proposalDataSource.submitTransaction(proposal, account, seed, any(), beforeSending)
+            }
         }
 
     @Test
@@ -81,7 +94,7 @@ class ZashiProposalRepositoryTPQTest {
     fun aCancelledSubmitEndsWithAnErrorResultSoTheProgressScreenStopsSpinning() =
         runBlocking<Unit> {
             val cancellation = CancellationException("cancelled")
-            coEvery { proposalDataSource.submitTransaction(any(), any(), any(), any()) } throws cancellation
+            coEvery { proposalDataSource.submitTransaction(any(), any(), any(), any(), any()) } throws cancellation
             repository.setTPQMigrationProposal(proposal)
 
             assertFailsWith<CancellationException> { repository.submit() }

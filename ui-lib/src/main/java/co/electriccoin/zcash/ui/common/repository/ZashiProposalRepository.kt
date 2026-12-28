@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedE
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
@@ -75,7 +76,8 @@ interface ZashiProposalRepository {
     /** Adopt a built PQ migration [proposal] as the current transaction, to go through the shared review and submit. */
     fun setTPQMigrationProposal(proposal: Proposal)
 
-    suspend fun submit(): SubmitResult
+    /** Submits the current proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 
     suspend fun getTransactionProposal(): TransactionProposal
 
@@ -165,7 +167,7 @@ class ZashiProposalRepositoryImpl(
     }
 
     @Suppress("TooGenericExceptionCaught", "UseCheckOrError")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -192,7 +194,9 @@ class ZashiProposalRepositoryImpl(
                                             proposal = transactionProposal.proposal,
                                             account = account,
                                             seed = seed,
-                                            sizeBound = sizeBound
+                                            sizeBound = sizeBound,
+                                            beforeSending = beforeSending,
+                                            submitDeadline = transactionProposal.submitDeadline
                                         )
                                     }
                                 }

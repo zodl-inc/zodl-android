@@ -46,6 +46,7 @@ import org.zecdev.zip321.model.NonNegativeAmount
 import org.zecdev.zip321.model.Payment
 import org.zecdev.zip321.parser.ParserContext
 import java.math.BigDecimal
+import kotlin.time.Instant
 
 @Suppress("TooManyFunctions")
 interface ProposalDataSource {
@@ -106,18 +107,35 @@ interface ProposalDataSource {
     @Throws(PcztException.AddProofsToPcztException::class)
     suspend fun addProofsToPczt(pczt: Pczt): Pczt
 
-    suspend fun submitTransaction(pcztWithProofs: Pczt, pcztWithSignatures: Pczt): SubmitResult
+    /**
+     * Creates the transaction of a signed PCZT and submits it. [beforeSending] runs once the transactions are created
+     * and stored and before any of them is sent, with the ids the result will carry in [SubmitResult.txIds]. It is
+     * not called when no transaction was created. Sending waits for it. If it throws, this call sends nothing, but the
+     * transactions stay stored and the SDK's Slipstream engine sends them by itself after about a minute with the
+     * wallet open, unless [submitDeadline] is near.
+     * The SDK never sends the transactions once [submitDeadline] is near, for the first time or again; `null` sets no
+     * deadline. A swap deposit passes its own, [TransactionProposal.submitDeadline].
+     */
+    suspend fun submitTransaction(
+        pcztWithProofs: Pczt,
+        pcztWithSignatures: Pczt,
+        beforeSending: suspend (txIds: List<String>) -> Unit = {},
+        submitDeadline: Instant? = null
+    ): SubmitResult
 
     /**
      * Creates the transactions of [proposal] for [account], signed with keys the SDK derives from [seed], the seed the
      * account was derived from, and submits them. Only a software account has one: a hardware-wallet account goes
      * through a PCZT, and a view-only account cannot sign. [seed] is secret: it is passed on, never logged.
+     * [beforeSending] and [submitDeadline] are as in the PCZT overload.
      */
     suspend fun submitTransaction(
         proposal: Proposal,
         account: WalletAccount,
         seed: FirstClassByteArray,
-        sizeBound: TransactionSizeBound
+        sizeBound: TransactionSizeBound,
+        beforeSending: suspend (txIds: List<String>) -> Unit = {},
+        submitDeadline: Instant? = null
     ): SubmitResult
 
     @Throws(PcztException.RedactPcztForSignerException::class)
@@ -377,11 +395,17 @@ class ProposalDataSourceImpl(
                 .addProofsToPczt(pczt)
         }
 
-    override suspend fun submitTransaction(pcztWithProofs: Pczt, pcztWithSignatures: Pczt): SubmitResult =
-        submitTransactionInternal(MULTI_SUBMIT_PCZT_TAG) {
+    override suspend fun submitTransaction(
+        pcztWithProofs: Pczt,
+        pcztWithSignatures: Pczt,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
+        submitDeadline: Instant?
+    ): SubmitResult =
+        submitTransactionInternal(MULTI_SUBMIT_PCZT_TAG, beforeSending) {
             it.broadcaster.createTransactionFromPczt(
                 pcztWithProofs = pcztWithProofs,
                 pcztWithSignatures = pcztWithSignatures,
+                submitDeadline = submitDeadline,
             )
         }
 
@@ -389,14 +413,17 @@ class ProposalDataSourceImpl(
         proposal: Proposal,
         account: WalletAccount,
         seed: FirstClassByteArray,
-        sizeBound: TransactionSizeBound
+        sizeBound: TransactionSizeBound,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
+        submitDeadline: Instant?
     ): SubmitResult =
-        submitTransactionInternal(MULTI_SUBMIT_TAG) {
+        submitTransactionInternal(MULTI_SUBMIT_TAG, beforeSending) {
             it.broadcaster.createProposedTransactions(
                 proposal = proposal,
                 account = account.sdkAccount,
                 seed = seed,
                 sizeBound = sizeBound,
+                submitDeadline = submitDeadline,
             )
         }
 
@@ -414,15 +441,17 @@ class ProposalDataSourceImpl(
      */
     private suspend fun submitTransactionInternal(
         logTag: String,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
         block: suspend (Synchronizer) -> List<CreatedTransaction>
     ): SubmitResult =
         OhttpHealthCenter.shared.runOhttpOperation(isFailure = { it.isOperationFailure() }) {
-            submitTransactionAttributed(logTag, block)
+            submitTransactionAttributed(logTag, beforeSending, block)
         }
 
     @Suppress("CyclomaticComplexMethod", "TooGenericExceptionCaught")
     private suspend fun submitTransactionAttributed(
         logTag: String,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
         block: suspend (Synchronizer) -> List<CreatedTransaction>
     ): SubmitResult =
         withContext(Dispatchers.IO) {
@@ -436,6 +465,8 @@ class ProposalDataSourceImpl(
                     description = MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION
                 )
             }
+
+            beforeSending(transactions.map { it.txIdString() })
 
             val endpoints = getSubmissionEndpoints()
             Twig.info {
@@ -582,6 +613,9 @@ private fun canonicalZip321Uri(payment: Payment, amount: Zatoshi): String =
  * accepted it and one refused it for good. A refusal for good returned here is one endpoint's answer, so without that
  * verdict the transaction stays pending (the SDK keeps resubmitting it). Orchard to Ironwood migration transactions
  * are never in [rejections].
+ *
+ * A transaction refused because of its submit deadline is never sent. When only some are, the result is a `Partial`:
+ * the others may have reached a server, so it is neither a failure to simply repeat nor pending.
  */
 @Suppress("CyclomaticComplexMethod")
 internal fun List<TransactionSubmitResult>.toSubmitResult(
@@ -624,7 +658,8 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(
         }
 
     val firstNonGrpcFailure = failures.firstOrNull { !it.grpcError }
-    val localRefusal = failures.firstOrNull { it.isExpired || it.isWrongConsensusBranch }
+    val localRefusal = failures.firstOrNull { it.isRefusedBySdk }
+    val deadlineRefusalCount = failures.count { it.isSubmitDeadlinePassed }
 
     return when {
         successCount == txIds.size -> {
@@ -632,14 +667,18 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(
         }
 
         hasNotAttempted -> {
-            // The SDK can only retry a transaction after submit() registered an endpoint for it.
-            // Keeping an untouched leg pending would promise a retry that cannot happen.
+            /*
+             * Whether an untouched leg is still sent depends on the SDK engine: Slipstream sends it by itself after
+             * about a minute, the lightwalletd engine never does. So it is not reported as pending.
+             */
+            SubmitResult.Partial(txIds = txIds, statuses = map { it.statusDescription() })
+        }
+
+        deadlineRefusalCount in 1 until size -> {
             SubmitResult.Partial(txIds = txIds, statuses = map { it.statusDescription() })
         }
 
         successCount == 0 && localRefusal != null -> {
-            // The SDK refused to submit it (expired or built for another consensus branch): nothing was sent and
-            // it can never be mined, so it is not pending and the user has to build a new one.
             SubmitResult.Failure(
                 txIds = txIds,
                 code = localRefusal.code,
@@ -683,6 +722,13 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(
     }
 }
 
+/**
+ * Whether the SDK refused to submit it (expired, built for another consensus branch or too close to its submit
+ * deadline): nothing was sent and it never will be, so it is not pending and the user has to build a new one.
+ */
+private val TransactionSubmitResult.Failure.isRefusedBySdk: Boolean
+    get() = isExpired || isWrongConsensusBranch || isSubmitDeadlinePassed
+
 private fun TransactionSubmitResult.statusDescription() =
     when (this) {
         is TransactionSubmitResult.Success -> {
@@ -696,6 +742,8 @@ private fun TransactionSubmitResult.statusDescription() =
                 } else {
                     MULTI_SUBMIT_GRPC_FAILURE_STATUS
                 }
+            } else if (isSubmitDeadlinePassed) {
+                MULTI_SUBMIT_DEADLINE_STATUS
             } else {
                 // Code only: the server-provided description must not flow into the partial-failure
                 // support email. Matches the iOS Broadcaster integration, which redacts the rejection
@@ -710,6 +758,10 @@ private fun TransactionSubmitResult.statusDescription() =
     }
 
 sealed interface TransactionProposal
+
+/** When the transactions of this proposal must have been sent: the quote's deadline of a swap deposit, else `null`. */
+val TransactionProposal.submitDeadline: Instant?
+    get() = (this as? SwapTransactionProposal)?.quote?.deadline
 
 /** A proposal built by the SDK for the wallet's regular send pipeline; it carries the SDK [Proposal] to submit. */
 sealed interface SdkTransactionProposal : TransactionProposal {
@@ -839,6 +891,7 @@ private const val MULTI_SUBMIT_PCZT_TAG = "[MultiSubmit/PCZT]"
 private const val MULTI_SUBMIT_EMPTY_TRANSACTION_CODE = -1
 private const val MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION = "No transactions created"
 private const val MULTI_SUBMIT_GRPC_FAILURE_STATUS = "grpcFailure"
+private const val MULTI_SUBMIT_DEADLINE_STATUS = "notSent: submit deadline"
 private const val MULTI_SUBMIT_REJECTED_STATUS_PREFIX = "rejected code: "
 
 /**

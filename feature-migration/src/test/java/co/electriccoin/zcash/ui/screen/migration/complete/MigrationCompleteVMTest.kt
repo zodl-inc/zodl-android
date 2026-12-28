@@ -63,7 +63,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import co.electriccoin.zcash.ui.design.R as DesignR
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCompleteVMTest {
     @BeforeTest
@@ -271,7 +273,7 @@ class MigrationCompleteVMTest {
                     coEvery { getMigrationSummary() } returns null
                 }
             coEvery {
-                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS, any())
             } returns SubmitResult.Success(listOf("txid"))
 
             val vm =
@@ -294,7 +296,7 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
-                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS)
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS, any())
             }
             assertEquals(listOf<Any>(MigrationSuccessArgs("txid")), router.forwardedRoutes)
         }
@@ -329,7 +331,7 @@ class MigrationCompleteVMTest {
             coVerify(exactly = 1) { keystoneProposalRepository.setMigrationSweepProposal(proposal, Zatoshi(500_000L)) }
             coVerify(exactly = 1) { keystoneProposalRepository.createPCZTFromProposal() }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
             }
             assertEquals(1, router.forwardedRoutes.count { it == SignKeystoneTransactionArgs })
         }
@@ -401,7 +403,9 @@ class MigrationCompleteVMTest {
             assertEquals(
                 stringRes(Zatoshi(12_450_000L)),
                 vm.state.value.content
-                    ?.totalTransferred
+                    ?.summary
+                    ?.first()
+                    ?.value
             )
             coVerify(exactly = 0) { sdk.getMigrationSummary() }
             collectJob.cancel()
@@ -443,16 +447,17 @@ class MigrationCompleteVMTest {
             assertEquals(
                 expected,
                 vm.state.value.content
-                    ?.duration
+                    ?.summary
+                    ?.last()
+                    ?.value
             )
             collectJob.cancel()
         }
 
+    /** MOB-1750: MigrationCompleteArgs.isResidueOnly picks the copy and the summary card's rows. */
     @Test
     fun isResidueOnlyArgPropagatesThroughToState() =
         runTest {
-            // MOB-1750: MigrationCompleteArgs.isResidueOnly must reach MigrationCompleteState
-            // unchanged — this is what MigrationCompleteScreen branches its copy/summary card on.
             val vm =
                 vm(
                     account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
@@ -465,9 +470,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                true,
+                stringRes(DesignR.string.migrationComplete_residueTitle),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
@@ -487,9 +492,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                false,
+                stringRes(DesignR.string.migrationComplete_title),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
@@ -533,7 +538,7 @@ class MigrationCompleteVMTest {
             )
             coVerify(exactly = 0) { zashiSpendingKeyDataSource.useZashiSeed<Any?>(any()) }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
             }
             coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
             coVerify(exactly = 0) { keystoneProposalRepository.createPCZTFromProposal() }
@@ -593,7 +598,9 @@ class MigrationCompleteVMTest {
 
             coVerify(exactly = 0) { sdk.proposeImmediateMigration() }
             coVerify(exactly = 0) { sdk.proposeImmediateMigration(any(), any(), any()) }
-            coVerify(exactly = 0) { proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any()) }
+            coVerify(exactly = 0) {
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
+            }
             coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
         }
 
@@ -633,7 +640,7 @@ class MigrationCompleteVMTest {
                 }
             val proposalDataSource = mockk<ProposalDataSource>(relaxed = true)
             coEvery {
-                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
             } returns mockk<SubmitResult.GrpcFailure>()
             val seed = FirstClassByteArray(byteArrayOf(1, 2, 3))
             val vm =
@@ -665,7 +672,9 @@ class MigrationCompleteVMTest {
             assertNotNull(sheet.onRetry).invoke()
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any()) }
+            coVerify(exactly = 1) {
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
+            }
             collectJob.cancel()
         }
 

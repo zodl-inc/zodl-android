@@ -52,6 +52,8 @@ import co.electriccoin.zcash.ui.screen.migration.restart.MigrationRestartArgs
 import co.electriccoin.zcash.ui.screen.migration.restart.MigrationRestartScreen
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewScreen
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverArgs
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverScreen
 import co.electriccoin.zcash.ui.screen.migration.scheduled.MigrationScheduledArgs
 import co.electriccoin.zcash.ui.screen.migration.scheduled.MigrationScheduledScreen
 import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingArgs
@@ -270,6 +272,7 @@ class MigrationNavContributorImpl : MigrationNavContributor {
             screenComposable<MigrationSuccessArgs> { MigrationSuccessScreen(it.toRoute()) }
             screenComposable<MigrationScheduledArgs> { MigrationScheduledScreen() }
             screenComposable<MigrationCompleteArgs> { MigrationCompleteScreen(it.toRoute()) }
+            screenComposable<SaplingLeftoverArgs> { SaplingLeftoverScreen(it.toRoute()) }
             screenComposable<MigrationProgressArgs> { MigrationProgressScreen() }
             screenComposable<MigrationTransferInvalidArgs> { MigrationTransferInvalidScreen() }
             screenComposable<MigrationRestartArgs> { MigrationRestartScreen() }

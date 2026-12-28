@@ -138,8 +138,13 @@ fun isNonStable(version: String): Boolean {
 fladle {
     // Firebase Test Lab has min and max values that might differ from our project's
     // These are determined by `gcloud firebase test android models list`
+    // Test Lab no longer offers Pixel2.arm (Flank: "Unsupported model id"); MediumPhone.arm is its
+    // Arm virtual phone, and Test Lab Arm virtual devices support API 26 and up.
+    @Suppress("VariableNaming")
+    val FIREBASE_TEST_LAB_MODEL = "MediumPhone.arm"
+
     @Suppress("MagicNumber", "VariableNaming")
-    val FIREBASE_TEST_LAB_MIN_SDK = 27 // Minimum for Pixel2.arm device
+    val FIREBASE_TEST_LAB_MIN_SDK = 27
 
     @Suppress("MagicNumber", "VariableNaming")
     val FIREBASE_TEST_LAB_MAX_SDK = 33
@@ -165,8 +170,8 @@ fladle {
     }
 
     devices.addAll(
-        mapOf("model" to "Pixel2.arm", "version" to minSdkVersion),
-        mapOf("model" to "Pixel2.arm", "version" to targetSdkVersion)
+        mapOf("model" to FIREBASE_TEST_LAB_MODEL, "version" to minSdkVersion),
+        mapOf("model" to FIREBASE_TEST_LAB_MODEL, "version" to targetSdkVersion)
     )
 
     @Suppress("MagicNumber")
