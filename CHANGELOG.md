@@ -25,6 +25,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
   however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
   is connected and synced; the backup reminder then comes first.
+- [MOB-1934] "Turn Off Tor" on the "Can't Reach the Server" sheet is now temporary too: Tor is back on after the app is
+  closed. Turning it off for good stays in Advanced Settings.
 
 ### Fixed:
 

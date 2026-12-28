@@ -485,7 +485,7 @@
     <string name="smartBanner_help_diconnected_info">Your phone isn\'t connected to the internet. Your wallet resumes syncing once you\'re back online.</string>
     <string name="smartBanner_help_serverUnreachable_info">Your wallet keeps trying to reconnect and resumes syncing once the server answers. If this continues, check your internet connection or switch to another server.</string>
     <string name="smartBanner_help_serverUnreachable_tor">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
-    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor Temporarily</string>
     <string name="smartBanner_help_restore_title">Wallet Restore in Progress</string>
     <string name="smartBanner_help_restore_info">Zodl is scanning the blockchain to retrieve your transactions. Older
         wallets can take hours to restore. Follow these steps to prevent interruption:</string>
