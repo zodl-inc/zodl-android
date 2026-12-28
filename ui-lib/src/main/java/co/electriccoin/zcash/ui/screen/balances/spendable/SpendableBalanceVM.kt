@@ -195,7 +195,7 @@ class SpendableBalanceVM(
         sync: ShieldSync,
     ): SpendableBalanceShieldButtonState? =
         SpendableBalanceShieldButtonState(
-            amount = balances.transparentBalance,
+            amount = balances.shieldableTransparentBalance,
             onShieldClick = ::onShieldClick,
             isEnabled = !sync.isSyncing
         ).takeIf { canShield }

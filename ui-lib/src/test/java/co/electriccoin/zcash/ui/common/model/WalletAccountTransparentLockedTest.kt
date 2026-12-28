@@ -17,6 +17,19 @@ class WalletAccountTransparentLockedTest {
     ) = zodlAccount(shielded = shielded, transparent = transparent, transparentLocked = locked)
 
     @Test
+    fun theShieldableBalanceIsWhatIsNotLocked() {
+        assertEquals(Zatoshi(TRANSPARENT), account(locked = null).shieldableTransparentBalance)
+        assertEquals(Zatoshi(TRANSPARENT), account(locked = 0L).shieldableTransparentBalance)
+        assertEquals(Zatoshi(TRANSPARENT - THRESHOLD), account(locked = THRESHOLD).shieldableTransparentBalance)
+        assertEquals(Zatoshi(0L), account(locked = TRANSPARENT).shieldableTransparentBalance)
+        assertEquals(Zatoshi(0L), account(locked = TRANSPARENT + 1).shieldableTransparentBalance, "never negative")
+        assertEquals(
+            Zatoshi(TRANSPARENT - THRESHOLD),
+            account(locked = THRESHOLD).loadedBalances?.shieldableTransparentBalance
+        )
+    }
+
+    @Test
     fun allLockedLeavesNothingToShield() {
         assertEquals(false, account(locked = TRANSPARENT).isShieldingAvailable)
     }
@@ -38,6 +51,7 @@ class WalletAccountTransparentLockedTest {
     fun shieldingIsUnknownWhileTheTransparentBalanceIs() {
         val account = account(locked = TRANSPARENT).copy(transparentBalance = null)
 
+        assertNull(account.shieldableTransparentBalance)
         assertNull(account.isShieldingAvailable)
         assertNull(account.isTransparentAboveDust)
     }

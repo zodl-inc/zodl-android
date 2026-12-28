@@ -118,14 +118,21 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
         get() = pendingShieldedBalance?.let { it > Zatoshi(0) }
 
     /**
-     * Whether more than [SHIELDING_THRESHOLD] of transparent funds can be shielded now, the locked ones
-     * ([transparentLockedBalance]) left out. Null while the transparent balance has not loaded yet.
+     * The transparent funds that shielding takes now: all of them but the locked ones ([transparentLockedBalance]).
+     * The figure to show wherever shielding is offered. Null while the transparent balance has not loaded yet.
      */
-    val isShieldingAvailable: Boolean?
+    val shieldableTransparentBalance: Zatoshi?
         get() =
             totalTransparentBalance?.let { total ->
-                total.value - (transparentLockedBalance?.value ?: 0L) > SHIELDING_THRESHOLD.value
+                Zatoshi((total.value - (transparentLockedBalance?.value ?: 0L)).coerceAtLeast(0L))
             }
+
+    /**
+     * Whether more than [SHIELDING_THRESHOLD] of transparent funds can be shielded now
+     * ([shieldableTransparentBalance]). Null while the transparent balance has not loaded yet.
+     */
+    val isShieldingAvailable: Boolean?
+        get() = shieldableTransparentBalance?.let { it > SHIELDING_THRESHOLD }
 
     /**
      * Whether the account holds more than [SHIELDING_THRESHOLD] of transparent funds, the locked ones included: funds
@@ -181,7 +188,7 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
                 pendingShieldedBalance = pendingShieldedBalance ?: return null,
                 isShieldedPending = isShieldedPending ?: return null,
                 isShieldingAvailable = isShieldingAvailable ?: return null,
-                transparentBalance = transparentBalance ?: return null,
+                shieldableTransparentBalance = shieldableTransparentBalance ?: return null,
             )
 }
 
@@ -203,7 +210,7 @@ data class LoadedAccountBalances(
     val pendingShieldedBalance: Zatoshi,
     val isShieldedPending: Boolean,
     val isShieldingAvailable: Boolean,
-    val transparentBalance: Zatoshi,
+    val shieldableTransparentBalance: Zatoshi,
     val spendableShieldedOnlyBalance: Zatoshi = spendableShieldedBalance,
 )
 

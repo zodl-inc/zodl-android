@@ -120,6 +120,7 @@ class SpendabilityTest {
                 every { pendingShieldedBalance } returns Zatoshi(0)
                 every { totalTransparentBalance } returns null
                 every { isShieldedPending } answers { callOriginal() }
+                every { shieldableTransparentBalance } answers { callOriginal() }
                 every { isShieldingAvailable } answers { callOriginal() }
             }
 

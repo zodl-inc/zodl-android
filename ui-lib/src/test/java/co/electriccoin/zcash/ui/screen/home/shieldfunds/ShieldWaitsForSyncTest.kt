@@ -3,15 +3,21 @@ package co.electriccoin.zcash.ui.screen.home.shieldfunds
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
+import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
+import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
+import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.home.HomeMessageMapper
+import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -26,12 +32,13 @@ import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * The SDK refuses to shield while the wallet is behind the chain tip (MOB-3042), so the Home shield banner and the
- * sheet it opens keep Shield disabled while the wallet syncs.
+ * sheet it opens keep Shield disabled while the wallet syncs. The sheet names the amount that shielding takes.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShieldWaitsForSyncTest {
@@ -60,21 +67,7 @@ class ShieldWaitsForSyncTest {
     @Test
     fun theInfoSheetShieldWaitsForTheSync() =
         runTest {
-            val vm =
-                ShieldFundsInfoVM(
-                    getSelectedWalletAccount =
-                        mockk<GetSelectedWalletAccountUseCase> {
-                            every { observe() } returns MutableStateFlow(mockk<WalletAccount>(relaxed = true))
-                        },
-                    shieldFundsInfoProvider =
-                        mockk<ShieldFundsInfoProvider> { every { observe() } returns flowOf(true) },
-                    navigationRouter = mockk<NavigationRouter>(relaxed = true),
-                    shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-                    getIsWalletSyncing =
-                        GetIsWalletSyncingUseCase(
-                            mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
-                        ),
-                )
+            val vm = vm(mockk<WalletAccount>(relaxed = true))
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
             assertTrue(checkNotNull(vm.state.value).primaryButton.isEnabled)
@@ -86,10 +79,38 @@ class ShieldWaitsForSyncTest {
             assertTrue(checkNotNull(vm.state.value).primaryButton.isEnabled)
         }
 
+    @Test
+    fun theInfoSheetShowsOnlyTheTransparentFundsThatAreNotLocked() =
+        runTest {
+            val vm = vm(zodlAccount(transparent = AMOUNT.value, transparentLocked = LOCKED.value))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+
+            assertEquals(
+                stringRes(
+                    R.string.home_message_transparent_balance_subtitle,
+                    stringRes(AMOUNT - LOCKED, HIDDEN).asPrivacySensitive(),
+                    CURRENCY_TICKER
+                ),
+                checkNotNull(vm.state.value).subtitle
+            )
+        }
+
+    private fun vm(account: WalletAccount) =
+        ShieldFundsInfoVM(
+            getSelectedWalletAccount =
+                mockk<GetSelectedWalletAccountUseCase> { every { observe() } returns MutableStateFlow(account) },
+            shieldFundsInfoProvider = mockk<ShieldFundsInfoProvider> { every { observe() } returns flowOf(true) },
+            navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
+            getIsWalletSyncing =
+                GetIsWalletSyncingUseCase(mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }),
+        )
+
     private fun snapshot(status: Synchronizer.Status): WalletSnapshot =
         mockk { every { this@mockk.status } returns status }
 
     private companion object {
         val AMOUNT = Zatoshi(500_000)
+        val LOCKED = Zatoshi(200_000)
     }
 }

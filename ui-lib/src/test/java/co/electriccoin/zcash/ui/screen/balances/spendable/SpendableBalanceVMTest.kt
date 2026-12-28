@@ -77,6 +77,21 @@ class SpendableBalanceVMTest {
         }
 
     @Test
+    fun shieldingIsOfferedForTheUnlockedTransparentFundsOnly() =
+        runTest {
+            val state =
+                stateFor(
+                    zodlAccount(
+                        shielded = SHIELDED.value,
+                        transparent = TRANSPARENT.value,
+                        transparentLocked = LOCKED.value
+                    )
+                )
+
+            assertEquals(TRANSPARENT - LOCKED, assertNotNull(state.shieldButton).amount)
+        }
+
+    @Test
     fun viewOnlyAccountIsNotOfferedShielding() =
         runTest {
             val state = stateFor(account(isSpendable = false))
@@ -260,6 +275,7 @@ class SpendableBalanceVMTest {
                 CURRENCY_TICKER
             )
         val TRANSPARENT = Zatoshi(500_000)
+        val LOCKED = Zatoshi(200_000)
         val SHIELDED = Zatoshi(1_000_000)
         val CHANGE = Zatoshi(200_000)
         val TPQ = TPQBalance(spendable = Zatoshi(300_000), pending = Zatoshi(0))
@@ -275,7 +291,7 @@ class SpendableBalanceVMTest {
                 pendingShieldedBalance = Zatoshi(0),
                 isShieldedPending = false,
                 isShieldingAvailable = true,
-                transparentBalance = TRANSPARENT,
+                shieldableTransparentBalance = TRANSPARENT,
             )
     }
 }

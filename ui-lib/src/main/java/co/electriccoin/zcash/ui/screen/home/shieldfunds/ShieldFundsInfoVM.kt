@@ -40,7 +40,7 @@ class ShieldFundsInfoVM(
             shieldFundsInfoProvider.observe(),
             getIsWalletSyncing.observe(),
         ) { account, infoEnabled, isSyncing ->
-            val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
+            val shieldableAmount = account?.shieldableTransparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
                 back = predictiveBack,
                 primaryButton =
@@ -58,7 +58,7 @@ class ShieldFundsInfoVM(
                 subtitle =
                     stringRes(
                         R.string.home_message_transparent_balance_subtitle,
-                        stringRes(transparentAmount, HIDDEN).asPrivacySensitive(),
+                        stringRes(shieldableAmount, HIDDEN).asPrivacySensitive(),
                         CURRENCY_TICKER
                     ),
                 checkbox =
