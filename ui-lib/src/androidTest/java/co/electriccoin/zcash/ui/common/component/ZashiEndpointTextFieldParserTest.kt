@@ -220,13 +220,13 @@ class ZashiEndpointTextFieldParserTest {
     fun onionEndpointIsInsecureTest() {
         val result =
             ZashiEndpointTextFieldParser.toEndpointOrNull(
-                "zodllo6te2kegjkrqtluiucuymyrpqxrrz37afuzi6f7jcy6rxlpgzqd.onion:9067"
+                "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion:9067"
             )
         MatcherAssert.assertThat(".onion endpoint should be valid", result, CoreMatchers.notNullValue())
         MatcherAssert.assertThat(
             ".onion host should be parsed",
             result?.host,
-            CoreMatchers.equalTo("zodllo6te2kegjkrqtluiucuymyrpqxrrz37afuzi6f7jcy6rxlpgzqd.onion")
+            CoreMatchers.equalTo("abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion")
         )
         MatcherAssert.assertThat("Port should be 9067", result?.port, CoreMatchers.equalTo(9067))
         MatcherAssert.assertThat(

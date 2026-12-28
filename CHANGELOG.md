@@ -9,6 +9,10 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 
+- Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
+  and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes
+  on a slow circuit.
+- OHTTP: app-config 1.4.1 (no value or switch change).
 - [MOB-2338] Home now shows what the wallet's connection is doing. "Connecting…" and "Still Connecting…" appear while
   Zodl reaches a server after a start, "Reconnecting…" when a server stops answering or the network has just come back,
   and "Can't Reach the Server" only after that has lasted a while. Without a network, "No Internet Connection" appears
