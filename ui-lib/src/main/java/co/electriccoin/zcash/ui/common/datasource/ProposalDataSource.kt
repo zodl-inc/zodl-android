@@ -20,6 +20,7 @@ import co.electriccoin.lightwallet.client.health.OhttpHealthCenter
 import co.electriccoin.lightwallet.client.health.runOhttpOperation
 import co.electriccoin.lightwallet.client.model.LightWalletEndpoint
 import co.electriccoin.zcash.spackle.Twig
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.LedgerMemoNoteDepositException
 import co.electriccoin.zcash.ui.common.model.LedgerZeroValueSendException
@@ -110,9 +111,12 @@ interface ProposalDataSource {
     /**
      * Creates the transaction of a signed PCZT and submits it. [beforeSending] runs once the transactions are created
      * and stored and before any of them is sent, with the ids the result will carry in [SubmitResult.txIds]. It is
-     * not called when no transaction was created. Sending waits for it. If it throws, this call sends nothing, but the
-     * transactions stay stored and the SDK's Slipstream engine sends them by itself after about a minute with the
-     * wallet open, unless [submitDeadline] is near.
+     * not called when no transaction was created, and gets no ids when the SDK stored them but could not return them.
+     * Sending waits for it and continues when it throws, because the SDK's Slipstream engine sends stored transactions
+     * by itself anyway.
+     * An exception means that, as far as the SDK reports, nothing was stored; only the cancellation of the caller can
+     * also be thrown later. A failure after storing ends as a [SubmitResult], pending ([SubmitResult.GrpcFailure])
+     * unless the SDK refused or rejected the transactions.
      * The SDK never sends the transactions once [submitDeadline] is near, for the first time or again; `null` sets no
      * deadline. A swap deposit passes its own, [TransactionProposal.submitDeadline].
      */
@@ -127,7 +131,7 @@ interface ProposalDataSource {
      * Creates the transactions of [proposal] for [account], signed with keys the SDK derives from [seed], the seed the
      * account was derived from, and submits them. Only a software account has one: a hardware-wallet account goes
      * through a PCZT, and a view-only account cannot sign. [seed] is secret: it is passed on, never logged.
-     * [beforeSending] and [submitDeadline] are as in the PCZT overload.
+     * [beforeSending], [submitDeadline] and what is thrown are as in the PCZT overload.
      */
     suspend fun submitTransaction(
         proposal: Proposal,
@@ -448,7 +452,10 @@ class ProposalDataSourceImpl(
             submitTransactionAttributed(logTag, beforeSending, block)
         }
 
-    @Suppress("CyclomaticComplexMethod", "TooGenericExceptionCaught")
+    /**
+     * Whatever fails before the transactions are stored is thrown. Once they are stored the SDK may send them by
+     * itself, so a later failure never ends as an error, which would invite a second payment.
+     */
     private suspend fun submitTransactionAttributed(
         logTag: String,
         beforeSending: suspend (txIds: List<String>) -> Unit,
@@ -456,45 +463,110 @@ class ProposalDataSourceImpl(
     ): SubmitResult =
         withContext(Dispatchers.IO) {
             val synchronizer = synchronizerProvider.getSynchronizer()
-            val transactions = block(synchronizer)
-
-            if (transactions.isEmpty()) {
-                return@withContext SubmitResult.Failure(
-                    txIds = emptyList(),
-                    code = MULTI_SUBMIT_EMPTY_TRANSACTION_CODE,
-                    description = MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION
-                )
-            }
-
-            beforeSending(transactions.map { it.txIdString() })
-
             val endpoints = getSubmissionEndpoints()
-            Twig.info {
-                "$logTag Created ${transactions.size} transaction(s); submitting to ${endpoints.size} endpoint(s)."
-            }
+            val transactions = createTransactionsOrNull(logTag) { block(synchronizer) }
 
-            val submitResults =
+            when {
+                transactions == null -> {
+                    runBeforeSending(logTag, emptyList(), beforeSending)
+                    SubmitResult.GrpcFailure(txIds = emptyList())
+                }
+
+                transactions.isEmpty() -> {
+                    SubmitResult.Failure(
+                        txIds = emptyList(),
+                        code = MULTI_SUBMIT_EMPTY_TRANSACTION_CODE,
+                        description = MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION
+                    )
+                }
+
+                else -> {
+                    runBeforeSending(logTag, transactions.map { it.txIdString() }, beforeSending)
+                    submitStoredTransactions(
+                        synchronizer = synchronizer,
+                        transactions = transactions,
+                        endpointsBeforeCreation = endpoints,
+                        logTag = logTag
+                    )
+                }
+            }
+        }
+
+    /** The transactions [create] stored, or null when the SDK stored them but could not return them. */
+    private suspend inline fun createTransactionsOrNull(
+        logTag: String,
+        create: () -> List<CreatedTransaction>
+    ): List<CreatedTransaction>? =
+        try {
+            create()
+        } catch (e: TransactionEncoderException.TransactionNotFoundException) {
+            currentCoroutineContext().ensureActive()
+            Twig.error(e) { "$logTag The SDK could not return what it stored; it stays pending." }
+            null
+        }
+
+    private suspend fun runBeforeSending(
+        logTag: String,
+        txIds: List<String>,
+        beforeSending: suspend (txIds: List<String>) -> Unit
+    ) {
+        runOrFallback("$logTag The step before sending failed; sending continues.", fallback = Unit) {
+            beforeSending(txIds)
+        }
+    }
+
+    /**
+     * Submits stored [transactions] to the endpoint current now, or to [endpointsBeforeCreation] when it cannot be
+     * read. A submission that throws leaves every transaction unanswered, so pending.
+     */
+    private suspend fun submitStoredTransactions(
+        synchronizer: Synchronizer,
+        transactions: List<CreatedTransaction>,
+        endpointsBeforeCreation: List<LightWalletEndpoint>,
+        logTag: String
+    ): SubmitResult {
+        val endpoints =
+            runOrFallback("$logTag Unable to read the current endpoint again.", endpointsBeforeCreation) {
+                getSubmissionEndpoints()
+            }
+        Twig.info {
+            "$logTag Created ${transactions.size} transaction(s); submitting to ${endpoints.size} endpoint(s)."
+        }
+
+        val submitResults =
+            runOrFallback("$logTag Submitting failed; the stored transactions stay pending.", fallback = null) {
                 submitCreatedTransactions(
                     synchronizer = synchronizer,
                     transactions = transactions,
                     endpoints = endpoints,
                     logTag = logTag
                 )
+            } ?: transactions.map { it.toUnansweredResult() }
 
-            Twig.debug { "Internal transaction submit results: $submitResults" }
+        Twig.debug { "Internal transaction submit results: $submitResults" }
 
-            // Whether a transaction failed is the SDK's verdict over every endpoint it was submitted to, not the
-            // refusal one endpoint returned: read it once every submission has settled.
-            val result = submitResults.toSubmitResult(rejections = synchronizer.rejectedTransactions.first())
+        /*
+         * Whether a transaction failed is the SDK's verdict over every endpoint it was submitted to, not the
+         * refusal one endpoint returned: read it once every submission has settled.
+         */
+        val rejections =
+            runOrFallback("$logTag Unable to read the rejected transactions.", fallback = NO_REJECTIONS) {
+                synchronizer.rejectedTransactions.first()
+            }
+        val result = submitResults.toSubmitResult(rejections = rejections)
 
-            if (synchronizer is SdkSynchronizer) {
+        if (synchronizer is SdkSynchronizer) {
+            runOrFallback("$logTag Unable to refresh the transactions.", fallback = Unit) {
                 synchronizer.refreshTransactions()
+            }
+            runOrFallback("$logTag Unable to refresh the balances.", fallback = Unit) {
                 synchronizer.refreshAllBalances()
             }
-
-            Twig.debug { "Transaction submit result: $result" }
-            result
         }
+
+        Twig.debug { "Transaction submit result: $result" }
+        return result
+    }
 
     private suspend fun submitCreatedTransactions(
         synchronizer: Synchronizer,
@@ -729,6 +801,15 @@ internal fun List<TransactionSubmitResult>.toSubmitResult(
 private val TransactionSubmitResult.Failure.isRefusedBySdk: Boolean
     get() = isExpired || isWrongConsensusBranch || isSubmitDeadlinePassed
 
+/** The transport failure of a transaction whose submission threw: a server may still have it, so it is pending. */
+private fun CreatedTransaction.toUnansweredResult() =
+    TransactionSubmitResult.Failure(
+        txId = txId,
+        grpcError = true,
+        code = MULTI_SUBMIT_GRPC_FAILURE_CODE,
+        description = MULTI_SUBMIT_UNANSWERED_DESCRIPTION
+    )
+
 private fun TransactionSubmitResult.statusDescription() =
     when (this) {
         is TransactionSubmitResult.Success -> {
@@ -884,6 +965,7 @@ data class MigrationSweepTransactionProposal(
     override val proposal: Proposal,
 ) : SdkTransactionProposal
 
+private val NO_REJECTIONS = emptyMap<TransactionId, SubmitRejection>()
 private const val DEFAULT_SHIELDING_THRESHOLD = 100000L
 private const val ZEC_DECIMALS = 8
 private const val MULTI_SUBMIT_TAG = "[MultiSubmit]"

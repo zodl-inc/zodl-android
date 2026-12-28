@@ -336,7 +336,7 @@ private object TwigMultiEndpointTransactionSubmitterLogger : MultiEndpointTransa
     override fun error(message: () -> String) = Twig.error(message)
 }
 
-private const val MULTI_SUBMIT_GRPC_FAILURE_CODE = -1
+internal const val MULTI_SUBMIT_GRPC_FAILURE_CODE = -1
 internal const val MULTI_SUBMIT_TIMEOUT_DESCRIPTION =
     "Timed out waiting for endpoint response; transaction may still have been broadcast"
 internal const val MULTI_SUBMIT_UNANSWERED_DESCRIPTION =

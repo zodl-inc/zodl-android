@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.datasource.LedgerSigningDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
 import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import io.mockk.coEvery
 import io.mockk.every
@@ -28,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 
 /**
  * The mocks, the repository under test and the proposal fixtures the Ledger signing session tests
@@ -99,6 +102,21 @@ abstract class LedgerProposalRepositoryTestBase {
         )
         repository.createPCZTFromProposal()
         return pczt
+    }
+
+    /** A signed proposal which [submit] submits, given the hook the repository passes on. */
+    protected suspend fun TestScope.givenSubmittable(
+        submit: suspend (beforeSending: suspend (List<String>) -> Unit) -> SubmitResult
+    ) {
+        val proofsPczt = Pczt(byteArrayOf(7))
+        givenPczt(ledgerAccount(), proofsPczt = proofsPczt)
+        runCurrent()
+        every { ledgerSigningDataSource.isLinked } returns true
+        val signed = Pczt(byteArrayOf(5))
+        coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
+        coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } coAnswers { submit(thirdArg()) }
+        repository.startSigning()
+        runCurrent()
     }
 
     protected fun device(identifier: String) =

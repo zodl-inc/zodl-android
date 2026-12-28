@@ -9,6 +9,7 @@ import cash.z.ecc.android.sdk.model.WalletAddress
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.ZecSend
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
+import co.electriccoin.zcash.ui.common.datasource.FakeSubmission
 import co.electriccoin.zcash.ui.common.datasource.MigrationSweepTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
 import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
@@ -28,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 class KeystoneProposalRepositoryTest {
     private val accountDataSource = mockk<AccountDataSource>()
@@ -146,6 +148,53 @@ class KeystoneProposalRepositoryTest {
 
             coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), beforeSending) }
         }
+
+    @Test
+    fun aFailureAfterStoringEndsAsPending() =
+        runBlocking {
+            givenSignedPczt()
+            FakeSubmission.failingAfterStoring().forEach { submission ->
+                givenSubmission(submission)
+
+                val result = repository.submit(submission.hook)
+
+                assertIs<SubmitResult.GrpcFailure>(result)
+                assertEquals(SubmitProposalState.Result(result), repository.submitState.value)
+            }
+        }
+
+    @Test
+    fun aFailureToEndTheFlowKeepsTheSuccess() =
+        runBlocking {
+            givenSignedPczt()
+            givenSubmission(FakeSubmission())
+            every { signerCapabilities.endFlow() } throws IllegalStateException("cannot end")
+
+            val result = repository.submit()
+
+            assertIs<SubmitResult.Success>(result)
+            assertEquals(SubmitProposalState.Result(result), repository.submitState.value)
+            verify(exactly = 1) { signerCapabilities.endFlow() }
+        }
+
+    @Test
+    fun aFailureBeforeStoringIsAnError() =
+        runBlocking {
+            givenSignedPczt()
+            givenSubmission(FakeSubmission().apply { create = { error("not created") } })
+
+            assertFailsWith<IllegalStateException> { repository.submit() }
+
+            val state = assertIs<SubmitProposalState.Result>(repository.submitState.value)
+            val error = assertIs<SubmitResult.Error>(state.submitResult)
+            assertEquals("not created", error.cause.message)
+        }
+
+    private fun givenSubmission(submission: FakeSubmission) {
+        coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any()) } coAnswers {
+            submission.dataSource.submitTransaction(firstArg<Pczt>(), secondArg<Pczt>(), thirdArg())
+        }
+    }
 
     private suspend fun givenSignedPczt() {
         givenCurrentProposalPays(WalletAddress.Unified.new(RECIPIENT))

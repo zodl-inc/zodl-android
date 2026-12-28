@@ -44,6 +44,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   expire. A quote now counts as expired 6 minutes before its deadline, so confirming it later asks for a new one.
 - [MOB-1896] A confirmed payment that did not reach the network, an ordinary send included, is now sent again
   automatically while Zodl is open, also after a restart, until it is mined or expires.
+- [MOB-1896] A payment that is already stored in the wallet and may still be sent is now shown as pending when something
+  goes wrong while sending it, instead of "Send Failed", so it is not paid twice by trying again.
 
 ## [3.24.0 (4530)] - 2026-12-22
 
