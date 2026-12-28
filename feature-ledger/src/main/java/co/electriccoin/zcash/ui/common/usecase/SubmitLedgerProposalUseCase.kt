@@ -18,7 +18,8 @@ class SubmitLedgerProposalUseCase(
     private val ledgerProposalRepository: LedgerProposalRepository,
     private val navigationRouter: NavigationRouter,
     private val swapRepository: SwapRepository,
-    private val processSwapTransaction: ProcessSwapTransactionUseCase,
+    private val preprocessSwapTransaction: PreprocessSwapTransactionUseCase,
+    private val postprocessSwapTransaction: PostprocessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
     private val expiredSwapQuoteGuard: ExpiredSwapQuoteGuardUseCase,
 ) {
@@ -50,9 +51,14 @@ class SubmitLedgerProposalUseCase(
     private fun submitLedgerProposal(proposal: TransactionProposal) {
         scope.launch {
             try {
-                val result = ledgerProposalRepository.submit()
+                val result =
+                    ledgerProposalRepository.submit { txIds ->
+                        if (proposal is SwapTransactionProposal) {
+                            preprocessSwapTransaction(proposal, txIds)
+                        }
+                    }
                 if (proposal is SwapTransactionProposal) {
-                    processSwapTransaction(proposal, result)
+                    postprocessSwapTransaction(proposal, result)
                 }
             } catch (e: Exception) {
                 Twig.warn { "Ledger proposal submission failed: ${e.javaClass.simpleName}" }

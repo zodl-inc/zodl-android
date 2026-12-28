@@ -121,7 +121,7 @@ class EphemeralLockVMTest {
                     any()
                 )
             }
-            coVerify(exactly = 0) { zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { zashiProposalRepository.submit(any()) }
             verify(exactly = 0) { navigationRouter.replace(*anyVararg()) }
             verify(exactly = 0) { navigationRouter.back() }
         }

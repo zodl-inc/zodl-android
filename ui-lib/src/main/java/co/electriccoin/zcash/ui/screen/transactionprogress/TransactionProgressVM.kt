@@ -371,9 +371,12 @@ class TransactionProgressVM(
                             stringRes(R.string.send_pendingInfo)
                         }
 
-                        is ExactInputSwapTransactionProposal,
-                        is ExactOutputSwapTransactionProposal -> {
+                        is ExactInputSwapTransactionProposal -> {
                             stringRes(R.string.swapAndPay_pendingSwapInfo)
+                        }
+
+                        is ExactOutputSwapTransactionProposal -> {
+                            stringRes(R.string.swapAndPay_pendingPayInfo)
                         }
 
                         is ShieldTransactionProposal -> {

@@ -32,6 +32,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 - [MOB-3122] Zodl no longer offers to turn off Tor, or to continue a migration without it, while the phone has no
   internet connection.
+- [MOB-1896] A swap or CrossPay payment keeps its swap details when the app is closed while the payment is being sent,
+  instead of showing as an ordinary send. A pending CrossPay payment is now described as a payment, not as a swap.
 
 ## [3.24.0 (4530)] - 2026-12-22
 
