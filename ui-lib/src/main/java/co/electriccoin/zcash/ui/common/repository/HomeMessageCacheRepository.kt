@@ -61,20 +61,29 @@ sealed interface HomeMessageData {
     /** The wallet can't sync: [problem] says whether the phone is offline or the server doesn't answer. */
     data class Disconnected(
         val problem: ConnectionProblem
-    ) : RuntimeMessage()
+    ) : WalletStatusMessage()
+
+    /** No server reached yet since the start; [isOverTor] picks the Tor wording once [isStillConnecting]. */
+    data class Connecting(
+        val isStillConnecting: Boolean,
+        val isOverTor: Boolean,
+    ) : WalletStatusMessage()
+
+    /** A server was reached before and is not now, or the network has just returned. */
+    data object Reconnecting : WalletStatusMessage()
 
     data class Restoring(
         val isSpendable: Boolean,
         val progress: Float
-    ) : RuntimeMessage()
+    ) : WalletStatusMessage()
 
     data class Resyncing(
         val progress: Float
-    ) : RuntimeMessage()
+    ) : WalletStatusMessage()
 
     data class Syncing(
         val progress: Float
-    ) : RuntimeMessage()
+    ) : WalletStatusMessage()
 
     data object Updating : RuntimeMessage()
 
@@ -143,6 +152,12 @@ sealed interface HomeMessageData {
 sealed class RuntimeMessage : HomeMessageData {
     override val priority: Int = Int.MAX_VALUE
 }
+
+/**
+ * The wallet's connection or sync status. It says nothing the user could have missed or dismissed, so it does not count
+ * as a shown message: the [Prioritized] opt-ins behind it are neither used up nor suppressed by it.
+ */
+sealed class WalletStatusMessage : RuntimeMessage()
 
 /**
  * Home-banner payload produced by the feature-migration module. A [RuntimeMessage] subclass so it

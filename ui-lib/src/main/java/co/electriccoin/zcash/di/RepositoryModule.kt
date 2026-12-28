@@ -46,6 +46,8 @@ import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionFilterRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TransactionRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionRepositoryImpl
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.WalletRepository
 import co.electriccoin.zcash.ui.common.repository.WalletRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.WalletSnapshotRepository
@@ -90,6 +92,7 @@ val repositoryModule =
         singleOf(::TPQSpendWarningRepositoryImpl) bind TPQSpendWarningRepository::class
         singleOf(::HomeMessageCacheRepositoryImpl) bind HomeMessageCacheRepository::class
         singleOf(::WalletSnapshotRepositoryImpl) bind WalletSnapshotRepository::class
+        singleOf(::WalletConnectionStatusRepositoryImpl) bind WalletConnectionStatusRepository::class
         singleOf(::ApplicationStateRepositoryImpl) bind ApplicationStateRepository::class
         single { EvaluationInterval(minimumInterval = MINIMUM_EVALUATION_INTERVAL) }
         // The request-health outage detection (MOB-2300), on in every build type: the outage is confirmed from the
