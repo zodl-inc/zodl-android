@@ -48,6 +48,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetFilteredActivitiesUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetFlexaStatusUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetHomeMessageUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsTPQAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsTPQMovePendingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
@@ -319,6 +320,7 @@ val useCaseModule =
         factoryOf(::GetTPQAddressUseCase)
         factoryOf(::GetIsTPQMovePendingUseCase)
         factoryOf(::GetIsWalletSyncingUseCase)
+        factoryOf(::GetIsShieldReadyUseCase)
         factoryOf(::GetSelectedAccountBalanceUseCase)
         factoryOf(::IsABContactHintVisibleUseCase)
         factoryOf(::CancelSwapQuoteUseCase)

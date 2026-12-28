@@ -4,12 +4,14 @@ import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
@@ -95,16 +97,23 @@ class ShieldWaitsForSyncTest {
             )
         }
 
-    private fun vm(account: WalletAccount) =
-        ShieldFundsInfoVM(
+    private fun vm(account: WalletAccount): ShieldFundsInfoVM {
+        val snapshots = mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
+        return ShieldFundsInfoVM(
             getSelectedWalletAccount =
                 mockk<GetSelectedWalletAccountUseCase> { every { observe() } returns MutableStateFlow(account) },
             shieldFundsInfoProvider = mockk<ShieldFundsInfoProvider> { every { observe() } returns flowOf(true) },
             navigationRouter = mockk<NavigationRouter>(relaxed = true),
             shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-            getIsWalletSyncing =
-                GetIsWalletSyncingUseCase(mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }),
+            getIsShieldReady =
+                GetIsShieldReadyUseCase(
+                    accountDataSource =
+                        mockk<AccountDataSource> { every { selectedAccount } returns MutableStateFlow(account) },
+                    walletSnapshotDataSource = snapshots,
+                    getIsWalletSyncing = GetIsWalletSyncingUseCase(snapshots),
+                ),
         )
+    }
 
     private fun snapshot(status: Synchronizer.Status): WalletSnapshot =
         mockk { every { this@mockk.status } returns status }

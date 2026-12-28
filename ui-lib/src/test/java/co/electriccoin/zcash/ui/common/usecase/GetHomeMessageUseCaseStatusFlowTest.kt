@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.common.usecase
 import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.model.PercentDecimal
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.datasource.MessageAvailabilityDataSource
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.SynchronizerError
@@ -282,17 +283,19 @@ class GetHomeMessageUseCaseStatusFlowTest {
         }
         runCurrent()
         val snapshots = mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
+        val accounts = mockk<AccountDataSource> { every { selectedAccount } returns account }
         val useCase =
             GetHomeMessageUseCase(
                 walletBackupMessageUseCase = mockk { every { observe() } returns backup },
                 crashReportingStorageProvider = mockk { every { observe() } returns crashReporting },
                 walletSnapshotDataSource = snapshots,
-                getIsWalletSyncing = GetIsWalletSyncingUseCase(snapshots),
+                getIsShieldReady =
+                    GetIsShieldReadyUseCase(accounts, snapshots, GetIsWalletSyncingUseCase(snapshots)),
                 exchangeRateRepository =
                     mockk {
                         every { state } returns MutableStateFlow<ExchangeRateState>(mockk<ExchangeRateState.Data>())
                     },
-                accountDataSource = mockk { every { selectedAccount } returns account },
+                accountDataSource = accounts,
                 messageAvailabilityDataSource = messageAvailability,
                 cache = cache,
                 migrationHomeMessageSource = mockk { every { observe() } returns migration },

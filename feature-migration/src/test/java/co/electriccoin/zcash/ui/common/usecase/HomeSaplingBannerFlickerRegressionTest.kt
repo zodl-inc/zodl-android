@@ -800,7 +800,7 @@ class HomeSaplingBannerFlickerRegressionTest {
                 walletSnapshotDataSource = walletSnapshot,
                 walletConnectionStatusRepository =
                     mockk { every { this@mockk.status } returns connectionStatus },
-                getIsWalletSyncing = mockk(),
+                getIsShieldReady = mockk(),
                 exchangeRateRepository =
                     mockk {
                         every { state } returns MutableStateFlow<ExchangeRateState>(mockk<ExchangeRateState.Data>())
