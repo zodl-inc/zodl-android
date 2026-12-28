@@ -19,6 +19,7 @@ import co.electriccoin.zcash.ui.common.provider.SignerCapabilities
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -113,7 +114,7 @@ class KeystoneProposalRepositoryTest {
     fun aSuccessfulSubmitEndsTheSignerCapabilitiesFlow() =
         runBlocking {
             givenSignedPczt()
-            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>()) } returns
+            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any()) } returns
                 SubmitResult.Success(listOf("tx"))
 
             repository.submit()
@@ -125,12 +126,25 @@ class KeystoneProposalRepositoryTest {
     fun aFailedSubmitKeepsTheSignerCapabilitiesFlow() =
         runBlocking {
             givenSignedPczt()
-            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>()) } returns
+            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any()) } returns
                 SubmitResult.Partial(listOf("tx"), listOf("status"))
 
             repository.submit()
 
             verify(exactly = 0) { signerCapabilities.endFlow() }
+        }
+
+    @Test
+    fun submitPassesTheHookOnToRunBeforeSending() =
+        runBlocking {
+            givenSignedPczt()
+            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any()) } returns
+                SubmitResult.Success(listOf("tx"))
+            val beforeSending: suspend (List<String>) -> Unit = {}
+
+            repository.submit(beforeSending)
+
+            coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), beforeSending) }
         }
 
     private suspend fun givenSignedPczt() {

@@ -218,7 +218,7 @@ class ViewOnlySpendGuardTest {
             coVerify(exactly = 0) { zashiProposalRepository.createShieldProposal() }
             coVerify(exactly = 0) { keystoneProposalRepository.createShieldProposal() }
             coVerify(exactly = 0) { ledgerProposalPipeline.createShieldProposal() }
-            coVerify(exactly = 0) { zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { zashiProposalRepository.submit(any()) }
         }
 
     @Test
@@ -252,7 +252,7 @@ class ViewOnlySpendGuardTest {
                 )
 
             assertViewOnly(assertFailsWith { useCase() })
-            coVerify(exactly = 0) { zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { zashiProposalRepository.submit(any()) }
         }
 
     @Test
@@ -269,7 +269,8 @@ class ViewOnlySpendGuardTest {
                     biometricRepository = biometricRepository,
                     swapRepository = mockk(relaxed = true),
                     metadataRepository = mockk(relaxed = true),
-                    processSwapTransaction = mockk(relaxed = true),
+                    preprocessSwapTransaction = mockk(relaxed = true),
+                    postprocessSwapTransaction = mockk(relaxed = true),
                     prefillSend = mockk(relaxed = true),
                     navigateToError = navigateToError,
                     expiredSwapQuoteGuard = mockk(relaxed = true),
@@ -279,7 +280,7 @@ class ViewOnlySpendGuardTest {
 
             verifyViewOnlyErrorShown()
             coVerify(exactly = 0) { zashiProposalRepository.getTransactionProposal() }
-            coVerify(exactly = 0) { zashiProposalRepository.submit() }
+            coVerify(exactly = 0) { zashiProposalRepository.submit(any()) }
             verify(exactly = 0) { navigationRouter.replace(*anyVararg()) }
         }
 

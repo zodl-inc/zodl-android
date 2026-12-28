@@ -106,18 +106,29 @@ interface ProposalDataSource {
     @Throws(PcztException.AddProofsToPcztException::class)
     suspend fun addProofsToPczt(pczt: Pczt): Pczt
 
-    suspend fun submitTransaction(pcztWithProofs: Pczt, pcztWithSignatures: Pczt): SubmitResult
+    /**
+     * Creates the transaction of a signed PCZT and submits it. [beforeSending] runs once the transactions are created
+     * and stored and before any of them is sent, with the ids the result will carry in [SubmitResult.txIds]. It is
+     * not called when no transaction was created. Sending waits for it and does not happen if it throws.
+     */
+    suspend fun submitTransaction(
+        pcztWithProofs: Pczt,
+        pcztWithSignatures: Pczt,
+        beforeSending: suspend (txIds: List<String>) -> Unit = {}
+    ): SubmitResult
 
     /**
      * Creates the transactions of [proposal] for [account], signed with keys the SDK derives from [seed], the seed the
      * account was derived from, and submits them. Only a software account has one: a hardware-wallet account goes
      * through a PCZT, and a view-only account cannot sign. [seed] is secret: it is passed on, never logged.
+     * [beforeSending] runs as in the PCZT overload.
      */
     suspend fun submitTransaction(
         proposal: Proposal,
         account: WalletAccount,
         seed: FirstClassByteArray,
-        sizeBound: TransactionSizeBound
+        sizeBound: TransactionSizeBound,
+        beforeSending: suspend (txIds: List<String>) -> Unit = {}
     ): SubmitResult
 
     @Throws(PcztException.RedactPcztForSignerException::class)
@@ -377,8 +388,12 @@ class ProposalDataSourceImpl(
                 .addProofsToPczt(pczt)
         }
 
-    override suspend fun submitTransaction(pcztWithProofs: Pczt, pcztWithSignatures: Pczt): SubmitResult =
-        submitTransactionInternal(MULTI_SUBMIT_PCZT_TAG) {
+    override suspend fun submitTransaction(
+        pcztWithProofs: Pczt,
+        pcztWithSignatures: Pczt,
+        beforeSending: suspend (txIds: List<String>) -> Unit
+    ): SubmitResult =
+        submitTransactionInternal(MULTI_SUBMIT_PCZT_TAG, beforeSending) {
             it.broadcaster.createTransactionFromPczt(
                 pcztWithProofs = pcztWithProofs,
                 pcztWithSignatures = pcztWithSignatures,
@@ -389,9 +404,10 @@ class ProposalDataSourceImpl(
         proposal: Proposal,
         account: WalletAccount,
         seed: FirstClassByteArray,
-        sizeBound: TransactionSizeBound
+        sizeBound: TransactionSizeBound,
+        beforeSending: suspend (txIds: List<String>) -> Unit
     ): SubmitResult =
-        submitTransactionInternal(MULTI_SUBMIT_TAG) {
+        submitTransactionInternal(MULTI_SUBMIT_TAG, beforeSending) {
             it.broadcaster.createProposedTransactions(
                 proposal = proposal,
                 account = account.sdkAccount,
@@ -414,15 +430,17 @@ class ProposalDataSourceImpl(
      */
     private suspend fun submitTransactionInternal(
         logTag: String,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
         block: suspend (Synchronizer) -> List<CreatedTransaction>
     ): SubmitResult =
         OhttpHealthCenter.shared.runOhttpOperation(isFailure = { it.isOperationFailure() }) {
-            submitTransactionAttributed(logTag, block)
+            submitTransactionAttributed(logTag, beforeSending, block)
         }
 
     @Suppress("CyclomaticComplexMethod", "TooGenericExceptionCaught")
     private suspend fun submitTransactionAttributed(
         logTag: String,
+        beforeSending: suspend (txIds: List<String>) -> Unit,
         block: suspend (Synchronizer) -> List<CreatedTransaction>
     ): SubmitResult =
         withContext(Dispatchers.IO) {
@@ -436,6 +454,8 @@ class ProposalDataSourceImpl(
                     description = MULTI_SUBMIT_EMPTY_TRANSACTION_DESCRIPTION
                 )
             }
+
+            beforeSending(transactions.map { it.txIdString() })
 
             val endpoints = getSubmissionEndpoints()
             Twig.info {

@@ -24,6 +24,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -31,14 +32,15 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 
 /**
  * [SubmitKSProposalUseCase] submits an already-prepared Keystone proposal: it clears swap state,
- * submits off-thread, and navigates to the progress screen. A swap proposal additionally kicks off
- * [ProcessSwapTransactionUseCase] on a successful submit, and the off-thread submit always clears the
- * send prefill (even when it throws).
+ * submits off-thread, and navigates to the progress screen. A swap proposal additionally runs
+ * [PreprocessSwapTransactionUseCase] before sending and [PostprocessSwapTransactionUseCase] after
+ * it, and the off-thread submit always clears the send prefill (even when it throws).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SubmitKSProposalUseCaseTest {
@@ -49,19 +51,19 @@ class SubmitKSProposalUseCaseTest {
             val proposal = swapProposal()
             val submitResult = mockk<SubmitResult>(relaxed = true)
             coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
-            coEvery { fx.keystoneProposalRepository.submit() } returns submitResult
+            coEvery { fx.keystoneProposalRepository.submit(any()) } returns submitResult
 
             fx.useCase()
 
             verify(exactly = 1) { fx.swapRepository.clear() }
-            coVerify(exactly = 1) { fx.keystoneProposalRepository.submit() }
-            coVerify(exactly = 1) { fx.processSwapTransaction(proposal, submitResult) }
+            coVerify(exactly = 1) { fx.keystoneProposalRepository.submit(any()) }
+            coVerify(exactly = 1) { fx.postprocessSwapTransaction(proposal, submitResult) }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
             verify(exactly = 1) { fx.prefillSend.clear() }
             // Swap state is cleared before submitting, and navigation happens after submit is kicked off.
             coVerifyOrder {
                 fx.swapRepository.clear()
-                fx.keystoneProposalRepository.submit()
+                fx.keystoneProposalRepository.submit(any())
                 fx.navigationRouter.replace(TransactionProgressArgs)
             }
         }
@@ -77,7 +79,7 @@ class SubmitKSProposalUseCaseTest {
 
             fx.useCase()
 
-            coVerify(exactly = 0) { fx.keystoneProposalRepository.submit() }
+            coVerify(exactly = 0) { fx.keystoneProposalRepository.submit(any()) }
             verify(exactly = 0) { fx.navigationRouter.replace(TransactionProgressArgs) }
             verify(exactly = 0) { fx.swapRepository.clear() }
         }
@@ -87,13 +89,14 @@ class SubmitKSProposalUseCaseTest {
         runTest {
             val fx = useCase()
             coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns mockk<TransactionProposal>()
-            coEvery { fx.keystoneProposalRepository.submit() } returns mockk(relaxed = true)
+            coEvery { fx.keystoneProposalRepository.submit(any()) } returns mockk(relaxed = true)
 
             fx.useCase()
 
             verify(exactly = 1) { fx.swapRepository.clear() }
-            coVerify(exactly = 1) { fx.keystoneProposalRepository.submit() }
-            coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
+            coVerify(exactly = 1) { fx.keystoneProposalRepository.submit(any()) }
+            coVerify(exactly = 0) { fx.preprocessSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.postprocessSwapTransaction(any(), any()) }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
             verify(exactly = 1) { fx.prefillSend.clear() }
         }
@@ -103,29 +106,82 @@ class SubmitKSProposalUseCaseTest {
         runTest {
             val fx = useCase()
             coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns swapProposal()
-            coEvery { fx.keystoneProposalRepository.submit() } throws RuntimeException("boom")
+            coEvery { fx.keystoneProposalRepository.submit(any()) } throws RuntimeException("boom")
 
             fx.useCase()
 
             // The submit failure is swallowed: no swap processing, but the prefill is still cleared
             // (finally) and navigation to progress happens regardless of the async outcome.
-            coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.preprocessSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.postprocessSwapTransaction(any(), any()) }
             verify(exactly = 1) { fx.prefillSend.clear() }
             verify(exactly = 1) { fx.navigationRouter.replace(TransactionProgressArgs) }
         }
 
+    /** The swap is saved while its deposit is still being sent, and the provider hears of it only afterwards. */
+    @Test
+    fun aSwapIsSavedBeforeItsDepositIsSentAndReportedAfterwards() =
+        runTest {
+            val fx = useCase()
+            val proposal = swapProposal()
+            val result = SubmitResult.Success(listOf("tx1", "tx2"))
+            val sending = CompletableDeferred<Unit>()
+            val steps = mutableListOf<String>()
+            coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
+            coEvery { fx.preprocessSwapTransaction(any(), any()) } coAnswers { steps += "preprocess" }
+            coEvery { fx.postprocessSwapTransaction(any(), any()) } coAnswers { steps += "postprocess" }
+            coEvery { fx.keystoneProposalRepository.submit(any()) } coAnswers {
+                firstArg<suspend (List<String>) -> Unit>().invoke(result.txIds)
+                steps += "send"
+                sending.await()
+                result
+            }
+
+            fx.useCase()
+
+            assertEquals(listOf("preprocess", "send"), steps)
+            coVerify(exactly = 1) { fx.preprocessSwapTransaction(proposal, result.txIds) }
+
+            sending.complete(Unit)
+
+            assertEquals(listOf("preprocess", "send", "postprocess"), steps)
+            coVerify(exactly = 1) { fx.postprocessSwapTransaction(proposal, result) }
+        }
+
+    /** The hook runs for every send; only a swap is saved in it. */
+    @Test
+    fun aProposalThatIsNotASwapIsNotSavedAsOne() =
+        runTest {
+            val fx = useCase()
+            val result = SubmitResult.Success(listOf("tx1"))
+            coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns mockk<TransactionProposal>()
+            coEvery { fx.keystoneProposalRepository.submit(any()) } coAnswers {
+                firstArg<suspend (List<String>) -> Unit>().invoke(result.txIds)
+                result
+            }
+
+            fx.useCase()
+
+            coVerify(exactly = 1) { fx.keystoneProposalRepository.submit(any()) }
+            coVerify(exactly = 0) { fx.preprocessSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.postprocessSwapTransaction(any(), any()) }
+        }
+
     /**
-     * A Keystone Maya deposit is recorded once its submit returns, with the Maya record: keyed by the deposit
+     * A Keystone Maya deposit is recorded before it is sent, with the Maya record: keyed by the deposit
      * transaction, with the quote details `/track` cannot echo.
      */
     @Test
     fun aKeystoneMayaSwapIsRecordedWithItsMayaRecord() =
         runTest {
             val metadataRepository = mockk<MetadataRepository>(relaxed = true)
-            val fx = useCase(ProcessSwapTransactionUseCase(metadataRepository, mockk<SwapRepository>(relaxed = true)))
+            val fx = useCase(PreprocessSwapTransactionUseCase(metadataRepository))
             val proposal = mayaProposal()
             coEvery { fx.keystoneProposalRepository.getTransactionProposal() } returns proposal
-            coEvery { fx.keystoneProposalRepository.submit() } returns SubmitResult.Success(listOf("deposittxid"))
+            coEvery { fx.keystoneProposalRepository.submit(any()) } coAnswers {
+                firstArg<suspend (List<String>) -> Unit>().invoke(listOf("deposittxid"))
+                SubmitResult.Success(listOf("deposittxid"))
+            }
 
             fx.useCase()
 
@@ -207,19 +263,20 @@ class SubmitKSProposalUseCaseTest {
 
     /** Builds the use case with the off-thread submit scope pinned to the test scheduler. */
     private fun TestScope.useCase(
-        processSwapTransaction: ProcessSwapTransactionUseCase = mockk(relaxed = true)
+        preprocessSwapTransaction: PreprocessSwapTransactionUseCase = mockk(relaxed = true)
     ): Fixtures {
-        val fx = Fixtures(processSwapTransaction)
+        val fx = Fixtures(preprocessSwapTransaction)
         fx.useCase.scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         return fx
     }
 
     private class Fixtures(
-        val processSwapTransaction: ProcessSwapTransactionUseCase
+        val preprocessSwapTransaction: PreprocessSwapTransactionUseCase
     ) {
         val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
         val navigationRouter = mockk<NavigationRouter>(relaxed = true)
         val swapRepository = mockk<SwapRepository>(relaxed = true)
+        val postprocessSwapTransaction = mockk<PostprocessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
         val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
@@ -227,7 +284,8 @@ class SubmitKSProposalUseCaseTest {
                 keystoneProposalRepository = keystoneProposalRepository,
                 navigationRouter = navigationRouter,
                 swapRepository = swapRepository,
-                processSwapTransaction = processSwapTransaction,
+                preprocessSwapTransaction = preprocessSwapTransaction,
+                postprocessSwapTransaction = postprocessSwapTransaction,
                 prefillSend = prefillSend,
                 expiredSwapQuoteGuard = expiredSwapQuoteGuard
             )

@@ -45,7 +45,8 @@ class SubmitProposalUseCase(
     private val biometricRepository: BiometricRepository,
     private val swapRepository: SwapRepository,
     private val metadataRepository: MetadataRepository,
-    private val processSwapTransaction: ProcessSwapTransactionUseCase,
+    private val preprocessSwapTransaction: PreprocessSwapTransactionUseCase,
+    private val postprocessSwapTransaction: PostprocessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
     private val navigateToError: NavigateToErrorUseCase,
     private val expiredSwapQuoteGuard: ExpiredSwapQuoteGuardUseCase,
@@ -162,9 +163,14 @@ class SubmitProposalUseCase(
     private fun submitZashiProposal(proposal: TransactionProposal) {
         scope.launch {
             try {
-                val result = zashiProposalRepository.submit()
+                val result =
+                    zashiProposalRepository.submit { txIds ->
+                        if (proposal is SwapTransactionProposal) {
+                            preprocessSwapTransaction(proposal, txIds)
+                        }
+                    }
                 if (proposal is SwapTransactionProposal) {
-                    processSwapTransaction(proposal, result)
+                    postprocessSwapTransaction(proposal, result)
                 }
             } catch (_: Exception) {
                 // do nothing
