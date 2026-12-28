@@ -25,7 +25,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -83,49 +86,58 @@ class MetadataRepositorySelectedAccountTest {
     fun swapHistoryFollowsTheSelectedAccount() =
         runTest {
             val seen = record(repository.observeLastUsedAssetHistory())
-            assertEquals(setOf(asset(FIRST_ASSET)), repository.observeLastUsedAssetHistory().first { it != null })
+            seen.first { it.lastOrNull() == setOf(asset(FIRST_ASSET)) }
             repository.metadata.first { FIRST_UUID in it && SECOND_UUID in it }
 
             selection.value = second
 
             assertEquals(setOf(asset(SECOND_ASSET)), repository.observeLastUsedAssetHistory().first())
-            assertEquals(setOf(asset(SECOND_ASSET)), seen.last())
+            seen.first { it.last() == setOf(asset(SECOND_ASSET)) }
+            assertEquals(listOf(setOf(asset(FIRST_ASSET)), setOf(asset(SECOND_ASSET))), seen.value.filterNotNull())
         }
 
     @Test
     fun swapMetadataOfTheNewSelectionReplacesTheOld() =
         runTest {
-            val seen = record(repository.observeSwapMetadata())
-            assertEquals(listOf(FIRST_SWAP), repository.observeSwapMetadata().first { it != null }?.depositAddresses())
+            val seen = record(repository.observeSwapMetadata().map { it?.depositAddresses() })
+            seen.first { it.lastOrNull() == listOf(FIRST_SWAP) }
             repository.metadata.first { FIRST_UUID in it && SECOND_UUID in it }
 
             selection.value = second
 
             assertEquals(listOf(SECOND_SWAP), repository.observeSwapMetadata().first()?.depositAddresses())
-            assertEquals(listOf(SECOND_SWAP), seen.last()?.depositAddresses())
+            seen.first { it.last() == listOf(SECOND_SWAP) }
+            assertEquals(listOf(listOf(FIRST_SWAP), listOf(SECOND_SWAP)), seen.value.filterNotNull())
         }
 
     @Test
     fun observeColorFollowsOnlyItsAccount() =
         runTest {
             val seen = record(repository.observeColor(SECOND_UUID))
-            repository.observeColor(SECOND_UUID).first { it != null }
+            seen.first { it.lastOrNull() == Color(SECOND_COLOR) }
 
             selection.value = second
             selection.value = first
             firstMetadata.value = metadata(history = emptySet(), swap = FIRST_SWAP, color = OTHER_COLOR)
             repository.metadata.first { it[FIRST_UUID]?.accountMetadata?.appearance?.color == Color(OTHER_COLOR) }
 
-            assertEquals(listOf(Color(SECOND_COLOR)), seen.filterNotNull())
+            assertEquals(Color(SECOND_COLOR), repository.observeColor(SECOND_UUID).first())
 
-            secondMetadata.value = metadata(history = emptySet(), swap = SECOND_SWAP, color = OTHER_COLOR)
-            repository.observeColor(SECOND_UUID).first { it == Color(OTHER_COLOR) }
-            assertEquals(Color(OTHER_COLOR), repository.observeColor(SECOND_UUID).first())
+            secondMetadata.value = metadata(history = emptySet(), swap = SECOND_SWAP, color = NEW_SECOND_COLOR)
+            seen.first { it.last() == Color(NEW_SECOND_COLOR) }
+            assertEquals(listOf(Color(SECOND_COLOR), Color(NEW_SECOND_COLOR)), seen.value.filterNotNull())
+            assertEquals(Color(NEW_SECOND_COLOR), repository.observeColor(SECOND_UUID).first())
         }
 
-    private fun <T> TestScope.record(flow: Flow<T>): List<T> {
-        val seen = Collections.synchronizedList(mutableListOf<T>())
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { flow.collect { seen += it } }
+    /**
+     * Everything [flow] has emitted so far. The repository shares its metadata on its own threads, so an
+     * emission can be recorded after the test has moved on: wait for it before asserting on the list.
+     */
+    private fun <T> TestScope.record(flow: Flow<T>): StateFlow<List<T>> {
+        val seen = MutableStateFlow(emptyList<T>())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            flow.collect { value -> seen.update { it + value } }
+        }
         return seen
     }
 
@@ -178,5 +190,6 @@ class MetadataRepositorySelectedAccountTest {
         const val FIRST_COLOR = 0xFF0088FF
         const val SECOND_COLOR = 0xFFBE38F3
         const val OTHER_COLOR = 0xFF22AA44
+        const val NEW_SECOND_COLOR = 0xFFE8A317
     }
 }
