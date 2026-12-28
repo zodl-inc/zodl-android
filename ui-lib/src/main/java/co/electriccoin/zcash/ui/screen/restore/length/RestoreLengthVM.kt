@@ -4,11 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.design.component.ButtonState
-import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
-import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.restore.info.SeedInfo
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedArgs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +34,6 @@ class RestoreLengthVM(
             )
 
     init {
-        // The choice isn't remembered: coming back from the grid shows the default again
         viewModelScope.launch {
             navigationRouter
                 .observeRoutesLeftBackStack()
@@ -48,25 +43,12 @@ class RestoreLengthVM(
     }
 
     private fun createState(selected: Int) =
-        RestoreLengthState(
-            options =
-                WORD_COUNTS.map { wordCount ->
-                    RestoreLengthOptionState(
-                        title = stringRes(R.string.restoreWallet_length_option, wordCount),
-                        isChecked = wordCount == selected,
-                        onClick = { onOptionClick(wordCount) }
-                    )
-                },
-            nextButton =
-                ButtonState(
-                    text = stringRes(R.string.general_next),
-                    onClick = ::onNextClick,
-                ),
-            dialogButton =
-                IconButtonState(
-                    icon = R.drawable.ic_help,
-                    onClick = ::onInfoButtonClick,
-                ),
+        RestoreLengthState.create(
+            wordCounts = WORD_COUNTS,
+            selectedWordCount = selected,
+            onOptionClick = ::onOptionClick,
+            onNextClick = ::onNextClick,
+            onInfoClick = ::onInfoButtonClick,
             back = predictiveBack,
         )
 
@@ -84,7 +66,9 @@ private fun isGridRoute(route: String) = route.substringBefore('/') == RestoreSe
 
 /** The phrase lengths the SDK's `SeedPhrase` accepts. */
 @Suppress("MagicNumber")
-private val WORD_COUNTS = listOf(12, 18, 24)
+internal val WORD_COUNTS = listOf(12, 18, 24)
 
-/** Phrases made in Zodl have 24 words. */
-private const val DEFAULT_WORD_COUNT = 24
+/**
+ * Phrases made in Zodl have 24 words. The choice isn't remembered, so coming back from the grid shows this again.
+ */
+internal const val DEFAULT_WORD_COUNT = 24
