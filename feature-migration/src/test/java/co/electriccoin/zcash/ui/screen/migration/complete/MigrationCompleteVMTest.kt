@@ -65,6 +65,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import co.electriccoin.zcash.ui.design.R as DesignR
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCompleteVMTest {
     @BeforeTest
