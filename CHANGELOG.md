@@ -9,8 +9,10 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed:
 - [MOB-3121] Sync over Tor is faster: the wallet is up to date as soon as the blocks are scanned, and memos, sent
-  outputs and fees of some transactions are filled in shortly after. Transparent funds found that late can stay locked
-  for up to 100 blocks; they count in the balance, and shielding is offered once they are unlocked.
+  outputs and fees of some transactions are filled in shortly after. Until then such a payment shows its amount with
+  the fee included and no recipient, and a pool migration of a restored wallet shows only its fee. Transparent funds
+  found that late can stay locked for up to 100 blocks; they count in the balance, and shielding is offered once they
+  are unlocked.
 - [MOB-3121] A migration transaction can now wait longer before it is sent over Tor, so that it is not sent next to the
   wallet's other requests.
 - Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
