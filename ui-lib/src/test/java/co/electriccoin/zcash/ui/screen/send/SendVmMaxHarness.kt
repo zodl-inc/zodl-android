@@ -147,6 +147,7 @@ internal class SendVmMaxHarness {
             every { spendableShieldedBalance } returns spendable?.let { Zatoshi(it) }
             every { pendingShieldedBalance } returns pending?.let { Zatoshi(it) }
             every { this@mockk.isShieldingAvailable } returns isShieldingAvailable
+            every { isTransparentAboveDust } returns isShieldingAvailable
             every { this@mockk.isShieldedPending } returns isShieldedPending
             every { transparentAddress } returns "t-own"
             every { unifiedAddress } returns OWN_UNIFIED

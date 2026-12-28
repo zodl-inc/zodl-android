@@ -14,13 +14,14 @@ import kotlin.test.assertTrue
  * wallet whose funds are all pending no longer waits forever.
  */
 class SpendabilityTest {
-    /** [isShieldingAvailable] stands for transparent funds above the shielding threshold; null is "not loaded". */
+    /** [isShieldingAvailable]: unlocked transparent funds above the shielding threshold; null is "not loaded". */
     private fun account(spendable: Long?, pending: Long?, isShieldingAvailable: Boolean? = false) =
         mockk<WalletAccount> {
             every { spendableShieldedBalance } returns spendable?.let { Zatoshi(it) }
             every { pendingShieldedBalance } returns pending?.let { Zatoshi(it) }
             every { isShieldedPending } returns pending?.let { it > 0 }
             every { this@mockk.isShieldingAvailable } returns isShieldingAvailable
+            every { isTransparentAboveDust } returns isShieldingAvailable
         }
 
     @Test
