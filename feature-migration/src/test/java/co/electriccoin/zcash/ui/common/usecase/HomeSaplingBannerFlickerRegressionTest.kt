@@ -415,7 +415,8 @@ class HomeSaplingBannerFlickerRegressionTest {
         runTest {
             start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
             repeat(3) {
-                catchUp(LONG_GAP_MILLIS)
+                catchUp()
+                assertEquals(orchardTitle, titles().last())
                 assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
                 synced()
             }
@@ -433,10 +434,7 @@ class HomeSaplingBannerFlickerRegressionTest {
             assertEquals(orchardTitle, titles().last())
             val lockedFrom = banners.size - 1
 
-            repeat(3) {
-                catchUp(LONG_GAP_MILLIS)
-                synced()
-            }
+            repeat(3) { assertOrchardStaysThroughCatchUp() }
 
             assertEquals(listOf<String?>(orchardTitle), titles().drop(lockedFrom).distinct())
         }
@@ -445,11 +443,12 @@ class HomeSaplingBannerFlickerRegressionTest {
     fun aDepositDuringASyncHoldsOrchardBackAgain() =
         runTest {
             start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
             val stale = banners.last()
-            catchUp()
+            catchUp(millis = 500L)
 
             select(sdkAccount, sapling = 0L, valuePending = LEFTOVER + 1, ironwood = IRONWOOD)
-            step(LONG_GAP_MILLIS)
+            step(WITHIN_CATCH_UP_MILLIS)
 
             assertEquals(null, titles().last())
             assertEquals(emptyList(), tap(stale))
@@ -459,11 +458,12 @@ class HomeSaplingBannerFlickerRegressionTest {
     fun aVerdictIsNotReusedForAnotherAccount() =
         runTest {
             start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
             val stale = banners.last()
-            catchUp()
+            catchUp(millis = 500L)
 
             select(sdkAccount(seed = 1), sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
-            step(LONG_GAP_MILLIS)
+            step(WITHIN_CATCH_UP_MILLIS)
 
             assertEquals(null, titles().last())
             assertEquals(emptyList(), tap(stale))
@@ -472,11 +472,14 @@ class HomeSaplingBannerFlickerRegressionTest {
     @Test
     fun pendingFundsThatReachTheOfferStillHoldOrchardBackDuringASync() =
         runTest {
-            start(sapling = 0L, valuePending = SAPLING, ironwood = IRONWOOD)
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
+            select(sdkAccount, sapling = 0L, valuePending = SAPLING, ironwood = IRONWOOD)
+            step(SETTLE_MILLIS)
             assertEquals(orchardTitle, titles().last())
             val stale = banners.last()
 
-            catchUp(LONG_GAP_MILLIS)
+            catchUp()
 
             assertEquals(null, titles().last())
             assertEquals(emptyList(), tap(stale))
@@ -487,14 +490,21 @@ class HomeSaplingBannerFlickerRegressionTest {
         runTest {
             start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
             val stale = banners.last()
-            catchUp()
+            catchUp(millis = 500L)
 
             select(sdkAccount, sapling = LEFTOVER, ironwood = IRONWOOD)
-            step(SETTLE_MILLIS)
+            step(WITHIN_CATCH_UP_MILLIS)
 
             assertEquals(leftoverTitle, titles().last())
             assertEquals(emptyList(), tap(stale))
         }
+
+    /** Home hides every migration banner once a sync runs long, so only a brief catch-up can tell the pools apart. */
+    private fun TestScope.assertOrchardStaysThroughCatchUp() {
+        catchUp()
+        assertEquals(orchardTitle, titles().last())
+        synced()
+    }
 
     /** A leftover tap captured while it was shown, then invoked after [change] has settled. */
     private fun assertStaleLeftoverTapRefused(change: () -> Unit) =
