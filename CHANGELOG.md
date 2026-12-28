@@ -7,6 +7,12 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- [MOB-3120] A small Sapling balance left next to Ironwood funds now has its own Home banner. It opens a screen where
+  the balance can be locked, so that spending it cannot link the Ironwood funds to the Sapling history, or moved to
+  Ironwood anyway. Orchard funds are not affected by either choice.
+
 ### Changed:
 - Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
   and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes

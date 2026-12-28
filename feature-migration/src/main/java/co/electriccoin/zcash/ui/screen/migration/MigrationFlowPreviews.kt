@@ -97,7 +97,7 @@ private fun PrivacyFlowPreview() =
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 FlowStep("7b · Keystone branch: Sign QR") { SignKeystoneTransactionView(previewKeystoneSignState()) }
-                FlowStep("8 · Migration Complete") { MigrationCompleteView(previewCompleteStateWithDust()) }
+                FlowStep("8 · Migration Complete") { MigrationCompleteView(MigrationCompleteState.preview) }
             }
         }
     }
@@ -224,7 +224,7 @@ private fun SpecialStatesPreview() =
         ) {
             FlowStep("Scheduled: committing (loading)") { MigrationSchedulingView() }
             FlowStep("Progress: complete") { MigrationProgressView(previewProgressStateComplete()) }
-            FlowStep("Complete: residue locked") { MigrationCompleteView(previewCompleteStateDustLocked()) }
+            FlowStep("Complete: residue locked") { MigrationCompleteView(MigrationCompleteState.previewLocked) }
             FlowStep("Transfer Invalid: plan update (invalid transfer)") {
                 MigrationTransferInvalidView(previewTransferInvalidState(kind = MigrationAttentionKind.PLAN_UPDATE))
             }
@@ -404,20 +404,6 @@ private fun previewKeystoneSignState() =
         back = BackNavigation.BackHandler {},
     )
 
-private fun previewCompleteStateWithDust() =
-    MigrationCompleteState(
-        totalTransferred = stringRes("12.458 ZEC"),
-        remainingDust = stringRes("0.00031 ZEC"),
-        isDustLocked = false,
-        transfersProgress = stringRes("5 of 5 sent"),
-        duration = stringRes("~24 hours"),
-        onDone = {},
-        onMigrateAnyway = {},
-        onLockBalance = {},
-        onHelp = {},
-        back = BackNavigation.PredictiveBack {},
-    )
-
 private fun previewProgressStateInProgress(): MigrationProgressState {
     val previewThirdTransferIndex = 3
     val previewFourthTransferIndex = 4
@@ -547,9 +533,4 @@ private fun previewProgressStateComplete() =
                 it.copy(statusLabel = stringRes("Sent"), isSent = true)
             },
         isComplete = true,
-    )
-
-private fun previewCompleteStateDustLocked() =
-    previewCompleteStateWithDust().copy(
-        isDustLocked = true,
     )

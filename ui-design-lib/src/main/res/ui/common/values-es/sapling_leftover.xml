@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saplingLeftoverHome_title">%1$s restantes en Sapling</string>
+    <string name="saplingLeftover_title">Fondos restantes en Sapling</string>
+    <string name="saplingLeftover_subtitle">Todavía queda un pequeño saldo en Sapling.</string>
+    <string name="saplingLeftover_leftLabel">Restante en Sapling</string>
+    <string name="saplingLeftover_lockedLabel">Bloqueado en Sapling</string>
+    <string name="saplingLeftover_pendingLabel">Pendiente en Sapling</string>
+    <string name="saplingLeftover_remainingTitle">Saldo de Sapling restante</string>
+    <string name="saplingLeftover_remainingBody">%1$s sigue en Sapling. Mover un monto tan específico vincularía tus fondos de Ironwood con tu historial de Sapling. Te recomendamos bloquearlo.</string>
+    <string name="saplingLeftover_lockedTitle">Saldo de Sapling bloqueado</string>
+    <string name="saplingLeftover_lockedBody">%1$s ahora está bloqueado en Sapling. El bloqueo mantiene este monto no gastable para proteger tu privacidad.</string>
+</resources>

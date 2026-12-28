@@ -63,6 +63,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import co.electriccoin.zcash.ui.design.R as DesignR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCompleteVMTest {
@@ -401,7 +402,9 @@ class MigrationCompleteVMTest {
             assertEquals(
                 stringRes(Zatoshi(12_450_000L)),
                 vm.state.value.content
-                    ?.totalTransferred
+                    ?.summary
+                    ?.first()
+                    ?.value
             )
             coVerify(exactly = 0) { sdk.getMigrationSummary() }
             collectJob.cancel()
@@ -443,16 +446,17 @@ class MigrationCompleteVMTest {
             assertEquals(
                 expected,
                 vm.state.value.content
-                    ?.duration
+                    ?.summary
+                    ?.last()
+                    ?.value
             )
             collectJob.cancel()
         }
 
+    /** MOB-1750: MigrationCompleteArgs.isResidueOnly picks the copy and the summary card's rows. */
     @Test
     fun isResidueOnlyArgPropagatesThroughToState() =
         runTest {
-            // MOB-1750: MigrationCompleteArgs.isResidueOnly must reach MigrationCompleteState
-            // unchanged — this is what MigrationCompleteScreen branches its copy/summary card on.
             val vm =
                 vm(
                     account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
@@ -465,9 +469,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                true,
+                stringRes(DesignR.string.migrationComplete_residueTitle),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
@@ -487,9 +491,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                false,
+                stringRes(DesignR.string.migrationComplete_title),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
