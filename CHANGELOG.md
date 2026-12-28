@@ -20,6 +20,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
   is connected and synced; the backup reminder then comes first.
 
+### Fixed:
+
+- [MOB-1896] A swap or CrossPay payment keeps its swap details when the app is closed while the payment is being sent,
+  instead of showing as an ordinary send. A pending CrossPay payment is now described as a payment, not as a swap.
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Added:

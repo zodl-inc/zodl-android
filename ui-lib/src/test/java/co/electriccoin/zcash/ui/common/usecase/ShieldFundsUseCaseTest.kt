@@ -145,7 +145,7 @@ class ShieldFundsUseCaseTest {
         ledgerProposalPipeline = mockk<LedgerProposalPipeline>(relaxed = true),
         ledgerNavigator = mockk<LedgerNavigator>(relaxed = true),
         zashiProposalRepository =
-            mockk<ZashiProposalRepository>(relaxed = true) { coEvery { submit() } returns submitResult },
+            mockk<ZashiProposalRepository>(relaxed = true) { coEvery { submit(any()) } returns submitResult },
         navigationRouter = mockk<NavigationRouter>(relaxed = true),
         accountDataSource =
             mockk<AccountDataSource> { coEvery { getSelectedAccount() } returns mockk<ZodlAccount>() },
