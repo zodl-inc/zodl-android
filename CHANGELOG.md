@@ -45,6 +45,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed:
 
+- [MOB-3116] Zodl needs much less memory for a wallet with a long transaction history, which could make it run out of
+  memory and close while syncing or right after a start.
 - [MOB-3122] Zodl no longer offers to turn off Tor, or to continue a migration without it, while the phone has no
   internet connection.
 - [MOB-1896] A swap or CrossPay payment keeps its swap details when the app is closed while the payment is being sent,
