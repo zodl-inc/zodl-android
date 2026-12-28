@@ -4,13 +4,19 @@ import cash.z.ecc.android.sdk.exception.LedgerException
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.ledger.LedgerSiblingAccount
 import cash.z.ecc.android.sdk.ledger.LedgerSigningProgress
+import cash.z.ecc.android.sdk.model.Memo
 import cash.z.ecc.android.sdk.model.Pczt
+import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.Zatoshi
+import cash.z.ecc.android.sdk.model.ZecSend
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
+import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.LedgerBindingUnusableException
 import co.electriccoin.zcash.ui.common.model.LedgerIssueKind
 import co.electriccoin.zcash.ui.common.model.LedgerIssueRetry
 import co.electriccoin.zcash.ui.common.model.LedgerSigningState
 import co.electriccoin.zcash.ui.common.model.SubmitResult
+import co.electriccoin.zcash.ui.common.model.SwapQuote
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -36,6 +42,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * The Ledger signing session: the connect/sign state machine, retry over a kept link versus a
@@ -156,6 +163,30 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             repository.submit(beforeSending)
 
             coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), beforeSending) }
+        }
+
+    @Test
+    fun aSwapIsSubmittedWithTheDeadlineOfItsQuote() =
+        runTest(dispatcher) {
+            givenSubmittable(SubmitResult.Success(listOf("tx")))
+            repository.submit()
+            coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any(), null) }
+
+            val quoteDeadline = Instant.parse("2026-12-28T10:00:00Z")
+            val swapQuote = mockk<SwapQuote> { every { deadline } returns quoteDeadline }
+            coEvery { proposalDataSource.createExactInputProposal(any(), any(), swapQuote) } returns
+                ExactInputSwapTransactionProposal(mockk(), Zatoshi(1), Memo(""), mockk<Proposal>(), swapQuote)
+            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any(), any()) } returns
+                SubmitResult.Success(listOf("tx"))
+            repository.createExactInputSwapProposal(mockk<ZecSend>(), swapQuote)
+            repository.createPCZTFromProposal()
+            repository.startSigning()
+            runCurrent()
+            repository.submit()
+
+            coVerify(exactly = 1) {
+                proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any(), quoteDeadline)
+            }
         }
 
     private suspend fun TestScope.givenSubmittable(result: SubmitResult) {

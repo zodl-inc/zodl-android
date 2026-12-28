@@ -29,6 +29,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -73,6 +74,29 @@ class ExpiredSwapQuoteGuardUseCaseTest {
             verify(exactly = 1) {
                 navigateToError(match { (it as ErrorArgs.General).exception is SwapQuoteExpiredException }, any())
             }
+        }
+
+    /** The SDK would not start sending it any more by the time it is created. */
+    @Test
+    fun aSwapCountsAsExpired6MinutesBeforeItsDeadline() =
+        runTest {
+            val quote = quote(deadline = Clock.System.now() + 6.minutes)
+            selectedQuote.value = SwapQuoteData.Success(quote)
+
+            assertTrue(guard(proposal(quote)))
+
+            verify(exactly = 1) {
+                navigateToError(match { (it as ErrorArgs.General).exception is SwapQuoteExpiredException }, any())
+            }
+        }
+
+    @Test
+    fun aSwapJustBefore6MinutesToItsDeadlinePasses() =
+        runTest {
+            val quote = quote(deadline = Clock.System.now() + 6.minutes + 30.seconds)
+            selectedQuote.value = SwapQuoteData.Success(quote)
+
+            assertFalse(guard(proposal(quote)))
         }
 
     /** The proposal of the provider shown before another was picked is never signed under the new quote. */

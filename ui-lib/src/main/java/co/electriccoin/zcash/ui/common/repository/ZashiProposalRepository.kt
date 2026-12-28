@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedE
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
@@ -194,7 +195,8 @@ class ZashiProposalRepositoryImpl(
                                             account = account,
                                             seed = seed,
                                             sizeBound = sizeBound,
-                                            beforeSending = beforeSending
+                                            beforeSending = beforeSending,
+                                            submitDeadline = transactionProposal.submitDeadline
                                         )
                                     }
                                 }

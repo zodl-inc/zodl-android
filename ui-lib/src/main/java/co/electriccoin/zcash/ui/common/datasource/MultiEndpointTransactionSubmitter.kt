@@ -61,10 +61,11 @@ private class MultiEndpointTransactionSubmitterImpl(
         var completedNormally = false
 
         try {
-            // Submit every created transaction even after an earlier one fails. The SDK only records a
-            // retry plan (and keeps rebroadcasting in the background until the transaction mines or expires)
-            // for transactions it was asked to submit; skipping later transactions on a failure would strand
-            // them forever. Matches the iOS Broadcaster integration.
+            /*
+             * Submit every created transaction even after an earlier one fails. The SDK records these endpoints
+             * for its retries. A transaction skipped here would be sent later to the default endpoint by
+             * Slipstream, and never by the lightwalletd engine. Matches the iOS Broadcaster integration.
+             */
             val results =
                 transactions.mapIndexed { index, transaction ->
                     val result =
@@ -289,7 +290,9 @@ private class MultiEndpointTransactionSubmitterImpl(
 
     /**
      * The result once every endpoint settled without accepting: pending when any of them has not answered (its
-     * submission threw or was cancelled, or the SDK did not attempt it), otherwise the most telling refusal.
+     * submission threw or was cancelled, or the SDK did not attempt it), otherwise the most telling refusal. A
+     * refusal because of the submit deadline means that nothing was sent, so it is the result only when every
+     * endpoint gave it.
      */
     private fun selectSettledResult(
         transaction: CreatedTransaction,
@@ -301,7 +304,8 @@ private class MultiEndpointTransactionSubmitterImpl(
         }
         val answers = failures.filterNotNull()
         return answers.firstOrNull { it.rejection != null }
-            ?: answers.firstOrNull { !it.grpcError }
+            ?: answers.firstOrNull { !it.grpcError && !it.isSubmitDeadlinePassed }
+            ?: answers.firstOrNull { it.grpcError }
             ?: answers.first()
     }
 
