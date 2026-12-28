@@ -196,6 +196,73 @@ class SpendableBalanceVMTest {
             assertEquals(stringRes(""), state(vm).message)
         }
 
+    @Test
+    fun transparentFundsThatAreAllLockedAreSaidToBeCheckedOnASyncedWallet() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = 0L))
+
+            assertEquals(stringRes(R.string.balances_infoTransparentLocked), state.message)
+            assertNull(state.shieldButton)
+        }
+
+    @Test
+    fun lockedTransparentFundsNextToSpendableShieldedOnesAreSaidToBeChecked() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value))
+
+            assertEquals(stringRes(R.string.balances_infoTransparentLocked), state.message)
+        }
+
+    @Test
+    fun lockedTransparentFundsKeepTheSyncingTextWhileTheWalletSyncs() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            snapshot.value = snapshot(Synchronizer.Status.SYNCING)
+
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value))
+
+            assertEquals(stringRes(R.string.balances_infoSyncing), state.message)
+        }
+
+    @Test
+    fun aPendingTransactionWinsOverLockedTransparentFunds() =
+        runTest {
+            val state =
+                stateFor(
+                    lockedTransparent(shielded = SHIELDED.value),
+                    transactions = listOf(pendingTransaction())
+                )
+
+            assertEquals(stringRes(R.string.balances_infoPending), state.message)
+        }
+
+    @Test
+    fun lockedTransparentDustLeavesEverythingDone() =
+        runTest {
+            val state =
+                stateFor(
+                    zodlAccount(shielded = SHIELDED.value, transparent = DUST.value, transparentLocked = DUST.value)
+                )
+
+            assertEquals(stringRes(R.string.balances_everythingDone), state.message)
+        }
+
+    @Test
+    fun pendingShieldedFundsKeepTheSyncingTextNextToLockedTransparentOnes() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value, shieldedPending = CHANGE.value))
+
+            assertEquals(stringRes(R.string.balances_infoSyncing), state.message)
+        }
+
+    private fun lockedTransparent(shielded: Long, shieldedPending: Long = 0L) =
+        zodlAccount(
+            shielded = shielded,
+            shieldedPending = shieldedPending,
+            transparent = TRANSPARENT.value,
+            transparentLocked = TRANSPARENT.value
+        )
+
     private fun TestScope.state(vm: SpendableBalanceVM): SpendableBalanceState {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         return checkNotNull(vm.state.value)
@@ -276,6 +343,7 @@ class SpendableBalanceVMTest {
             )
         val TRANSPARENT = Zatoshi(500_000)
         val LOCKED = Zatoshi(200_000)
+        val DUST = Zatoshi(50_000)
         val SHIELDED = Zatoshi(1_000_000)
         val CHANGE = Zatoshi(200_000)
         val TPQ = TPQBalance(spendable = Zatoshi(300_000), pending = Zatoshi(0))

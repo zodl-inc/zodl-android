@@ -20,9 +20,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 - [MOB-3121] Sync over Tor is faster: the wallet is up to date as soon as the blocks are scanned, and memos, sent
   outputs and fees of some transactions are filled in shortly after. Until then such a payment shows its amount with
-  the fee included and no recipient, and a pool migration of a restored wallet shows only its fee. Transparent funds
-  found that late can stay locked for up to 100 blocks; they count in the balance, and shielding is offered once they
-  are unlocked.
+  the fee included and no recipient, a pool migration of a restored wallet shows only its fee, and a restored
+  wallet's own shielding can show as Received. Transparent funds found that late can stay locked for up to 100 blocks;
+  they count in the balance, and shielding is offered once they are unlocked. The balance sheet says so instead of
+  saying that Zodl is scanning. The tax export warns when transactions of the exported year are still missing details,
+  and can be continued anyway.
 - [MOB-3121] A migration transaction can now wait longer before it is sent over Tor, so that it is not sent next to the
   wallet's other requests.
 - Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster

@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.AccountDataSource
 import co.electriccoin.zcash.ui.common.model.LoadedAccountBalances
 import co.electriccoin.zcash.ui.common.model.WalletAccount
+import co.electriccoin.zcash.ui.common.model.isTransparentLockedForNow
 import co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY
 import co.electriccoin.zcash.ui.common.repository.isHeldFor
 import co.electriccoin.zcash.ui.common.repository.isPending
@@ -86,7 +87,7 @@ class SpendableBalanceVM(
         val canShield = account.isSpendable && balances.isShieldingAvailable
         return SpendableBalanceState(
             title = stringRes(R.string.balances_spendableBalance_title),
-            message = createMessage(balances, transactions, canShield, sync),
+            message = createMessage(account, balances, transactions, canShield, sync),
             positive = createPositiveButton(canShield),
             back = predictiveBack,
             rows = createInfoRows(balances, transactions),
@@ -95,6 +96,7 @@ class SpendableBalanceVM(
     }
 
     private fun createMessage(
+        account: WalletAccount,
         balances: LoadedAccountBalances,
         transactions: List<ListTransactionData>?,
         canShield: Boolean,
@@ -109,6 +111,10 @@ class SpendableBalanceVM(
                 balances.totalBalance > balances.spendableShieldedBalance &&
                     transactions.orEmpty().any { it.transaction.isPending } -> {
                     stringRes(R.string.balances_infoPending)
+                }
+
+                account.isTransparentLockedForNow && !sync.isSyncing -> {
+                    stringRes(R.string.balances_infoTransparentLocked)
                 }
 
                 balances.totalBalance > balances.spendableShieldedBalance -> {

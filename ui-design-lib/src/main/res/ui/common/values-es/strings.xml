@@ -476,6 +476,7 @@
     <string name="balances_everythingDone">Todos tus fondos están protegidos y disponibles.</string>
     <string name="balances_infoPending">Pendiente de recibir el cambio de una transacción previa.</string>
     <string name="balances_infoSyncing">Zodl está escaneando la blockchain para asegurar que tus balances se muestren correctamente.</string>
+    <string name="balances_infoTransparentLocked">Algunos fondos transparentes aún se están verificando. Esto puede tardar un rato.</string>
     <string name="balances_infoShielding">Protege tu %1$s transparente para hacerlo utilizable y privado. Esto creará una transacción de protección dentro de la wallet, consolidando tus fondos transparentes y protegidos. (Comisión típica: %2$s %3$s)</string>
     <!-- MOB-3042: needs translation review -->
     <string name="balances_shieldAfterSync">Podrás proteger cuando tu billetera termine de sincronizarse.</string>
@@ -923,6 +924,9 @@
     <string name="taxExport_title">Exportación de Datos</string>
     <string name="taxExport_desc">Descarga el historial de transacciones de <xliff:g example="Zodl" id="account_name">%s</xliff:g> del año calendario anterior en formato .csv.</string>
     <string name="taxExport_download">Descargar</string>
+    <string name="taxExport_missingDetails_title">Faltan algunos detalles</string>
+    <string name="taxExport_missingDetails_message">A algunas transacciones de este archivo todavía les faltan detalles, por lo que sus montos, comisiones o tipos pueden ser incorrectos. Inténtalo de nuevo en unos minutos o exporta el archivo tal como está.</string>
+    <string name="taxExport_missingDetails_exportAnyway">Exportar de todos modos</string>
 
     <!-- ===== tex_unsupported ===== -->
     <string name="texKeystone_title">Tipo de dirección no compatible</string>

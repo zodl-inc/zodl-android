@@ -508,6 +508,7 @@
     <string name="balances_everythingDone">All your funds are shielded and spendable.</string>
     <string name="balances_infoPending">Pending receipt of change from a prior transaction.</string>
     <string name="balances_infoSyncing">Zodl is scanning the blockchain to make sure your balances are displayed correctly.</string>
+    <string name="balances_infoTransparentLocked">Some transparent funds are still being checked. This can take a while.</string>
     <string name="balances_infoShielding">Shield your transparent %1$s to make it spendable and private. Doing so will create a shielding in-wallet transaction, consolidating your transparent and shielded funds. (Typical fee: %2$s %3$s)</string>
     <string name="balances_shieldAfterSync">You can shield once your wallet finishes syncing.</string>
     <string name="balances_spendableBalance">Shielded (Spendable)</string>
@@ -988,6 +989,9 @@
     <string name="taxExport_title">Data Export</string>
     <string name="taxExport_desc">Download your <xliff:g example="Zodl" id="account_name">%s</xliff:g> transaction history from the previous calendar year in a .csv format.</string>
     <string name="taxExport_download">Download</string>
+    <string name="taxExport_missingDetails_title">Some Details Are Missing</string>
+    <string name="taxExport_missingDetails_message">Some transactions in this file are still missing details, so their amounts, fees or types may be wrong. Try again in a few minutes, or export the file as it is.</string>
+    <string name="taxExport_missingDetails_exportAnyway">Export anyway</string>
 
     <!-- ===== tex_unsupported ===== -->
     <string name="texKeystone_title">Unsupported Address Type</string>

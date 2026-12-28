@@ -74,11 +74,19 @@ val WalletAccount.spendability: Spendability
             when {
                 isShieldingAvailable -> Spendability.Nothing.Reason.TransparentOnly
                 isShieldedPending == true -> Spendability.Nothing.Reason.FundsConfirming
-                isTransparentAboveDust == true -> Spendability.Nothing.Reason.FundsConfirming
+                isTransparentLockedForNow -> Spendability.Nothing.Reason.FundsConfirming
                 else -> Spendability.Nothing.Reason.Empty
             }
         return Spendability.Nothing(reason)
     }
+
+/**
+ * Whether the account holds transparent funds above the shielding threshold that cannot be shielded only because they
+ * are locked for now ([WalletAccount.transparentLockedBalance]), with no shielded funds pending. False while the
+ * transparent balance is not known.
+ */
+val WalletAccount.isTransparentLockedForNow: Boolean
+    get() = isShieldingAvailable == false && isTransparentAboveDust == true && isShieldedPending != true
 
 /**
  * The spendable shielded funds a Max proposal can spend: [WalletAccount.spendableShieldedOnlyBalance], null while the
