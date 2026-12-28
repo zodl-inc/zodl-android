@@ -40,6 +40,22 @@ class ValidateSeedUseCaseTest {
         assertNull(validateSeed(List(12) { "abandon" }))
     }
 
+    @Test
+    fun rejectsSeveralWordsInOneEntry() {
+        val twentyFourWords = List(23) { "abandon" } + "art"
+        val eighteenWords = List(17) { "abandon" } + "agent"
+
+        assertNull(validateSeed(listOf(twentyFourWords.take(13).joinToString(" ")) + twentyFourWords.drop(13)))
+        assertNull(validateSeed(listOf(eighteenWords.take(7).joinToString(" ")) + eighteenWords.drop(7)))
+    }
+
+    @Test
+    fun acceptsCapitalLettersAndReturnsLowercase() {
+        val words = List(11) { "abandon" } + "about"
+
+        assertEquals(words, assertNotNull(validateSeed(List(11) { "Abandon" } + "ABOUT")).split)
+    }
+
     private fun assertAccepted(words: List<String>) {
         assertEquals(words, assertNotNull(validateSeed(words)).split)
     }

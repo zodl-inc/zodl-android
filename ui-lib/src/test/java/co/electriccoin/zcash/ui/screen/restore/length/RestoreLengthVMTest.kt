@@ -65,6 +65,7 @@ class RestoreLengthVMTest {
             }
         }
 
+    /** Only leaving the grid resets the choice, closing the help sheet keeps it. */
     @Test
     fun comingBackFromTheGridShowsTwentyFourWordsAgain() =
         runTest(UnconfinedTestDispatcher()) {
@@ -76,7 +77,6 @@ class RestoreLengthVMTest {
             vm.state.value.nextButton
                 .onClick()
 
-            // Closing the help sheet keeps the choice
             routesLeftBackStack.emit(setOfNotNull(SeedInfo::class.qualifiedName))
             assertEquals(listOf(true, false, false), vm.checked())
 

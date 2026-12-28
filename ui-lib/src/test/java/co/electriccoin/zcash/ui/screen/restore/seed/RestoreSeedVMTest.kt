@@ -75,6 +75,32 @@ class RestoreSeedVMTest {
         assertFalse(vm.stateWith(words).nextButton.isEnabled)
     }
 
+    /** A longer phrase squeezed into the 12-word grid by typing several words into its first field. */
+    @Test
+    fun aValidLongerPhraseDoesNotEnableNextInAShorterGrid() {
+        listOf(EIGHTEEN, TWENTY_FOUR).forEach { words ->
+            val wordsInFirstField = words.size - 11
+            val fields = listOf(words.take(wordsInFirstField).joinToString(" ")) + words.drop(wordsInFirstField)
+            val vm = vm(12)
+            vm.type(fields)
+
+            assertFalse(vm.stateWith(fields).nextButton.isEnabled)
+        }
+    }
+
+    @Test
+    fun capitalLettersEnableNextAndGoToTheHeightInLowercase() {
+        val words = List(11) { "Abandon" } + "ABOUT"
+        val vm = vm(12)
+        vm.type(words)
+
+        val state = vm.stateWith(words)
+        assertTrue(state.nextButton.isEnabled)
+        state.nextButton.onClick()
+
+        verify(exactly = 1) { navigationRouter.forward(RestoreHeight(TWELVE.joinToString(" "))) }
+    }
+
     private fun vm(wordCount: Int) =
         RestoreSeedVM(
             args = RestoreSeedArgs(wordCount),

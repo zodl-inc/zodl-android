@@ -41,13 +41,9 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.appbar.ZashiTopAppBarTags
 import co.electriccoin.zcash.ui.design.LocalKeyboardManager
 import co.electriccoin.zcash.ui.design.component.BlankBgScaffold
-import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ChipButtonState
-import co.electriccoin.zcash.ui.design.component.IconButtonState
 import co.electriccoin.zcash.ui.design.component.SeedTextFieldHandle
-import co.electriccoin.zcash.ui.design.component.SeedTextFieldState
 import co.electriccoin.zcash.ui.design.component.SeedWordInnerTextFieldState
-import co.electriccoin.zcash.ui.design.component.SeedWordTextFieldState
 import co.electriccoin.zcash.ui.design.component.TextSelection
 import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiChipButton
@@ -64,7 +60,6 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
-import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -142,7 +137,7 @@ private fun Content(
         modifier = modifier
     ) {
         Text(
-            text = stringResource(R.string.restore_subtitle),
+            text = state.subtitle.getValue(),
             style = ZashiTypography.header6,
             color = ZashiColors.Text.textPrimary,
             fontWeight = FontWeight.SemiBold
@@ -174,7 +169,7 @@ private fun AppBar(
     modifier: Modifier = Modifier
 ) {
     ZashiSmallTopAppBar(
-        title = stringResource(R.string.root_existingWallet_restore),
+        title = state.title.getValue(),
         modifier = modifier,
         navigationAction = {
             ZashiTopAppBarBackNavigation(
@@ -331,36 +326,7 @@ private fun getFilteredSuggestions(
 private fun Preview() =
     ZcashTheme {
         RestoreSeedView(
-            state =
-                RestoreSeedState(
-                    message = stringRes(R.string.restoreWallet_info, 24),
-                    seed =
-                        SeedTextFieldState(
-                            values =
-                                (1..24).map {
-                                    SeedWordTextFieldState(
-                                        innerState =
-                                            SeedWordInnerTextFieldState(
-                                                value = "asd",
-                                                selection = TextSelection.Start
-                                            ),
-                                        onValueChange = { },
-                                        isError = false
-                                    )
-                                }
-                        ),
-                    back = BackNavigation.PredictiveBack {},
-                    dialogButton = IconButtonState(R.drawable.ic_help) {},
-                    nextButton =
-                        ButtonState(
-                            text = stringRes("Next"),
-                            onClick = {}
-                        )
-                ),
-            suggestionsState =
-                RestoreSeedSuggestionsState(
-                    isVisible = true,
-                    suggestions = listOf("Word 1", "Word 2"),
-                )
+            state = RestoreSeedState.preview,
+            suggestionsState = RestoreSeedSuggestionsState.preview
         )
     }

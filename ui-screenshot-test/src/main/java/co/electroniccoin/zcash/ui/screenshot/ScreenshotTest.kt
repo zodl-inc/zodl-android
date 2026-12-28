@@ -231,7 +231,6 @@ class ScreenshotTest : UiTestPrerequisites() {
                 ignoreCase = true
             ).assertExists()
 
-        // The length step comes first, with 24 words already picked
         composeTestRule.waitUntilAtLeastOneExists(
             hasTestTag(RestoreLengthTags.NEXT_BTN),
             DEFAULT_TIMEOUT_MILLISECONDS

@@ -127,6 +127,8 @@ class RestoreSeedVM(
         seedValidations: List<Boolean>,
         seedPhrase: SeedPhrase?
     ) = RestoreSeedState(
+        title = stringRes(R.string.root_existingWallet_restore),
+        subtitle = stringRes(R.string.restore_subtitle),
         message = stringRes(R.string.restoreWallet_info, args.wordCount),
         seed =
             SeedTextFieldState(
