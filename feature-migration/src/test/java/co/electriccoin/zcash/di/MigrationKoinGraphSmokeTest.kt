@@ -49,6 +49,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.repository.PendingKeystoneMigrationPcztsRepository
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleRepository
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDecisionRepository
@@ -62,6 +63,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestin
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
@@ -180,6 +182,8 @@ class MigrationKoinGraphSmokeTest {
                 single<LastNetworkActivityStorageProvider> { mockk(relaxed = true) }
                 single<IsMigrationTorEnabledStorageProvider> { mockk(relaxed = true) }
                 single<IsTorEnabledStorageProvider> { mockk(relaxed = true) }
+                factory<GetTorOffOfferUseCase> { mockk(relaxed = true) }
+                single<MigrationSendRepository> { mockk(relaxed = true) }
                 single<PendingMigrationTorFailureStorageProvider> { mockk(relaxed = true) }
                 single<HasSeenMigrationCompleteStorageProvider> { mockk(relaxed = true) }
                 single<MigrationUpgradeNoticeStorageProvider> { mockk(relaxed = true) }

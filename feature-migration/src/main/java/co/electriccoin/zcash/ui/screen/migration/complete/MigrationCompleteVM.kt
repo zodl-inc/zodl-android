@@ -35,6 +35,7 @@ import co.electriccoin.zcash.ui.common.repository.BiometricRequest
 import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
@@ -77,6 +78,7 @@ class MigrationCompleteVM(
     private val migrationNotifier: MigrationNotifier,
     private val isImmediateMigrationTorRequired: IsImmediateMigrationTorRequiredUseCase,
     private val observePendingMigration: ObservePendingMigrationUseCase,
+    private val migrationSendRepository: MigrationSendRepository,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
@@ -329,28 +331,45 @@ class MigrationCompleteVM(
             } catch (_: BiometricsCancelledException) {
                 return@execute
             }
-            val accountUuid = getSelectedWalletAccount().sdkAccount.accountUuid
-            observePendingMigration.requireNone(accountUuid)
-            val accountKeyId = accountUuid.toStorageKeyId()
-            val requireTor = isImmediateMigrationTorRequired.withoutPrompt(accountKeyId)
-            val sdk = checkNotNull(getOrchardMigrationSdk(accountKeyId)) { "No account to propose the migration for" }
-            val amount = getOrchardBalance()
-            val proposal =
-                if (requireTor) {
-                    sdk.proposeImmediateMigration(
-                        source = TransactionPool.ORCHARD,
-                        destination = TransactionPool.IRONWOOD,
-                        requireTor = true,
-                    )
-                } else {
-                    sdk.proposeImmediateMigration()
-                }
-            submitMigrateAnyway(MigrateAnywayProposal(proposal, amount, accountUuid))
+            holdingMigrationSend {
+                val accountUuid = getSelectedWalletAccount().sdkAccount.accountUuid
+                observePendingMigration.requireNone(accountUuid)
+                val accountKeyId = accountUuid.toStorageKeyId()
+                val requireTor = isImmediateMigrationTorRequired.withoutPrompt(accountKeyId)
+                val sdk =
+                    checkNotNull(getOrchardMigrationSdk(accountKeyId)) { "No account to propose the migration for" }
+                val amount = getOrchardBalance()
+                val proposal =
+                    if (requireTor) {
+                        sdk.proposeImmediateMigration(
+                            source = TransactionPool.ORCHARD,
+                            destination = TransactionPool.IRONWOOD,
+                            requireTor = true,
+                        )
+                    } else {
+                        sdk.proposeImmediateMigration()
+                    }
+                submitMigrateAnyway(MigrateAnywayProposal(proposal, amount, accountUuid))
+            }
         }
 
     private suspend fun retryMigrateAnyway() {
         val cached = pendingMigrateAnywayProposal ?: return
-        submitMigrateAnyway(cached)
+        holdingMigrationSend { submitMigrateAnyway(cached) }
+    }
+
+    /**
+     * Nothing may rebuild the Synchronizer during [send]. Released only once [send] has ended, also when this ViewModel
+     * is cleared during a submit that can't be cancelled.
+     */
+    private suspend fun holdingMigrationSend(send: suspend () -> Unit) {
+        val owner = Any()
+        migrationSendRepository.hold(owner)
+        try {
+            send()
+        } finally {
+            migrationSendRepository.release(owner)
+        }
     }
 
     private suspend fun submitMigrateAnyway(candidate: MigrateAnywayProposal) {

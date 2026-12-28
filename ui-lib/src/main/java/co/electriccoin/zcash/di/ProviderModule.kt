@@ -91,6 +91,8 @@ import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProviderImpl
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProviderImpl
+import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe
+import co.electriccoin.zcash.ui.common.provider.TorConnectionProbeImpl
 import co.electriccoin.zcash.ui.common.provider.WalletBackupConsentStorageProvider
 import co.electriccoin.zcash.ui.common.provider.WalletBackupConsentStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.WalletBackupFlagStorageProvider
@@ -168,6 +170,7 @@ val providerModule =
         singleOf(::KtorNearApiProvider) bind NearApiProvider::class
         singleOf(::KtorSwapkitApiProvider) bind SwapkitApiProvider::class
         factoryOf(::HttpClientProviderImpl) bind HttpClientProvider::class
+        singleOf(::TorConnectionProbeImpl) bind TorConnectionProbe::class
         singleOf(::SimpleSwapAssetProviderImpl) bind SimpleSwapAssetProvider::class
         (listOf(SwapProvider.NEAR) + SwapkitProviderConfig.ALL.map { it.provider }).forEach { swapProvider ->
             single<SwapAssetCacheProvider>(named(swapProvider)) {

@@ -268,6 +268,13 @@
     <string name="ohttpUnavailableSheet_torBody">Hide your IP address by routing traffic through the Tor network.</string>
     <string name="ohttpUnavailableSheet_keepWaiting">Keep waiting</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Switch to public servers</string>
+    <string name="torFailureSheet_title">Can\'t connect over Tor</string>
+    <string name="torFailureSheet_body">We couldn\'t establish a Tor connection. Your network may be blocking Tor traffic. You can try a trusted VPN instead.</string>
+    <string name="torFailureSheet_warning">%1$s Turning off Tor %2$s to the network.</string>
+    <string name="torFailureSheet_warningImportant">Important:</string>
+    <string name="torFailureSheet_warningExposesIp">exposes your IP address</string>
+    <string name="torFailureSheet_turnOff">Turn off Tor temporarily</string>
+    <string name="torFailureSheet_retry">Retry connection</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Scan your device’s QR code to connect.</string>
@@ -478,7 +485,7 @@
     <string name="smartBanner_help_diconnected_info">Your phone isn\'t connected to the internet. Your wallet resumes syncing once you\'re back online.</string>
     <string name="smartBanner_help_serverUnreachable_info">Your wallet keeps trying to reconnect and resumes syncing once the server answers. If this continues, check your internet connection or switch to another server.</string>
     <string name="smartBanner_help_serverUnreachable_tor">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
-    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor Temporarily</string>
     <string name="smartBanner_help_restore_title">Wallet Restore in Progress</string>
     <string name="smartBanner_help_restore_info">Zodl is scanning the blockchain to retrieve your transactions. Older
         wallets can take hours to restore. Follow these steps to prevent interruption:</string>
