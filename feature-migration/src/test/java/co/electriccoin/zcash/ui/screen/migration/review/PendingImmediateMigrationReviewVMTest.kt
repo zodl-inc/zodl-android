@@ -66,7 +66,7 @@ class PendingImmediateMigrationReviewVMTest {
     private val router = FakeNavigationRouter()
     private val guard =
         mockk<SaplingMigrationGuard>(relaxed = true) {
-            coEvery { requireEligible(keyId) } returns account
+            coEvery { requireMovable(keyId) } returns account
         }
     private val pending = mockk<ObservePendingMigrationUseCase>(relaxed = true)
     private val zashiProposalRepository = mockk<ZashiProposalRepository>(relaxed = true)
@@ -161,7 +161,7 @@ class PendingImmediateMigrationReviewVMTest {
         }
 
     private fun refuseSapling(reason: SaplingMigrationIneligibility) {
-        coEvery { guard.requireEligible(keyId) } throws SaplingMigrationIneligibleException(reason)
+        coEvery { guard.requireMovable(keyId) } throws SaplingMigrationIneligibleException(reason)
     }
 
     private fun TestScope.assertStillConfirming(vm: MigrationReviewVM) {

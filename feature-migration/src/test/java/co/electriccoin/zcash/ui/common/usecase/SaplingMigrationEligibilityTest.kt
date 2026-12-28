@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessageData
+import co.electriccoin.zcash.ui.common.repository.SaplingLeftoverHomeMessageData
 import co.electriccoin.zcash.ui.common.repository.SaplingMigrationHomeMessageData
 import io.mockk.coEvery
 import io.mockk.every
@@ -304,6 +305,160 @@ class SaplingMigrationEligibilityTest {
             assertEquals(SaplingMigrationIneligibility.STEPPED_ASIDE, error.reason)
         }
 
+    @Test
+    fun aSmallSaplingBalanceNextToIronwoodIsALeftoverAndNotAnOffer() {
+        val account = leftover()
+
+        assertNull(leftoverIneligibility(account))
+        assertEquals(SaplingLeftoverHomeMessageData(keyId, 500_000L), leftoverMessage(account))
+        assertNull(message(account = account))
+    }
+
+    @Test
+    fun theLeftoverLowerBoundIsExclusive() {
+        assertEquals(SaplingMigrationIneligibility.BELOW_MINIMUM, leftoverIneligibility(leftover(available = 10_000L)))
+        assertNull(leftoverIneligibility(leftover(available = 10_001L)))
+    }
+
+    @Test
+    fun theLeftoverUpperBoundIsWhereTheOfferStarts() {
+        assertNull(leftoverIneligibility(leftover(available = 999_999L)))
+        assertEquals(
+            SaplingMigrationIneligibility.ABOVE_LEFTOVER_LIMIT,
+            leftoverIneligibility(leftover(available = 1_000_000L)),
+        )
+        assertNull(leftoverMessage(leftover(available = 1_000_000L)))
+        assertEquals(1_000_000L, message(account = leftover(available = 1_000_000L))?.availableZatoshi)
+    }
+
+    @Test
+    fun pendingFundsThatReachTheOfferAreNotALeftover() {
+        listOf(
+            balance(500_000L, changePending = 500_000L),
+            balance(500_000L, valuePending = 500_000L),
+        ).forEach { sapling ->
+            assertEquals(
+                SaplingMigrationIneligibility.ABOVE_LEFTOVER_LIMIT,
+                leftoverIneligibility(zodl(sapling = sapling, ironwood = balance(1L))),
+            )
+        }
+        assertNull(
+            leftoverIneligibility(zodl(sapling = balance(500_000L, valuePending = 499_999L), ironwood = balance(1L)))
+        )
+    }
+
+    @Test
+    fun aLeftoverNeedsIronwoodFundsOfAnyKind() {
+        assertEquals(
+            SaplingMigrationIneligibility.NO_IRONWOOD_FUNDS,
+            leftoverIneligibility(leftover(ironwood = balance(0L))),
+        )
+        assertEquals(SaplingMigrationIneligibility.BALANCE_UNKNOWN, leftoverIneligibility(leftover(ironwood = null)))
+        assertNull(leftoverIneligibility(leftover(ironwood = balance(0L, valuePending = 1L))))
+        assertNull(leftoverIneligibility(leftover(ironwood = balance(0L, locked = 1L))))
+    }
+
+    @Test
+    fun aLockedSaplingBalanceIsNoLeftover() {
+        assertEquals(
+            SaplingMigrationIneligibility.BELOW_MINIMUM,
+            leftoverIneligibility(zodl(sapling = balance(0L, locked = 500_000L), ironwood = balance(1L))),
+        )
+    }
+
+    @Test
+    fun aHardwareAccountHasNoLeftover() {
+        val keystone =
+            KeystoneAccount(
+                sdkAccount = sdkAccount,
+                unifiedAddress = "u",
+                transparentAddress = "t",
+                orchardBalance = balance(0L),
+                ironwoodBalance = balance(1L),
+                transparentBalance = Zatoshi(0L),
+                isSelected = true,
+            )
+
+        assertEquals(SaplingMigrationIneligibility.NOT_SOFTWARE_ACCOUNT, leftoverIneligibility(keystone))
+        assertNull(leftoverMessage(keystone))
+    }
+
+    @Test
+    fun unknownDataIsNeverALeftover() {
+        assertEquals(
+            SaplingMigrationIneligibility.BALANCE_UNKNOWN,
+            leftoverIneligibility(zodl(sapling = null, ironwood = balance(1L))),
+        )
+        assertEquals(
+            SaplingMigrationIneligibility.BALANCE_UNKNOWN,
+            ineligibility(leftover(), orchardBalanceZatoshi = null, purpose = SaplingMigrationPurpose.LEFTOVER),
+        )
+        assertEquals(
+            SaplingMigrationIneligibility.MIGRATION_STATE_UNKNOWN,
+            ineligibility(leftover(), isMigrationStateKnown = false, purpose = SaplingMigrationPurpose.LEFTOVER),
+        )
+        assertEquals(
+            SaplingMigrationIneligibility.NOT_SYNCED,
+            ineligibility(leftover(), isFullySynced = false, purpose = SaplingMigrationPurpose.LEFTOVER),
+        )
+    }
+
+    @Test
+    fun anActiveRunAndEveryOtherOrchardMessageRankAboveTheLeftover() {
+        assertEquals(
+            SaplingMigrationIneligibility.MIGRATION_ACTIVE,
+            ineligibility(
+                leftover(),
+                migrationState = MigrationState.SplitPendingConfirmation,
+                purpose = SaplingMigrationPurpose.LEFTOVER,
+            ),
+        )
+        listOf(
+            MigrationHomeMessageData(isRunActive = true),
+            MigrationHomeMessageData(isRunActive = false, isComplete = true),
+            MigrationHomeMessageData(isRunActive = true, attentionKind = MigrationAttentionKind.PLAN_UPDATE),
+            MigrationHomeMessageData(isRunActive = false, isInterruptedByNetworkUpgrade = true),
+        ).forEach { assertNull(leftoverMessage(leftover(), orchardMessage = it), "for $it") }
+        assertEquals(
+            keyId,
+            leftoverMessage(leftover(), orchardMessage = MigrationHomeMessageData(isRunActive = false))?.accountKeyId,
+        )
+    }
+
+    @Test
+    fun setupRefusesALeftoverWhichTheLockScreenAndTheReviewAccept() =
+        runTest {
+            val account = leftover()
+            val guard = guard(accounts = MutableStateFlow(listOf(account)))
+
+            val error = assertFailsWith<SaplingMigrationIneligibleException> { guard.requireEligible(keyId) }
+            assertEquals(SaplingMigrationIneligibility.BELOW_MINIMUM, error.reason)
+            assertEquals(account, guard.requireLeftover(keyId))
+            assertEquals(account, guard.requireMovable(keyId))
+        }
+
+    @Test
+    fun theReviewAcceptsAnOfferWhichTheLockScreenRefuses() =
+        runTest {
+            val account = zodl()
+            val guard = guard(accounts = MutableStateFlow(listOf(account)))
+
+            assertEquals(account, guard.requireMovable(keyId))
+            val error = assertFailsWith<SaplingMigrationIneligibleException> { guard.requireLeftover(keyId) }
+            assertEquals(SaplingMigrationIneligibility.ABOVE_LEFTOVER_LIMIT, error.reason)
+        }
+
+    @Test
+    fun theGuardRejectsALeftoverWhileAMigrationIsPending() =
+        runTest {
+            val pending = mockk<ObservePendingMigrationUseCase>()
+            coEvery { pending.requireNone(sdkAccount.accountUuid) } throws IllegalStateException("pending")
+            val guard = guard(accounts = MutableStateFlow(listOf(leftover())), pendingMigration = pending)
+
+            val error = assertFailsWith<SaplingMigrationIneligibleException> { guard.requireLeftover(keyId) }
+            assertEquals(SaplingMigrationIneligibility.MIGRATION_PENDING, error.reason)
+        }
+
     /** A guard over [accounts] whose SDK read for [keyId] runs [duringSdkRead] before answering. */
     private fun guard(
         accounts: MutableStateFlow<List<WalletAccount>?>,
@@ -353,6 +508,7 @@ class SaplingMigrationEligibilityTest {
         orchardBalanceZatoshi: Long? = 0L,
         orchardMessage: MigrationHomeMessageData? = null,
         steppedAsideAtBalanceZatoshi: Long? = null,
+        purpose: SaplingMigrationPurpose = SaplingMigrationPurpose.OFFER,
     ) = saplingMigrationIneligibility(
         account = account,
         accountKeyId = accountKeyId,
@@ -362,7 +518,29 @@ class SaplingMigrationEligibilityTest {
         orchardBalanceZatoshi = orchardBalanceZatoshi,
         orchardMessage = orchardMessage,
         steppedAsideAtBalanceZatoshi = steppedAsideAtBalanceZatoshi,
+        purpose = purpose,
     )
+
+    private fun leftoverIneligibility(account: WalletAccount) =
+        ineligibility(account = account, purpose = SaplingMigrationPurpose.LEFTOVER)
+
+    private fun leftoverMessage(
+        account: WalletAccount,
+        orchardMessage: MigrationHomeMessageData? = null,
+    ) = saplingLeftoverMessageFor(
+        account = account,
+        accountKeyId = keyId,
+        isFullySynced = true,
+        isMigrationStateKnown = true,
+        migrationState = MigrationState.NotStarted,
+        orchardBalanceZatoshi = 0L,
+        orchardMessage = orchardMessage,
+    )
+
+    private fun leftover(
+        available: Long = 500_000L,
+        ironwood: WalletBalance? = balance(1L),
+    ) = zodl(available = available, ironwood = ironwood)
 
     private fun message(
         account: WalletAccount? = zodl(),
@@ -382,6 +560,7 @@ class SaplingMigrationEligibilityTest {
         sapling: WalletBalance? = balance(available),
         isSelected: Boolean = true,
         sdk: Account = sdkAccount,
+        ironwood: WalletBalance? = balance(0L),
     ) = ZodlAccount(
         sdkAccount = sdk,
         unifiedAddress = "u",
@@ -389,7 +568,7 @@ class SaplingMigrationEligibilityTest {
         saplingAddress = "s",
         orchardBalance = balance(0L),
         saplingBalance = sapling,
-        ironwoodBalance = balance(0L),
+        ironwoodBalance = ironwood,
         transparentBalance = Zatoshi(0L),
         isSelected = isSelected,
         tpqBalance = TPQBalance.ZERO,
@@ -399,10 +578,11 @@ class SaplingMigrationEligibilityTest {
         available: Long,
         changePending: Long = 0L,
         valuePending: Long = 0L,
+        locked: Long = 0L,
     ) = WalletBalance(
         available = Zatoshi(available),
         changePending = Zatoshi(changePending),
         valuePending = Zatoshi(valuePending),
-        locked = Zatoshi(0L),
+        locked = Zatoshi(locked),
     )
 }
