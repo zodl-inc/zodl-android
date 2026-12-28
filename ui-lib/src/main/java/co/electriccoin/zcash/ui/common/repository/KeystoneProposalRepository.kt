@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedE
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
 import co.electriccoin.zcash.ui.common.datasource.submitDeadline
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwarePolicy
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -328,22 +329,25 @@ class KeystoneProposalRepositoryImpl(
                         submitState.update { SubmitProposalState.Result(SubmitResult.Error(cause)) }
                         throw cause
                     } else {
-                        try {
-                            val result =
+                        val result =
+                            try {
                                 proposalDataSource.submitTransaction(
                                     pcztWithProofs = pcztWithProofs,
                                     pcztWithSignatures = pcztWithSignatures,
                                     beforeSending = beforeSending,
                                     submitDeadline = transactionProposal.submitDeadline
                                 )
-                            submitState.update { SubmitProposalState.Result(result) }
-                            if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
-                            result
-                        } catch (e: Exception) {
-                            val result = SubmitResult.Error(e)
-                            submitState.update { SubmitProposalState.Result(result) }
-                            throw e
+                            } catch (e: Exception) {
+                                submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
+                                throw e
+                            }
+                        submitState.update { SubmitProposalState.Result(result) }
+                        if (result is SubmitResult.Success) {
+                            runOrFallback("Unable to end the signer capabilities flow", fallback = Unit) {
+                                signerCapabilitiesProvider.endFlow()
+                            }
                         }
+                        result
                     }
                 }
             }.await()

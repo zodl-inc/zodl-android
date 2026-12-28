@@ -75,6 +75,26 @@ class ProposalDataSourceBeforeSendingTest {
             }
         }
 
+    /** The transactions are stored and the SDK would send them anyway, so a failing hook does not stop them. */
+    @Test
+    fun aFailingHookDoesNotStopTheTransactionsFromBeingSent() =
+        runBlocking {
+            submissions().forEach { submission ->
+                val steps = mutableListOf<String>()
+                val broadcaster = broadcaster(steps) { listOf(createdTransaction(1), createdTransaction(2)) }
+
+                val result =
+                    submission(submittingDataSource(broadcaster)) {
+                        steps += "hook"
+                        error("the hook failed")
+                    }
+
+                assertEquals(listOf("create", "hook", "submit", "submit"), steps)
+                assertIs<SubmitResult.Success>(result)
+                assertEquals(listOf(createdTransaction(1), createdTransaction(2)).map { it.txIdString() }, result.txIds)
+            }
+        }
+
     /** Both overloads of [ProposalDataSource.submitTransaction]: from a proposal and from a signed PCZT. */
     private fun submissions(): List<Submission> =
         listOf(

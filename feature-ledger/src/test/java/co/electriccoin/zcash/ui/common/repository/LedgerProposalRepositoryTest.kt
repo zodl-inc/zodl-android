@@ -189,17 +189,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             }
         }
 
-    private suspend fun TestScope.givenSubmittable(result: SubmitResult) {
-        val proofsPczt = Pczt(byteArrayOf(7))
-        givenPczt(ledgerAccount(), proofsPczt = proofsPczt)
-        runCurrent()
-        every { ledgerSigningDataSource.isLinked } returns true
-        val signed = Pczt(byteArrayOf(5))
-        coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
-        coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } returns result
-        repository.startSigning()
-        runCurrent()
-    }
+    private suspend fun TestScope.givenSubmittable(result: SubmitResult) = givenSubmittable { result }
 
     @Test
     fun userRejectedFailsWithSameLinkAndRetrySignsOverTheSameLinkWithoutARescan() =

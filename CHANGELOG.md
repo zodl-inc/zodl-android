@@ -35,6 +35,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
   instead of showing as an ordinary send. A pending CrossPay payment is now described as a payment, not as a swap.
 - [MOB-1896] A swap or CrossPay payment is no longer sent, for the first time or again, when its quote is about to
   expire. A quote now counts as expired 6 minutes before its deadline, so confirming it later asks for a new one.
+- [MOB-1896] A payment that is already stored in the wallet and may still be sent is now shown as pending when something
+  goes wrong while sending it, instead of "Send Failed", so it is not paid twice by trying again.
 
 ## [3.24.0 (4530)] - 2026-12-22
 
