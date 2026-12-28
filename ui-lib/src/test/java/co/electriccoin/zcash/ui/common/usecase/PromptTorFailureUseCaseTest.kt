@@ -183,6 +183,29 @@ class PromptTorFailureUseCaseTest {
             assertEquals(listOf(OPEN, OPEN), commands)
         }
 
+    /** The sheet has a window of its own, which the lock does not cover. */
+    @Test
+    fun aSheetClosesWhenTheAppLocksAndOpensAgainAfterUnlocking() =
+        runTest {
+            start()
+            prompt.value = 0
+            runCurrent()
+            onTop = TorFailureArgs::class
+
+            foreground.value = false
+            locked.value = true
+            runCurrent()
+            assertEquals(listOf(OPEN, NavigationCommand.Back), commands)
+            onTop = HomeArgs::class
+
+            foreground.value = true
+            runCurrent()
+            assertEquals(listOf(OPEN, NavigationCommand.Back), commands)
+            locked.value = false
+            runCurrent()
+            assertEquals(listOf(OPEN, NavigationCommand.Back, OPEN), commands)
+        }
+
     @Test
     fun aSheetDismissedBeforeASendStaysClosedAfterIt() =
         runTest {

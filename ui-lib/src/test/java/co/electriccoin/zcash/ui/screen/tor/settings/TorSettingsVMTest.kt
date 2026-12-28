@@ -56,10 +56,13 @@ class TorSettingsVMTest {
             isOffForSession.value = true
             val state = state()
 
-            assertFalse(state.isOptedIn, "the effective value is preselected")
+            assertTrue(state.isOptedIn, "the saved setting is preselected")
             assertTrue(state.canSave(isOptInSelected = false))
             assertTrue(state.canSave(isOptInSelected = true))
 
+            state.onSaveClick(true)
+            runCurrent()
+            coVerify(exactly = 1) { optIn(true) }
             state.onSaveClick(false)
             runCurrent()
             coVerify(exactly = 1) { optIn(false) }

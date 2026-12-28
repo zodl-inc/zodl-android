@@ -4,9 +4,11 @@ import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
+import co.electriccoin.zcash.ui.common.provider.NetworkState
 import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.usecase.GetSendInProgressUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.recordCustomCommands
@@ -36,8 +38,8 @@ import kotlin.test.assertNull
 
 /**
  * The disconnected help sheet (MOB-3042): No Internet Connection for an offline phone, Can't Reach the Server for an
- * online one, which offers another server and, while Tor is on, turning Tor off until the app is
- * closed. It names the banner's problem.
+ * online one, which offers another server and, while Tor is on, turning Tor off until the app is closed. It names
+ * the banner's problem.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletDisconnectedInfoVMTest {
@@ -46,6 +48,7 @@ class WalletDisconnectedInfoVMTest {
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val commands = navigationRouter.recordCustomCommands { WalletDisconnectedInfo::class }
     private val sendInProgress = MutableStateFlow(false)
+    private val network = MutableStateFlow(NetworkState.ONLINE)
     private val torProvider = mockk<IsTorEnabledStorageProvider>(relaxed = true)
 
     @BeforeTest
@@ -112,6 +115,26 @@ class WalletDisconnectedInfoVMTest {
 
             sendInProgress.value = false
             assertEquals(stringRes(R.string.smartBanner_help_serverUnreachable_tor), state(vm).torMessage)
+        }
+
+    @Test
+    fun torIsNotOfferedToBeTurnedOffOnAnUnvalidatedNetwork() =
+        runTest {
+            torEnabled.value = true
+            val vm = vm()
+            val turnOffButton = state(vm).primaryButton
+            assertEquals(stringRes(R.string.smartBanner_help_serverUnreachable_turnOffTor), turnOffButton.text)
+
+            network.value = NetworkState.UNCONFIRMED
+            assertNull(state(vm).torMessage)
+            assertEquals(
+                stringRes(co.electriccoin.zcash.ui.design.R.string.general_ok),
+                state(vm).primaryButton.text
+            )
+
+            turnOffButton.onClick()
+            verify(exactly = 0) { torProvider.turnOffForSession() }
+            assertEquals(emptyList(), commands)
         }
 
     @Test
@@ -239,6 +262,7 @@ class WalletDisconnectedInfoVMTest {
                     every { observe() } returns sending
                     coEvery { this@mockk.invoke() } answers { sendInProgress.value }
                 },
+            getTorOffOffer = GetTorOffOfferUseCase(mockk { every { observeNetworkState() } returns network }),
         )
 
     private fun TestScope.state(vm: WalletDisconnectedInfoVM): WalletDisconnectedInfoState {

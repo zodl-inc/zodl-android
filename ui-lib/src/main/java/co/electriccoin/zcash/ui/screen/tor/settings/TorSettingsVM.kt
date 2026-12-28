@@ -26,7 +26,7 @@ class TorSettingsVM(
             isTorEnabledStorageProvider.observeIsOffForSession()
         ) { isEnabled, isOffForSession ->
             TorSettingsState(
-                isOptedIn = isEnabled == true,
+                isOptedIn = isEnabled == true || isOffForSession,
                 isOffForSession = isOffForSession,
                 onSaveClick = ::onOptInClick,
                 back = predictiveBack

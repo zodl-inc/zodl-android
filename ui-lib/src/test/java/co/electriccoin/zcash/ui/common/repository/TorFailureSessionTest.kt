@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
 import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +35,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
     private val status = MutableStateFlow<WalletConnectionStatus>(WalletConnectionStatus.Pending)
     private val ohttpUnavailable = MutableStateFlow(false)
     private var probeResult = Result.FAILS
+    private var isRelayDown = true
     private var onTop: KClass<*> = HomeArgs::class
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val commands = navigationRouter.recordCustomCommands { onTop }
@@ -42,6 +44,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
         mockk<AutomaticServerRepository> {
             every { this@mockk.ohttpUnavailable } returns this@TorFailureSessionTest.ohttpUnavailable
             every { isTransactionInProgress } returns MutableStateFlow(false)
+            coEvery { recheckOhttpOutage() } answers { isRelayDown }
         }
     private val applicationState = mockk<ApplicationStateProvider> { every { isInForeground } returns foreground }
 
@@ -87,7 +90,10 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             at(129_999)
             assertEquals(emptyList(), commands)
 
-            at(130_000)
+            at(134_999)
+            assertEquals(emptyList(), commands, "one failed relay check is not enough")
+
+            at(135_000)
             assertEquals(listOf(OHTTP_SHEET), commands)
             at(600_000)
             assertEquals(listOf(OHTTP_SHEET), commands)
@@ -160,7 +166,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
-    fun `an outage that outlasts the Tor failure opens the private connection sheet`() =
+    fun `an outage that outlasts the Tor failure opens the private connection sheet once the relay fails too`() =
         runTest {
             startSession()
             ohttpUnavailable.value = true
@@ -172,8 +178,45 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             at(119_999)
             assertEquals(listOf(TOR_SHEET), commands)
             at(120_000)
-            assertEquals(setOf(TOR_SHEET, NavigationCommand.Back, OHTTP_SHEET), commands.toSet())
-            assertEquals(3, commands.size)
+            assertEquals(listOf(TOR_SHEET, NavigationCommand.Back), commands)
+            onTop = HomeArgs::class
+
+            at(124_999)
+            assertEquals(listOf(TOR_SHEET, NavigationCommand.Back), commands)
+            at(125_000)
+            assertEquals(listOf(TOR_SHEET, NavigationCommand.Back, OHTTP_SHEET), commands)
+        }
+
+    /** The private connection is checked on its own schedule, so its outage outlasts the Tor failure that caused it. */
+    @Test
+    fun `an outage that clears a few seconds after Tor recovers opens no private connection sheet`() =
+        runTest {
+            startSession()
+            ohttpUnavailable.value = true
+            at(30_000)
+            onTop = TorFailureArgs::class
+            probeResult = Result.WORKS
+            isRelayDown = false
+            at(120_000)
+            onTop = HomeArgs::class
+
+            at(124_000)
+            ohttpUnavailable.value = false
+            at(600_000)
+            assertEquals(listOf(TOR_SHEET, NavigationCommand.Back), commands)
+        }
+
+    @Test
+    fun `an outage that clears after the check of a Tor that works opens no private connection sheet`() =
+        runTest {
+            probeResult = Result.WORKS
+            isRelayDown = false
+            startSession()
+            ohttpUnavailable.value = true
+            at(34_000)
+            ohttpUnavailable.value = false
+            at(600_000)
+            assertEquals(emptyList(), commands)
         }
 
     @Test

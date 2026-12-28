@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.TorCheckState
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
 /**
  * The sheet for a Tor that can't connect. Both of its actions rebuild the Synchronizer, which must not happen during a
  * transaction or a migration send, so the sheet closes when one starts and its actions do nothing while one is in
- * progress.
+ * progress. Nor do they while the app is locked: the sheet can still be on its way out above the lock then.
  *
  * Every way out closes the sheet only while it is on top: ending the failure also makes the prompt close it, and a
  * second pop would leave the screen below.
@@ -29,6 +30,7 @@ class TorFailureVM(
     private val synchronizerProvider: SynchronizerProvider,
     private val torFailureRepository: TorFailureRepository,
     private val getSendInProgress: GetSendInProgressUseCase,
+    private val appAccessLockProvider: AppAccessLockProvider,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
     val state: StateFlow<TorFailureState> =
@@ -61,15 +63,15 @@ class TorFailureVM(
             torFailureRepository.retry()
         }
 
-    /** Only the user closing the sheet ends the prompt; one closed by a starting send opens again after it. */
+    /** Only the user closing the sheet ends the prompt; one closed by a send or the lock opens again after it. */
     private fun onBack() {
-        torFailureRepository.onPromptDismissed()
+        if (!appAccessLockProvider.isLocked.value) torFailureRepository.onPromptDismissed()
         close()
     }
 
     private fun closeAfter(action: suspend () -> Unit) {
         viewModelScope.launch {
-            if (!getSendInProgress()) {
+            if (!appAccessLockProvider.isLocked.value && !getSendInProgress()) {
                 action()
                 close()
             }

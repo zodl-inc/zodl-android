@@ -2,7 +2,10 @@ package co.electriccoin.zcash.ui.screen.tor.settings
 
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 
-/** With [isOffForSession] neither option is the stored setting for good yet, so both can be saved. */
+/**
+ * [isOptedIn] is the saved setting, also while Tor is off only until the app is closed ([isOffForSession]). Either
+ * option can be saved then: On ends the temporary off, Off turns Tor off for good.
+ */
 data class TorSettingsState(
     val isOptedIn: Boolean,
     val isOffForSession: Boolean,

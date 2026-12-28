@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatusRepository
 import co.electriccoin.zcash.ui.common.usecase.GetSendInProgressUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
@@ -29,7 +30,8 @@ import kotlinx.coroutines.launch
  * [WalletConnectionStatusRepository] while open and keeps the last problem once it clears, so it always has a state. An
  * offline phone gets the No Internet Connection help, a server that doesn't answer Can't Reach the Server, which offers
  * another server and, while Tor is on, to turn Tor off until the app is closed; the setting itself stays on. That
- * rebuilds the Synchronizer, so it is not offered while a transaction or a migration send is in progress.
+ * rebuilds the Synchronizer, so it is not offered while a transaction or a migration send is in progress, nor while
+ * [GetTorOffOfferUseCase] says no.
  */
 class WalletDisconnectedInfoVM(
     args: WalletDisconnectedInfo,
@@ -38,6 +40,7 @@ class WalletDisconnectedInfoVM(
     private val navigationRouter: NavigationRouter,
     private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
     private val getSendInProgress: GetSendInProgressUseCase,
+    private val getTorOffOffer: GetTorOffOfferUseCase,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
@@ -57,8 +60,9 @@ class WalletDisconnectedInfoVM(
             problem,
             isTorEnabledUseCase.observe(),
             getSendInProgress.observe(),
-        ) { problem, isTorEnabled, isSendInProgress ->
-            createState(problem, canTurnOffTor = isTorEnabled && !isSendInProgress)
+            getTorOffOffer.observe(),
+        ) { problem, isTorEnabled, isSendInProgress, canOffer ->
+            createState(problem, canTurnOffTor = isTorEnabled && !isSendInProgress && canOffer)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
@@ -116,12 +120,12 @@ class WalletDisconnectedInfoVM(
     private fun onSwitchServerClick() = navigationRouter.forward(ChooseServerArgs)
 
     /**
-     * Turns Tor off only until the app is closed and closes this sheet; the setting stays on. A send can begin just
-     * before the tap, and then it does nothing.
+     * Turns Tor off only until the app is closed and closes this sheet; the setting stays on. A send can begin or
+     * the network can fail just before the tap, and then it does nothing.
      */
     private fun onTurnOffTorClick() {
         viewModelScope.launch {
-            if (!getSendInProgress()) {
+            if (getTorOffOffer() && !getSendInProgress()) {
                 isTorEnabledStorageProvider.turnOffForSession()
                 navigationRouter.ifOnTop(WalletDisconnectedInfo::class, NavigationCommand.Back)
             }

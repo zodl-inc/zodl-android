@@ -43,6 +43,11 @@ class TorFailureRepositoryTest {
     private val foreground = MutableStateFlow(true)
     private val probe = FakeProbe()
 
+    /** What the relay checks answer, one after another; the last one stays. */
+    private var relay = listOf<Boolean?>(true)
+    private var relayChecks = 0
+    private var relayCheckDuration = ZERO
+
     private val repository = repository()
 
     private var state = TorCheckState.IDLE
@@ -253,7 +258,13 @@ class TorFailureRepositoryTest {
 
             advanceTimeBy(2.seconds)
             assertEquals(TorCheckState.IDLE, state)
+            assertFalse(isOhttpOutageConfirmed)
+            assertEquals(1, relayChecks)
+
+            advanceTimeBy(5.seconds)
             assertTrue(isOhttpOutageConfirmed)
+            advanceTimeBy(600.seconds)
+            assertEquals(2, relayChecks)
 
             setOutage(false)
             assertFalse(isOhttpOutageConfirmed)
@@ -475,6 +486,108 @@ class TorFailureRepositoryTest {
             probe.result = Result.WORKS
             advanceTimeBy(61.seconds)
             assertEquals(TorCheckState.IDLE, state)
+            assertFalse(isOhttpOutageConfirmed)
+            advanceTimeBy(5.seconds)
+            assertTrue(isOhttpOutageConfirmed)
+        }
+
+    @Test
+    fun aRelayThatAnswersInBetweenIsNotDown() =
+        runRepositoryTest {
+            relay = listOf(true, false, true, null, true, false)
+            probe.result = Result.WORKS
+            setOutage(true)
+            advanceTimeBy(600.seconds)
+
+            assertTrue(relayChecks > 6)
+            assertFalse(isOhttpOutageConfirmed)
+        }
+
+    @Test
+    fun aRelayThatFailsLaterIsStillReported() =
+        runRepositoryTest {
+            relay = listOf(false, true)
+            probe.result = Result.WORKS
+            setOutage(true)
+            advanceTimeBy(59.seconds)
+            assertEquals(1, relayChecks)
+
+            advanceTimeBy(7.seconds)
+            assertEquals(3, relayChecks)
+            assertTrue(isOhttpOutageConfirmed)
+        }
+
+    @Test
+    fun anOutageThatClearsEndsTheRelayCheck() =
+        runRepositoryTest {
+            relay = listOf(false)
+            probe.result = Result.WORKS
+            setOutage(true)
+            setOutage(false)
+            advanceTimeBy(600.seconds)
+
+            assertEquals(1, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+        }
+
+    /** A failure from before the background counts for nothing, and neither does the check that was running. */
+    @Test
+    fun theBackgroundSuspendsTheRelayCheckWhichThenStartsOver() =
+        runRepositoryTest {
+            relayCheckDuration = 2.seconds
+            probe.result = Result.WORKS
+            setOutage(true)
+            advanceTimeBy(8.seconds)
+            assertEquals(2, relayChecks)
+
+            foreground.value = false
+            advanceTimeBy(600.seconds)
+            assertEquals(2, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+
+            foreground.value = true
+            advanceTimeBy(8.seconds)
+            assertEquals(4, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+            advanceTimeBy(2.seconds)
+            assertTrue(isOhttpOutageConfirmed)
+            assertEquals(1, probe.count, "Tor itself is not checked again")
+        }
+
+    @Test
+    fun afterBeingOfflineBothTorAndTheRelayAreCheckedAgain() =
+        runRepositoryTest {
+            probe.result = Result.WORKS
+            setOutage(true)
+            assertEquals(1, relayChecks)
+
+            network.value = NetworkState.UNCONFIRMED
+            advanceTimeBy(600.seconds)
+            assertEquals(1, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+
+            network.value = NetworkState.ONLINE
+            runCurrent()
+            assertEquals(2, probe.count)
+            assertEquals(2, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+            advanceTimeBy(6.seconds)
+            assertTrue(isOhttpOutageConfirmed)
+        }
+
+    @Test
+    fun turningTorOffStartsTheRelayCheckOver() =
+        runRepositoryTest {
+            probe.result = Result.WORKS
+            setOutage(true)
+            advanceTimeBy(4.seconds)
+            torEnabled.value = false
+            runCurrent()
+            assertEquals(2, relayChecks)
+            assertFalse(isOhttpOutageConfirmed)
+
+            advanceTimeBy(6.seconds)
+            assertEquals(3, relayChecks)
             assertTrue(isOhttpOutageConfirmed)
         }
 
@@ -534,7 +647,17 @@ class TorFailureRepositoryTest {
         networkConnectivityProvider = mockk { every { observeNetworkState() } returns network },
         walletConnectionStatusRepository =
             mockk { every { this@mockk.status } returns this@TorFailureRepositoryTest.status },
-        automaticServerRepository = mockk { every { ohttpUnavailable } returns outage },
+        automaticServerRepository =
+            mockk {
+                every { ohttpUnavailable } returns outage
+                coEvery { recheckOhttpOutage() } coAnswers
+                    {
+                        val answer = relay[relayChecks.coerceAtMost(relay.lastIndex)]
+                        relayChecks++
+                        delay(relayCheckDuration)
+                        answer
+                    }
+            },
         applicationStateProvider = mockk { every { isInForeground } returns foreground },
         torConnectionProbe = torConnectionProbe,
     )

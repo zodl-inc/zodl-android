@@ -44,8 +44,10 @@ interface TorFailureRepository {
     val prompt: Flow<Int?>
 
     /**
-     * True while [AutomaticServerRepository.ohttpUnavailable] is and Tor is known not to be its cause. It never turns
-     * true before the Tor check of that outage is over, so whoever blames the private connection waits for this.
+     * True while [AutomaticServerRepository.ohttpUnavailable] is and Tor is known not to be its cause, so whoever
+     * blames the private connection waits for this. An outage recorded before Tor was found to work may still be Tor's,
+     * so it is confirmed only after the relay itself has failed to answer twice since then. An outage that began with
+     * Tor off, and one whose Tor check ended without a verdict, are confirmed at once.
      */
     val isOhttpOutageConfirmed: Flow<Boolean>
 
@@ -136,7 +138,8 @@ class TorFailureRepositoryImpl(
                 when (run?.state) {
                     TorCheckState.CHECKING -> probeForVerdict(run)
                     TorCheckState.FAILING -> probeForRecovery(run)
-                    else -> Unit
+                    TorCheckState.IDLE -> recheckOutage(run)
+                    null -> Unit
                 }
             }
 
@@ -157,6 +160,15 @@ class TorFailureRepositoryImpl(
         while (true) {
             withTimeoutOrNull(CHECK_TIMEOUT) { probe(run) }
             delay(RECHECK_PAUSE)
+        }
+    }
+
+    /** Asks the relay on until the outage is confirmed or clears: a relay that answers now can fail again. */
+    private suspend fun recheckOutage(run: TorCheckRun) {
+        while (true) {
+            val isOutage = automaticServerRepository.recheckOhttpOutage()
+            check.update { it.outageRechecked(run, isOutage) }
+            delay(if (isOutage == false) RECHECK_PAUSE else PROBE_PAUSE)
         }
     }
 
@@ -181,7 +193,10 @@ private data class TorCheckInputs(
     val isServerReached = status.isServerReached() && !isOhttpUnavailable
 }
 
-/** What is to be probed now. A new value cancels the probe of the previous one, whose result is then dropped. */
+/**
+ * What is to be probed now: Tor, or in [TorCheckState.IDLE] the relay. A new value cancels the probe of the previous
+ * one, whose result is then dropped.
+ */
 private data class TorCheckRun(
     val id: Int,
     val state: TorCheckState,
@@ -189,16 +204,21 @@ private data class TorCheckRun(
 )
 
 /** One value for everything the check decides from, so that no reader sees a new outage with an old verdict. */
+@Suppress("TooManyFunctions")
 private data class TorCheck(
     val inputs: TorCheckInputs? = null,
     val state: TorCheckState = TorCheckState.IDLE,
     /** Counts the checks. */
     val id: Int = 0,
-    /** Counts the reasons to probe a confirmed failure again at once. */
+    /** Counts the reasons to probe again at once. */
     val recheck: Int = 0,
     /** The last result of this check, kept until it can be published. */
     val result: TorConnectionProbe.Result? = null,
     val isOhttpOutageChecked: Boolean = false,
+    /** Tor works, but the outage was recorded before that: the relay is to be asked whether it still stands. */
+    val isOutageRecheckDue: Boolean = false,
+    /** How many times in a row the relay did not answer since Tor works. */
+    val failedOutageRechecks: Int = 0,
     /** Counts the starts of the UI. */
     val uiSession: Int = 0,
     val isDismissed: Boolean = false,
@@ -206,7 +226,7 @@ private data class TorCheck(
     /** Nothing is probed in the background. */
     val run =
         TorCheckRun(id, state, recheck)
-            .takeIf { state != TorCheckState.IDLE && inputs?.isInForeground == true }
+            .takeIf { inputs?.isInForeground == true && (state != TorCheckState.IDLE || canRecheckOutage(inputs)) }
 
     val prompt = uiSession.takeIf { state == TorCheckState.FAILING && !isDismissed }
 
@@ -217,8 +237,9 @@ private data class TorCheck(
                 inputs = next,
                 result = result.takeIf { next.isInForeground },
                 isOhttpOutageChecked =
-                    next.isOhttpUnavailable && (isOhttpOutageChecked || (isNewOutage && !next.isTorEnabled))
-            )
+                    next.isOhttpUnavailable && (isOhttpOutageChecked || (isNewOutage && !next.isTorEnabled)),
+                isOutageRecheckDue = isOutageRecheckDue && next.isOhttpUnavailable,
+            ).outageRecheckRestarted(inputs)
         return when {
             state == TorCheckState.FAILING && next.isTorEnabled && next.isOnline -> followed.rechecked(inputs)
             !next.isTorSuspect -> followed.copy(state = TorCheckState.IDLE)
@@ -242,13 +263,38 @@ private data class TorCheck(
         run != this.run -> this
 
         result == TorConnectionProbe.Result.WORKS &&
-            (state == TorCheckState.FAILING || inputs?.canPublish == true) -> cleared()
+            (state == TorCheckState.FAILING || inputs?.canPublish == true) -> recovered()
 
         else -> copy(result = result).published()
     }
 
     /** Without any verdict Tor is not blamed, and nothing waits for one any longer. */
     fun expired(run: TorCheckRun) = if (run == this.run) cleared() else this
+
+    fun outageRechecked(
+        run: TorCheckRun,
+        isOutage: Boolean?
+    ): TorCheck {
+        val failures = if (isOutage == true) failedOutageRechecks + 1 else 0
+        return when {
+            run != this.run -> this
+            failures < OUTAGE_CONFIRMATIONS -> copy(failedOutageRechecks = failures)
+            else -> copy(isOhttpOutageChecked = true, isOutageRecheckDue = false, failedOutageRechecks = 0)
+        }
+    }
+
+    private fun canRecheckOutage(inputs: TorCheckInputs) = isOutageRecheckDue && inputs.isOnline
+
+    /** What the relay did before the app left, before the phone was offline or over another route says nothing now. */
+    private fun outageRecheckRestarted(previous: TorCheckInputs?): TorCheck {
+        val isInterrupted = inputs?.isInForeground != true || !inputs.isOnline
+        val isRouteChanged = inputs?.isTorEnabled != previous?.isTorEnabled
+        return if (isOutageRecheckDue && (isInterrupted || isRouteChanged)) {
+            copy(recheck = recheck + 1, failedOutageRechecks = 0)
+        } else {
+            this
+        }
+    }
 
     /** The user is back or a server was reached: Tor may work again. */
     private fun rechecked(previous: TorCheckInputs?): TorCheck {
@@ -264,11 +310,21 @@ private data class TorCheck(
             recheck = 0,
             result = null,
             isOhttpOutageChecked = false,
+            isOutageRecheckDue = false,
+            failedOutageRechecks = 0,
             isDismissed = false,
         )
 
     private fun cleared() =
         copy(state = TorCheckState.IDLE, isOhttpOutageChecked = inputs?.isOhttpUnavailable == true)
+
+    /** Tor works. An outage that is still flagged can be one that Tor caused while it did not. */
+    private fun recovered() =
+        copy(
+            state = TorCheckState.IDLE,
+            isOutageRecheckDue = inputs?.isOhttpUnavailable == true,
+            failedOutageRechecks = 0,
+        )
 
     private fun published() =
         if (state == TorCheckState.CHECKING &&
@@ -300,6 +356,9 @@ private val PROBE_PAUSE = 5.seconds
 
 private val RECHECK_PAUSE = 60.seconds
 
+/** How many times in a row the relay must not answer before the outage is confirmed. */
+private const val OUTAGE_CONFIRMATIONS = 2
+
 /** How long the SDK tries to start Tor, for one caller at a time. */
 private val TOR_BOOTSTRAP_TIMEOUT = 60.seconds
 
@@ -307,7 +366,8 @@ private val TOR_BOOTSTRAP_TIMEOUT = 60.seconds
 private val TOR_REQUEST_TIMEOUT = 30.seconds
 
 /**
- * How long a check may go on without a verdict, which also bounds how long a private connection outage waits. A probe
- * must fit in even when it first waits for a failing start of Tor by another caller.
+ * How long a check may go on without a verdict, which also bounds how long a private connection outage waits for one;
+ * a Tor that works is followed by the recheck of the outage. A probe must fit in even when it first waits for a failing
+ * start of Tor by another caller.
  */
 private val CHECK_TIMEOUT = TOR_BOOTSTRAP_TIMEOUT * 2 + TOR_REQUEST_TIMEOUT + 10.seconds

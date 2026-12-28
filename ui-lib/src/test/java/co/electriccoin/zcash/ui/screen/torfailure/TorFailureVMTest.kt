@@ -38,6 +38,7 @@ class TorFailureVMTest {
         mockk<TorFailureRepository>(relaxed = true) { every { state } returns torState }
     private val migrationSendRepository = MigrationSendRepositoryImpl()
     private val inTransaction = MutableStateFlow(false)
+    private val locked = MutableStateFlow(false)
     private var onTop: KClass<*> = TorFailureArgs::class
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val commands = navigationRouter.recordCustomCommands { onTop }
@@ -122,6 +123,23 @@ class TorFailureVMTest {
         }
 
     @Test
+    fun aLockedAppIgnoresTheSheet() =
+        runTest {
+            val state = vm().state.value
+            locked.value = true
+
+            state.turnOffButton.onClick()
+            state.retryButton.onClick()
+            state.back.onBack()
+            runCurrent()
+
+            verify(exactly = 0) { torProvider.turnOffForSession() }
+            verify(exactly = 0) { synchronizerProvider.resetSynchronizer() }
+            verify(exactly = 0) { torFailureRepository.retry() }
+            verify(exactly = 0) { torFailureRepository.onPromptDismissed() }
+        }
+
+    @Test
     fun aTorThatRecoveredBeforeTheTapStaysOn() =
         runTest {
             for (state in listOf(TorCheckState.IDLE, TorCheckState.CHECKING)) {
@@ -162,6 +180,7 @@ class TorFailureVMTest {
                     automaticServerRepository = mockk { every { isTransactionInProgress } returns inTransaction },
                     migrationSendRepository = migrationSendRepository
                 ),
+            appAccessLockProvider = mockk { every { isLocked } returns locked },
             navigationRouter = navigationRouter,
         )
 }

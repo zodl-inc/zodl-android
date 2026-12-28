@@ -24,8 +24,8 @@ import kotlin.time.Duration.Companion.seconds
  * Opens the "Can't connect over Tor" sheet while [TorFailureRepository.prompt] asks for it, on whatever screen the
  * user is on, and closes it when that ends if it is still on top. Like the private connection prompt it waits
  * until the app is in the foreground and unlocked, and until no send, signing flow or migration send is in progress:
- * turning Tor off rebuilds the Synchronizer, and a migration send has its own Tor sheet. A send that starts closes
- * the sheet, so it opens again after it.
+ * turning Tor off rebuilds the Synchronizer, and a migration send has its own Tor sheet. A send that starts and
+ * an app that locks close the sheet, which has a window of its own above the lock; it opens again after them.
  */
 class PromptTorFailureUseCase(
     private val torFailureRepository: TorFailureRepository,
@@ -38,9 +38,11 @@ class PromptTorFailureUseCase(
         torFailureRepository.prompt.collectLatest { prompt ->
             if (prompt != null) {
                 while (true) {
-                    awaitUsableApp()
+                    combine(applicationStateProvider.isInForeground, canShow()) { foreground, canShow ->
+                        foreground && canShow
+                    }.first { it }
                     try {
-                        if (showPrompt()) getSendInProgress.observe().first { it }
+                        if (showPrompt()) canShow().first { !it }
                     } finally {
                         navigationRouter.ifOnTop(TorFailureArgs::class, NavigationCommand.Back)
                     }
@@ -49,14 +51,10 @@ class PromptTorFailureUseCase(
         }
     }
 
-    private suspend fun awaitUsableApp() {
-        combine(
-            applicationStateProvider.isInForeground,
-            appAccessLockProvider.isLocked,
-            getSendInProgress.observe(),
-        ) { foreground, locked, sendInProgress -> foreground && !locked && !sendInProgress }
-            .first { it }
-    }
+    private fun canShow() =
+        combine(appAccessLockProvider.isLocked, getSendInProgress.observe()) { locked, sendInProgress ->
+            !locked && !sendInProgress
+        }
 
     /**
      * Takes the place of another sheet about the same connection, so that only one of them is ever open. False when

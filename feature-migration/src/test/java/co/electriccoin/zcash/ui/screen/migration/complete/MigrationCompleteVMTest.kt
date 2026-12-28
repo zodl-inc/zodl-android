@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.screen.migration.complete
 
+import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavBackStackEntry
 import cash.z.ecc.android.sdk.MigrationState
 import cash.z.ecc.android.sdk.MigrationSummary
@@ -28,7 +29,10 @@ import co.electriccoin.zcash.ui.common.provider.HasLockedOrchardDustStorageProvi
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationNotifier
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
+import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
@@ -45,6 +49,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -61,9 +67,12 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCompleteVMTest {
     @BeforeTest
@@ -696,6 +705,110 @@ class MigrationCompleteVMTest {
             collectJob.cancel()
         }
 
+    @Test
+    fun migrateAnywayHoldsTheMigrationSendForTheWholeSubmitAndItsRetry() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            var submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            assertFalse(sends.isSendingNow)
+
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+            assertTrue(sends.isSendingNow)
+            submit.complete(mockk<SubmitResult.GrpcFailure>())
+            advanceUntilIdle()
+            assertFalse(sends.isSendingNow)
+
+            submit = CompletableDeferred()
+            assertNotNull(
+                vm.state.value.content
+                    ?.failureSheet
+                    ?.onRetry
+            ).invoke()
+            advanceUntilIdle()
+            assertTrue(sends.isSendingNow)
+            submit.complete(SubmitResult.Success(listOf("txid")))
+            advanceUntilIdle()
+            assertFalse(sends.isSendingNow)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun migrateAnywayHoldsNothingAfterAnException() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            val submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+            assertTrue(sends.isSendingNow)
+
+            submit.completeExceptionally(IllegalStateException("submit"))
+            advanceUntilIdle()
+            assertFalse(sends.isSendingNow)
+        }
+
+    @Test
+    fun migrateAnywayHoldsNothingWithoutBiometrics() =
+        runTest {
+            val sends = mockk<MigrationSendRepository>(relaxed = true)
+            val biometrics =
+                mockk<BiometricRepository> {
+                    coEvery { requestBiometrics(any()) } throws BiometricsCancelledException()
+                }
+            invokeOnMigrateAnyway(sendingVm(sends, biometrics) { error("not submitted") })
+            advanceUntilIdle()
+
+            verify(exactly = 0) { sends.hold(any()) }
+        }
+
+    /** The submit can't be cancelled, so it goes on without its screen. */
+    @Test
+    fun aClosedScreenHoldsTheMigrationSendUntilItsSubmitEnds() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            val submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            val store = ViewModelStore().apply { put("complete", vm) }
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+
+            store.clear()
+            advanceUntilIdle()
+            assertTrue(sends.isSendingNow)
+
+            submit.complete(SubmitResult.Success(listOf("txid")))
+            advanceUntilIdle()
+            assertFalse(sends.isSendingNow)
+        }
+
+    private fun sendingVm(
+        migrationSendRepository: MigrationSendRepository,
+        biometricRepository: BiometricRepository = mockk(relaxed = true),
+        submit: suspend () -> SubmitResult,
+    ) = vm(
+        account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+        orchardBalanceZatoshi = 500_000L,
+        router = FakeNavigationRouter(),
+        getOrchardMigrationSdk = sdkUseCase(mockk(relaxed = true)),
+        zashiSpendingKeyDataSource =
+            mockk {
+                coEvery { useZashiSeed<SubmitResult>(any()) } coAnswers {
+                    firstArg<suspend (FirstClassByteArray) -> SubmitResult>()
+                        .invoke(FirstClassByteArray(byteArrayOf(1)))
+                }
+            },
+        biometricRepository = biometricRepository,
+        proposalDataSource =
+            mockk {
+                coEvery { submitTransaction(any<Proposal>(), any(), any(), any(), any()) } coAnswers { submit() }
+            },
+        migrationSendRepository = migrationSendRepository,
+    )
+
     /** Serves [sdk] both to the summary load (selected account) and to "Migrate anyway" (pinned account). */
     private fun sdkUseCase(sdk: OrchardMigrationSdk) =
         mockk<GetOrchardMigrationSdkUseCase> {
@@ -736,6 +849,7 @@ class MigrationCompleteVMTest {
         isImmediateMigrationTorRequired: IsImmediateMigrationTorRequiredUseCase =
             mockk { coEvery { withoutPrompt(any()) } returns false },
         observePendingMigration: ObservePendingMigrationUseCase = mockk(relaxed = true),
+        migrationSendRepository: MigrationSendRepository = MigrationSendRepositoryImpl(),
     ) = MigrationCompleteVM(
         args = args,
         getOrchardBalance =
@@ -770,6 +884,7 @@ class MigrationCompleteVMTest {
         migrationNotifier = migrationNotifier,
         isImmediateMigrationTorRequired = isImmediateMigrationTorRequired,
         observePendingMigration = observePendingMigration,
+        migrationSendRepository = migrationSendRepository,
     )
 
     private class FakeNavigationRouter : NavigationRouter {

@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.first
  * app is in the foreground and unlocked: it changes the network settings, so it must never be usable in front of
  * the lock screen. It also waits while a send or signing flow is in progress: the switch rebuilds the
  * Synchronizer, which the automatic lane never does mid-transaction. And with Tor on it waits
- * until Tor is known to work: a failing Tor breaks the private connection too, and has its own sheet
- * (see [PromptTorFailureUseCase]).
+ * until Tor is known not to be the cause ([TorFailureRepository.isOhttpOutageConfirmed]): a failing Tor breaks the
+ * private connection too, and has its own sheet (see [PromptTorFailureUseCase]).
  */
 class ObserveOhttpUnavailablePromptUseCase(
     private val automaticServerRepository: AutomaticServerRepository,
