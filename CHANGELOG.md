@@ -12,6 +12,9 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 - [MOB-1934] When Tor can't connect while the phone is online, for example on a network that blocks it, Zodl now says so
   in a "Can't connect over Tor" sheet. Tor can be turned off temporarily from there, only until the app is closed, or
   the connection retried; the Tor setting itself stays on.
+- [MOB-3120] A small Sapling balance left next to Ironwood funds now has its own Home banner. It opens a screen where
+  the balance can be locked, so that spending it cannot link the Ironwood funds to the Sapling history, or moved to
+  Ironwood anyway. Orchard funds are not affected by either choice.
 
 ### Changed:
 

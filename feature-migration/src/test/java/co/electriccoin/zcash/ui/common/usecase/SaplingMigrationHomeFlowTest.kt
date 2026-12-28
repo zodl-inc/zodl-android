@@ -20,6 +20,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationLiveReadout
+import co.electriccoin.zcash.ui.common.repository.SaplingLeftoverHomeMessageData
 import co.electriccoin.zcash.ui.common.repository.SaplingMigrationHomeMessageData
 import io.mockk.coEvery
 import io.mockk.every
@@ -131,12 +132,78 @@ class SaplingMigrationHomeFlowTest {
             assertEquals(SaplingMigrationIneligibility.STEPPED_ASIDE, error.reason)
         }
 
+    @Test
+    fun aLeftoverRanksAheadOfTheOrchardStartAndResidue() =
+        runTest {
+            listOf(ORCHARD, RESIDUE).forEach { orchard ->
+                balances(sapling = LEFTOVER, orchard = orchard, ironwood = IRONWOOD)
+
+                assertEquals(saplingLeftover(), collectBanner().last())
+            }
+        }
+
+    @Test
+    fun aLeftoverGrowingIntoAnOfferIsReplacedByIt() =
+        runTest {
+            balances(sapling = LEFTOVER, orchard = ORCHARD, ironwood = IRONWOOD)
+            val emissions = collectBanner()
+
+            balances(sapling = SAPLING, orchard = ORCHARD, ironwood = IRONWOOD)
+            runCurrent()
+
+            assertEquals(saplingOffer(), emissions.last())
+        }
+
+    @Test
+    fun aPendingMigrationHidesTheLeftover() =
+        runTest {
+            balances(sapling = LEFTOVER, orchard = 0L, ironwood = IRONWOOD)
+            val emissions = collectBanner()
+            assertEquals(saplingLeftover(), emissions.last())
+
+            pending.value = true
+            runCurrent()
+
+            assertNull(emissions.last())
+        }
+
+    @Test
+    fun aSmallSaplingBalanceWithoutIronwoodLeavesTheOrchardStart() =
+        runTest {
+            balances(sapling = LEFTOVER, orchard = ORCHARD)
+
+            assertEquals(MigrationHomeMessageData(isRunActive = false), collectBanner().last())
+        }
+
+    @Test
+    fun aLockedLeftoverGivesWayToOrchardAndALaterDepositOfTheSameAmountIsALeftoverAgain() =
+        runTest {
+            balances(sapling = LEFTOVER, orchard = ORCHARD, ironwood = IRONWOOD)
+            val guard = guard()
+            val emissions = collectBanner(guard)
+
+            guard.stepAside(keyId, LEFTOVER)
+            runCurrent()
+            assertEquals(MigrationHomeMessageData(isRunActive = false), emissions.last())
+
+            balances(sapling = 0L, orchard = ORCHARD, ironwood = IRONWOOD)
+            runCurrent()
+            assertEquals(MigrationHomeMessageData(isRunActive = false), emissions.last())
+
+            balances(sapling = LEFTOVER, orchard = ORCHARD, ironwood = IRONWOOD)
+            runCurrent()
+            assertEquals(saplingLeftover(), emissions.last())
+        }
+
+    private fun saplingLeftover() = SaplingLeftoverHomeMessageData(accountKeyId = keyId, availableZatoshi = LEFTOVER)
+
     private fun saplingOffer() = SaplingMigrationHomeMessageData(accountKeyId = keyId, availableZatoshi = SAPLING)
 
     private fun balances(
         sapling: Long,
         orchard: Long,
         incoming: Long = 0L,
+        ironwood: Long = 0L,
     ) {
         val account =
             ZodlAccount(
@@ -146,7 +213,7 @@ class SaplingMigrationHomeFlowTest {
                 saplingAddress = "s",
                 orchardBalance = balance(orchard),
                 saplingBalance = balance(sapling, incoming),
-                ironwoodBalance = balance(0L),
+                ironwoodBalance = balance(ironwood),
                 transparentBalance = Zatoshi(0L),
                 isSelected = true,
                 tpqBalance = TPQBalance.ZERO,
@@ -268,6 +335,8 @@ class SaplingMigrationHomeFlowTest {
 }
 
 private const val SAPLING = 2_000_000L
+private const val LEFTOVER = 500_000L
+private const val IRONWOOD = 100_000_000L
 private const val ORCHARD = 100_000_000L
 private const val RESIDUE = 500_000L
 private const val DUST = 10_000L

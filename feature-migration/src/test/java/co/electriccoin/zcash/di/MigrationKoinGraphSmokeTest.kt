@@ -88,6 +88,8 @@ import co.electriccoin.zcash.ui.screen.migration.privacy.MigrationPrivacyVM
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressVM
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewVM
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverArgs
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverVM
 import co.electriccoin.zcash.ui.screen.migration.scheduled.MigrationScheduledVM
 import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingVM
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupVM
@@ -116,7 +118,7 @@ import kotlin.test.assertSame
  *
  *   MigrationSetupVM, MigrationHowItWorksVM, MigrationProgressVM, MigrationTransferReviewVM,
  *   MigrationReviewVM, MigrationKeystoneSignVM, MigrationKeystoneScanVM, MigrationSendingVM,
- *   MigrationSuccessVM, MigrationScheduledVM, MigrationCompleteVM, MigrationBatteryVM,
+ *   MigrationSuccessVM, MigrationScheduledVM, MigrationCompleteVM, SaplingLeftoverVM, MigrationBatteryVM,
  *   MigrationNotificationVM, MigrationPrivacyVM, MigrationLockExplainerVM,
  *   MigrationCustomServerTorVM, MigrationTorFailureVM, MigrationTransferInvalidVM
  *
@@ -202,6 +204,7 @@ class MigrationKoinGraphSmokeTest {
                 factory { MigrationReviewArgs(mode = MigrationMode.AUTOMATIC) }
                 factory { MigrationSuccessArgs(txId = null) }
                 factory { MigrationCompleteArgs() }
+                factory { SaplingLeftoverArgs(accountKeyId = "key") }
             }
 
         koin =
@@ -284,6 +287,11 @@ class MigrationKoinGraphSmokeTest {
     @Test
     fun migrationCompleteVM_resolvesFromKoin() {
         koin.koin.get<MigrationCompleteVM>()
+    }
+
+    @Test
+    fun saplingLeftoverVM_resolvesFromKoin() {
+        koin.koin.get<SaplingLeftoverVM>()
     }
 
     @Test

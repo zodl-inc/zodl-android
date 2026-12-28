@@ -189,9 +189,9 @@ class MigrationCompleteVM(
         isLocking: Boolean,
         failure: SubmitResult?,
     ): MigrationCompleteState =
-        MigrationCompleteState(
-            totalTransferred = stringRes(Zatoshi(summary.totalTransferred)),
-            remainingDust = if (summary.dustZatoshi > 0L) stringRes(Zatoshi(summary.dustZatoshi)) else null,
+        MigrationCompleteState.createOrchard(
+            totalTransferred = Zatoshi(summary.totalTransferred),
+            remainingDust = Zatoshi(summary.dustZatoshi).takeIf { it.value > 0L },
             isDustLocked = isLocked,
             transfersProgress =
                 stringRes(
