@@ -119,7 +119,7 @@ class CreateFlexaTransactionUseCaseTest {
 
                 assertIs<WalletAddress.TPQ>(send.captured.destination)
                 assertEquals(TPQ_ADDRESS, send.captured.destination.address)
-                coVerify(exactly = 0) { proposals.submit() }
+                coVerify(exactly = 0) { proposals.submit(any()) }
             } finally {
                 unmockkStatic(LOCALE_EXT)
             }

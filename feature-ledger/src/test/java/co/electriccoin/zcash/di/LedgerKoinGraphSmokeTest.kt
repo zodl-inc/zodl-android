@@ -18,8 +18,9 @@ import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CompleteLedgerPairingUseCase
 import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
+import co.electriccoin.zcash.ui.common.usecase.PostprocessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
-import co.electriccoin.zcash.ui.common.usecase.ProcessSwapTransactionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PreprocessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.SelectWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.VerifyLedgerAddressUseCase
 import co.electriccoin.zcash.ui.screen.connectledger.connect.LedgerConnectVM
@@ -69,7 +70,8 @@ class LedgerKoinGraphSmokeTest {
                 factory { mockk<SelectWalletAccountUseCase>(relaxed = true) }
                 factory { mockk<NavigateToErrorUseCase>(relaxed = true) }
                 factory { mockk<ObserveProposalUseCase>(relaxed = true) }
-                factory { mockk<ProcessSwapTransactionUseCase>(relaxed = true) }
+                factory { mockk<PreprocessSwapTransactionUseCase>(relaxed = true) }
+                factory { mockk<PostprocessSwapTransactionUseCase>(relaxed = true) }
                 factory { mockk<PrefillSendUseCase>(relaxed = true) }
                 factory { mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true) }
 

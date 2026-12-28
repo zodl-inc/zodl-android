@@ -88,7 +88,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             val signed = Pczt(byteArrayOf(5))
             coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
             val submitResult = mockk<SubmitResult>(relaxed = true)
-            coEvery { proposalDataSource.submitTransaction(proofsPczt, signed) } returns submitResult
+            coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } returns submitResult
 
             repository.startSigning()
             runCurrent()
@@ -97,7 +97,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             val result = repository.submit()
 
             assertEquals(submitResult, result)
-            coVerify(exactly = 1) { proposalDataSource.submitTransaction(proofsPczt, signed) }
+            coVerify(exactly = 1) { proposalDataSource.submitTransaction(proofsPczt, signed, any()) }
         }
 
     /**
@@ -147,6 +147,17 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             verify(exactly = 0) { signerCapabilitiesProvider.endFlow() }
         }
 
+    @Test
+    fun submitPassesTheHookOnToRunBeforeSending() =
+        runTest(dispatcher) {
+            givenSubmittable(SubmitResult.Success(listOf("tx")))
+            val beforeSending: suspend (List<String>) -> Unit = {}
+
+            repository.submit(beforeSending)
+
+            coVerify(exactly = 1) { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), beforeSending) }
+        }
+
     private suspend fun TestScope.givenSubmittable(result: SubmitResult) {
         val proofsPczt = Pczt(byteArrayOf(7))
         givenPczt(ledgerAccount(), proofsPczt = proofsPczt)
@@ -154,7 +165,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
         every { ledgerSigningDataSource.isLinked } returns true
         val signed = Pczt(byteArrayOf(5))
         coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
-        coEvery { proposalDataSource.submitTransaction(proofsPczt, signed) } returns result
+        coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } returns result
         repository.startSigning()
         runCurrent()
     }
@@ -260,7 +271,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             val signed = Pczt(byteArrayOf(5))
             coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
             val submitResult = mockk<SubmitResult>(relaxed = true)
-            coEvery { proposalDataSource.submitTransaction(proofsPczt, signed) } returns submitResult
+            coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } returns submitResult
             repository.startSigning()
             runCurrent()
             proofsGate.complete(Unit)
@@ -329,7 +340,7 @@ class LedgerProposalRepositoryTest : LedgerProposalRepositoryTestBase() {
             every { ledgerSigningDataSource.isLinked } returns true
             coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns Pczt(byteArrayOf(5))
             val submitResult = mockk<SubmitResult>(relaxed = true)
-            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>()) } returns submitResult
+            coEvery { proposalDataSource.submitTransaction(any<Pczt>(), any<Pczt>(), any()) } returns submitResult
             repository.startSigning()
             runCurrent()
             repository.submit()
