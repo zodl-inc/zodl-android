@@ -17,9 +17,11 @@ import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.model.withLce
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PendingMigrationTorFailureStorageProvider
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDecisionRepository
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
@@ -29,14 +31,20 @@ import co.electriccoin.zcash.ui.screen.migration.complete.MigrationCompleteArgs
 import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessArgs
 import co.electriccoin.zcash.ui.screen.migration.torfailure.MigrationTorFailureArgs
 import co.electriccoin.zcash.work.MigrationDriveOnce
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import co.electriccoin.zcash.ui.design.R as DesignR
 
@@ -50,6 +58,8 @@ class MigrationSendingVM(
     private val pendingMigrationTorFailureDecisionRepository: PendingMigrationTorFailureDecisionRepository,
     private val pendingMigrationTorFailureStorageProvider: PendingMigrationTorFailureStorageProvider,
     private val migrationDriveOnce: MigrationDriveOnce,
+    private val getTorOffOffer: GetTorOffOfferUseCase,
+    private val migrationSendRepository: MigrationSendRepository,
 ) : ViewModel() {
     private val blockableBack = BlockableBackNavigation(::onBack)
 
@@ -74,6 +84,7 @@ class MigrationSendingVM(
         }
 
     init {
+        holdMigrationSend()
         pendingMigrationTorFailureDecisionRepository.decision
             .filterNotNull()
             .onEach { useTor ->
@@ -89,6 +100,15 @@ class MigrationSendingVM(
         if (pendingMigrationTorFailureDecisionRepository.decision.value == null) {
             send()
         }
+    }
+
+    /**
+     * Held until this ViewModel is cleared, under its Tor sheet too, and until a transfer that can't be cancelled
+     * has ended: the scope completes only then.
+     */
+    private fun holdMigrationSend() {
+        migrationSendRepository.hold(this)
+        viewModelScope.coroutineContext.job.invokeOnCompletion { migrationSendRepository.release(this) }
     }
 
     val state: StateFlow<LceState<MigrationSendingState>> =
@@ -117,7 +137,31 @@ class MigrationSendingVM(
 
     private fun onBack() = navigationRouter.back()
 
-    private suspend fun sendOnce(useTor: Boolean) {
+    /**
+     * Watches [getTorOffOffer] for the whole send, because the phone can be back online by the time a send that failed
+     * offline returns. A watch that fails counts as offline: it must neither fail the send nor offer to drop Tor.
+     */
+    private suspend fun sendOnce(useTor: Boolean) =
+        coroutineScope {
+            val wasOffline = MutableStateFlow(false)
+            val watch =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    getTorOffOffer
+                        .observe()
+                        .catch { emit(false) }
+                        .collect { canOffer -> if (!canOffer) wasOffline.update { true } }
+                }
+            try {
+                sendOnce(useTor = useTor, canOfferTorOff = { !wasOffline.value && getTorOffOffer() })
+            } finally {
+                watch.cancel()
+            }
+        }
+
+    private suspend fun sendOnce(
+        useTor: Boolean,
+        canOfferTorOff: suspend () -> Boolean,
+    ) {
         val sdk = getOrchardMigrationSdk()
         // The engine-mutating send lives entirely under DRIVE_LOCK (via withExclusiveAccess) so it
         // can never race MigrationWorker/MigrationLiveDriver's own executeNextPendingTransfer call
@@ -179,7 +223,7 @@ class MigrationSendingVM(
                     // sheet (offering "continue without Tor") instead of the generic "Couldn't Send" one,
                     // since the fix (drop Tor) differs from a real network outage.
                     is TransferResult.NetworkError -> {
-                        if (r.isTorFailure) {
+                        if (r.isTorFailure && canOfferTorOff()) {
                             navigationRouter.forward(MigrationTorFailureArgs)
                         } else {
                             failure.value = SendFailure.Engine(r)

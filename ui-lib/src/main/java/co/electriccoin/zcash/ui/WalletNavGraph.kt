@@ -222,6 +222,8 @@ import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInArgs
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInScreen
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsArgs
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsScreen
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureScreen
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailArgs
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailScreen
 import co.electriccoin.zcash.ui.screen.transactionfilters.TransactionFiltersArgs
@@ -256,6 +258,7 @@ fun NavGraphBuilder.walletNavGraph(
         screenComposable<ChooseServerArgs> { ChooseServerScreen() }
         dialogComposable<OhttpInfoArgs> { OhttpInfoScreen() }
         dialogComposable<OhttpUnavailableArgs> { OhttpUnavailableScreen() }
+        dialogComposable<TorFailureArgs> { TorFailureScreen() }
         screenComposable<OhttpOptInArgs> { OhttpOptInScreen() }
         screenComposable<WalletBackup> { AndroidWalletBackup(it.toRoute()) }
         screenComposable<FeedbackArgs> { FeedbackScreen() }

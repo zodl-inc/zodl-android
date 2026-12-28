@@ -109,6 +109,7 @@ import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsVM
 import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesVM
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInVM
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsVM
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureVM
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailVM
 import co.electriccoin.zcash.ui.screen.transactionfilters.viewmodel.TransactionFiltersVM
 import co.electriccoin.zcash.ui.screen.transactionhistory.ActivityHistoryVM
@@ -139,6 +140,7 @@ val viewModelModule =
         viewModelOf(::ChooseServerVM)
         viewModelOf(::OhttpInfoVM)
         viewModelOf(::OhttpUnavailableVM)
+        viewModelOf(::TorFailureVM)
         viewModelOf(::OhttpOptInVM)
         viewModelOf(::ReceiveVM)
         viewModelOf(::QrCodeVM)

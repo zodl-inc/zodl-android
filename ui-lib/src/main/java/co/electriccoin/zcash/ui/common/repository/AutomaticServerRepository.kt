@@ -31,7 +31,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -78,6 +81,13 @@ interface AutomaticServerRepository {
 
     /** The user chose "Keep waiting" on, or dismissed, the private-connection-unavailable prompt. */
     fun acknowledgeOhttpUnavailable()
+
+    /**
+     * Asks the gateway the wallet is on whether the outage of [ohttpUnavailable] still stands: true when it does not
+     * answer, false when it does, null when it could not be asked. An answer also makes [ohttpUnavailable] clear
+     * sooner.
+     */
+    suspend fun recheckOhttpOutage(): Boolean?
 
     fun init()
 }
@@ -108,10 +118,11 @@ class AutomaticServerRepositoryImpl(
     private val _ohttpUnavailable = MutableStateFlow(false)
 
     /**
-     * Bumped each time automatic mode is left. An evaluation reports the gateway unavailable only if no
-     * manual-mode clear happened since it started, so a slow evaluation cannot re-raise the banner.
+     * Bumped each time automatic mode is left and each time the gateway answers [recheckOhttpOutage]. An evaluation
+     * reports the gateway unavailable only if no such clear happened since it started, so a slow evaluation cannot
+     * re-raise the banner.
      */
-    private val manualModeClears = AtomicLong(0)
+    private val outageClears = AtomicLong(0)
 
     /**
      * Consecutive gateway failures count. Reset to 0 when a gateway is healthy or when automatic mode
@@ -182,6 +193,36 @@ class AutomaticServerRepositoryImpl(
             .distinctUntilChanged()
 
     override fun acknowledgeOhttpUnavailable() = privateConnectionHealth.acknowledge()
+
+    /** The probe swallows a cancellation, which must not read as a gateway that does not answer: hence the check. */
+    override suspend fun recheckOhttpOutage(): Boolean? =
+        guarded("recheck the gateway") {
+            val gateway =
+                persistableWalletProvider
+                    .getPersistableWallet()
+                    ?.endpoint
+                    ?.takeIf(lightWalletEndpointProvider::isOhttpGateway)
+            val synchronizer = synchronizerProvider.getSynchronizerOrNull()
+            val isAnswering =
+                if (gateway == null || synchronizer == null) null else probeGateway(synchronizer, gateway)
+            currentCoroutineContext().ensureActive()
+            when {
+                isAnswering == true -> false.also { onGatewayAnswered() }
+                isAnswering == false && networkConnectivityProvider.isOnline() -> true
+                else -> null
+            }
+        }
+
+    /**
+     * The counter goes first: an evaluation that is running meanwhile checks it around its own write, so it can't
+     * report what it found before this answer. The health monitor ignores the call while it is not watching.
+     */
+    private fun onGatewayAnswered() {
+        outageClears.incrementAndGet()
+        consecutiveGatewayFailures = 0
+        _ohttpUnavailable.update { false }
+        privateConnectionHealth.onGenericError()
+    }
 
     override suspend fun isServerAutomatic(): Boolean {
         val preference = isServerSelectionAutomaticProvider.get()
@@ -285,7 +326,7 @@ class AutomaticServerRepositoryImpl(
         isServerAutomatic
             .onEach { automatic ->
                 if (!automatic) {
-                    manualModeClears.incrementAndGet()
+                    outageClears.incrementAndGet()
                     _ohttpUnavailable.value = false
                 }
             }.catch { Twig.error(it) { "Automatic server: the server selection mode signal failed" } }
@@ -475,7 +516,7 @@ class AutomaticServerRepositoryImpl(
      */
     @Suppress("ReturnCount", "ComplexMethod", "NestedBlockDepth")
     internal suspend fun evaluateServerSwitch(trigger: SwitchTrigger): LightWalletEndpoint? {
-        val clearsAtStart = manualModeClears.get()
+        val clearsAtStart = outageClears.get()
         if (!isServerAutomatic()) {
             _ohttpUnavailable.value = false
             return null
@@ -633,10 +674,10 @@ class AutomaticServerRepositoryImpl(
     }
 
     private suspend fun reportGatewayUnavailable(clearsAtStart: Long) {
-        if (manualModeClears.get() == clearsAtStart && isServerAutomatic()) {
+        if (outageClears.get() == clearsAtStart && isServerAutomatic()) {
             _ohttpUnavailable.value = true
             // The clear bumps the counter before it writes false: re-check after our write.
-            if (manualModeClears.get() != clearsAtStart) _ohttpUnavailable.value = false
+            if (outageClears.get() != clearsAtStart) _ohttpUnavailable.value = false
         }
     }
 
