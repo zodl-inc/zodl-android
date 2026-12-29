@@ -8,7 +8,7 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
-import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
@@ -30,7 +30,7 @@ class ShieldFundsInfoVM(
     private val shieldFundsInfoProvider: ShieldFundsInfoProvider,
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
-    getIsWalletSyncing: GetIsWalletSyncingUseCase,
+    getIsShieldReady: GetIsShieldReadyUseCase,
 ) : ViewModel() {
     private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
 
@@ -38,9 +38,9 @@ class ShieldFundsInfoVM(
         combine(
             getSelectedWalletAccount.observe(),
             shieldFundsInfoProvider.observe(),
-            getIsWalletSyncing.observe(),
-        ) { account, infoEnabled, isSyncing ->
-            val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
+            getIsShieldReady.observe(),
+        ) { account, infoEnabled, isShieldReady ->
+            val shieldableAmount = account?.shieldableTransparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
                 back = predictiveBack,
                 primaryButton =
@@ -48,7 +48,7 @@ class ShieldFundsInfoVM(
                         onClick = ::onShieldClick,
                         text = stringRes(R.string.smartBanner_content_shield_button),
                         hapticFeedbackType = HapticFeedbackType.Confirm,
-                        isEnabled = !isSyncing
+                        isEnabled = isShieldReady
                     ),
                 secondaryButton =
                     ButtonState(
@@ -58,7 +58,7 @@ class ShieldFundsInfoVM(
                 subtitle =
                     stringRes(
                         R.string.home_message_transparent_balance_subtitle,
-                        stringRes(transparentAmount, HIDDEN).asPrivacySensitive(),
+                        stringRes(shieldableAmount, HIDDEN).asPrivacySensitive(),
                         CURRENCY_TICKER
                     ),
                 checkbox =

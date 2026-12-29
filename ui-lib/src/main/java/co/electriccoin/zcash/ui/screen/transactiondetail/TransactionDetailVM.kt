@@ -280,10 +280,7 @@ class TransactionDetailVM(
                     else -> {
                         SendShieldedState(
                             contact = transaction.contact?.let { stringRes(it.name) },
-                            address =
-                                stringResByAddress(
-                                    value = transaction.recipient?.address.orEmpty()
-                                ),
+                            address = transaction.recipient?.let { stringResByAddress(it.address) },
                             transactionId =
                                 stringResByTransactionId(
                                     value = transaction.transaction.id.txIdString(),
@@ -292,9 +289,8 @@ class TransactionDetailVM(
                             onTransactionIdClick = {
                                 onCopyToClipboard(transaction.transaction.id.txIdString())
                             },
-                            onTransactionAddressClick = {
-                                onCopyToClipboard(transaction.recipient?.address.orEmpty())
-                            },
+                            onTransactionAddressClick =
+                                transaction.recipient?.let { { onCopyToClipboard(it.address) } },
                             fee = createFeeStringRes(transaction),
                             completedTimestamp = createTimestampStringRes(transaction),
                             memo = createMemosState(transaction.memos.orEmpty()),
@@ -420,7 +416,7 @@ class TransactionDetailVM(
             }
 
             data.contact == null -> {
-                if (data.transaction is SendTransaction) {
+                if (data.transaction is SendTransaction && data.recipient != null) {
                     ButtonState(
                         text = stringRes(R.string.transactionHistory_saveAddress),
                         onClick = { onSaveAddressClick(data) }

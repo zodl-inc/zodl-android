@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.common.usecase.DeleteTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeriveKeystoneAccountUnifiedAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.DisconnectUseCase
 import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndTorOffSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.EnsureSwapAssetsLoadedUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
@@ -47,6 +48,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetFilteredActivitiesUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetFlexaStatusUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetHomeMessageUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsTPQAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsTPQMovePendingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
@@ -60,11 +62,13 @@ import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedAccountBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedEndpointUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetSendInProgressUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSpendableBalancePoolsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSupportUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSwapStatusUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTPQBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTotalSpendableBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionDetailByIdUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionFiltersUseCase
@@ -133,8 +137,10 @@ import co.electriccoin.zcash.ui.common.usecase.ParseKeystonePCZTUseCase
 import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneSignInRequestUseCase
 import co.electriccoin.zcash.ui.common.usecase.ParseKeystoneUrToZashiAccountsUseCase
 import co.electriccoin.zcash.ui.common.usecase.PersistServerSelectionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PostprocessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
-import co.electriccoin.zcash.ui.common.usecase.ProcessSwapTransactionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PreprocessSwapTransactionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PromptTorFailureUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
 import co.electriccoin.zcash.ui.common.usecase.RecoverFromSeedMismatchUseCase
 import co.electriccoin.zcash.ui.common.usecase.RefreshFastestServersUseCase
@@ -256,7 +262,8 @@ val useCaseModule =
         factoryOf(::ObserveTransactionSubmitStateUseCase)
         factoryOf(::GetProposalUseCase)
         singleOf(::SubmitProposalUseCase)
-        singleOf(::ProcessSwapTransactionUseCase)
+        singleOf(::PreprocessSwapTransactionUseCase)
+        singleOf(::PostprocessSwapTransactionUseCase)
         factoryOf(::GetWalletRestoringStateUseCase)
         factoryOf(::ApplyTransactionFiltersUseCase)
         factoryOf(::ResetTransactionFiltersUseCase)
@@ -313,6 +320,7 @@ val useCaseModule =
         factoryOf(::GetTPQAddressUseCase)
         factoryOf(::GetIsTPQMovePendingUseCase)
         factoryOf(::GetIsWalletSyncingUseCase)
+        factoryOf(::GetIsShieldReadyUseCase)
         factoryOf(::GetSelectedAccountBalanceUseCase)
         factoryOf(::IsABContactHintVisibleUseCase)
         factoryOf(::CancelSwapQuoteUseCase)
@@ -385,6 +393,10 @@ val useCaseModule =
         factoryOf(::IsServerAutomaticUseCase)
         factoryOf(::ObserveServerConnectionModeUseCase)
         factoryOf(::ObserveOhttpUnavailablePromptUseCase)
+        factoryOf(::PromptTorFailureUseCase)
+        factoryOf(::GetTorOffOfferUseCase)
+        factoryOf(::GetSendInProgressUseCase)
+        singleOf(::EndTorOffSessionUseCase)
         factoryOf(::RetireTPQHomePromptUseCase)
         factoryOf(::ObserveOhttpOptInVisibleUseCase)
         factoryOf(::OptOutOfOhttpUseCase)

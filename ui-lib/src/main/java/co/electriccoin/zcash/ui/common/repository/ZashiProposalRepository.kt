@@ -18,6 +18,8 @@ import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedE
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
@@ -75,7 +77,8 @@ interface ZashiProposalRepository {
     /** Adopt a built PQ migration [proposal] as the current transaction, to go through the shared review and submit. */
     fun setTPQMigrationProposal(proposal: Proposal)
 
-    suspend fun submit(): SubmitResult
+    /** Submits the current proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 
     suspend fun getTransactionProposal(): TransactionProposal
 
@@ -165,7 +168,7 @@ class ZashiProposalRepositoryImpl(
     }
 
     @Suppress("TooGenericExceptionCaught", "UseCheckOrError")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -175,42 +178,58 @@ class ZashiProposalRepositoryImpl(
                     throw cause
                 } else {
                     submitState.update { SubmitProposalState.Submitting }
-                    try {
-                        val account =
-                            accountDataSource.getSelectedAccount() as? ZodlAccount
-                                ?: error("Only the Zodl account signs with the wallet seed")
-                        val sizeBound =
-                            signerCapabilitiesProvider.sizeBoundFor(
-                                account = account,
-                                proposal = transactionProposal
-                            )
-                        val result =
-                            when (transactionProposal) {
-                                is SdkTransactionProposal -> {
-                                    zashiSpendingKeyDataSource.useZashiSeed { seed ->
-                                        proposalDataSource.submitTransaction(
-                                            proposal = transactionProposal.proposal,
-                                            account = account,
-                                            seed = seed,
-                                            sizeBound = sizeBound
-                                        )
-                                    }
-                                }
-                            }
-                        submitState.update { SubmitProposalState.Result(result) }
-                        if (result is SubmitResult.Success) {
-                            signerCapabilitiesProvider.endFlow()
-                            if (transactionProposal is TPQMigrationTransactionProposal) {
-                                tpqMigrationEntry.onMoveCompleted()
-                            }
+                    val result =
+                        try {
+                            submitProposal(transactionProposal, beforeSending)
+                        } catch (e: Exception) {
+                            submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
+                            throw e
                         }
-                        result
-                    } catch (e: Exception) {
-                        submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
-                        throw e
-                    }
+                    submitState.update { SubmitProposalState.Result(result) }
+                    if (result is SubmitResult.Success) onSubmitted(transactionProposal)
+                    result
                 }
             }.await()
+
+    private suspend fun submitProposal(
+        transactionProposal: TransactionProposal,
+        beforeSending: suspend (txIds: List<String>) -> Unit
+    ): SubmitResult {
+        val account =
+            accountDataSource.getSelectedAccount() as? ZodlAccount
+                ?: error("Only the Zodl account signs with the wallet seed")
+        val sizeBound =
+            signerCapabilitiesProvider.sizeBoundFor(
+                account = account,
+                proposal = transactionProposal
+            )
+        return when (transactionProposal) {
+            is SdkTransactionProposal -> {
+                zashiSpendingKeyDataSource.useZashiSeed { seed ->
+                    proposalDataSource.submitTransaction(
+                        proposal = transactionProposal.proposal,
+                        account = account,
+                        seed = seed,
+                        sizeBound = sizeBound,
+                        beforeSending = beforeSending,
+                        submitDeadline = transactionProposal.submitDeadline
+                    )
+                }
+            }
+        }
+    }
+
+    /** The transaction is sent, so a failure here is only logged and never changes the result. */
+    private suspend fun onSubmitted(transactionProposal: TransactionProposal) {
+        runOrFallback("Unable to end the signer capabilities flow", fallback = Unit) {
+            signerCapabilitiesProvider.endFlow()
+        }
+        if (transactionProposal is TPQMigrationTransactionProposal) {
+            runOrFallback("Unable to complete the PQ migration entry", fallback = Unit) {
+                tpqMigrationEntry.onMoveCompleted()
+            }
+        }
+    }
 
     override suspend fun getTransactionProposal(): TransactionProposal = transactionProposal.filterNotNull().first()
 

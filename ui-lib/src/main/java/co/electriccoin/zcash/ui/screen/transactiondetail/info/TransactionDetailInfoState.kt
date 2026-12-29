@@ -8,12 +8,15 @@ import co.electriccoin.zcash.ui.design.util.StyledStringResource
 
 sealed interface TransactionDetailInfoState
 
+/**
+ * @param address the address the transaction paid, null while it is not known, which then shows no recipient row.
+ */
 data class SendShieldedState(
     val contact: StringResource?,
-    val address: StyledStringResource,
+    val address: StyledStringResource?,
     val transactionId: StringResource,
     val onTransactionIdClick: () -> Unit,
-    val onTransactionAddressClick: () -> Unit,
+    val onTransactionAddressClick: (() -> Unit)?,
     val fee: StringResource,
     val completedTimestamp: StringResource,
     val memo: TransactionDetailMemosState,

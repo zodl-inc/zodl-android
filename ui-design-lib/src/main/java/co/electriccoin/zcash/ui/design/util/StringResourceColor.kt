@@ -9,6 +9,7 @@ import co.electriccoin.zcash.ui.design.util.StringResourceColor.PRIMARY
 import co.electriccoin.zcash.ui.design.util.StringResourceColor.QUARTERNARY
 import co.electriccoin.zcash.ui.design.util.StringResourceColor.TERTIARY
 import co.electriccoin.zcash.ui.design.util.StringResourceColor.UTILITY_ERROR
+import co.electriccoin.zcash.ui.design.util.StringResourceColor.UTILITY_WARNING
 import co.electriccoin.zcash.ui.design.util.StringResourceColor.WARNING
 
 enum class StringResourceColor {
@@ -21,7 +22,10 @@ enum class StringResourceColor {
     UTILITY_ERROR,
     HINT_ERROR,
     QUARTERNARY,
-    WARNING
+    WARNING,
+
+    /** The lighter warning orange of an emphasised word (WarningYellow 600 in light). */
+    UTILITY_WARNING
 }
 
 @Composable
@@ -35,4 +39,5 @@ fun StringResourceColor.getColor() =
         HINT_ERROR -> ZashiColors.Inputs.ErrorDefault.hint
         QUARTERNARY -> ZashiColors.Text.textQuaternary
         WARNING -> ZashiColors.Utility.WarningYellow.utilityOrange800
+        UTILITY_WARNING -> ZashiColors.Utility.WarningYellow.utilityOrange600
     }

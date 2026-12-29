@@ -82,26 +82,37 @@ fun MigrationTorFailureView(
                         ),
             ) {
                 Text(
-                    text = stringRes(DesignR.string.migrationTorFailure_body).getValue(),
+                    text =
+                        stringRes(
+                            if (innerState.onContinueWithoutTor == null) {
+                                DesignR.string.migrationFailureMessage_networkError
+                            } else {
+                                DesignR.string.migrationTorFailure_body
+                            }
+                        ).getValue(),
                     style = ZashiTypography.textSm,
                     color = ZashiColors.Text.textTertiary,
                 )
-                Spacer(24.dp)
-                RiskCard(
-                    title = stringRes(DesignR.string.migration_common_whatAreTheRisks).getValue(),
-                    body = stringRes(DesignR.string.migrationTorFailure_riskBody).getValue(),
-                )
+                innerState.onContinueWithoutTor?.let {
+                    Spacer(24.dp)
+                    RiskCard(
+                        title = stringRes(DesignR.string.migration_common_whatAreTheRisks).getValue(),
+                        body = stringRes(DesignR.string.migrationTorFailure_riskBody).getValue(),
+                    )
+                }
                 Spacer(36.dp)
-                ZashiButton(
-                    state =
-                        ButtonState(
-                            text = stringRes(DesignR.string.migration_common_continueWithoutTor),
-                            onClick = innerState.onContinueWithoutTor
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                    defaultPrimaryColors = ZashiButtonDefaults.destructive1Colors(),
-                )
-                Spacer(8.dp)
+                innerState.onContinueWithoutTor?.let { onContinueWithoutTor ->
+                    ZashiButton(
+                        state =
+                            ButtonState(
+                                text = stringRes(DesignR.string.migration_common_continueWithoutTor),
+                                onClick = onContinueWithoutTor
+                            ),
+                        modifier = Modifier.fillMaxWidth(),
+                        defaultPrimaryColors = ZashiButtonDefaults.destructive1Colors(),
+                    )
+                    Spacer(8.dp)
+                }
                 ZashiButton(
                     state =
                         ButtonState(
@@ -162,6 +173,21 @@ private fun Preview() =
             state =
                 MigrationTorFailureState(
                     onContinueWithoutTor = {},
+                    onTryAgain = {},
+                    back = BackNavigation.PredictiveBack {},
+                )
+        )
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@PreviewScreens
+@Composable
+private fun OfflinePreview() =
+    ZcashTheme {
+        MigrationTorFailureView(
+            state =
+                MigrationTorFailureState(
+                    onContinueWithoutTor = null,
                     onTryAgain = {},
                     back = BackNavigation.PredictiveBack {},
                 )

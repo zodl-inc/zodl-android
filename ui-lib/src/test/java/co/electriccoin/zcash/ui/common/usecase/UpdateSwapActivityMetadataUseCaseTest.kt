@@ -88,6 +88,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
             useCase(ActivityData.BySwap(second))
 
             coVerify(timeout = TIMEOUT_MS, exactly = 2) { getSwapStatus.recheckExpired(any()) }
+            withTimeout(TIMEOUT_MS) { while (asked.size < 2) delay(POLL_MS) }
             val gapMs = (asked[1] - asked[0]) / NANOS_PER_MS
             assertTrue(gapMs >= MIN_RECHECK_GAP_MS, "re-checks only $gapMs ms apart")
         }
@@ -206,6 +207,7 @@ class UpdateSwapActivityMetadataUseCaseTest {
 }
 
 private const val TIMEOUT_MS = 5_000L
+private const val POLL_MS = 10L
 
 private const val SETTLE_MS = 300L
 

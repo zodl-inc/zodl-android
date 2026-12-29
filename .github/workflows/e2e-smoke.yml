@@ -52,12 +52,16 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
 
       - name: Restore cached APK
         # Keyed on hashes of every input that affects the APK output.
@@ -78,7 +82,7 @@ jobs:
         if: steps.apk-cache.outputs.cache-hit != 'true'
         # The root task also assembles screenshot-test APKs and can exhaust D8 heap.
         run: |
-          ./gradlew :app:assembleZcashmainnetInternalDebug --max-workers=2 --no-parallel
+          ./gradlew :app:assembleZcashmainnetInternalDebug
           git rev-parse HEAD > app/build/outputs/apk/zcashmainnetInternal/debug/app-revision.txt
 
       - name: Upload APK

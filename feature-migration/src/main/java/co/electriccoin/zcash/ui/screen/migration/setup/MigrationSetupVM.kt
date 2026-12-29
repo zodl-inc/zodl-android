@@ -2,17 +2,14 @@ package co.electriccoin.zcash.ui.screen.migration.setup
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cash.z.ecc.android.sdk.Synchronizer
 import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
-import co.electriccoin.zcash.ui.awaitUncovered
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
 import co.electriccoin.zcash.ui.common.model.LceContent
 import co.electriccoin.zcash.ui.common.model.LceState
-import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.migration.MigrationGateInfo
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.mutableLce
@@ -25,9 +22,10 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationGateInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestinationUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.SaplingEligibility
 import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
-import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationIneligibility
-import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationIneligibleException
+import co.electriccoin.zcash.ui.common.usecase.awaitSaplingEligibility
+import co.electriccoin.zcash.ui.common.usecase.requireSaplingAccountOrLeave
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
@@ -36,17 +34,13 @@ import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
 import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import co.electriccoin.zcash.ui.screen.migration.howitworks.MigrationHowItWorksArgs
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.math.BigDecimal
 import java.math.MathContext
 import java.time.Instant
@@ -105,75 +99,19 @@ class MigrationSetupVM(
         }
     }
 
-    /**
-     * The Sapling funds the guard still allows to move. An entry that is no longer eligible (account switched,
-     * a run already active, funds gone or suppressed) leaves the screen instead of offering a stale move. A sync that
-     * outlasts the wait fails the load, which can be retried.
-     */
+    /** The Sapling funds the guard still allows to move. A sync that outlasts the wait fails, which can be retried. */
     private suspend fun loadSaplingBalance(accountKeyId: String): Zatoshi {
-        var eligibility = checkSaplingEligibility(accountKeyId)
-        while (eligibility == SaplingEligibility.Rejected) {
-            leaveUnlessCovered()
-            eligibility = checkSaplingEligibility(accountKeyId)
-        }
-        val eligible = checkNotNull(eligibility as? SaplingEligibility.Eligible) { "The wallet is still syncing" }
-        return checkNotNull(eligible.account.saplingBalance?.available) { "Sapling balance unavailable" }
+        val account =
+            navigationRouter.requireSaplingAccountOrLeave(SaplingMigrationSetupArgs::class) {
+                checkSaplingEligibility(accountKeyId)
+            }
+        return checkNotNull(account.saplingBalance?.available) { "Sapling balance unavailable" }
     }
 
-    /**
-     * Leaves the Sapling screen. If it is not on top, returns once it is again, so the caller can check anew; if it
-     * does leave, this never returns, as the view model is cleared.
-     */
-    private suspend fun leaveUnlessCovered() {
-        val dropped = Job()
-        navigationRouter.ifOnTop(SaplingMigrationSetupArgs::class, NavigationCommand.Back) { dropped.complete() }
-        dropped.join()
-        navigationRouter.awaitUncovered(SaplingMigrationSetupArgs::class)
-    }
-
-    /**
-     * The guard's answer for [accountKeyId]. While the wallet is syncing, as it briefly does on every new block, waits
-     * up to [SYNC_WAIT_TIMEOUT] for it to finish and asks the guard again. [SaplingEligibility.NotSynced] means the
-     * sync outlasted the wait.
-     */
     private suspend fun checkSaplingEligibility(accountKeyId: String): SaplingEligibility {
-        val first = readSaplingEligibility(accountKeyId)
-        if (first != SaplingEligibility.NotSynced) return first
-        return withTimeoutOrNull(SYNC_WAIT_TIMEOUT) {
-            var latest = first
-            while (latest == SaplingEligibility.NotSynced && awaitSyncEnd()) {
-                latest = readSaplingEligibility(accountKeyId)
-            }
-            // Not synced and not syncing either, such as stopped or disconnected: waiting will not help.
-            latest.takeUnless { it == SaplingEligibility.NotSynced } ?: SaplingEligibility.Rejected
-        } ?: SaplingEligibility.NotSynced
-    }
-
-    /** Suspends while the wallet is syncing; true when it ended up synced. */
-    private suspend fun awaitSyncEnd(): Boolean {
-        val snapshots = checkNotNull(walletSnapshotDataSource) { "WalletSnapshotDataSource is required" }.observe()
-        return snapshots.first { it?.status != Synchronizer.Status.SYNCING }?.status == Synchronizer.Status.SYNCED
-    }
-
-    private suspend fun readSaplingEligibility(accountKeyId: String): SaplingEligibility {
         val guard = checkNotNull(saplingGuard) { "SaplingMigrationGuard is required for the Sapling migration" }
-        return try {
-            SaplingEligibility.Eligible(guard.requireEligible(accountKeyId))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (
-            @Suppress("SwallowedException") e: SaplingMigrationIneligibleException
-        ) {
-            if (e.reason == SaplingMigrationIneligibility.NOT_SYNCED) {
-                SaplingEligibility.NotSynced
-            } else {
-                SaplingEligibility.Rejected
-            }
-        } catch (
-            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception
-        ) {
-            SaplingEligibility.Rejected
-        }
+        return checkNotNull(walletSnapshotDataSource) { "WalletSnapshotDataSource is required" }
+            .awaitSaplingEligibility { guard.requireEligible(accountKeyId) }
     }
 
     private val content: Flow<MigrationSetupState?> =
@@ -330,18 +268,7 @@ class MigrationSetupVM(
 
     private companion object {
         val GATE_RETRY_DELAY = 3.seconds
-        val SYNC_WAIT_TIMEOUT = 30.seconds
     }
-}
-
-private sealed interface SaplingEligibility {
-    data class Eligible(
-        val account: ZodlAccount
-    ) : SaplingEligibility
-
-    data object Rejected : SaplingEligibility
-
-    data object NotSynced : SaplingEligibility
 }
 
 /**

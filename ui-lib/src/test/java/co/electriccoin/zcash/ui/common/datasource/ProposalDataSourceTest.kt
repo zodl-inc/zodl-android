@@ -703,7 +703,7 @@ class ProposalDataSourceTest {
     private fun dataSource(synchronizer: Synchronizer): ProposalDataSource =
         ProposalDataSourceImpl(
             synchronizerProvider = mockk { coEvery { getSynchronizer() } returns synchronizer },
-            persistableWalletProvider = mockk(),
+            persistableWalletProvider = mockk(relaxed = true),
             signerCapabilitiesProvider = signerCapabilities
         )
 

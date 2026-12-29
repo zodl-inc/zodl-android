@@ -354,7 +354,7 @@ class MigrationReviewVM(
      */
     private suspend fun proposeSapling(accountKeyId: String): ReviewProposal {
         val guard = checkNotNull(saplingGuard) { "SaplingMigrationGuard is required for the Sapling migration" }
-        val account = requireSaplingEligible(guard, accountKeyId)
+        val account = requireSaplingMovable(guard, accountKeyId)
         val saplingBalance = checkNotNull(account.saplingBalance) { "The Sapling balance has not loaded" }
         // Pinned to the account under review, never the selected one: a missing account fails closed.
         val sdk =
@@ -388,8 +388,8 @@ class MigrationReviewVM(
         )
     }
 
-    private suspend fun requireSaplingEligible(guard: SaplingMigrationGuard, accountKeyId: String) =
-        guard.requireEligibleOrPending(
+    private suspend fun requireSaplingMovable(guard: SaplingMigrationGuard, accountKeyId: String) =
+        guard.requireMovableOrPending(
             accountKeyId = accountKeyId,
             selectedAccountUuid = { getSelectedWalletAccount().sdkAccount.accountUuid },
             observePendingMigration = observePendingMigration,
@@ -448,7 +448,7 @@ class MigrationReviewVM(
         confirmLce.execute {
             val account =
                 try {
-                    requireSaplingEligible(checkNotNull(saplingGuard), proposal.accountKeyId)
+                    requireSaplingMovable(checkNotNull(saplingGuard), proposal.accountKeyId)
                 } catch (_: PendingMigrationException) {
                     isStillConfirming.value = true
                     return@execute

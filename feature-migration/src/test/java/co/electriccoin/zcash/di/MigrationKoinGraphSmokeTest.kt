@@ -49,6 +49,7 @@ import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.repository.PendingKeystoneMigrationPcztsRepository
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationScheduleRepository
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDecisionRepository
@@ -62,6 +63,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestin
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
 import co.electriccoin.zcash.ui.common.usecase.ScheduleNextMigrationWindowUseCase
@@ -86,6 +88,8 @@ import co.electriccoin.zcash.ui.screen.migration.privacy.MigrationPrivacyVM
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressVM
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewVM
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverArgs
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverVM
 import co.electriccoin.zcash.ui.screen.migration.scheduled.MigrationScheduledVM
 import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingVM
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupVM
@@ -114,7 +118,7 @@ import kotlin.test.assertSame
  *
  *   MigrationSetupVM, MigrationHowItWorksVM, MigrationProgressVM, MigrationTransferReviewVM,
  *   MigrationReviewVM, MigrationKeystoneSignVM, MigrationKeystoneScanVM, MigrationSendingVM,
- *   MigrationSuccessVM, MigrationScheduledVM, MigrationCompleteVM, MigrationBatteryVM,
+ *   MigrationSuccessVM, MigrationScheduledVM, MigrationCompleteVM, SaplingLeftoverVM, MigrationBatteryVM,
  *   MigrationNotificationVM, MigrationPrivacyVM, MigrationLockExplainerVM,
  *   MigrationCustomServerTorVM, MigrationTorFailureVM, MigrationTransferInvalidVM
  *
@@ -178,6 +182,8 @@ class MigrationKoinGraphSmokeTest {
                 single<LastNetworkActivityStorageProvider> { mockk(relaxed = true) }
                 single<IsMigrationTorEnabledStorageProvider> { mockk(relaxed = true) }
                 single<IsTorEnabledStorageProvider> { mockk(relaxed = true) }
+                factory<GetTorOffOfferUseCase> { mockk(relaxed = true) }
+                single<MigrationSendRepository> { mockk(relaxed = true) }
                 single<PendingMigrationTorFailureStorageProvider> { mockk(relaxed = true) }
                 single<HasSeenMigrationCompleteStorageProvider> { mockk(relaxed = true) }
                 single<MigrationUpgradeNoticeStorageProvider> { mockk(relaxed = true) }
@@ -198,6 +204,7 @@ class MigrationKoinGraphSmokeTest {
                 factory { MigrationReviewArgs(mode = MigrationMode.AUTOMATIC) }
                 factory { MigrationSuccessArgs(txId = null) }
                 factory { MigrationCompleteArgs() }
+                factory { SaplingLeftoverArgs(accountKeyId = "key") }
             }
 
         koin =
@@ -280,6 +287,11 @@ class MigrationKoinGraphSmokeTest {
     @Test
     fun migrationCompleteVM_resolvesFromKoin() {
         koin.koin.get<MigrationCompleteVM>()
+    }
+
+    @Test
+    fun saplingLeftoverVM_resolvesFromKoin() {
+        koin.koin.get<SaplingLeftoverVM>()
     }
 
     @Test

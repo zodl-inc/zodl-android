@@ -58,7 +58,7 @@ class WalletDisconnectedMessageState(
     val onClick: () -> Unit
 ) : HomeMessageState {
     companion object {
-        /** Offline keeps the Wallet Disconnected banner; a server that doesn't answer reads Can't Reach the Server. */
+        /** An offline phone reads No Internet Connection; a server that doesn't answer reads Can't Reach the Server. */
         fun create(
             problem: ConnectionProblem,
             onClick: () -> Unit

@@ -29,16 +29,23 @@ import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationUpgradeNoticeStorageProvider
+import co.electriccoin.zcash.ui.common.provider.NetworkState
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.HomeMessageCacheRepository
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
 import co.electriccoin.zcash.ui.common.repository.MigrationLiveReadout
+import co.electriccoin.zcash.ui.common.repository.SaplingLeftoverHomeMessageData
 import co.electriccoin.zcash.ui.common.repository.SaplingMigrationHomeMessageData
+import co.electriccoin.zcash.ui.common.repository.WalletConnectionStatus
+import co.electriccoin.zcash.ui.common.repository.walletConnectionStatusFlow
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.getString
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.home.migration.MigrationMessage
 import co.electriccoin.zcash.ui.screen.home.migration.MigrationMessageState
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverArgs
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupArgs
 import co.electriccoin.zcash.ui.screen.migration.setup.SaplingMigrationSetupArgs
 import io.mockk.coEvery
@@ -51,11 +58,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -78,6 +87,7 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Suppress("LargeClass")
 class HomeSaplingBannerFlickerRegressionTest {
     @get:Rule
     val compose = createComposeRule()
@@ -86,8 +96,10 @@ class HomeSaplingBannerFlickerRegressionTest {
 
     // The Sapling offer and the Orchard one render the same copy, so a banner is told apart by its source message.
     private val saplingTitle = "Sapling offer"
+    private val leftoverTitle = "Sapling leftover"
     private val orchardTitle = "Orchard banner"
     private val saplingOffers = mutableSetOf<MigrationMessageState>()
+    private val saplingLeftovers = mutableSetOf<MigrationMessageState>()
 
     private val sdkAccount = sdkAccount(seed = 0)
     private val keyId = sdkAccount.accountUuid.toStorageKeyId()
@@ -210,9 +222,10 @@ class HomeSaplingBannerFlickerRegressionTest {
     fun anOrchardOnlyWalletKeepsItsBannerAndTapThroughSync() =
         runTest {
             start(sapling = BELOW_MINIMUM, status = Synchronizer.Status.SYNCING)
-            assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
+            assertNoBannerYet()
 
             synced()
+            assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
             routineBlockSync()
             catchUp()
 
@@ -253,9 +266,10 @@ class HomeSaplingBannerFlickerRegressionTest {
         runTest {
             migrationState.value = MigrationState.SplitPendingConfirmation
             start(status = Synchronizer.Status.SYNCING)
-            assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
+            assertNoBannerYet()
 
             synced()
+            assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
             routineBlockSync()
             catchUp()
             assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
@@ -287,10 +301,10 @@ class HomeSaplingBannerFlickerRegressionTest {
     fun steppingAsideDuringCatchUpOpensOrchardUntilTheSaplingBalanceChanges() =
         runTest {
             start()
-            catchUp()
+            catchUp(millis = 500L)
 
             guard.stepAside(keyId, SAPLING)
-            step(SETTLE_MILLIS)
+            step(WITHIN_CATCH_UP_MILLIS)
 
             val steppedAside = banners.last()
             assertEquals(orchardTitle, titles().last())
@@ -344,6 +358,167 @@ class HomeSaplingBannerFlickerRegressionTest {
             assertOpensSaplingSetup(banners.last())
         }
 
+    @Test
+    fun routineSyncsKeepTheLeftoverBannerWithoutOfferingOrchard() =
+        runTest {
+            start(sapling = LEFTOVER, ironwood = IRONWOOD)
+            repeat(3) { routineBlockSync() }
+
+            assertOnlyTitleOnceShown(leftoverTitle)
+        }
+
+    @Test
+    fun aLeftoverIsShownFirstAfterAColdStartSync() =
+        runTest {
+            start(sapling = LEFTOVER, ironwood = IRONWOOD, status = Synchronizer.Status.SYNCING)
+            synced()
+
+            assertOnlyTitleOnceShown(leftoverTitle)
+        }
+
+    @Test
+    fun theLeftoverBannerOpensItsScreenOnlyWhileSynced() =
+        runTest {
+            start(sapling = LEFTOVER, ironwood = IRONWOOD)
+            assertEquals(listOf<Any>(SaplingLeftoverArgs(keyId)), tap(banners.last()).distinct())
+            val stale = banners.last()
+
+            catchUp()
+            moreButton(banners.last()).assertIsNotEnabled()
+            assertEquals(emptyList(), tap(banners.last()))
+            assertEquals(emptyList(), tap(stale))
+
+            synced()
+            assertEquals(listOf<Any>(SaplingLeftoverArgs(keyId)), tap(banners.last()).distinct())
+        }
+
+    @Test
+    fun aStaleLeftoverTapIsRefusedOnceItGrewIntoAnOffer() =
+        assertStaleLeftoverTapRefused { select(sdkAccount, sapling = SAPLING, ironwood = IRONWOOD) }
+
+    @Test
+    fun aStaleLeftoverTapIsRefusedOnceAnotherAccountIsSelected() =
+        assertStaleLeftoverTapRefused { select(sdkAccount(seed = 1), sapling = LEFTOVER, ironwood = IRONWOOD) }
+
+    @Test
+    fun aStaleLeftoverTapIsRefusedOnceAMigrationIsPending() = assertStaleLeftoverTapRefused { pending.value = true }
+
+    @Test
+    fun aStaleLeftoverTapIsRefusedOnceAnOrchardRunIsActive() =
+        assertStaleLeftoverTapRefused { migrationState.value = MigrationState.SplitPendingConfirmation }
+
+    @Test
+    fun aStaleLeftoverTapIsRefusedOnceLocked() = assertStaleLeftoverTapRefused { guard.stepAside(keyId, LEFTOVER) }
+
+    @Test
+    fun aSmallSaplingAmountStillConfirmingNeverHidesTheOrchardBanner() =
+        runTest {
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            repeat(3) {
+                catchUp()
+                assertEquals(orchardTitle, titles().last())
+                assertEquals(listOf<Any>(MigrationSetupArgs), tap(banners.last()).distinct())
+                synced()
+            }
+
+            assertOnlyTitleOnceShown(orchardTitle)
+        }
+
+    @Test
+    fun aNoteStillConfirmingAfterALockNeverHidesTheOrchardBanner() =
+        runTest {
+            start(sapling = LEFTOVER, ironwood = IRONWOOD)
+            guard.stepAside(keyId, LEFTOVER)
+            select(sdkAccount, sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            step(SETTLE_MILLIS)
+            assertEquals(orchardTitle, titles().last())
+            val lockedFrom = banners.size - 1
+
+            repeat(3) { assertOrchardStaysThroughCatchUp() }
+
+            assertEquals(listOf<String?>(orchardTitle), titles().drop(lockedFrom).distinct())
+        }
+
+    @Test
+    fun aDepositDuringASyncHoldsOrchardBackAgain() =
+        runTest {
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
+            val stale = banners.last()
+            catchUp(millis = 500L)
+
+            select(sdkAccount, sapling = 0L, valuePending = LEFTOVER + 1, ironwood = IRONWOOD)
+            step(WITHIN_CATCH_UP_MILLIS)
+
+            assertEquals(null, titles().last())
+            assertEquals(emptyList(), tap(stale))
+        }
+
+    @Test
+    fun aVerdictIsNotReusedForAnotherAccount() =
+        runTest {
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
+            val stale = banners.last()
+            catchUp(millis = 500L)
+
+            select(sdkAccount(seed = 1), sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            step(WITHIN_CATCH_UP_MILLIS)
+
+            assertEquals(null, titles().last())
+            assertEquals(emptyList(), tap(stale))
+        }
+
+    @Test
+    fun pendingFundsThatReachTheOfferStillHoldOrchardBackDuringASync() =
+        runTest {
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            assertOrchardStaysThroughCatchUp()
+            select(sdkAccount, sapling = 0L, valuePending = SAPLING, ironwood = IRONWOOD)
+            step(SETTLE_MILLIS)
+            assertEquals(orchardTitle, titles().last())
+            val stale = banners.last()
+
+            catchUp()
+
+            assertEquals(null, titles().last())
+            assertEquals(emptyList(), tap(stale))
+        }
+
+    @Test
+    fun aLeftoverThatConfirmsDuringASyncReplacesTheOrchardBanner() =
+        runTest {
+            start(sapling = 0L, valuePending = LEFTOVER, ironwood = IRONWOOD)
+            val stale = banners.last()
+            catchUp(millis = 500L)
+
+            select(sdkAccount, sapling = LEFTOVER, ironwood = IRONWOOD)
+            step(WITHIN_CATCH_UP_MILLIS)
+
+            assertEquals(leftoverTitle, titles().last())
+            assertEquals(emptyList(), tap(stale))
+        }
+
+    /** Home hides every migration banner once a sync runs long, so only a brief catch-up can tell the pools apart. */
+    private fun TestScope.assertOrchardStaysThroughCatchUp() {
+        catchUp()
+        assertEquals(orchardTitle, titles().last())
+        synced()
+    }
+
+    /** A leftover tap captured while it was shown, then invoked after [change] has settled. */
+    private fun assertStaleLeftoverTapRefused(change: () -> Unit) =
+        runTest {
+            start(sapling = LEFTOVER, ironwood = IRONWOOD)
+            val stale = banners.last()
+
+            change()
+            step(SETTLE_MILLIS)
+
+            assertNotEquals(leftoverTitle, titles().last().takeIf { selected.value?.sdkAccount == sdkAccount })
+            assertEquals(emptyList(), tap(stale))
+        }
+
     /** After a larger gap the SDK may report nothing available until scanning catches up. */
     private fun assertNoWrongPoolOfferWhileSaplingIsPending(
         changePending: Long = 0L,
@@ -353,7 +528,7 @@ class HomeSaplingBannerFlickerRegressionTest {
             start()
             val stale = banners.last()
 
-            catchUp()
+            catchUp(millis = 500L)
             select(sdkAccount, sapling = 0L, changePending = changePending, valuePending = valuePending)
             step(LONG_GAP_MILLIS)
 
@@ -387,10 +562,10 @@ class HomeSaplingBannerFlickerRegressionTest {
         runTest {
             start()
             val stale = banners.last()
-            catchUp()
+            catchUp(millis = 500L)
 
             change()
-            step(SETTLE_MILLIS)
+            step(WITHIN_CATCH_UP_MILLIS)
 
             assertNotEquals(saplingTitle, titles().last())
             assertTrue(tap(stale).none { it is SaplingMigrationSetupArgs })
@@ -406,6 +581,9 @@ class HomeSaplingBannerFlickerRegressionTest {
         snapshot.value = snapshot(Synchronizer.Status.SYNCING)
         step(millis)
     }
+
+    /** A wallet that starts behind shows its own status first: the migration waits until it is synced (MOB-2338). */
+    private fun assertNoBannerYet() = assertTrue(titles().all { it == null }, "Banner titles: ${titles()}")
 
     private fun TestScope.synced() {
         snapshot.value = snapshot(Synchronizer.Status.SYNCED)
@@ -456,17 +634,25 @@ class HomeSaplingBannerFlickerRegressionTest {
     private fun titles(): List<String?> =
         banners.map { banner ->
             render(banner)
-            val isSapling = banner != null && banner in saplingOffers
-            val expected =
-                context.getString(
-                    if (isSapling) {
-                        DesignR.string.saplingMigrationHome_title
-                    } else {
-                        DesignR.string.migrationHome_requiredTitle
+            val (name, expected) =
+                when (banner) {
+                    in saplingOffers -> {
+                        saplingTitle to stringRes(DesignR.string.saplingMigrationHome_title)
                     }
-                )
-            val isRendered = banner != null && runCatching { compose.onNodeWithText(expected).assertExists() }.isSuccess
-            (if (isSapling) saplingTitle else orchardTitle).takeIf { isRendered }
+
+                    in saplingLeftovers -> {
+                        leftoverTitle to
+                            stringRes(DesignR.string.saplingLeftoverHome_title, stringRes(Zatoshi(LEFTOVER)))
+                    }
+
+                    else -> {
+                        orchardTitle to stringRes(DesignR.string.migrationHome_requiredTitle)
+                    }
+                }
+            val isRendered =
+                banner != null &&
+                    runCatching { compose.onNodeWithText(expected.getString(context)).assertExists() }.isSuccess
+            name.takeIf { isRendered }
         }
 
     private fun moreButton(banner: MigrationMessageState?): SemanticsNodeInteraction {
@@ -479,6 +665,7 @@ class HomeSaplingBannerFlickerRegressionTest {
         sapling: Long,
         changePending: Long = 0L,
         valuePending: Long = 0L,
+        ironwood: Long = 0L,
     ) {
         val account =
             ZodlAccount(
@@ -488,7 +675,7 @@ class HomeSaplingBannerFlickerRegressionTest {
                 saplingAddress = "s",
                 orchardBalance = balance(ORCHARD),
                 saplingBalance = balance(sapling, changePending, valuePending),
-                ironwoodBalance = balance(0L),
+                ironwoodBalance = balance(ironwood),
                 transparentBalance = Zatoshi(0L),
                 isSelected = true,
                 tpqBalance = TPQBalance.ZERO,
@@ -503,8 +690,9 @@ class HomeSaplingBannerFlickerRegressionTest {
         status: Synchronizer.Status = Synchronizer.Status.SYNCED,
         readoutDelayMillis: Long = 0L,
         valuePending: Long = 0L,
+        ironwood: Long = 0L,
     ) {
-        select(sdkAccount, sapling, valuePending = valuePending)
+        select(sdkAccount, sapling, valuePending = valuePending, ironwood = ironwood)
         snapshot.value = snapshot(status)
         val accountDataSource =
             mockk<AccountDataSource> {
@@ -594,13 +782,25 @@ class HomeSaplingBannerFlickerRegressionTest {
                 saplingMigrationGuard = guard,
                 observePendingMigration = observePending,
             )
+        val connectionStatus = MutableStateFlow<WalletConnectionStatus>(WalletConnectionStatus.Pending)
+        backgroundScope.launch {
+            walletConnectionStatusFlow(
+                snapshots = snapshot,
+                networkState = flowOf(NetworkState.ONLINE),
+                isTorEnabled = flowOf(false),
+                isInForeground = flowOf(true),
+                timeSource = testTimeSource
+            ).collect { next -> connectionStatus.update { next } }
+        }
         val useCase =
             GetHomeMessageUseCase(
                 walletBackupMessageUseCase =
                     mockk { every { observe() } returns flowOf(WalletBackupData.Unavailable) },
                 crashReportingStorageProvider = mockk { every { observe() } returns flowOf(false) },
                 walletSnapshotDataSource = walletSnapshot,
-                getIsWalletSyncing = mockk(),
+                walletConnectionStatusRepository =
+                    mockk { every { this@mockk.status } returns connectionStatus },
+                getIsShieldReady = mockk(),
                 exchangeRateRepository =
                     mockk {
                         every { state } returns MutableStateFlow<ExchangeRateState>(mockk<ExchangeRateState.Data>())
@@ -612,7 +812,7 @@ class HomeSaplingBannerFlickerRegressionTest {
                 votingHomeMessageSource =
                     mockk { every { observeIsCoinholderPollingMessageVisible() } returns flowOf(false) },
                 observeOhttpOptInVisible = mockk { every { this@mockk() } returns flowOf(false) },
-                networkConnectivityProvider = mockk { every { observeOnline() } returns flowOf(true) },
+                isTorEnabledStorageProvider = mockk { every { observe() } returns flowOf(false) },
                 tpqMigrationEntry = mockk { every { observeIsHomePromptVisible() } returns flowOf(false) },
             )
         backgroundScope.launch {
@@ -621,6 +821,7 @@ class HomeSaplingBannerFlickerRegressionTest {
                     (message as? MigrationHomeMessage)?.let {
                         val state = source.createMessageState(it) as MigrationMessageState
                         if (it is SaplingMigrationHomeMessageData) saplingOffers += state
+                        if (it is SaplingLeftoverHomeMessageData) saplingLeftovers += state
                         state
                     }
             }
@@ -655,8 +856,7 @@ class HomeSaplingBannerFlickerRegressionTest {
             synchronizerError = null,
             isSpendable = true,
             restoringState = WalletRestoringState.SYNCING,
-            blocksRemaining = if (status == Synchronizer.Status.SYNCED) 0L else 1L,
-            behindSeconds = if (status == Synchronizer.Status.SYNCED) 0L else 75L,
+            isChainTipFresh = true,
         )
 
     private fun balance(
@@ -674,7 +874,12 @@ class HomeSaplingBannerFlickerRegressionTest {
 
 private const val SAPLING = 2_000_000L
 private const val BELOW_MINIMUM = SAPLING_MIGRATION_MIN_ZATOSHI - 1
+private const val LEFTOVER = 500_000L
+private const val IRONWOOD = 100_000_000L
 private const val ORCHARD = 100_000_000L
 private const val SYNC_MILLIS = 3_000L
 private const val LONG_GAP_MILLIS = 60_000L
 private const val SETTLE_MILLIS = 5_000L
+
+/** Long enough for a change to show, and short enough for a 500 ms old catch-up not to read as a sync yet. */
+private const val WITHIN_CATCH_UP_MILLIS = 2_500L

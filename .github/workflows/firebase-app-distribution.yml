@@ -113,6 +113,10 @@ jobs:
   build_and_deploy:
     needs: [validate_gradle_wrapper, prepare_matrix]
     environment: firebase-distribution
+    env:
+      # With SDK_COMMIT_PIN set, the wallet library is built for one ABI. The testers' phones are ARM64, and
+      # release APKs package ARM libraries only, so with the x86_64 default they had no wallet library.
+      RUST_ANDROID_ABIS: arm64
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -135,6 +139,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          cache-disabled: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -142,6 +147,7 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 10
         with:
+          cache-disabled: 'true'
           gradle-home-cache-cleanup: true
       - name: Resolve variant configuration
         id: variant
@@ -242,9 +248,9 @@ jobs:
           mkdir -p "$HOME/.android"
           echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
       - name: Build variant
-        # 60 rather than 30: with SDK_COMMIT_PIN set (see the companion SDK step above) this also compiles the
-        # companion SDK's Rust on a cold cache.
-        timeout-minutes: 60
+        # With SDK_COMMIT_PIN set (see the companion SDK step above) this also compiles the companion SDK's Rust,
+        # always without a cache: 50 minutes when measured.
+        timeout-minutes: 90
         env:
           VARIANT: ${{ matrix.variant }}
           VERSION_CODE_OVERRIDE: ${{ inputs.version_code }}
@@ -262,6 +268,14 @@ jobs:
             GRADLE_ARGS+=("-PZCASH_VERSION_CODE=$VERSION_CODE_OVERRIDE")
           fi
           ./gradlew ":app:assemble${CAP_VARIANT}" "${GRADLE_ARGS[@]}"
+      - name: Verify the APK includes the ARM64 wallet library
+        timeout-minutes: 1
+        shell: bash
+        env:
+          APK_DIR: ${{ steps.variant.outputs.apk_dir }}
+        run: |
+          APK_PATH=$(find "$APK_DIR" -name '*.apk' | head -n 1)
+          unzip -t "$APK_PATH" lib/arm64-v8a/libzcashwalletsdk.so
       - name: Upload APK artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         timeout-minutes: 5

@@ -65,9 +65,29 @@ class TransactionRepositorySentTransactionAmountTest {
                 receivedNoteCount = 0,
                 totalReceived = 500_000,
                 netValue = 1_000,
-                zip318Kind = Zip318Kind.NOT_CLASSIFIED
+                zip318Kind = Zip318Kind.NOT_CLASSIFIED,
+                minedHeight = BlockHeight.new(1_000_000),
+                raw = FirstClassByteArray(byteArrayOf(1))
             )
         assertEquals(500_000L, sentTransactionAmount(overview).value)
+    }
+
+    /** Spent 285000, change 175000, sent 100000, fee 10000: until the details arrive only the change is known. */
+    @Test
+    fun mined_send_without_details_uses_net_value_not_its_change() {
+        Zip318Kind.entries.forEach { kind ->
+            val overview =
+                overview(
+                    sentNoteCount = 0,
+                    receivedNoteCount = 0,
+                    totalReceived = 175_000,
+                    netValue = 110_000,
+                    zip318Kind = kind,
+                    minedHeight = BlockHeight.new(1_000_000),
+                    raw = null
+                )
+            assertEquals(kind.name, 110_000L, sentTransactionAmount(overview).value)
+        }
     }
 
     @Test

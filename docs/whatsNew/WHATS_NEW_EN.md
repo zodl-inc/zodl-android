@@ -14,6 +14,23 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.25.0 (4637)] - 2026-12-29
+
+### Added:
+
+- We added support for 12- and 18-word recovery phrases.
+- We added the option to lock a small Sapling balance (under 0.01 ZEC) or migrate it anyway.
+
+### Changed:
+
+- We improved connection handling, so Zodl tells you if the server, Tor or your internet is down.
+- We made sync and sending over Tor faster.
+
+### Fixed:
+
+- We fixed an issue where the app could close on wallets with a long history.
+- We fixed issues with interrupted swaps and payments wrongly shown as failed.
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Added:

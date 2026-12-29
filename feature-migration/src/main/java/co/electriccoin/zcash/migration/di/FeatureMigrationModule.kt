@@ -45,6 +45,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationSnapshotUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
 import co.electriccoin.zcash.ui.common.usecase.LockOrchardBalanceUseCase
+import co.electriccoin.zcash.ui.common.usecase.LockSaplingBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.MigrationHomeMessageSourceImpl
 import co.electriccoin.zcash.ui.common.usecase.ObserveMigrationLiveReadoutUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObservePendingMigrationUseCase
@@ -65,6 +66,7 @@ import co.electriccoin.zcash.ui.screen.migration.privacy.MigrationPrivacyVM
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressVM
 import co.electriccoin.zcash.ui.screen.migration.restart.MigrationRestartVM
 import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewVM
+import co.electriccoin.zcash.ui.screen.migration.saplingleftover.SaplingLeftoverVM
 import co.electriccoin.zcash.ui.screen.migration.scheduled.MigrationScheduledVM
 import co.electriccoin.zcash.ui.screen.migration.sending.MigrationSendingVM
 import co.electriccoin.zcash.ui.screen.migration.setup.MigrationSetupVM
@@ -134,6 +136,7 @@ val featureMigrationModule =
         factoryOf(::ObserveMigrationLiveReadoutUseCase)
         factoryOf(::GetMigrationSnapshotUseCase)
         factoryOf(::LockOrchardBalanceUseCase)
+        factoryOf(::LockSaplingBalanceUseCase)
         factoryOf(::GetMigrationPrivacyOrReviewDestinationUseCase)
         factoryOf(::GetMigrationGateInfoUseCase)
         factoryOf(::IsImmediateMigrationTorRequiredUseCase)
@@ -183,6 +186,7 @@ val featureMigrationModule =
         viewModelOf(::MigrationSuccessVM)
         viewModelOf(::MigrationScheduledVM)
         viewModelOf(::MigrationCompleteVM)
+        viewModelOf(::SaplingLeftoverVM)
         viewModelOf(::MigrationBatteryVM)
         viewModelOf(::MigrationNotificationVM)
         viewModelOf(::MigrationPrivacyVM)

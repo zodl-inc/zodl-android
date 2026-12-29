@@ -7,6 +7,59 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.25.0 (4637)] - 2026-12-29
+
+### Added:
+
+- [MOB-1934] When Tor can't connect while the phone is online, for example on a network that blocks it, Zodl now says so
+  in a "Can't connect over Tor" sheet. Tor can be turned off temporarily from there, only until the app is closed, or
+  the connection retried; the Tor setting itself stays on.
+- [MOB-3110] Restoring a wallet now accepts 12- and 18-word recovery phrases made by other wallets and devices, as well
+  as 24-word ones. A new step asks how many words your phrase has, and the next screen shows only that many fields. New
+  wallets still get a 24-word phrase.
+- [MOB-3120] A small Sapling balance left next to Ironwood funds now has its own Home banner. It opens a screen where
+  the balance can be locked, so that spending it cannot link the Ironwood funds to the Sapling history, or moved to
+  Ironwood anyway. Orchard funds are not affected by either choice.
+
+### Changed:
+
+- [MOB-3121] Sync over Tor is faster: the wallet is up to date as soon as the blocks are scanned, and memos, sent
+  outputs and fees of some transactions are filled in shortly after. Until then such a payment shows its amount with
+  the fee included and no recipient, a pool migration of a restored wallet shows only its fee, and a restored
+  wallet's own shielding can show as Received. Transparent funds found that late can stay locked for up to 100 blocks;
+  they count in the balance, and shielding is offered once they are unlocked. The balance sheet says so instead of
+  saying that Zodl is scanning. The tax export warns when transactions of the exported year are still missing details,
+  and can be continued anyway.
+- [MOB-3121] A migration transaction can now wait longer before it is sent over Tor, so that it is not sent next to the
+  wallet's other requests.
+- Tor: sending a transaction, the server checks, the exchange rate and the Sapling parameter download are faster
+  and bounded over Tor: the first send no longer waits for a new circuit, and the 50 MB parameter download completes
+  on a slow circuit.
+- OHTTP: app-config 1.4.1 (no value or switch change).
+- [MOB-2338] Home now shows what the wallet's connection is doing. "Connecting…" and "Still Connecting…" appear while
+  Zodl reaches a server after a start, "Reconnecting…" when a server stops answering or the network has just come back,
+  and "Can't Reach the Server" only after that has lasted a while. Without a network, "No Internet Connection" appears
+  at once and replaces "Wallet Disconnected". The syncing message appears once a sync takes longer than 4 seconds,
+  however far behind the wallet is, and other messages on Home, the backup reminder included, wait until the wallet
+  is connected and synced; the backup reminder then comes first.
+- [MOB-1934] "Turn Off Tor Temporarily" on the "Can't Reach the Server" sheet is now temporary too: Tor is back on
+  after the app is closed. Turning it off for good stays in Advanced Settings.
+
+### Fixed:
+
+- [MOB-3116] Zodl needs much less memory for a wallet with a long transaction history, which could make it run out of
+  memory and close while syncing or right after a start.
+- [MOB-3122] Zodl no longer offers to turn off Tor, or to continue a migration without it, while the phone has no
+  internet connection.
+- [MOB-1896] A swap or CrossPay payment keeps its swap details when the app is closed while the payment is being sent,
+  instead of showing as an ordinary send. A pending CrossPay payment is now described as a payment, not as a swap.
+- [MOB-1896] A swap or CrossPay payment is no longer sent, for the first time or again, when its quote is about to
+  expire. A quote now counts as expired 6 minutes before its deadline, so confirming it later asks for a new one.
+- [MOB-1896] A confirmed payment that did not reach the network, an ordinary send included, is now sent again
+  automatically while Zodl is open, also after a restart, until it is mined or expires.
+- [MOB-1896] A payment that is already stored in the wallet and may still be sent is now shown as pending when something
+  goes wrong while sending it, instead of "Send Failed", so it is not paid twice by trying again.
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Added:

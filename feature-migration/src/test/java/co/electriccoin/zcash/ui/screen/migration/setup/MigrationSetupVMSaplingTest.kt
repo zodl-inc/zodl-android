@@ -620,7 +620,7 @@ class MigrationSetupVMSaplingTest {
 
 /** Runs a resumed coroutine inline, as Main.immediate does on the main thread, and dispatches only what yields. */
 @OptIn(InternalCoroutinesApi::class)
-private class InlineMainDispatcher(
+internal class InlineMainDispatcher(
     private val dispatcher: TestDispatcher
 ) : CoroutineDispatcher(),
     Delay by dispatcher {

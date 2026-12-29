@@ -1,7 +1,11 @@
 package co.electriccoin.zcash.ui.common.mapper
 
+import cash.z.ecc.android.sdk.model.BlockHeight
+import cash.z.ecc.android.sdk.model.FirstClassByteArray
 import cash.z.ecc.android.sdk.model.TransactionId
+import cash.z.ecc.android.sdk.model.TransactionOutput
 import cash.z.ecc.android.sdk.model.TransactionOverview
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip318Kind
 import co.electriccoin.zcash.ui.R
@@ -41,11 +45,13 @@ class ActivityMapperTest {
         mockk<TransactionOverview> {
             every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
             every { tpqReceived } returns null
+            every { minedHeight } returns null
         }
     private val tpqOverview =
         mockk<TransactionOverview> {
             every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
             every { tpqReceived } returns Zatoshi(452_280_000)
+            every { minedHeight } returns null
         }
 
     @Test
@@ -166,6 +172,35 @@ class ActivityMapperTest {
 
         assertEquals(R.string.transaction_sent, (row.title as StringResource.ByResource).resource)
     }
+
+    @Test
+    fun aSendMissingItsDetailsHasNoShieldedBadge() {
+        assertEquals(false, mapActivity(activity(minedSend(hasDetails = false))).isShielded)
+        assertEquals(true, mapActivity(activity(minedSend(hasDetails = true))).isShielded)
+    }
+
+    @Test
+    fun aReceiveMissingItsDetailsKeepsItsShieldedBadge() {
+        listOf(false, true).forEach { hasDetails ->
+            val receive =
+                ReceiveTransaction.Success(id, amount, null, 0, listOf(shieldedOutput), mined(hasDetails), null)
+
+            assertEquals(true, mapActivity(activity(receive)).isShielded)
+        }
+    }
+
+    private val shieldedOutput = mockk<TransactionOutput> { every { pool } returns TransactionPool.ORCHARD }
+
+    private fun minedSend(hasDetails: Boolean) =
+        SendTransaction.Success(id, amount, null, 0, null, listOf(shieldedOutput), mined(hasDetails), null)
+
+    private fun mined(hasDetails: Boolean) =
+        mockk<TransactionOverview> {
+            every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
+            every { tpqReceived } returns null
+            every { minedHeight } returns BlockHeight.new(3_000_000L)
+            every { raw } returns if (hasDetails) FirstClassByteArray(ByteArray(1)) else null
+        }
 
     private val failedSend = SendTransaction.Failed(id, amount, null, 0, null, emptyList(), overview, null)
     private val successfulSend = SendTransaction.Success(id, amount, null, 0, null, emptyList(), overview, null)
