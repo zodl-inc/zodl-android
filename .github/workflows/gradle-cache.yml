@@ -79,7 +79,7 @@ jobs:
           # The E2E app build
           - abi: x86_64
             kind: release
-          # The emulator shards. The Android test task turns on the android-test-fixtures feature.
+          # The emulator shards (see native-library in setup-sdk-companion for why this is a kind of its own)
           - abi: x86_64
             kind: android-test
             extra-task: ':app:preZcashmainnetStoreDebugAndroidTestBuild'

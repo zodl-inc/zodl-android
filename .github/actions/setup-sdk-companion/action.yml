@@ -45,15 +45,17 @@ inputs:
       earlier job of the same workflow run. When set, this job does not compile Rust: the libraries
       are put where rust-android-gradle writes them and the cargoBuild tasks are disabled. The
       caller must build them with the same RUST_ANDROID_ABIS and the same kind of Gradle tasks
-      (Android test tasks enable the android-test-fixtures Cargo feature).
+      (see native-library).
     required: false
     default: ''
   native-library:
     description: >-
       Kind of native library this job builds: 'release', or 'android-test' when an Android test task
-      is in the same Gradle invocation (it enables the android-test-fixtures Cargo feature). When set,
-      the library is saved once per SDK commit, ABI and kind, and a job that finds it saved does not
-      compile Rust. The two kinds must never be mixed up: test fixtures must not reach a release APK.
+      is in the same Gradle invocation. When set, the library is saved once per SDK commit, ABI and
+      kind, and a job that finds it saved does not compile Rust. Today both kinds are built with the
+      same Cargo features: the SDK turns on android-test-fixtures from the names of the requested
+      tasks, which an included build does not see. They are saved apart so that test fixtures cannot
+      reach a release APK if that changes.
     required: false
     default: ''
   skip-native-build:
