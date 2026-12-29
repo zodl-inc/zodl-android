@@ -9,6 +9,12 @@ inputs:
       evicted within the hour and the next run started cold anyway.
     required: false
     default: 'false'
+  cache-disabled:
+    description: >-
+      'true' for builds that are released or distributed: neither restore nor save a cache, so that
+      nothing compiled by another workflow run (see gradle-cache.yml) can end up in them.
+    required: false
+    default: 'false'
   gradle-home-cache-cleanup:
     description: 'Whether to cleanup gradle home cache'
     required: false
@@ -17,7 +23,7 @@ runs:
   using: "composite"
   steps:
     - name: Restore Maven repository cache
-      if: github.event_name == 'pull_request' || inputs.cache-read-only == 'true'
+      if: inputs.cache-disabled != 'true' && (github.event_name == 'pull_request' || inputs.cache-read-only == 'true')
       uses: actions/cache/restore@v4
       with:
         path: ~/.m2/repository
@@ -26,7 +32,7 @@ runs:
           ${{ runner.os }}-maven-
 
     - name: Cache Maven repository
-      if: github.event_name != 'pull_request' && inputs.cache-read-only != 'true'
+      if: inputs.cache-disabled != 'true' && github.event_name != 'pull_request' && inputs.cache-read-only != 'true'
       uses: actions/cache@v4
       with:
         path: ~/.m2/repository
@@ -37,5 +43,6 @@ runs:
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@v5
       with:
+        cache-disabled: ${{ inputs.cache-disabled }}
         cache-read-only: ${{ github.event_name == 'pull_request' || inputs.cache-read-only == 'true' }}
         gradle-home-cache-cleanup: ${{ inputs.gradle-home-cache-cleanup }}

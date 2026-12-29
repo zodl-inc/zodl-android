@@ -30,11 +30,16 @@ runs:
         # each, but share a 30 GiB node. Builds that came close to the limit took the runner down
         # ("lost communication with the server"). A 7 GiB heap leaves room for metaspace, forked test
         # JVMs, aapt2 and rustc below ~13 GiB; more workers add memory, not speed, on a shared node.
-        if [ "${mem_mib}" -ge 15000 ]; then
+        if [ "${mem_mib}" -ge 16384 ]; then
           heap=7g kotlin=in-process workers=4 parallel=true cargo_jobs=4
         else
-          # A standard GitHub-hosted runner: it was killed for memory with more than this.
-          heap=3g kotlin=daemon workers=2 parallel=false cargo_jobs=2
+          # GitHub-hosted runners, also the "16 GB" ones, which report a little less than 16 GiB. They
+          # were killed for memory with more than this. The heap stays as it is: the project's own, or
+          # the lower one setup-sdk-companion sets when the SDK is built from source.
+          mkdir -p "${HOME}/.gradle"
+          printf '\norg.gradle.workers.max=2\norg.gradle.parallel=false\n' >> "${HOME}/.gradle/gradle.properties"
+          echo "::notice::Runner: ${mem_mib} MiB, ${cpus} CPUs. Two Gradle workers, parallel false, heap unchanged."
+          exit 0
         fi
 
         # Properties in GRADLE_USER_HOME override the project's; the last value of a key wins.

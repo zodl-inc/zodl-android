@@ -3,7 +3,7 @@ Continuous integration is set up with GitHub Actions.  The workflows are defined
 
 Workflows exist for:
  * Pull request - On pull request, static analysis and testing is performed.
- * Gradle Cache - On merge to the main branch, saves the Gradle cache that pull requests read. Pull requests never save one, and can only read what their base branch or the default branch saved.
+ * Gradle Cache - On merge to the main branch, saves the Gradle cache that pull requests read. Pull requests never save one, and can only read what their base branch or the default branch saved. The workflows that release or distribute the app (Deploy, Release, Firebase App Distribution) do not use a cache at all, so nothing compiled by another run can end up in a released build.
  * Deploy - On merge to the main branch, a release build is automatically deployed.  Concurrency limits are in place, to ensure that only one release deployment can happen at a time.
 
 ## Gradle resources

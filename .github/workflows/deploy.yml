@@ -90,6 +90,7 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 10
         with:
+          cache-disabled: 'true'
           gradle-home-cache-cleanup: true
       # Release builds must carry valid OHTTP values: the app-config artifact is checked for format,
       # mainnet != testnet and a relay digest in INDEPENDENT_RELAY_URL_SHA256 (the former release-only script).
@@ -203,6 +204,7 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 10
         with:
+          cache-disabled: 'true'
           gradle-home-cache-cleanup: true
       - name: Authenticate to Google Cloud for Google Play
         id: auth_google_play

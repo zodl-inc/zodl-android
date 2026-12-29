@@ -142,6 +142,7 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 10
         with:
+          cache-disabled: 'true'
           gradle-home-cache-cleanup: true
       - name: Resolve variant configuration
         id: variant
