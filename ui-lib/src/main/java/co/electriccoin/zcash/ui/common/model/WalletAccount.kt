@@ -45,6 +45,14 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
      */
     val ironwoodBalance: WalletBalance?
     val transparentBalance: Zatoshi?
+
+    /**
+     * The part of [transparentBalance] that is locked for now, which shielding leaves out: with Tor on, outputs found
+     * after a sync stay locked until their spend status is checked. Null while it is not known, which counts as
+     * nothing locked here; right after the start, when the SDK has yet to report it, Shield waits for it
+     * ([co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase]).
+     */
+    val transparentLockedBalance: Zatoshi?
     val isSelected: Boolean
 
     val name: StringResource
@@ -110,9 +118,29 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
     val isShieldedPending: Boolean?
         get() = pendingShieldedBalance?.let { it > Zatoshi(0) }
 
-    @Suppress("MagicNumber")
+    /**
+     * The transparent funds that shielding takes now: all of them but the locked ones ([transparentLockedBalance]).
+     * The figure to show wherever shielding is offered. Null while the transparent balance has not loaded yet.
+     */
+    val shieldableTransparentBalance: Zatoshi?
+        get() =
+            totalTransparentBalance?.let { total ->
+                Zatoshi((total.value - (transparentLockedBalance?.value ?: 0L)).coerceAtLeast(0L))
+            }
+
+    /**
+     * Whether more than [SHIELDING_THRESHOLD] of transparent funds can be shielded now
+     * ([shieldableTransparentBalance]). Null while the transparent balance has not loaded yet.
+     */
     val isShieldingAvailable: Boolean?
-        get() = totalTransparentBalance?.let { it > Zatoshi(100000L) }
+        get() = shieldableTransparentBalance?.let { it > SHIELDING_THRESHOLD }
+
+    /**
+     * Whether the account holds more than [SHIELDING_THRESHOLD] of transparent funds, the locked ones included: funds
+     * to shield, now or once they are unlocked, and not dust. Null while the transparent balance has not loaded yet.
+     */
+    val isTransparentAboveDust: Boolean?
+        get() = totalTransparentBalance?.let { it > SHIELDING_THRESHOLD }
 
     /**
      * Whether everything outside the PQ transparent funds is shielded and spendable. PQ funds need no shielding, so
@@ -126,14 +154,14 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
             val spendableShieldedBalance = spendableShieldedOnlyBalance ?: return null
             val totalShieldedBalance = totalShieldedBalance ?: return null
             val totalTransparentBalance = totalTransparentBalance ?: return null
-            val isShieldingAvailable = isShieldingAvailable ?: return null
+            val isTransparentAboveDust = isTransparentAboveDust ?: return null
 
             val isAllShielded = totalBalance == spendableShieldedBalance
             val isAllShieldedWithTransparentDustLeft =
                 totalBalance > spendableShieldedBalance &&
                     spendableShieldedBalance == totalShieldedBalance &&
                     totalTransparentBalance > Zatoshi(0) &&
-                    !isShieldingAvailable
+                    !isTransparentAboveDust
 
             return isAllShielded || isAllShieldedWithTransparentDustLeft
         }
@@ -161,9 +189,13 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
                 pendingShieldedBalance = pendingShieldedBalance ?: return null,
                 isShieldedPending = isShieldedPending ?: return null,
                 isShieldingAvailable = isShieldingAvailable ?: return null,
-                transparentBalance = transparentBalance ?: return null,
+                shieldableTransparentBalance = shieldableTransparentBalance ?: return null,
             )
 }
+
+/** Transparent funds up to this value are dust that is not worth a shielding transaction. */
+@Suppress("MagicNumber")
+private val SHIELDING_THRESHOLD = Zatoshi(100_000L)
 
 /**
  * A [WalletAccount]'s derived balance figures, bundled once they have all loaded so callers work
@@ -179,7 +211,7 @@ data class LoadedAccountBalances(
     val pendingShieldedBalance: Zatoshi,
     val isShieldedPending: Boolean,
     val isShieldingAvailable: Boolean,
-    val transparentBalance: Zatoshi,
+    val shieldableTransparentBalance: Zatoshi,
     val spendableShieldedOnlyBalance: Zatoshi = spendableShieldedBalance,
 )
 
@@ -233,6 +265,7 @@ data class ZodlAccount(
     override val saplingBalance: WalletBalance?,
     override val ironwoodBalance: WalletBalance?,
     override val transparentBalance: Zatoshi?,
+    override val transparentLockedBalance: Zatoshi? = null,
     override val isSelected: Boolean,
     /** The funds at the account's PQ transparent address; null while they have not loaded. */
     val tpqBalance: TPQBalance?,
@@ -291,6 +324,7 @@ data class KeystoneAccount(
     override val orchardBalance: WalletBalance?,
     override val ironwoodBalance: WalletBalance?,
     override val transparentBalance: Zatoshi?,
+    override val transparentLockedBalance: Zatoshi? = null,
     override val isSelected: Boolean,
 ) : HWWalletAccount {
     override val icon: Int
@@ -357,6 +391,7 @@ data class LedgerAccount(
     override val orchardBalance: WalletBalance?,
     override val ironwoodBalance: WalletBalance?,
     override val transparentBalance: Zatoshi?,
+    override val transparentLockedBalance: Zatoshi? = null,
     override val isSelected: Boolean,
     val deviceIdentity: String?,
     val zip32AccountIndex: Zip32AccountIndex?,
@@ -446,6 +481,7 @@ data class ViewOnlyAccount(
     override val saplingBalance: WalletBalance?,
     override val ironwoodBalance: WalletBalance?,
     override val transparentBalance: Zatoshi?,
+    override val transparentLockedBalance: Zatoshi? = null,
     override val isSelected: Boolean,
     override val name: StringResource,
     val customName: String?,

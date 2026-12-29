@@ -24,6 +24,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,14 +33,15 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import java.math.BigDecimal
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 
 /**
  * [SubmitLedgerProposalUseCase] submits the proposal the device has signed, off-thread, and replaces
  * the whole back stack with Transaction Progress in one command. Swap proposals additionally run
- * [ProcessSwapTransactionUseCase], and the send prefill is always cleared once submission settles,
- * success or failure.
+ * [PreprocessSwapTransactionUseCase] before sending and [PostprocessSwapTransactionUseCase] after it, and
+ * the send prefill is always cleared once submission settles, success or failure.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SubmitLedgerProposalUseCaseTest {
@@ -51,7 +53,7 @@ class SubmitLedgerProposalUseCaseTest {
 
             fx.useCase()
 
-            coVerify(exactly = 1) { fx.ledgerProposalRepository.submit() }
+            coVerify(exactly = 1) { fx.ledgerProposalRepository.submit(any()) }
             verify(exactly = 1) { fx.swapRepository.clear() }
             verify(exactly = 1) { fx.navigationRouter.replaceAll(TransactionProgressArgs) }
         }
@@ -68,7 +70,7 @@ class SubmitLedgerProposalUseCaseTest {
             submitState.value = SubmitProposalState.Result(mockk(relaxed = true))
             fx.useCase()
 
-            coVerify(exactly = 2) { fx.ledgerProposalRepository.submit() }
+            coVerify(exactly = 2) { fx.ledgerProposalRepository.submit(any()) }
             verify(exactly = 2) { fx.navigationRouter.replaceAll(TransactionProgressArgs) }
         }
 
@@ -81,7 +83,7 @@ class SubmitLedgerProposalUseCaseTest {
             fx.useCase()
 
             coVerify(exactly = 0) { fx.ledgerProposalRepository.getTransactionProposal() }
-            coVerify(exactly = 0) { fx.ledgerProposalRepository.submit() }
+            coVerify(exactly = 0) { fx.ledgerProposalRepository.submit(any()) }
             verify(exactly = 0) { fx.navigationRouter.replaceAll(*anyVararg()) }
             verify(exactly = 1) { fx.ledgerProposalRepository.failSignedSessionWithoutProposal() }
         }
@@ -96,7 +98,7 @@ class SubmitLedgerProposalUseCaseTest {
 
             fx.useCase()
 
-            coVerify(exactly = 1) { fx.processSwapTransaction(proposal, result) }
+            coVerify(exactly = 1) { fx.postprocessSwapTransaction(proposal, result) }
         }
 
     /** A swap deposit whose quote expired while the device signed it is never broadcast. */
@@ -110,7 +112,7 @@ class SubmitLedgerProposalUseCaseTest {
 
             fx.useCase()
 
-            coVerify(exactly = 0) { fx.ledgerProposalRepository.submit() }
+            coVerify(exactly = 0) { fx.ledgerProposalRepository.submit(any()) }
             verify(exactly = 0) { fx.swapRepository.clear() }
             verify(exactly = 0) { fx.navigationRouter.replaceAll(*anyVararg()) }
         }
@@ -123,7 +125,8 @@ class SubmitLedgerProposalUseCaseTest {
 
             fx.useCase()
 
-            coVerify(exactly = 0) { fx.processSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.preprocessSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.postprocessSwapTransaction(any(), any()) }
         }
 
     @Test
@@ -131,7 +134,7 @@ class SubmitLedgerProposalUseCaseTest {
         runTest {
             val fx = useCase()
             fx.givenProposal(mockk<TransactionProposal>())
-            coEvery { fx.ledgerProposalRepository.submit() } throws RuntimeException("boom")
+            coEvery { fx.ledgerProposalRepository.submit(any()) } throws RuntimeException("boom")
 
             fx.useCase()
 
@@ -139,8 +142,57 @@ class SubmitLedgerProposalUseCaseTest {
             verify(exactly = 1) { fx.navigationRouter.replaceAll(TransactionProgressArgs) }
         }
 
+    /** The swap is saved while its deposit is still being sent, and the provider hears of it only afterwards. */
+    @Test
+    fun aSwapIsSavedBeforeItsDepositIsSentAndReportedAfterwards() =
+        runTest {
+            val fx = useCase()
+            val proposal = mockk<SwapTransactionProposal>(relaxed = true)
+            val result = SubmitResult.Success(listOf("tx1", "tx2"))
+            val sending = CompletableDeferred<Unit>()
+            val steps = mutableListOf<String>()
+            fx.givenProposal(proposal)
+            coEvery { fx.preprocessSwapTransaction(any(), any()) } coAnswers { steps += "preprocess" }
+            coEvery { fx.postprocessSwapTransaction(any(), any()) } coAnswers { steps += "postprocess" }
+            coEvery { fx.ledgerProposalRepository.submit(any()) } coAnswers {
+                firstArg<suspend (List<String>) -> Unit>().invoke(result.txIds)
+                steps += "send"
+                sending.await()
+                result
+            }
+
+            fx.useCase()
+
+            assertEquals(listOf("preprocess", "send"), steps)
+            coVerify(exactly = 1) { fx.preprocessSwapTransaction(proposal, result.txIds) }
+
+            sending.complete(Unit)
+
+            assertEquals(listOf("preprocess", "send", "postprocess"), steps)
+            coVerify(exactly = 1) { fx.postprocessSwapTransaction(proposal, result) }
+        }
+
+    /** The hook runs for every send; only a swap is saved in it. */
+    @Test
+    fun aProposalThatIsNotASwapIsNotSavedAsOne() =
+        runTest {
+            val fx = useCase()
+            val result = SubmitResult.Success(listOf("tx1"))
+            fx.givenProposal(mockk<TransactionProposal>())
+            coEvery { fx.ledgerProposalRepository.submit(any()) } coAnswers {
+                firstArg<suspend (List<String>) -> Unit>().invoke(result.txIds)
+                result
+            }
+
+            fx.useCase()
+
+            coVerify(exactly = 1) { fx.ledgerProposalRepository.submit(any()) }
+            coVerify(exactly = 0) { fx.preprocessSwapTransaction(any(), any()) }
+            coVerify(exactly = 0) { fx.postprocessSwapTransaction(any(), any()) }
+        }
+
     /**
-     * A Ledger Maya deposit is recorded once its submit returns, with the Maya record: keyed by the deposit
+     * A Ledger Maya deposit is recorded before it is sent, with the Maya record: keyed by the deposit
      * transaction, with the quote details `/track` cannot echo. A transport timeout still leaves the deposit to track.
      */
     @Test
@@ -154,9 +206,12 @@ class SubmitLedgerProposalUseCaseTest {
                 ),
             ).forEach { result ->
                 val metadataRepository = mockk<MetadataRepository>(relaxed = true)
-                val fx =
-                    useCase(ProcessSwapTransactionUseCase(metadataRepository, mockk<SwapRepository>(relaxed = true)))
-                fx.givenProposal(mayaProposal(), result)
+                val fx = useCase(PreprocessSwapTransactionUseCase(metadataRepository))
+                fx.givenProposal(mayaProposal())
+                coEvery { fx.ledgerProposalRepository.submit(any()) } coAnswers {
+                    firstArg<suspend (List<String>) -> Unit>().invoke(result.txIds)
+                    result
+                }
 
                 fx.useCase()
 
@@ -233,25 +288,26 @@ class SubmitLedgerProposalUseCaseTest {
         submitResult: SubmitResult = mockk(relaxed = true),
     ) {
         every { ledgerProposalRepository.transactionProposal } returns MutableStateFlow(proposal)
-        coEvery { ledgerProposalRepository.submit() } returns submitResult
+        coEvery { ledgerProposalRepository.submit(any()) } returns submitResult
     }
 
     /** Pins the use case's off-thread submit scope to the test scheduler so it runs eagerly. */
     private fun TestScope.useCase(
-        processSwapTransaction: ProcessSwapTransactionUseCase = mockk(relaxed = true)
+        preprocessSwapTransaction: PreprocessSwapTransactionUseCase = mockk(relaxed = true)
     ): Fixtures {
-        val fx = Fixtures(processSwapTransaction)
+        val fx = Fixtures(preprocessSwapTransaction)
         fx.useCase.scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         return fx
     }
 
     private class Fixtures(
-        val processSwapTransaction: ProcessSwapTransactionUseCase
+        val preprocessSwapTransaction: PreprocessSwapTransactionUseCase
     ) {
         val navigationRouter = mockk<NavigationRouter>(relaxed = true)
         val ledgerProposalRepository =
             mockk<LedgerProposalRepository>(relaxed = true)
         val swapRepository = mockk<SwapRepository>(relaxed = true)
+        val postprocessSwapTransaction = mockk<PostprocessSwapTransactionUseCase>(relaxed = true)
         val prefillSend = mockk<PrefillSendUseCase>(relaxed = true)
         val expiredSwapQuoteGuard = mockk<ExpiredSwapQuoteGuardUseCase>(relaxed = true)
         val useCase =
@@ -259,7 +315,8 @@ class SubmitLedgerProposalUseCaseTest {
                 ledgerProposalRepository = ledgerProposalRepository,
                 navigationRouter = navigationRouter,
                 swapRepository = swapRepository,
-                processSwapTransaction = processSwapTransaction,
+                preprocessSwapTransaction = preprocessSwapTransaction,
+                postprocessSwapTransaction = postprocessSwapTransaction,
                 prefillSend = prefillSend,
                 expiredSwapQuoteGuard = expiredSwapQuoteGuard,
             )

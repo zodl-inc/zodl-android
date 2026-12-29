@@ -30,7 +30,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -58,7 +58,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0
@@ -80,7 +80,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -119,7 +119,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -156,12 +156,9 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
-    env:
-      # PR builds only need x86_64 for smoke testing, saving ~4x disk and build time.
-      RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -171,30 +168,23 @@ jobs:
         with:
           sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
-          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
-          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          # Lint only reads code and resources, so the Rust build is skipped.
+          skip-native-build: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
       - name: Set up Gradle
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
       - name: Android Lint
-        # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
-        # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, orchard, etc.) for x86_64 — observed
-        # at ~45+ min alone before lint analysis. Warm-cache runs (after Swatinem/rust-cache
-        # in setup-sdk-companion seeds artifacts) complete in <30 min.
-        timeout-minutes: 120
+        timeout-minutes: 60
         env:
           # Disable minify, since it makes lint run faster
           ORG_GRADLE_PROJECT_IS_MINIFY_ENABLED: false
         run: |
           ./gradlew :app:lintZcashmainnetStoreRelease
-      - name: Rust compilation cache statistics
-        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
-        timeout-minutes: 1
-        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -223,7 +213,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
       - name: Set up Python
         # check_translations.py needs Python 3.9+ (str.removesuffix).
@@ -272,12 +262,9 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
-    env:
-      # PR builds only need x86_64 for smoke testing, saving ~4x disk and build time.
-      RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -287,28 +274,22 @@ jobs:
         with:
           sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
-          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
-          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          # JVM unit tests cannot load an Android library, so the Rust build is skipped.
+          skip-native-build: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
       - name: Set up Gradle
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
       - name: Test
-        # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
-        # setup-sdk-companion), compiling :ui-lib pulls in the full companion SDK's Rust
-        # dependency graph (vendored zodl-slipstream + arti/hpke, etc.) for x86_64 — takes
-        # ~45+ min on cold cargo/target cache. Warm-cache runs complete in <30 min.
-        timeout-minutes: 120
+        timeout-minutes: 60
         run: |
-          ./gradlew :configuration-api-lib:check :crash-lib:check :preference-api-lib:check :spackle-lib:check :ui-design-lib:check :preference-impl-android-lib:testDebugUnitTest
-          ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-gift:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-pq-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
+          ./gradlew :configuration-api-lib:check :crash-lib:check :preference-api-lib:check :spackle-lib:check :ui-design-lib:check :preference-impl-android-lib:testDebugUnitTest \
+            :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-gift:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-pq-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
           python3 scripts/verify-unit-test-results.py
-      - name: Rust compilation cache statistics
-        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
-        timeout-minutes: 1
-        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -345,7 +326,7 @@ jobs:
       RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -358,25 +339,28 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: android-test
       - name: Set up Java
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
       - name: Set up Gradle
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
+      - name: Size Gradle for this runner
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
+        uses: ./.github/actions/size-gradle
       - name: Build the native library for the emulator tests
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         timeout-minutes: 100
         env:
           ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
         run: |
-          # The SDK's cargoBuild, through the included build (.sdk-companion). An Android test task in
-          # the same invocation makes the SDK enable its android-test-fixtures Cargo feature, as it does
-          # in the shards' own builds (their assemble tasks are Android test tasks).
-          ./gradlew :.sdk-companion:backend-lib:cargoBuild :app:preZcashmainnetStoreDebugAndroidTestBuild \
-            --max-workers=2 --no-parallel --stacktrace
+          # The SDK's cargoBuild, through the included build (.sdk-companion). The Android test
+          # task keeps this invocation the same kind as the shards' own builds, see native-library in
+          # setup-sdk-companion.
+          ./gradlew :.sdk-companion:backend-lib:cargoBuild :app:preZcashmainnetStoreDebugAndroidTestBuild --stacktrace
           LIBS=.sdk-companion/backend-lib/build/rustJniLibs
           find "${LIBS}" -name '*.so' -type f -exec ls -l {} +
           find "${LIBS}/android" -name '*.so' -type f | grep -q . || { echo "::error::no native library in ${LIBS}/android"; exit 1; }
@@ -449,7 +433,7 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.notClass=co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEnXA,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightArXB,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEnUS,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEsSP,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletDarkEnUS,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletDarkEsSP
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -474,20 +458,21 @@ jobs:
       - name: Set up Gradle
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
       - name: Pre-build instrumentation APKs
         # Both shards compile before emulator boot. The libs runner has repeatedly
         # shut down while compiling APKs alongside an already-running emulator.
-        # Keep the same resource and coverage settings as the test invocation so
-        # it can reuse these APKs instead of compiling them again after boot.
-        # Keep Kotlin in the bounded Gradle heap, then release that heap before
-        # emulator startup on the standard hosted runner.
+        # Keep the same coverage settings as the test invocation so it can reuse
+        # these APKs instead of compiling them again after boot. Nothing else runs
+        # yet, so this step uses the whole runner (size-gradle); its heap is
+        # released before emulator startup.
         timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
           ORG_GRADLE_PROJECT_IS_ANDROID_INSTRUMENTATION_TEST_COVERAGE_ENABLED: ${{ matrix.coverage }}
         run: |
-          ./gradlew ${{ matrix.assemble-tasks }} --max-workers=2 --no-parallel --stacktrace \
-            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g" -Pkotlin.compiler.execution.strategy=in-process
+          ./gradlew ${{ matrix.assemble-tasks }} --stacktrace -Pkotlin.compiler.execution.strategy=in-process
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -629,7 +614,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -674,17 +659,19 @@ jobs:
         run: |
           ./gradlew :app:runFlankSanityConfigDebug
 
+  # The release build the Robo test needs, and nothing else: every other Store variant is in
+  # `build_other_variants`, so the Robo test does not wait for it.
   build:
     needs: [validate_gradle_wrapper]
     runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     env:
-      # PR builds only need x86_64 for smoke testing; deploy workflow refuses live SDK_COMMIT_PIN anyway.
-      RUST_ANDROID_ABIS: x86_64
+      # Release APKs package ARM libraries only and run on Firebase MediumPhone.arm.
+      RUST_ANDROID_ABIS: arm64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -696,12 +683,15 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
       - name: Set up Gradle
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
       - name: Export Google Services JSON
         env:
           FIREBASE_DEBUG_JSON_BASE64: ${{ secrets.FIREBASE_DEBUG_JSON_BASE64 }}
@@ -727,8 +717,7 @@ jobs:
       - name: Build Store APK
         # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
         # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, x86_64 only,
-        # across both mainnet/testnet variants. Warm-cache runs complete in <45 min.
+        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only.
         timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
@@ -737,9 +726,6 @@ jobs:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEY_ALIAS_PASSWORD: android
         shell: bash
         run: |
-          # Match the bounded concurrency used by the E2E APK build. This job
-          # packages several variants, so avoid overlapping their packaging workers
-          # and include the underlying exception if APK packaging fails.
           # This step's worker processes (bundletool's standalone-APK packaging,
           # in particular) can OOM on the standard runner's RAM when SDK_COMMIT_PIN
           # is set and the companion SDK's Rust compilation is sharing the box with
@@ -747,16 +733,22 @@ jobs:
           # (and freshly-spawned workers) reliably clears it -- retry once, matching
           # zodl-helpers/scripts/deploy.sh's established OOM-retry-once handling for
           # this same build.
-          TASKS=":app:assembleZcashmainnetStoreDebug :app:assembleZcashtestnetStoreDebug :app:bundleZcashmainnetStoreRelease :app:bundleZcashtestnetStoreRelease :app:packageZcashmainnetStoreReleaseUniversalApk"
-          if ! ./gradlew ${TASKS} --max-workers=2 --no-parallel --stacktrace 2>&1 | tee build-store-apk.log; then
+          # static_analysis_android_lint runs the full lint on this same variant, so the release build
+          # does not repeat the fatal-only subset of it.
+          TASKS=":app:bundleZcashmainnetStoreRelease :app:packageZcashmainnetStoreReleaseUniversalApk -x :app:lintVitalZcashmainnetStoreRelease"
+          if ! ./gradlew ${TASKS} --stacktrace 2>&1 | tee build-store-apk.log; then
             if grep -qi "OutOfMemoryError\|Java heap space" build-store-apk.log; then
               echo "::warning::Build Store APK failed with OOM -- stopping the daemon and retrying once with a fresh heap."
               ./gradlew --stop
-              ./gradlew ${TASKS} --max-workers=2 --no-parallel --stacktrace
+              ./gradlew ${TASKS} --stacktrace
             else
               exit 1
             fi
           fi
+      - name: Verify the Firebase APK includes the ARM64 wallet library
+        run: |
+          apk=app/build/outputs/apk_from_bundle/zcashmainnetStoreRelease/app-zcashmainnet-store-release-universal.apk
+          unzip -t "$apk" lib/arm64-v8a/libzcashwalletsdk.so
       - name: Rust compilation cache statistics
         if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
         timeout-minutes: 1
@@ -775,12 +767,172 @@ jobs:
           zip -r ${MAPPINGS_ZIP_PATH} . -i *app/build/outputs/mapping/\*/\*/mapping.txt
           zip -r ${COMPOSE_METRICS_ZIP_PATH} . -i \*/build/compose-metrics/\* \*/build/compose-reports/\*
 
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        timeout-minutes: 2
+        with:
+          name: Binaries
+          path: ~/artifacts
+
+  build_other_variants:
+    needs: [validate_gradle_wrapper]
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    env:
+      # Same ABI as `build`.
+      RUST_ANDROID_ABIS: arm64
+    steps:
+      - name: Checkout
+        timeout-minutes: 5
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0 # to fetch all commits
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
+          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+        timeout-minutes: 1
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+        timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
+      - name: Export Google Services JSON
+        env:
+          FIREBASE_DEBUG_JSON_BASE64: ${{ secrets.FIREBASE_DEBUG_JSON_BASE64 }}
+          FIREBASE_RELEASE_JSON_BASE64: ${{ secrets.FIREBASE_RELEASE_JSON_BASE64 }}
+        if: "${{ env.FIREBASE_DEBUG_JSON_BASE64 != '' && env.FIREBASE_RELEASE_JSON_BASE64 != '' }}"
+        shell: bash
+        run: |
+          mkdir -p app/src/debug/
+          mkdir -p app/src/release/
+          echo ${FIREBASE_DEBUG_JSON_BASE64} | base64 --decode > app/src/debug/google-services.json
+          echo ${FIREBASE_RELEASE_JSON_BASE64} | base64 --decode > app/src/release/google-services.json
+      - name: Set Env
+        shell: bash
+        run: |
+          echo "home=${HOME}" >> "$GITHUB_ENV"
+      # A fake signing key to satisfy creating a "release" build
+      - name: Export Signing Key
+        env:
+          SIGNING_KEY_PATH: ${{ format('{0}/release.jks', env.home) }}
+        shell: bash
+        run: |
+          keytool -genkey -v -keystore $SIGNING_KEY_PATH -keypass android -storepass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 100000 -dname "CN=, OU=, O=Test, L=, S=, C=" -noprompt
+      - name: Build Store APK
+        # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
+        # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
+        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only.
+        timeout-minutes: 120
+        env:
+          ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
+          ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PASSWORD: android
+          ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEY_ALIAS: androiddebugkey
+          ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEY_ALIAS_PASSWORD: android
+        shell: bash
+        run: |
+          # This step's worker processes (bundletool's standalone-APK packaging,
+          # in particular) can OOM on the standard runner's RAM when SDK_COMMIT_PIN
+          # is set and the companion SDK's Rust compilation is sharing the box with
+          # this already-heavy multi-variant release build. A fresh Gradle daemon
+          # (and freshly-spawned workers) reliably clears it -- retry once, matching
+          # zodl-helpers/scripts/deploy.sh's established OOM-retry-once handling for
+          # this same build.
+          TASKS=":app:assembleZcashmainnetStoreDebug :app:assembleZcashtestnetStoreDebug :app:bundleZcashtestnetStoreRelease"
+          if ! ./gradlew ${TASKS} --stacktrace 2>&1 | tee build-store-apk.log; then
+            if grep -qi "OutOfMemoryError\|Java heap space" build-store-apk.log; then
+              echo "::warning::Build Store APK failed with OOM -- stopping the daemon and retrying once with a fresh heap."
+              ./gradlew --stop
+              ./gradlew ${TASKS} --stacktrace
+            else
+              exit 1
+            fi
+          fi
+      - name: Rust compilation cache statistics
+        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
+        timeout-minutes: 1
+        run: sccache --show-stats
+
+      - name: Collect Artifacts
+        timeout-minutes: 1
+        env:
+          ARTIFACTS_DIR_PATH: ${{ format('{0}/artifacts', env.home) }}
+          BINARIES_ZIP_PATH: ${{ format('{0}/artifacts/binaries.zip', env.home) }}
+          MAPPINGS_ZIP_PATH: ${{ format('{0}/artifacts/mappings.zip', env.home) }}
+          COMPOSE_METRICS_ZIP_PATH: ${{ format('{0}/artifacts/compose_metrics.zip', env.home) }}
+        run: |
+          mkdir ${ARTIFACTS_DIR_PATH}
+          zip -r ${BINARIES_ZIP_PATH} . -i app/build/outputs/apk/\*/\*/\*.apk app/build/outputs/bundle/\*/\*.aab
+          zip -r ${MAPPINGS_ZIP_PATH} . -i *app/build/outputs/mapping/\*/\*/mapping.txt
+          zip -r ${COMPOSE_METRICS_ZIP_PATH} . -i \*/build/compose-metrics/\* \*/build/compose-reports/\*
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        timeout-minutes: 2
+        with:
+          name: Binaries (debug and testnet)
+          path: ~/artifacts
+
+  # Apart from `build`, so the Robo test does not wait for the FOSS build. The strip step edits the
+  # checkout (build files, lockfiles), so nothing else can be built in this job after it.
+  build_foss:
+    needs: [validate_gradle_wrapper]
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    env:
+      # Same ABI as `build`: release APKs package ARM libraries only.
+      RUST_ANDROID_ABIS: arm64
+    steps:
+      - name: Checkout
+        timeout-minutes: 5
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0 # to fetch all commits
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
+          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+        timeout-minutes: 1
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+        timeout-minutes: 5
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
+      - name: Set Env
+        shell: bash
+        run: |
+          echo "home=${HOME}" >> "$GITHUB_ENV"
+      # A fake signing key to satisfy creating a "release" build
+      - name: Export Signing Key
+        env:
+          SIGNING_KEY_PATH: ${{ format('{0}/release.jks', env.home) }}
+        shell: bash
+        run: |
+          keytool -genkey -v -keystore $SIGNING_KEY_PATH -keypass android -storepass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 100000 -dname "CN=, OU=, O=Test, L=, S=, C=" -noprompt
       - name: Strip non-FOSS libraries
         timeout-minutes: 10
         uses: ./.github/actions/foss/strip
 
       - name: Build FOSS APK
-        timeout-minutes: 35
+        # Like Build Store APK: with SDK_COMMIT_PIN set and cold caches, this compiles the companion
+        # SDK's Rust too.
+        timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PASSWORD: android
@@ -789,7 +941,7 @@ jobs:
           # No Flexa key: every build carries only the gateway's placeholder key (the OHTTP gateway injects
           # the real one), and Flexa is offered on FOSS too.
         run: |
-          ./gradlew clean :app:assembleZcashmainnetFossRelease
+          ./gradlew :app:assembleZcashmainnetFossRelease
 
       # The FOSS runtime classpath must resolve nothing F-Droid's inclusion policy forbids (the vendored
       # Flexa SDK is offered on every distribution since the perf/status round of 2026-10-22, so the
@@ -828,13 +980,6 @@ jobs:
             fi
           done
 
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        timeout-minutes: 2
-        with:
-          name: Binaries
-          path: ~/artifacts
-
   # Performs a button mash test on the release build of the app
   test_robo_release:
     if: needs.check_firebase_secrets.outputs.has-secrets == 'true'
@@ -846,7 +991,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits

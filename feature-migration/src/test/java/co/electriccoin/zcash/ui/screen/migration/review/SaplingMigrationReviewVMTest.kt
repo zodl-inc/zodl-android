@@ -22,6 +22,8 @@ import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
 import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationIneligibility
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationIneligibleException
 import co.electriccoin.zcash.ui.common.usecase.SubmitProposalUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
@@ -72,13 +74,13 @@ class SaplingMigrationReviewVMTest {
     private val router = FakeNavigationRouter()
     private val guard =
         mockk<SaplingMigrationGuard>(relaxed = true) {
-            coEvery { requireEligible(keyId) } returns account
+            coEvery { requireMovable(keyId) } returns account
         }
     private val zashiProposalRepository = mockk<ZashiProposalRepository>(relaxed = true)
     private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
     private val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
     private val getOrchardBalance = mockk<GetOrchardBalanceUseCase>(relaxed = true)
-    private val globalTor = mockk<IsTorEnabledStorageProvider> { coEvery { get() } returns null }
+    private val globalTor = mockk<IsTorEnabledStorageProvider> { coEvery { getStored() } returns null }
     private val migrationTor =
         mockk<IsMigrationTorEnabledStorageProvider> { coEvery { this@mockk.get(keyId) } returns false }
 
@@ -102,7 +104,7 @@ class SaplingMigrationReviewVMTest {
             val content = collectContent(vm)
 
             coVerifyOrder {
-                guard.requireEligible(keyId)
+                guard.requireMovable(keyId)
                 sdk.proposeImmediateMigration(source = TransactionPool.SAPLING, destination = TransactionPool.IRONWOOD)
             }
             coVerify(exactly = 1) { sdk.proposeImmediateMigration(any(), any()) }
@@ -139,15 +141,34 @@ class SaplingMigrationReviewVMTest {
             content.onConfirm()
             advanceUntilIdle()
 
-            coVerify(exactly = 2) { guard.requireEligible(keyId) }
+            coVerify(exactly = 2) { guard.requireMovable(keyId) }
             coVerifyOrder {
-                guard.requireEligible(keyId)
+                guard.requireMovable(keyId)
                 zashiProposalRepository.setMigrationSweepProposal(proposal, Zatoshi(990_000L))
                 submitProposal()
             }
             verify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
             coVerify(exactly = 0) { keystoneProposalRepository.createPCZTFromProposal() }
             assertEquals(emptyList(), router.forwardedRoutes)
+        }
+
+    /** The review asks for an offer or a leftover; the check for an offer alone would refuse the latter. */
+    @Test
+    fun aLeftoverIsProposedAndConfirmed() =
+        runTest {
+            every { account.saplingBalance } returns saplingBalance(available = 500_000L, valuePending = 0L)
+            coEvery { guard.requireEligible(keyId) } throws
+                SaplingMigrationIneligibleException(SaplingMigrationIneligibility.BELOW_MINIMUM)
+            val sdk = sdkProposing(saplingProposal(drawn = 500_000L, payment = 490_000L))
+            val content = assertNotNull(collectContent(vm(sdk)))
+
+            content.onConfirm()
+            advanceUntilIdle()
+
+            coVerify(exactly = 2) { guard.requireMovable(keyId) }
+            coVerify(exactly = 1) { submitProposal() }
+            coVerify(exactly = 0) { sdk.lockRemainingBalance(any()) }
+            coVerify(exactly = 0) { sdk.unlockRemainingBalance(any()) }
         }
 
     @Test
@@ -168,7 +189,7 @@ class SaplingMigrationReviewVMTest {
         runTest {
             val vm = vm(sdkProposing(saplingProposal()))
             val content = assertNotNull(collectContent(vm))
-            coEvery { guard.requireEligible(keyId) } throws IllegalStateException("not eligible")
+            coEvery { guard.requireMovable(keyId) } throws IllegalStateException("not eligible")
 
             content.onConfirm()
             advanceUntilIdle()
@@ -181,7 +202,7 @@ class SaplingMigrationReviewVMTest {
     @Test
     fun ineligibleAccountOnLoadIsAnErrorAndProposesNothing() =
         runTest {
-            coEvery { guard.requireEligible(keyId) } throws IllegalStateException("not eligible")
+            coEvery { guard.requireMovable(keyId) } throws IllegalStateException("not eligible")
             val sdk = sdkProposing(saplingProposal())
             val vm = vm(sdk)
 
@@ -399,7 +420,7 @@ class SaplingMigrationReviewVMTest {
         migration: Boolean,
         required: Boolean
     ) = runTest {
-        coEvery { globalTor.get() } returns global
+        coEvery { globalTor.getStored() } returns global
         coEvery { migrationTor.get(keyId) } returns migration
         val proposal = saplingProposal()
         val sdk = sdkProposing(proposal)

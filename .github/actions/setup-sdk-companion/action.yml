@@ -11,6 +11,9 @@ outputs:
   active:
     description: "'true' if the companion SDK build was activated this run, else empty."
     value: ${{ steps.pin.outputs.commit != '' && 'true' || '' }}
+  native-library-cached:
+    description: "'true' if the native library came from the cache (see native-library), else empty."
+    value: ${{ steps.native-cache.outputs.cache-hit == 'true' && 'true' || '' }}
 inputs:
   sdk-repo:
     description: >-
@@ -42,9 +45,33 @@ inputs:
       earlier job of the same workflow run. When set, this job does not compile Rust: the libraries
       are put where rust-android-gradle writes them and the cargoBuild tasks are disabled. The
       caller must build them with the same RUST_ANDROID_ABIS and the same kind of Gradle tasks
-      (Android test tasks enable the android-test-fixtures Cargo feature).
+      (see native-library).
     required: false
     default: ''
+  native-library:
+    description: >-
+      Kind of native library this job builds: 'release', or 'android-test' when an Android test task
+      is in the same Gradle invocation. When set, the library is saved once per SDK commit, ABI and
+      kind, and a job that finds it saved does not compile Rust. Today both kinds are built with the
+      same Cargo features: the SDK turns on android-test-fixtures from the names of the requested
+      tasks, which an included build does not see. They are saved apart so that test fixtures cannot
+      reach a release APK if that changes.
+    required: false
+    default: ''
+  skip-native-build:
+    description: >-
+      'true' for a job that never packages or loads the native library (lint, JVM unit tests): the
+      cargoBuild tasks are disabled and the Rust toolchain and caches are not set up. An APK built in
+      such a job has no wallet library.
+    required: false
+    default: 'false'
+  cache-disabled:
+    description: >-
+      'true' for builds that are released or distributed: neither restore nor save compiled Rust (the
+      saved native library, sccache, the Rust cache), so that nothing compiled by another workflow run
+      can end up in them. setup-gradle has the same input for the Gradle and Maven caches.
+    required: false
+    default: 'false'
 
 runs:
   using: "composite"
@@ -140,8 +167,23 @@ runs:
         ANDROID_SDK_ROOT=${ANDROID_ROOT}/sdk
         SDKMANAGER=${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager
         echo "y" | "${SDKMANAGER}" "ndk;27.0.12077973"
+    - name: Check the kind of native library
+      if: inputs.native-library != '' && inputs.native-library != 'release' && inputs.native-library != 'android-test'
+      shell: bash
+      run: |
+        echo "::error::native-library must be 'release' or 'android-test'"
+        exit 1
+    - name: Saved native library of the companion SDK
+      id: native-cache
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.native-library != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true'
+      uses: actions/cache@v5
+      with:
+        path: .sdk-companion/backend-lib/build/rustJniLibs
+        # The SDK commit fixes the sources, the Cargo features and the Rust version; this file fixes the
+        # NDK and the codegen settings. No restore-keys: a library of another commit must never be used.
+        key: companion-native-v1-${{ steps.pin.outputs.commit }}-${{ env.RUST_ANDROID_ABIS || 'x86_64' }}-${{ inputs.native-library }}-${{ hashFiles('.github/actions/setup-sdk-companion/action.yml') }}
     - name: Set up Rust toolchain for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: .sdk-companion
       run: |
@@ -151,20 +193,20 @@ runs:
         CHANNEL="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)"
         rustup toolchain install "${CHANNEL}"
         rustup default "${CHANNEL}"
-        rustup target add --toolchain "${CHANNEL}" x86_64-linux-android
-    - name: Limit the companion SDK build to x86_64
+        case "${RUST_ANDROID_ABIS:-x86_64}" in
+          x86_64) target=x86_64-linux-android ;;
+          arm64) target=aarch64-linux-android ;;
+          *) echo "::error::Expected a single supported companion ABI (x86_64 or arm64)"; exit 1 ;;
+        esac
+        rustup target add --toolchain "${CHANNEL}" "$target"
+    - name: Match the companion SDK target to the job's Android ABI
       if: steps.pin.outputs.commit != ''
       shell: bash
       run: |
-        # rust-android-gradle reads rust.targets from the SDK build's own root
-        # local.properties and uses it in place of backend-lib's four-ABI list. CI only
-        # needs x86_64 (the emulator jobs run x86_64 images); building all four ABIs cold
-        # overran both runner disk and job timeouts. APKs from a pinned CI run therefore
-        # carry only x86_64 native code -- fine, since the branch gate above keeps
-        # SDK_COMMIT_PIN off release branches.
-        echo "rust.targets=x86_64" >> .sdk-companion/local.properties
+        # Emulator jobs default to x86_64. Only the Firebase release job needs ARM64.
+        echo "rust.targets=${RUST_ANDROID_ABIS:-x86_64}" >> .sdk-companion/local.properties
     - name: Authorize cargo against the private slipstream repositories (companion SDK)
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
       id: slipstream-token
       uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
       with:
@@ -200,7 +242,7 @@ runs:
     # request no other pull request can restore.
     - name: Shared Rust compilation cache for the companion SDK build (self-hosted runners)
       id: sccache
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         # SCCACHE_BUCKET comes from the runner pod's environment, which the `env` expression
@@ -224,7 +266,7 @@ runs:
         sccache --show-stats
         echo "enabled=true" >> "$GITHUB_OUTPUT"
     - name: Rust cache for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && steps.sccache.outputs.enabled != 'true'
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true' && steps.sccache.outputs.enabled != 'true'
       uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       with:
         # Cache for the companion SDK's backend-lib workspace (checked out to .sdk-companion/).
@@ -234,7 +276,7 @@ runs:
         cache-all-crates: "true"
         # Shared key with SDK repo's own Rust cache for potential cross-workflow warmup.
         # The commit pin ensures cache invalidation when SDK_COMMIT_PIN changes.
-        shared-key: "android-rust-${{ steps.pin.outputs.commit }}"
+        shared-key: "android-rust-${{ steps.pin.outputs.commit }}${{ env.RUST_ANDROID_ABIS == 'arm64' && '-arm64' || '' }}"
         save-if: "true"
     - name: Export SDK composite build override
       if: steps.pin.outputs.commit != ''
@@ -301,14 +343,33 @@ runs:
         mkdir -p "${DEST}"
         cp -a "${PREBUILT}/." "${DEST}/"
         find "${DEST}" -name '*.so' -type f -exec ls -l {} +
+        echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."
+    - name: Check the saved native library
+      if: steps.native-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        DIR=.sdk-companion/backend-lib/build/rustJniLibs
+        if ! find "${DIR}/android" -name 'libzcashwalletsdk.so' -type f -size +1M 2>/dev/null | grep -q .; then
+          echo "::error::The saved native library is missing or empty. Delete its companion-native cache entry and run again."
+          exit 1
+        fi
+        find "${DIR}" -name '*.so' -type f -exec ls -l {} +
+        echo "::notice::Using the saved companion SDK native library; cargo is disabled in this job."
+    - name: Disable cargo in the companion SDK build
+      if: steps.pin.outputs.commit != '' && (inputs.prebuilt-native-libs != '' || inputs.skip-native-build == 'true' || steps.native-cache.outputs.cache-hit == 'true')
+      shell: bash
+      run: |
         # Init scripts in GRADLE_USER_HOME/init.d apply to every build of the invocation,
         # the included SDK build too.
         mkdir -p "${HOME}/.gradle/init.d"
-        cat > "${HOME}/.gradle/init.d/prebuilt-rust-native-libs.gradle" <<'GRADLE'
-        // CI only (setup-sdk-companion prebuilt-native-libs): the native libraries were built by an
-        // earlier job of this workflow run and copied into build/rustJniLibs; never run cargo here.
+        cat > "${HOME}/.gradle/init.d/disable-companion-cargo.gradle" <<'GRADLE'
+        // CI only (setup-sdk-companion): this job uses native libraries built earlier and put into
+        // build/rustJniLibs (by an earlier job of this run, or from the cache), or needs none; never run cargo here.
+        // cleanRustJniLibs deletes that directory. The cargoBuild tasks depend on it, and the
+        // dependencies of a disabled task still run, so it is disabled too. An SDK without that task
+        // just has no match.
         allprojects {
-            tasks.matching { it.name.startsWith("cargoBuild") }.configureEach { enabled = false }
+            tasks.matching { it.name.startsWith("cargoBuild") || it.name == "cleanRustJniLibs" }
+                .configureEach { enabled = false }
         }
         GRADLE
-        echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."

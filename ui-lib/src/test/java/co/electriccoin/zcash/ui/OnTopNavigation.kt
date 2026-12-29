@@ -19,4 +19,7 @@ internal fun NavigationRouter.recordCustomCommands(onTop: () -> KClass<*>): List
 
 @OptIn(InternalSerializationApi::class)
 internal fun entryOf(route: KClass<*>) =
-    mockk<NavBackStackEntry> { every { destination.id } returns route.serializer().generateHashCode() }
+    mockk<NavBackStackEntry> {
+        every { destination.id } returns route.serializer().generateHashCode()
+        every { destination.parent } returns null
+    }

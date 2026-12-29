@@ -27,17 +27,17 @@ internal fun stillConfirmingReviewState(
 )
 
 /**
- * [SaplingMigrationGuard.requireEligible], but a refusal while an earlier migration is known to be pending is
+ * [SaplingMigrationGuard.requireMovable], but a refusal while an earlier migration is known to be pending is
  * reported as [PendingMigrationException]. The pending transaction also shrinks the spendable balance, so the guard
  * may refuse for another reason first. An unknown pending state keeps the guard's own error.
  */
-internal suspend fun SaplingMigrationGuard.requireEligibleOrPending(
+internal suspend fun SaplingMigrationGuard.requireMovableOrPending(
     accountKeyId: String,
     selectedAccountUuid: suspend () -> AccountUuid,
     observePendingMigration: ObservePendingMigrationUseCase,
 ): WalletAccount =
     try {
-        requireEligible(accountKeyId)
+        requireMovable(accountKeyId)
     } catch (e: SaplingMigrationIneligibleException) {
         val accountUuid = selectedAccountUuid()
         if (accountUuid.toStorageKeyId() == accountKeyId && observePendingMigration.isKnownPending(accountUuid)) {

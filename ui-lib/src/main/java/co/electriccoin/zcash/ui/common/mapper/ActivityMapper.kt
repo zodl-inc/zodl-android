@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.common.repository.ReceiveTransaction
 import co.electriccoin.zcash.ui.common.repository.SendTransaction
 import co.electriccoin.zcash.ui.common.repository.ShieldTransaction
 import co.electriccoin.zcash.ui.common.repository.Transaction
+import co.electriccoin.zcash.ui.common.repository.isMissingDetails
 import co.electriccoin.zcash.ui.common.repository.isTPQMove
 import co.electriccoin.zcash.ui.common.repository.tpqMoveAmount
 import co.electriccoin.zcash.ui.common.usecase.ActivityData
@@ -351,12 +352,14 @@ class ActivityMapper {
         }
     }
 
+    /** A send whose details are missing is not called shielded: what it sent to others is not known yet. */
     @Suppress("CyclomaticComplexMethod")
     private fun isTransactionShielded(data: ActivityData.ByTransaction) =
         data.transaction
             .transactionOutputs
             .none { output -> output.pool == TransactionPool.TRANSPARENT } &&
-            data.transaction !is ShieldTransaction
+            data.transaction !is ShieldTransaction &&
+            !(data.transaction is SendTransaction && data.transaction.overview.isMissingDetails)
 
     private fun getTransactionValue(data: ActivityData.ByTransaction): StyledStringResource? =
         data.tpqReceived()?.let {

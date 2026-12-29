@@ -15,12 +15,13 @@ import co.electriccoin.zcash.ui.screen.pay.PayArgs
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Stops a swap deposit the provider would no longer honour before it is signed or broadcast: one whose quote
- * deadline has passed, or one that does not pay the quote currently selected, such as the proposal of the
- * provider shown before the user picked another. Checked when the deposit is confirmed and again right before it
- * is broadcast.
+ * deadline has passed or is too close ([LAST_CONFIRMATION_BEFORE_DEADLINE]), or one that does not pay the quote
+ * currently selected, such as the proposal of the provider shown before the user picked another. Checked when the
+ * deposit is confirmed and again right before it is broadcast.
  */
 class ExpiredSwapQuoteGuardUseCase(
     private val navigateToErrorUseCase: NavigateToErrorUseCase,
@@ -51,10 +52,13 @@ class ExpiredSwapQuoteGuardUseCase(
 
     private suspend fun rejection(proposal: SwapTransactionProposal): Exception? =
         when {
-            Clock.System.now() >= proposal.quote.deadline -> SwapQuoteExpiredException(proposal.quote.mode)
+            isTooLateToSend(proposal) -> SwapQuoteExpiredException(proposal.quote.mode)
             !paysSelectedQuote(proposal) -> SwapProposalStaleException(proposal.quote.mode)
             else -> null
         }
+
+    private fun isTooLateToSend(proposal: SwapTransactionProposal): Boolean =
+        Clock.System.now() >= proposal.quote.deadline - LAST_CONFIRMATION_BEFORE_DEADLINE
 
     /** Whether [proposal] pays the quote currently selected; false while no quote is selected. */
     suspend fun paysSelectedQuote(proposal: SwapTransactionProposal): Boolean {
@@ -62,3 +66,10 @@ class ExpiredSwapQuoteGuardUseCase(
         return proposal.pays(selected.quote)
     }
 }
+
+/**
+ * How long before its quote's deadline a deposit already counts as expired. The SDK does not start sending in the last
+ * 5 minutes, and creating the transaction gets one more. A deposit confirmed later would lock its funds until the
+ * transaction expires and never be sent.
+ */
+private val LAST_CONFIRMATION_BEFORE_DEADLINE = 6.minutes

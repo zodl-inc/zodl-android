@@ -67,6 +67,7 @@ import co.electriccoin.zcash.ui.screen.request.viewmodel.RequestVM
 import co.electriccoin.zcash.ui.screen.restore.date.RestoreDateVM
 import co.electriccoin.zcash.ui.screen.restore.estimation.RestoreEstimationVM
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeightVM
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthVM
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedVM
 import co.electriccoin.zcash.ui.screen.restore.tor.RestoreTorVM
 import co.electriccoin.zcash.ui.screen.resync.confirm.ResyncConfirmVM
@@ -108,6 +109,7 @@ import co.electriccoin.zcash.ui.screen.theme.settings.ThemeSettingsVM
 import co.electriccoin.zcash.ui.screen.toomanynotes.TooManyNotesVM
 import co.electriccoin.zcash.ui.screen.tor.optin.TorOptInVM
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsVM
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureVM
 import co.electriccoin.zcash.ui.screen.transactiondetail.TransactionDetailVM
 import co.electriccoin.zcash.ui.screen.transactionfilters.viewmodel.TransactionFiltersVM
 import co.electriccoin.zcash.ui.screen.transactionhistory.ActivityHistoryVM
@@ -129,6 +131,7 @@ val viewModelModule =
         viewModelOf(::AuthenticationViewModel)
         viewModelOf(::OldHomeViewModel)
         viewModelOf(::StorageCheckViewModel)
+        viewModelOf(::RestoreLengthVM)
         viewModelOf(::RestoreSeedVM)
         viewModelOf(::MoreVM)
         viewModelOf(::AdvancedSettingsVM)
@@ -137,6 +140,7 @@ val viewModelModule =
         viewModelOf(::ChooseServerVM)
         viewModelOf(::OhttpInfoVM)
         viewModelOf(::OhttpUnavailableVM)
+        viewModelOf(::TorFailureVM)
         viewModelOf(::OhttpOptInVM)
         viewModelOf(::ReceiveVM)
         viewModelOf(::QrCodeVM)

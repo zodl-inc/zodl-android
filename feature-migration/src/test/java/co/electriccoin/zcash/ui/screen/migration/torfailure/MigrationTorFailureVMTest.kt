@@ -15,6 +15,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -25,6 +26,8 @@ import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationTorFailureVMTest {
@@ -81,9 +84,30 @@ class MigrationTorFailureVMTest {
             collectJob.cancel()
         }
 
+    /** MOB-3122: offline, giving up Tor would not help, so only the way back to the progress screen is left. */
+    @Test
+    fun continueWithoutTorIsOfferedOnlyWhileThePhoneIsOnline() =
+        runTest {
+            val offer = MutableStateFlow(false)
+            val vm = vm(router = mockk(relaxed = true), decisionRepository = mockk(relaxed = true), offer = offer)
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            assertNull(assertNotNull(vm.state.value).onContinueWithoutTor)
+
+            offer.value = true
+            advanceUntilIdle()
+            assertNotNull(vm.state.value?.onContinueWithoutTor)
+
+            offer.value = false
+            advanceUntilIdle()
+            assertNull(assertNotNull(vm.state.value).onContinueWithoutTor)
+            collectJob.cancel()
+        }
+
     private fun vm(
         router: NavigationRouter,
         decisionRepository: PendingMigrationTorFailureDecisionRepository,
+        offer: MutableStateFlow<Boolean> = MutableStateFlow(true),
         torProvider: IsMigrationTorEnabledStorageProvider = mockk(relaxed = true),
     ): MigrationTorFailureVM {
         val fakeAccount =
@@ -103,6 +127,7 @@ class MigrationTorFailureVMTest {
             getSelectedWalletAccount = getSelectedWalletAccount,
             pendingMigrationTorFailureDecisionRepository = decisionRepository,
             isMigrationTorEnabledStorageProvider = torProvider,
+            getTorOffOffer = mockk { every { observe() } returns offer },
         )
     }
 }

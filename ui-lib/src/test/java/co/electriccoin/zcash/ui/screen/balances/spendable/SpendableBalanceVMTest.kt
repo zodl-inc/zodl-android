@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY
 import co.electriccoin.zcash.ui.common.repository.SendTransaction
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ListTransactionData
@@ -77,6 +78,21 @@ class SpendableBalanceVMTest {
         }
 
     @Test
+    fun shieldingIsOfferedForTheUnlockedTransparentFundsOnly() =
+        runTest {
+            val state =
+                stateFor(
+                    zodlAccount(
+                        shielded = SHIELDED.value,
+                        transparent = TRANSPARENT.value,
+                        transparentLocked = LOCKED.value
+                    )
+                )
+
+            assertEquals(TRANSPARENT - LOCKED, assertNotNull(state.shieldButton).amount)
+        }
+
+    @Test
     fun viewOnlyAccountIsNotOfferedShielding() =
         runTest {
             val state = stateFor(account(isSpendable = false))
@@ -134,6 +150,19 @@ class SpendableBalanceVMTest {
         }
 
     @Test
+    fun shieldWaitsForTheLockedAmountAfterTheStart() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            snapshot.value = snapshot(Synchronizer.Status.INITIALIZING)
+            val vm = vm(zodlAccount(transparent = TRANSPARENT.value, transparentLocked = null))
+
+            assertFalse(assertNotNull(state(vm).shieldButton).isEnabled)
+
+            snapshot.value = snapshot(Synchronizer.Status.SYNCED)
+            assertTrue(assertNotNull(state(vm).shieldButton).isEnabled)
+        }
+
+    @Test
     fun theNoticeShowsOnceTheSyncHasRunForTheDelay() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
@@ -181,6 +210,73 @@ class SpendableBalanceVMTest {
             assertEquals(stringRes(""), state(vm).message)
         }
 
+    @Test
+    fun transparentFundsThatAreAllLockedAreSaidToBeCheckedOnASyncedWallet() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = 0L))
+
+            assertEquals(stringRes(R.string.balances_infoTransparentLocked), state.message)
+            assertNull(state.shieldButton)
+        }
+
+    @Test
+    fun lockedTransparentFundsNextToSpendableShieldedOnesAreSaidToBeChecked() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value))
+
+            assertEquals(stringRes(R.string.balances_infoTransparentLocked), state.message)
+        }
+
+    @Test
+    fun lockedTransparentFundsKeepTheSyncingTextWhileTheWalletSyncs() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            snapshot.value = snapshot(Synchronizer.Status.SYNCING)
+
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value))
+
+            assertEquals(stringRes(R.string.balances_infoSyncing), state.message)
+        }
+
+    @Test
+    fun aPendingTransactionWinsOverLockedTransparentFunds() =
+        runTest {
+            val state =
+                stateFor(
+                    lockedTransparent(shielded = SHIELDED.value),
+                    transactions = listOf(pendingTransaction())
+                )
+
+            assertEquals(stringRes(R.string.balances_infoPending), state.message)
+        }
+
+    @Test
+    fun lockedTransparentDustLeavesEverythingDone() =
+        runTest {
+            val state =
+                stateFor(
+                    zodlAccount(shielded = SHIELDED.value, transparent = DUST.value, transparentLocked = DUST.value)
+                )
+
+            assertEquals(stringRes(R.string.balances_everythingDone), state.message)
+        }
+
+    @Test
+    fun pendingShieldedFundsKeepTheSyncingTextNextToLockedTransparentOnes() =
+        runTest {
+            val state = stateFor(lockedTransparent(shielded = SHIELDED.value, shieldedPending = CHANGE.value))
+
+            assertEquals(stringRes(R.string.balances_infoSyncing), state.message)
+        }
+
+    private fun lockedTransparent(shielded: Long, shieldedPending: Long = 0L) =
+        zodlAccount(
+            shielded = shielded,
+            shieldedPending = shieldedPending,
+            transparent = TRANSPARENT.value,
+            transparentLocked = TRANSPARENT.value
+        )
+
     private fun TestScope.state(vm: SpendableBalanceVM): SpendableBalanceState {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
         return checkNotNull(vm.state.value)
@@ -189,23 +285,26 @@ class SpendableBalanceVMTest {
     private fun vm(
         account: WalletAccount,
         transactions: List<ListTransactionData> = emptyList()
-    ) = SpendableBalanceVM(
-        accountDataSource =
+    ): SpendableBalanceVM {
+        val accounts =
             mockk<AccountDataSource> {
                 every { selectedAccount } returns MutableStateFlow(account)
                 every { allAccounts } returns MutableStateFlow(listOf(account))
-            },
-        getTransactions =
-            mockk<GetTransactionsUseCase> {
-                every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
-            },
-        navigationRouter = mockk<NavigationRouter>(relaxed = true),
-        shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-        getIsWalletSyncing =
-            GetIsWalletSyncingUseCase(
-                mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
-            ),
-    )
+            }
+        val snapshots = mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
+        val getIsWalletSyncing = GetIsWalletSyncingUseCase(snapshots)
+        return SpendableBalanceVM(
+            accountDataSource = accounts,
+            getTransactions =
+                mockk<GetTransactionsUseCase> {
+                    every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
+                },
+            navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
+            getIsWalletSyncing = getIsWalletSyncing,
+            getIsShieldReady = GetIsShieldReadyUseCase(accounts, snapshots, getIsWalletSyncing),
+        )
+    }
 
     private fun snapshot(status: Synchronizer.Status): WalletSnapshot =
         mockk { every { this@mockk.status } returns status }
@@ -213,30 +312,7 @@ class SpendableBalanceVMTest {
     private fun TestScope.stateFor(
         account: WalletAccount,
         transactions: List<ListTransactionData> = emptyList()
-    ): SpendableBalanceState {
-        val accountDataSource =
-            mockk<AccountDataSource> {
-                every { selectedAccount } returns MutableStateFlow(account)
-                every { allAccounts } returns MutableStateFlow(listOf(account))
-            }
-        val getTransactions =
-            mockk<GetTransactionsUseCase> {
-                every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
-            }
-        val vm =
-            SpendableBalanceVM(
-                accountDataSource = accountDataSource,
-                getTransactions = getTransactions,
-                navigationRouter = mockk<NavigationRouter>(relaxed = true),
-                shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-                getIsWalletSyncing =
-                    GetIsWalletSyncingUseCase(
-                        mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
-                    ),
-            )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-        return checkNotNull(vm.state.value)
-    }
+    ): SpendableBalanceState = state(vm(account, transactions))
 
     private fun pendingTransaction() =
         ListTransactionData(transaction = mockk<SendTransaction.Pending>(), metadata = mockk(relaxed = true))
@@ -260,6 +336,8 @@ class SpendableBalanceVMTest {
                 CURRENCY_TICKER
             )
         val TRANSPARENT = Zatoshi(500_000)
+        val LOCKED = Zatoshi(200_000)
+        val DUST = Zatoshi(50_000)
         val SHIELDED = Zatoshi(1_000_000)
         val CHANGE = Zatoshi(200_000)
         val TPQ = TPQBalance(spendable = Zatoshi(300_000), pending = Zatoshi(0))
@@ -275,7 +353,7 @@ class SpendableBalanceVMTest {
                 pendingShieldedBalance = Zatoshi(0),
                 isShieldedPending = false,
                 isShieldingAvailable = true,
-                transparentBalance = TRANSPARENT,
+                shieldableTransparentBalance = TRANSPARENT,
             )
     }
 }

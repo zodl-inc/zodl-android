@@ -4,6 +4,7 @@ import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.common.model.SwapStatus
 import co.electriccoin.zcash.ui.design.component.SwapQuoteHeaderState
 import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -20,25 +21,27 @@ import java.time.ZonedDateTime
 
 object SendShieldStateFixture {
     @Suppress("MagicNumber")
-    fun new(contact: StringResource? = stringRes("Contact")) =
-        SendShieldedState(
-            contact = contact,
-            address = stringResByAddress(value = "Address"),
-            transactionId = stringRes("Transaction ID"),
-            onTransactionIdClick = {},
-            onTransactionAddressClick = {},
-            fee = stringRes(Zatoshi(1011), HIDDEN),
-            completedTimestamp = stringResByDateTime(ZonedDateTime.now(), true),
-            memo =
-                TransactionDetailMemosState(
-                    listOf(
-                        TransactionDetailMemoState(content = stringRes("Long message ".repeat(20)), onClick = {}),
-                        TransactionDetailMemoState(content = stringRes("Short message"), onClick = {}),
-                    )
-                ),
-            note = stringRes("None"),
-            isPending = false
-        )
+    fun new(
+        contact: StringResource? = stringRes("Contact"),
+        address: StyledStringResource? = stringResByAddress(value = "Address"),
+    ) = SendShieldedState(
+        contact = contact,
+        address = address,
+        transactionId = stringRes("Transaction ID"),
+        onTransactionIdClick = {},
+        onTransactionAddressClick = address?.let { {} },
+        fee = stringRes(Zatoshi(1011), HIDDEN),
+        completedTimestamp = stringResByDateTime(ZonedDateTime.now(), true),
+        memo =
+            TransactionDetailMemosState(
+                listOf(
+                    TransactionDetailMemoState(content = stringRes("Long message ".repeat(20)), onClick = {}),
+                    TransactionDetailMemoState(content = stringRes("Short message"), onClick = {}),
+                )
+            ),
+        note = stringRes("None"),
+        isPending = false
+    )
 }
 
 object SendSwapStateFixture {

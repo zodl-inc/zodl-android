@@ -54,6 +54,7 @@ class ActivityViewTest {
             mockk<TransactionOverview> {
                 every { zip318Kind } returns Zip318Kind.NOT_CLASSIFIED
                 every { tpqReceived } returns Zatoshi(452_280_000)
+                every { minedHeight } returns null
             }
         val failed =
             SendTransaction.Failed(

@@ -14,6 +14,23 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.25.0 (4637)] - 2026-12-29
+
+### Añadido:
+
+- Añadimos compatibilidad con frases de recuperación de 12 y 18 palabras.
+- Añadimos la opción de bloquear un saldo pequeño de Sapling (menos de 0.01 ZEC) o migrarlo igualmente.
+
+### Cambiado:
+
+- Zodl ahora te avisa si falla el servidor, Tor o tu conexión.
+- Aceleramos la sincronización y los envíos a través de Tor.
+
+### Corregido:
+
+- Corregimos un cierre de la app en billeteras con historial largo.
+- Corregimos problemas con swaps interrumpidos y pagos mostrados como fallidos por error.
+
 ## [3.24.0 (4530)] - 2026-12-22
 
 ### Añadido:

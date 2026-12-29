@@ -51,6 +51,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -1386,6 +1387,107 @@ class AutomaticServerRepositoryTest {
             runCurrent()
             assertEquals(emptyList(), ticks)
         }
+
+    @Test
+    fun aGatewayThatDoesNotAnswerARecheckLeavesTheOutage() =
+        runTest {
+            val banner = reportedOutage()
+
+            assertEquals(true, repository.recheckOhttpOutage())
+            runCurrent()
+            assertTrue(banner.last())
+        }
+
+    @Test
+    fun aGatewayThatAnswersARecheckClearsTheOutageAndItsFailures() =
+        runTest {
+            val banner = reportedOutage()
+            assertNull(repository.evaluateServerSwitch(SwitchTrigger.HEALTH))
+            stubGatewayProbe(reachable = true)
+
+            assertEquals(false, repository.recheckOhttpOutage())
+            runCurrent()
+            assertFalse(banner.last())
+
+            stubGatewayProbe(reachable = false)
+            assertNull(repository.evaluateServerSwitch(SwitchTrigger.HEALTH))
+            runCurrent()
+            assertFalse(banner.last(), "the failure from before the answer does not count")
+            assertNull(repository.evaluateServerSwitch(SwitchTrigger.HEALTH))
+            runCurrent()
+            assertTrue(banner.last())
+        }
+
+    /** The second failed evaluation is about to report when the gateway answers. */
+    @Test
+    fun anEvaluationFromBeforeTheAnswerCanNotBringTheOutageBack() =
+        runTest {
+            coEvery { persistableWalletProvider.getPersistableWallet() } returns wallet(gateway)
+            stubGatewayProbe(reachable = false)
+            val banner = collectBanner()
+            assertNull(repository.evaluateServerSwitch(SwitchTrigger.HEALTH))
+            val release = CompletableDeferred<Unit>()
+            coEvery { synchronizer.validateServerEndpoint(any(), gateway) } coAnswers
+                {
+                    release.await()
+                    ServerValidation.InValid(IllegalStateException("down"))
+                }
+            val evaluation = launch { repository.evaluateServerSwitch(SwitchTrigger.HEALTH) }
+            runCurrent()
+            stubGatewayProbe(reachable = true)
+            assertEquals(false, repository.recheckOhttpOutage())
+
+            release.complete(Unit)
+            evaluation.join()
+            runCurrent()
+            assertFalse(banner.last())
+        }
+
+    @Test
+    fun aRecheckAsksTheRequestHealthDetectionToLookAgainOnlyWhenTheGatewayAnswers() =
+        runTest {
+            val detecting = detectingRepository()
+            coEvery { persistableWalletProvider.getPersistableWallet() } returns wallet(gateway)
+            stubGatewayProbe(reachable = false)
+            assertEquals(true, detecting.recheckOhttpOutage())
+            assertEquals(0, healthOwner.genericErrors)
+
+            stubGatewayProbe(reachable = true)
+            assertEquals(false, detecting.recheckOhttpOutage())
+            assertEquals(1, healthOwner.genericErrors)
+        }
+
+    @Test
+    fun aRecheckThatCanNotAskTheGatewaySaysNothing() =
+        runTest {
+            stubGatewayProbe(reachable = false)
+            coEvery { persistableWalletProvider.getPersistableWallet() } returns null
+            assertNull(repository.recheckOhttpOutage())
+
+            coEvery { persistableWalletProvider.getPersistableWallet() } returns wallet(known.last())
+            assertNull(repository.recheckOhttpOutage())
+
+            coEvery { persistableWalletProvider.getPersistableWallet() } throws IllegalStateException("storage")
+            assertNull(repository.recheckOhttpOutage())
+
+            coEvery { persistableWalletProvider.getPersistableWallet() } returns wallet(gateway)
+            every { networkConnectivityProvider.isOnline() } returns false
+            assertNull(repository.recheckOhttpOutage())
+
+            every { networkConnectivityProvider.isOnline() } returns true
+            coEvery { synchronizerProvider.getSynchronizerOrNull() } returns null
+            assertNull(repository.recheckOhttpOutage())
+        }
+
+    private suspend fun TestScope.reportedOutage(): List<Boolean> {
+        coEvery { persistableWalletProvider.getPersistableWallet() } returns wallet(gateway)
+        stubGatewayProbe(reachable = false)
+        val banner = collectBanner()
+        repeat(2) { assertNull(repository.evaluateServerSwitch(SwitchTrigger.HEALTH)) }
+        runCurrent()
+        assertTrue(banner.last())
+        return banner
+    }
 
     /** A wallet on a clearnet server while the OHTTP gateway answers, so a switch back to it is due. */
     private fun stubSwitchDecision(balances: Map<AccountUuid, AccountBalance>?) {
