@@ -45,6 +45,13 @@ inputs:
       (Android test tasks enable the android-test-fixtures Cargo feature).
     required: false
     default: ''
+  skip-native-build:
+    description: >-
+      'true' for a job that never packages or loads the native library (lint, JVM unit tests): the
+      cargoBuild tasks are disabled and the Rust toolchain and caches are not set up. An APK built in
+      such a job has no wallet library.
+    required: false
+    default: 'false'
 
 runs:
   using: "composite"
@@ -141,7 +148,7 @@ runs:
         SDKMANAGER=${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager
         echo "y" | "${SDKMANAGER}" "ndk;27.0.12077973"
     - name: Set up Rust toolchain for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true'
       shell: bash
       working-directory: .sdk-companion
       run: |
@@ -164,7 +171,7 @@ runs:
         # Emulator jobs default to x86_64. Only the Firebase release job needs ARM64.
         echo "rust.targets=${RUST_ANDROID_ABIS:-x86_64}" >> .sdk-companion/local.properties
     - name: Authorize cargo against the private slipstream repositories (companion SDK)
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && inputs.cargo-app-id != '' && inputs.cargo-app-private-key != ''
       id: slipstream-token
       uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
       with:
@@ -200,7 +207,7 @@ runs:
     # request no other pull request can restore.
     - name: Shared Rust compilation cache for the companion SDK build (self-hosted runners)
       id: sccache
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == ''
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true'
       shell: bash
       run: |
         # SCCACHE_BUCKET comes from the runner pod's environment, which the `env` expression
@@ -224,7 +231,7 @@ runs:
         sccache --show-stats
         echo "enabled=true" >> "$GITHUB_OUTPUT"
     - name: Rust cache for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && steps.sccache.outputs.enabled != 'true'
+      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.sccache.outputs.enabled != 'true'
       uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       with:
         # Cache for the companion SDK's backend-lib workspace (checked out to .sdk-companion/).
@@ -301,12 +308,17 @@ runs:
         mkdir -p "${DEST}"
         cp -a "${PREBUILT}/." "${DEST}/"
         find "${DEST}" -name '*.so' -type f -exec ls -l {} +
+        echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."
+    - name: Disable cargo in the companion SDK build
+      if: steps.pin.outputs.commit != '' && (inputs.prebuilt-native-libs != '' || inputs.skip-native-build == 'true')
+      shell: bash
+      run: |
         # Init scripts in GRADLE_USER_HOME/init.d apply to every build of the invocation,
         # the included SDK build too.
         mkdir -p "${HOME}/.gradle/init.d"
-        cat > "${HOME}/.gradle/init.d/prebuilt-rust-native-libs.gradle" <<'GRADLE'
-        // CI only (setup-sdk-companion prebuilt-native-libs): the native libraries were built by an
-        // earlier job of this workflow run and copied into build/rustJniLibs; never run cargo here.
+        cat > "${HOME}/.gradle/init.d/disable-companion-cargo.gradle" <<'GRADLE'
+        // CI only (setup-sdk-companion): this job uses native libraries built by an earlier job of
+        // this workflow run and copied into build/rustJniLibs, or needs none; never run cargo here.
         // cleanRustJniLibs deletes that directory. The cargoBuild tasks depend on it, and the
         // dependencies of a disabled task still run, so it is disabled too. An SDK without that task
         // just has no match.
@@ -315,4 +327,3 @@ runs:
                 .configureEach { enabled = false }
         }
         GRADLE
-        echo "::notice::Using the companion SDK native libraries built earlier in this run; cargo is disabled in this job."

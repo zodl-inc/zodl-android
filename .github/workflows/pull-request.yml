@@ -156,9 +156,6 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
-    env:
-      # PR builds only need x86_64 for smoke testing, saving ~4x disk and build time.
-      RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
         timeout-minutes: 1
@@ -171,8 +168,8 @@ jobs:
         with:
           sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
-          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
-          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          # Lint only reads code and resources, so the Rust build is skipped.
+          skip-native-build: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -180,21 +177,12 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
       - name: Android Lint
-        # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
-        # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, orchard, etc.) for x86_64 — observed
-        # at ~45+ min alone before lint analysis. Warm-cache runs (after Swatinem/rust-cache
-        # in setup-sdk-companion seeds artifacts) complete in <30 min.
-        timeout-minutes: 120
+        timeout-minutes: 60
         env:
           # Disable minify, since it makes lint run faster
           ORG_GRADLE_PROJECT_IS_MINIFY_ENABLED: false
         run: |
           ./gradlew :app:lintZcashmainnetStoreRelease
-      - name: Rust compilation cache statistics
-        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
-        timeout-minutes: 1
-        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -272,9 +260,6 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
-    env:
-      # PR builds only need x86_64 for smoke testing, saving ~4x disk and build time.
-      RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
         timeout-minutes: 1
@@ -287,8 +272,8 @@ jobs:
         with:
           sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
-          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
-          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          # JVM unit tests cannot load an Android library, so the Rust build is skipped.
+          skip-native-build: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -296,19 +281,11 @@ jobs:
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
       - name: Test
-        # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
-        # setup-sdk-companion), compiling :ui-lib pulls in the full companion SDK's Rust
-        # dependency graph (vendored zodl-slipstream + arti/hpke, etc.) for x86_64 — takes
-        # ~45+ min on cold cargo/target cache. Warm-cache runs complete in <30 min.
-        timeout-minutes: 120
+        timeout-minutes: 60
         run: |
           ./gradlew :configuration-api-lib:check :crash-lib:check :preference-api-lib:check :spackle-lib:check :ui-design-lib:check :preference-impl-android-lib:testDebugUnitTest
           ./gradlew :ui-lib:testZcashmainnetStoreDebugUnitTest :feature-gift:testZcashmainnetStoreDebugUnitTest :feature-ledger:testZcashmainnetStoreDebugUnitTest :feature-migration:testZcashmainnetStoreDebugUnitTest :feature-pq-migration:testZcashmainnetStoreDebugUnitTest :feature-voting:testZcashmainnetStoreDebugUnitTest :feature-viewing-key:testZcashmainnetStoreDebugUnitTest
           python3 scripts/verify-unit-test-results.py
-      - name: Rust compilation cache statistics
-        if: ${{ always() && env.RUSTC_WRAPPER == 'sccache' }}
-        timeout-minutes: 1
-        run: sccache --show-stats
       - name: Collect Artifacts
         if: ${{ always() }}
         timeout-minutes: 1
@@ -779,12 +756,62 @@ jobs:
           zip -r ${MAPPINGS_ZIP_PATH} . -i *app/build/outputs/mapping/\*/\*/mapping.txt
           zip -r ${COMPOSE_METRICS_ZIP_PATH} . -i \*/build/compose-metrics/\* \*/build/compose-reports/\*
 
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        timeout-minutes: 2
+        with:
+          name: Binaries
+          path: ~/artifacts
+
+  # Apart from `build`, so the Robo test does not wait for the FOSS build. The strip step edits the
+  # checkout (build files, lockfiles), so nothing else can be built in this job after it.
+  build_foss:
+    needs: [validate_gradle_wrapper]
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    env:
+      # Same ABI as `build`: release APKs package ARM libraries only.
+      RUST_ANDROID_ABIS: arm64
+    steps:
+      - name: Checkout
+        timeout-minutes: 1
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0 # to fetch all commits
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
+          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+        timeout-minutes: 1
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+        timeout-minutes: 5
+      - name: Set Env
+        shell: bash
+        run: |
+          echo "home=${HOME}" >> "$GITHUB_ENV"
+      # A fake signing key to satisfy creating a "release" build
+      - name: Export Signing Key
+        env:
+          SIGNING_KEY_PATH: ${{ format('{0}/release.jks', env.home) }}
+        shell: bash
+        run: |
+          keytool -genkey -v -keystore $SIGNING_KEY_PATH -keypass android -storepass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 100000 -dname "CN=, OU=, O=Test, L=, S=, C=" -noprompt
       - name: Strip non-FOSS libraries
         timeout-minutes: 10
         uses: ./.github/actions/foss/strip
 
       - name: Build FOSS APK
-        timeout-minutes: 35
+        # Like Build Store APK: with SDK_COMMIT_PIN set and cold caches, this compiles the companion
+        # SDK's Rust too.
+        timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PASSWORD: android
@@ -793,7 +820,7 @@ jobs:
           # No Flexa key: every build carries only the gateway's placeholder key (the OHTTP gateway injects
           # the real one), and Flexa is offered on FOSS too.
         run: |
-          ./gradlew clean :app:assembleZcashmainnetFossRelease
+          ./gradlew :app:assembleZcashmainnetFossRelease
 
       # The FOSS runtime classpath must resolve nothing F-Droid's inclusion policy forbids (the vendored
       # Flexa SDK is offered on every distribution since the perf/status round of 2026-10-22, so the
@@ -831,13 +858,6 @@ jobs:
               fi
             fi
           done
-
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        timeout-minutes: 2
-        with:
-          name: Binaries
-          path: ~/artifacts
 
   # Performs a button mash test on the release build of the app
   test_robo_release:
