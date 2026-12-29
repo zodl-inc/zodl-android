@@ -30,7 +30,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -58,7 +58,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0
@@ -80,7 +80,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -119,7 +119,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -158,7 +158,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -213,7 +213,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
       - name: Set up Python
         # check_translations.py needs Python 3.9+ (str.removesuffix).
@@ -264,7 +264,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -326,7 +326,7 @@ jobs:
       RUST_ANDROID_ABIS: x86_64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -432,7 +432,7 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.notClass=co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEnXA,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightArXB,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEnUS,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletLightEsSP,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletDarkEnUS,co.electroniccoin.zcash.ui.screenshot.ScreenshotTest#takeScreenshotsForRestoreWalletDarkEsSP
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -613,7 +613,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -670,7 +670,7 @@ jobs:
       RUST_ANDROID_ABIS: arm64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -783,7 +783,7 @@ jobs:
       RUST_ANDROID_ABIS: arm64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -892,7 +892,7 @@ jobs:
       RUST_ANDROID_ABIS: arm64
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
@@ -989,7 +989,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        timeout-minutes: 1
+        timeout-minutes: 5
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           fetch-depth: 0 # to fetch all commits
