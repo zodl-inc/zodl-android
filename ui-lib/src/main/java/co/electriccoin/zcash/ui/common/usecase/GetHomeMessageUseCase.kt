@@ -39,7 +39,7 @@ class GetHomeMessageUseCase(
     private val walletBackupMessageUseCase: WalletBackupMessageUseCase,
     private val crashReportingStorageProvider: CrashReportingStorageProvider,
     private val walletSnapshotDataSource: WalletSnapshotDataSource,
-    private val getIsWalletSyncing: GetIsWalletSyncingUseCase,
+    private val getIsShieldReady: GetIsShieldReadyUseCase,
     private val exchangeRateRepository: ExchangeRateRepository,
     private val accountDataSource: AccountDataSource,
     private val messageAvailabilityDataSource: MessageAvailabilityDataSource,
@@ -115,11 +115,11 @@ class GetHomeMessageUseCase(
                 isShieldFundsMessageEligible(account) -> {
                     combine(
                         messageAvailabilityDataSource.canShowShieldMessage,
-                        getIsWalletSyncing.observe(),
-                    ) { canShowShieldMessage, isSyncing ->
+                        getIsShieldReady.observe(),
+                    ) { canShowShieldMessage, isShieldReady ->
                         when {
                             !canShowShieldMessage -> null
-                            else -> HomeMessageData.ShieldFunds(shieldableBalance, isShieldEnabled = !isSyncing)
+                            else -> HomeMessageData.ShieldFunds(shieldableBalance, isShieldEnabled = isShieldReady)
                         }
                     }
                 }
