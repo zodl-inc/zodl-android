@@ -7,6 +7,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.25.0 (4637)] - 2026-12-29
+
 ### Added:
 
 - [MOB-1934] When Tor can't connect while the phone is online, for example on a network that blocks it, Zodl now says so
