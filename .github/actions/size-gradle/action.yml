@@ -1,0 +1,44 @@
+name: 'Size Gradle for this runner'
+description: >-
+  Sets Gradle's heap, Kotlin daemon heap, worker count and parallelism from the memory and CPU this
+  job really has. Runs after setup-sdk-companion, whose fixed caps are written for a 7 GB runner.
+
+runs:
+  using: "composite"
+  steps:
+    - name: Size Gradle
+      shell: bash
+      run: |
+        # The self-hosted runners are containers: `free` and `nproc` show the whole node, the
+        # container's own limits are in its cgroup.
+        mem_mib=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 ))
+        cpus=$(nproc)
+        if read -r limit < /sys/fs/cgroup/memory.max && [ "${limit}" != max ]; then
+          limit_mib=$(( limit / 1024 / 1024 ))
+          [ "${limit_mib}" -lt "${mem_mib}" ] && mem_mib=${limit_mib}
+        fi 2>/dev/null
+        if read -r quota period < /sys/fs/cgroup/cpu.max && [ "${quota}" != max ]; then
+          quota_cpus=$(( (quota + period - 1) / period ))
+          [ "${quota_cpus}" -lt "${cpus}" ] && cpus=${quota_cpus}
+        fi 2>/dev/null
+        [ "${cpus}" -lt 2 ] && cpus=2
+
+        if [ "${mem_mib}" -ge 18000 ]; then
+          heap=8g kotlin=4g workers=${cpus} parallel=true
+        elif [ "${mem_mib}" -ge 13000 ]; then
+          heap=6g kotlin=3g workers=${cpus} parallel=true
+        else
+          # A standard GitHub-hosted runner: it was killed for memory with more than this.
+          heap=3g kotlin=2g workers=2 parallel=false
+        fi
+
+        # Properties in GRADLE_USER_HOME override the project's; the last value of a key wins.
+        mkdir -p "${HOME}/.gradle"
+        {
+          echo ""
+          echo "org.gradle.jvmargs=-Xmx${heap} -XX:MaxMetaspaceSize=1536m -XX:+HeapDumpOnOutOfMemoryError"
+          echo "kotlin.daemon.jvmargs=-Xmx${kotlin}"
+          echo "org.gradle.workers.max=${workers}"
+          echo "org.gradle.parallel=${parallel}"
+        } >> "${HOME}/.gradle/gradle.properties"
+        echo "::notice::Runner: ${mem_mib} MiB, ${cpus} CPUs. Gradle heap ${heap}, Kotlin daemon ${kotlin}, ${workers} workers, parallel ${parallel}."

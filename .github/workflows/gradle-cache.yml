@@ -1,0 +1,64 @@
+name: Gradle Cache
+
+# Pull requests only read the Gradle cache (see setup-gradle), and they can read only what their base
+# branch or the default branch saved. Without this workflow nothing on main saves one, so every job of
+# every pull request downloads all dependencies and compiles every module from scratch.
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gradle_cache:
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          # Rust has its own shared cache (sccache). Tasks that package the native library have other
+          # inputs in the jobs that build it, so they never pick up an output of this job.
+          skip-native-build: 'true'
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
+      # The invocations match the pull request jobs, because their properties are task inputs.
+      - name: Lint and release code
+        env:
+          ORG_GRADLE_PROJECT_IS_MINIFY_ENABLED: false
+        run: |
+          ./gradlew :app:lintZcashmainnetStoreRelease
+      - name: Debug, testnet, FOSS and test code
+        run: |
+          ./gradlew :app:compileZcashmainnetStoreDebugSources :app:compileZcashtestnetStoreDebugSources \
+            :app:compileZcashtestnetStoreReleaseSources :app:compileZcashmainnetFossReleaseSources \
+            :app:compileZcashmainnetInternalDebugSources \
+            :ui-lib:compileZcashmainnetStoreDebugUnitTestSources
+      - name: Emulator test code
+        env:
+          ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
+          ORG_GRADLE_PROJECT_IS_ANDROID_INSTRUMENTATION_TEST_COVERAGE_ENABLED: true
+        run: |
+          ./gradlew assembleDebugAndroidTest -x :app:assembleZcashmainnetStoreDebugAndroidTest
