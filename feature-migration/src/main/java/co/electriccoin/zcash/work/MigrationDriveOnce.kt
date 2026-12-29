@@ -793,8 +793,11 @@ internal val REARM_FLOOR = 60.seconds
 /**
  * The time limit of one broadcast attempt, the retries included. The SDK can first wait for the sync engine to finish
  * the transaction fetches it has in progress (with Tor on, a slice of up to 256 transactions, after the sync is already
- * reported as done), and only then sends. A run that syncs first still fits WorkManager's 10 minute execution limit:
- * [SYNC_TIMEOUT] and this one make 8 minutes.
+ * reported as done), and only then sends.
+ *
+ * WorkManager stops a run after 10 minutes. A run that syncs and then broadcasts a preparation can take
+ * [SYNC_TIMEOUT] and this one, 8 minutes together, plus the proving between them, which has no time limit. If proving
+ * takes more than about 2 minutes, the run can be stopped before a slow broadcast reaches its own limit.
  */
 private val BROADCAST_ATTEMPT_TIMEOUT = 5.minutes
 

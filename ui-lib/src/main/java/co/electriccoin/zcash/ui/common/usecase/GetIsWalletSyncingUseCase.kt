@@ -10,9 +10,8 @@ import kotlinx.coroutines.flow.map
  * Whether the wallet is catching up with the chain tip, that is its status is [Synchronizer.Status.SYNCING]; false
  * while there is no synchronizer yet.
  *
- * The SDK refuses to shield while the wallet is behind the chain tip, so every place that offers Shield (the home
- * message, the shield info sheet, the spendable balance sheet) waits on this one answer. If the SDK adds another status
- * that also blocks shielding, this is the only place to change.
+ * The SDK refuses to shield while the wallet is behind the chain tip; [GetIsShieldReadyUseCase] is the answer for the
+ * places that offer Shield.
  */
 class GetIsWalletSyncingUseCase(
     private val walletSnapshotDataSource: WalletSnapshotDataSource,

@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.model.zodlAccount
 import co.electriccoin.zcash.ui.common.repository.SYNC_NOTICE_DELAY
 import co.electriccoin.zcash.ui.common.repository.SendTransaction
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIsWalletSyncingUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetTransactionsUseCase
 import co.electriccoin.zcash.ui.common.usecase.ListTransactionData
@@ -149,6 +150,19 @@ class SpendableBalanceVMTest {
         }
 
     @Test
+    fun shieldWaitsForTheLockedAmountAfterTheStart() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            snapshot.value = snapshot(Synchronizer.Status.INITIALIZING)
+            val vm = vm(zodlAccount(transparent = TRANSPARENT.value, transparentLocked = null))
+
+            assertFalse(assertNotNull(state(vm).shieldButton).isEnabled)
+
+            snapshot.value = snapshot(Synchronizer.Status.SYNCED)
+            assertTrue(assertNotNull(state(vm).shieldButton).isEnabled)
+        }
+
+    @Test
     fun theNoticeShowsOnceTheSyncHasRunForTheDelay() =
         runTest {
             Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
@@ -271,23 +285,26 @@ class SpendableBalanceVMTest {
     private fun vm(
         account: WalletAccount,
         transactions: List<ListTransactionData> = emptyList()
-    ) = SpendableBalanceVM(
-        accountDataSource =
+    ): SpendableBalanceVM {
+        val accounts =
             mockk<AccountDataSource> {
                 every { selectedAccount } returns MutableStateFlow(account)
                 every { allAccounts } returns MutableStateFlow(listOf(account))
-            },
-        getTransactions =
-            mockk<GetTransactionsUseCase> {
-                every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
-            },
-        navigationRouter = mockk<NavigationRouter>(relaxed = true),
-        shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-        getIsWalletSyncing =
-            GetIsWalletSyncingUseCase(
-                mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
-            ),
-    )
+            }
+        val snapshots = mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
+        val getIsWalletSyncing = GetIsWalletSyncingUseCase(snapshots)
+        return SpendableBalanceVM(
+            accountDataSource = accounts,
+            getTransactions =
+                mockk<GetTransactionsUseCase> {
+                    every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
+                },
+            navigationRouter = mockk<NavigationRouter>(relaxed = true),
+            shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
+            getIsWalletSyncing = getIsWalletSyncing,
+            getIsShieldReady = GetIsShieldReadyUseCase(accounts, snapshots, getIsWalletSyncing),
+        )
+    }
 
     private fun snapshot(status: Synchronizer.Status): WalletSnapshot =
         mockk { every { this@mockk.status } returns status }
@@ -295,30 +312,7 @@ class SpendableBalanceVMTest {
     private fun TestScope.stateFor(
         account: WalletAccount,
         transactions: List<ListTransactionData> = emptyList()
-    ): SpendableBalanceState {
-        val accountDataSource =
-            mockk<AccountDataSource> {
-                every { selectedAccount } returns MutableStateFlow(account)
-                every { allAccounts } returns MutableStateFlow(listOf(account))
-            }
-        val getTransactions =
-            mockk<GetTransactionsUseCase> {
-                every { observe() } returns MutableStateFlow<List<ListTransactionData>?>(transactions)
-            }
-        val vm =
-            SpendableBalanceVM(
-                accountDataSource = accountDataSource,
-                getTransactions = getTransactions,
-                navigationRouter = mockk<NavigationRouter>(relaxed = true),
-                shieldFunds = mockk<ShieldFundsUseCase>(relaxed = true),
-                getIsWalletSyncing =
-                    GetIsWalletSyncingUseCase(
-                        mockk<WalletSnapshotDataSource> { every { observe() } returns snapshot }
-                    ),
-            )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-        return checkNotNull(vm.state.value)
-    }
+    ): SpendableBalanceState = state(vm(account, transactions))
 
     private fun pendingTransaction() =
         ListTransactionData(transaction = mockk<SendTransaction.Pending>(), metadata = mockk(relaxed = true))

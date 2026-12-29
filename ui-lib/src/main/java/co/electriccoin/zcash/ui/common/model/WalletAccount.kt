@@ -49,7 +49,8 @@ sealed interface WalletAccount : Comparable<WalletAccount> {
     /**
      * The part of [transparentBalance] that is locked for now, which shielding leaves out: with Tor on, outputs found
      * after a sync stay locked until their spend status is checked. Null while it is not known, which counts as
-     * nothing locked.
+     * nothing locked here; right after the start, when the SDK has yet to report it, Shield waits for it
+     * ([co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase]).
      */
     val transparentLockedBalance: Zatoshi?
     val isSelected: Boolean
