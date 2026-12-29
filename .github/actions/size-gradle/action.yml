@@ -1,6 +1,6 @@
 name: 'Size Gradle for this runner'
 description: >-
-  Sets Gradle's heap, Kotlin daemon heap, worker count and parallelism from the memory and CPU this
+  Sets Gradle's heap, worker count, parallelism and cargo's job count from the memory and CPU this
   job really has. Runs after setup-sdk-companion, whose fixed caps are written for a 7 GB runner.
 
 runs:
@@ -23,13 +23,16 @@ runs:
         fi 2>/dev/null
         [ "${cpus}" -lt 2 ] && cpus=2
 
-        if [ "${mem_mib}" -ge 18000 ]; then
-          heap=8g kotlin=4g workers=${cpus} parallel=true
-        elif [ "${mem_mib}" -ge 13000 ]; then
-          heap=6g kotlin=3g workers=${cpus} parallel=true
+        # Kotlin compiles inside the Gradle daemon on the large runners. Its own daemons (one per Kotlin
+        # version, and the companion SDK's build adds one) keep their heaps after compiling, and with
+        # them R8 got the Gradle daemon killed on a 16 GiB runner. One heap has one limit.
+        if [ "${mem_mib}" -ge 15000 ]; then
+          heap=8g kotlin=in-process workers=${cpus} parallel=true cargo_jobs=4
+          # Each worker can also be a forked test JVM or an aapt2 process outside the heap.
+          [ "${workers}" -gt 6 ] && workers=6
         else
           # A standard GitHub-hosted runner: it was killed for memory with more than this.
-          heap=3g kotlin=2g workers=2 parallel=false
+          heap=3g kotlin=daemon workers=2 parallel=false cargo_jobs=2
         fi
 
         # Properties in GRADLE_USER_HOME override the project's; the last value of a key wins.
@@ -37,8 +40,10 @@ runs:
         {
           echo ""
           echo "org.gradle.jvmargs=-Xmx${heap} -XX:MaxMetaspaceSize=1536m -XX:+HeapDumpOnOutOfMemoryError"
-          echo "kotlin.daemon.jvmargs=-Xmx${kotlin}"
+          echo "kotlin.daemon.jvmargs=-Xmx2g"
+          echo "kotlin.compiler.execution.strategy=${kotlin}"
           echo "org.gradle.workers.max=${workers}"
           echo "org.gradle.parallel=${parallel}"
         } >> "${HOME}/.gradle/gradle.properties"
-        echo "::notice::Runner: ${mem_mib} MiB, ${cpus} CPUs. Gradle heap ${heap}, Kotlin daemon ${kotlin}, ${workers} workers, parallel ${parallel}."
+        echo "CARGO_BUILD_JOBS=${cargo_jobs}" >> "$GITHUB_ENV"
+        echo "::notice::Runner: ${mem_mib} MiB, ${cpus} CPUs. Gradle heap ${heap}, Kotlin ${kotlin}, ${workers} workers, parallel ${parallel}, ${cargo_jobs} cargo jobs."
