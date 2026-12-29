@@ -62,3 +62,59 @@ jobs:
           ORG_GRADLE_PROJECT_IS_ANDROID_INSTRUMENTATION_TEST_COVERAGE_ENABLED: true
         run: |
           ./gradlew assembleDebugAndroidTest -x :app:assembleZcashmainnetStoreDebugAndroidTest
+
+  # The companion SDK's native library, saved for the pull request jobs (see native-library in
+  # setup-sdk-companion). Takes about a minute when the pinned SDK commit has not changed.
+  native_library:
+    name: native_library (${{ matrix.abi }}, ${{ matrix.kind }})
+    runs-on: ${{ vars.LINUX_RUNNER_LONG || vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # build, build_other_variants and build_foss
+          - abi: arm64
+            kind: release
+          # The E2E app build
+          - abi: x86_64
+            kind: release
+          # The emulator shards (see native-library in setup-sdk-companion for why this is a kind of its own)
+          - abi: x86_64
+            kind: android-test
+            extra-task: ':app:preZcashmainnetStoreDebugAndroidTestBuild'
+    env:
+      RUST_ANDROID_ABIS: ${{ matrix.abi }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+      - name: Set up companion SDK build (if SDK_COMMIT_PIN is set)
+        id: companion
+        timeout-minutes: 30
+        uses: ./.github/actions/setup-sdk-companion
+        with:
+          sdk-repo: ${{ vars.SDK_COMPANION_REPO }}
+          sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
+          cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
+          cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: ${{ matrix.kind }}
+      - name: Set up Java
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
+        uses: ./.github/actions/setup-java
+      - name: Set up Gradle
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
+        uses: ./.github/actions/setup-gradle
+        with:
+          # Only gradle_cache saves the Gradle cache.
+          cache-read-only: 'true'
+      - name: Size Gradle for this runner
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
+        uses: ./.github/actions/size-gradle
+      - name: Build the native library
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
+        run: |
+          ./gradlew :.sdk-companion:backend-lib:cargoBuild ${{ matrix.extra-task }}
+          find .sdk-companion/backend-lib/build/rustJniLibs/android -name 'libzcashwalletsdk.so' -type f | grep -q . \
+            || { echo "::error::no native library was built"; exit 1; }

@@ -3,11 +3,13 @@ Continuous integration is set up with GitHub Actions.  The workflows are defined
 
 Workflows exist for:
  * Pull request - On pull request, static analysis and testing is performed.
- * Gradle Cache - On merge to the main branch, saves the Gradle cache that pull requests read. Pull requests never save one, and can only read what their base branch or the default branch saved.
+ * Gradle Cache - On merge to the main branch, saves the Gradle cache that pull requests read. Pull requests never save one, and can only read what their base branch or the default branch saved. The workflows that release or distribute the app (Deploy, Release, Firebase App Distribution) do not use a cache at all, so nothing compiled by another run can end up in a released build.
  * Deploy - On merge to the main branch, a release build is automatically deployed.  Concurrency limits are in place, to ensure that only one release deployment can happen at a time.
 
 ## Gradle resources
-Heavy jobs run the [size-gradle](../.github/actions/size-gradle/action.yml) action, which picks Gradle's heap and worker count from the memory and CPU limits of the runner. Change the sizes there, not with command line flags in a workflow. The self-hosted build runners share their machine, so a job has to stay well below its own memory limit.
+Heavy jobs run the [size-gradle](../.github/actions/size-gradle/action.yml) action, which picks Gradle's heap and worker count from the memory limit of the runner. Change the sizes there, not with command line flags in a workflow. The self-hosted build runners share their machine, so a job has to stay well below its own memory limit.
+
+While `SDK_COMMIT_PIN` is set, the SDK's native library is saved once per SDK commit, ABI and kind of build, and jobs that find it saved do not compile Rust. The Gradle Cache workflow saves it for the commit pinned on the main branch. A pull request that changes the pin compiles it on its first run.
 
 ## Setup
 When forking this repository, some variables/secrets need to be defined to set up new continuous integration builds.

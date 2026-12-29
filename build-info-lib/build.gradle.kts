@@ -23,6 +23,8 @@ private val releaseNotesEsPath = "${project.rootDir}/docs/whatsNew/WHATS_NEW_ES.
 // Injects build information
 // Note timestamp is not currently injected because it effectively disables the cache since it
 // changes with every build
+// The commit values are getters, not constants: a constant is part of the ABI, so every commit
+// would recompile all modules that depend on this one instead of taking them from the build cache.
 val generateBuildConfigTask = tasks.register("buildConfig") {
     val generatedDir = layout.buildDirectory.dir("generated").get().asFile
 
@@ -55,8 +57,8 @@ val generateBuildConfigTask = tasks.register("buildConfig") {
 // Generated file
 package co.electriccoin.zcash.build
 
-const val gitSha: String = "${inputs.properties[gitShaKey]}"
-const val gitCommitCount: Int = ${inputs.properties[gitCommitCountKey]}
+val gitSha: String get() = "${inputs.properties[gitShaKey]}"
+val gitCommitCount: Int get() = ${inputs.properties[gitCommitCountKey]}
 const val releaseNotesEn: String = "${inputs.properties[releaseNotesEn]}"
 const val releaseNotesEs: String = "${inputs.properties[releaseNotesEs]}"
 """.trimIndent()
