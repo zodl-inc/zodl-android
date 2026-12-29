@@ -63,6 +63,13 @@ inputs:
       such a job has no wallet library.
     required: false
     default: 'false'
+  cache-disabled:
+    description: >-
+      'true' for builds that are released or distributed: neither restore nor save compiled Rust (the
+      saved native library, sccache, the Rust cache), so that nothing compiled by another workflow run
+      can end up in them. setup-gradle has the same input for the Gradle and Maven caches.
+    required: false
+    default: 'false'
 
 runs:
   using: "composite"
@@ -166,7 +173,7 @@ runs:
         exit 1
     - name: Saved native library of the companion SDK
       id: native-cache
-      if: steps.pin.outputs.commit != '' && inputs.native-library != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true'
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.native-library != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true'
       uses: actions/cache@v5
       with:
         path: .sdk-companion/backend-lib/build/rustJniLibs
@@ -233,7 +240,7 @@ runs:
     # request no other pull request can restore.
     - name: Shared Rust compilation cache for the companion SDK build (self-hosted runners)
       id: sccache
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true'
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         # SCCACHE_BUCKET comes from the runner pod's environment, which the `env` expression
@@ -257,7 +264,7 @@ runs:
         sccache --show-stats
         echo "enabled=true" >> "$GITHUB_OUTPUT"
     - name: Rust cache for the companion SDK build
-      if: steps.pin.outputs.commit != '' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true' && steps.sccache.outputs.enabled != 'true'
+      if: steps.pin.outputs.commit != '' && inputs.cache-disabled != 'true' && inputs.prebuilt-native-libs == '' && inputs.skip-native-build != 'true' && steps.native-cache.outputs.cache-hit != 'true' && steps.sccache.outputs.enabled != 'true'
       uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       with:
         # Cache for the companion SDK's backend-lib workspace (checked out to .sdk-companion/).

@@ -135,6 +135,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          cache-disabled: 'true'
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
