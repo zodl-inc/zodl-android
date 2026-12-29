@@ -715,8 +715,7 @@ jobs:
       - name: Build Store APK
         # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
         # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only,
-        # across both mainnet/testnet variants. Warm-cache runs complete in <45 min.
+        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only.
         timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
@@ -828,8 +827,7 @@ jobs:
       - name: Build Store APK
         # 120 minutes for cold-cache first run: when SDK_COMMIT_PIN is set (see
         # setup-sdk-companion), this compiles the full companion SDK's Rust dependency
-        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only,
-        # across both mainnet/testnet variants. Warm-cache runs complete in <45 min.
+        # graph (vendored zodl-slipstream + arti/hpke, etc.) for release profile, arm64 only.
         timeout-minutes: 120
         env:
           ORG_GRADLE_PROJECT_ZCASH_RELEASE_KEYSTORE_PATH: ${{ format('{0}/release.jks', env.home) }}
