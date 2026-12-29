@@ -7,8 +7,9 @@ Integration. It also provides details on how to install an Android emulator on a
        pull request and merge to the Main branch will trigger a workflow that generates builds of the app. The 
        workflows are called _Pull Request_ and _Deploy_.
     1. Click on a successful workflow
-    1. Scroll down the workflow results page to find an attached build output called _Binaries_
-    1. Download the Binaries file
+    1. Scroll down the workflow results page to find the attached build outputs. For a pull request, the
+       mainnet Universal release APK is in _Binaries_, and the Debug APKs are in _Binaries (debug and testnet)_
+    1. Download the file you need
     1. Look for either the Universal or Debug APK in the flavor that you'd like to install. It should be under 
        `app/build/outputs/`
 1. Install binary

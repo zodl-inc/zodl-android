@@ -1,7 +1,7 @@
 name: 'Size Gradle for this runner'
 description: >-
-  Sets Gradle's heap, worker count, parallelism and cargo's job count from the memory and CPU this
-  job really has. Runs after setup-sdk-companion, whose fixed caps are written for a 7 GB runner.
+  Sets Gradle's heap, worker count, parallelism and cargo's job count from the memory this job really
+  has. Runs after setup-sdk-companion, whose fixed caps are written for a 7 GB runner.
 
 runs:
   using: "composite"
