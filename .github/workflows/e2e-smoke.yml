@@ -52,6 +52,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
 
       - name: Set up Java
         uses: ./.github/actions/setup-java

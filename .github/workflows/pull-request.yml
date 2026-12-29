@@ -339,19 +339,20 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: android-test
       - name: Set up Java
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
       - name: Set up Gradle
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         uses: ./.github/actions/setup-gradle
         timeout-minutes: 5
       - name: Size Gradle for this runner
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         uses: ./.github/actions/size-gradle
       - name: Build the native library for the emulator tests
-        if: steps.companion.outputs.active == 'true'
+        if: steps.companion.outputs.active == 'true' && steps.companion.outputs.native-library-cached != 'true'
         timeout-minutes: 100
         env:
           ORG_GRADLE_PROJECT_ZCASH_DEBUG_APP_NAME_SUFFIX: ""
@@ -682,6 +683,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -794,6 +796,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
@@ -902,6 +905,7 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
       - name: Set up Java
         uses: ./.github/actions/setup-java
         timeout-minutes: 1
