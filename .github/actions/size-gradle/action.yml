@@ -21,15 +21,17 @@ runs:
           quota_cpus=$(( (quota + period - 1) / period ))
           [ "${quota_cpus}" -lt "${cpus}" ] && cpus=${quota_cpus}
         fi 2>/dev/null
-        [ "${cpus}" -lt 2 ] && cpus=2
 
         # Kotlin compiles inside the Gradle daemon on the large runners. Its own daemons (one per Kotlin
         # version, and the companion SDK's build adds one) keep their heaps after compiling, and with
-        # them R8 got the Gradle daemon killed on a 16 GiB runner. One heap has one limit.
+        # them the job ran out of memory while R8 ran. One heap has one limit.
+        #
+        # The container's limit is not a budget to fill: the self-hosted build runners may use 16 GiB
+        # each, but share a 30 GiB node. Builds that came close to the limit took the runner down
+        # ("lost communication with the server"). A 7 GiB heap leaves room for metaspace, forked test
+        # JVMs, aapt2 and rustc below ~13 GiB; more workers add memory, not speed, on a shared node.
         if [ "${mem_mib}" -ge 15000 ]; then
-          heap=8g kotlin=in-process workers=${cpus} parallel=true cargo_jobs=4
-          # Each worker can also be a forked test JVM or an aapt2 process outside the heap.
-          [ "${workers}" -gt 6 ] && workers=6
+          heap=7g kotlin=in-process workers=4 parallel=true cargo_jobs=4
         else
           # A standard GitHub-hosted runner: it was killed for memory with more than this.
           heap=3g kotlin=daemon workers=2 parallel=false cargo_jobs=2
