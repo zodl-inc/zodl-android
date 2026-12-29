@@ -15,7 +15,7 @@ internal val NOT_APPLICABLE_CONTENT_TYPE = ContentType("notApplicable")
 
 /**
  * Tells password managers that a text field is not theirs to fill or save, for fields that take a
- * recovery phrase or a viewing key.
+ * secret: a recovery phrase, a viewing key or a gift card link.
  *
  * Compose marks every field with a password keyboard as a password for autofill, so without this a
  * password manager offers to save what was typed. It has to come first in the modifier of the text
