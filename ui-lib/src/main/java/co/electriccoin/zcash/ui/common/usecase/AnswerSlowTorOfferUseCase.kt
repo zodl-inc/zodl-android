@@ -22,11 +22,8 @@ class AnswerSlowTorOfferUseCase(
 ) {
     suspend operator fun invoke(answer: SlowTorOfferAnswer) =
         withContext(NonCancellable) {
-            if (canAnswer(answer) && slowTorOfferRepository.onAnswered()) {
-                when (answer) {
-                    SlowTorOfferAnswer.KEEP_TOR -> Unit
-                    SlowTorOfferAnswer.TURN_OFF -> isTorEnabledStorageProvider.store(false)
-                }
+            if (canAnswer(answer) && slowTorOfferRepository.onAnswered() && answer == SlowTorOfferAnswer.TURN_OFF) {
+                isTorEnabledStorageProvider.store(false)
             }
         }
 

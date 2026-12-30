@@ -4,10 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -15,9 +19,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.component.Spacer
+import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringStyle
@@ -58,8 +66,55 @@ internal fun TorIcon() {
     )
 }
 
+/** The same for every sheet that offers it: one of them can replace the other, so the buttons must not move. */
 @Composable
-internal fun TorOffWarningCard(warning: StyledStringResource) {
+internal fun TorOffSheetContent(
+    title: StringResource,
+    body: StringResource,
+    warning: StyledStringResource,
+    topButton: ButtonState,
+    turnOffButton: ButtonState,
+    contentPadding: PaddingValues,
+    icon: @Composable () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = contentPadding.calculateBottomPadding()),
+    ) {
+        icon()
+        Spacer(12.dp)
+        Text(
+            text = title.getValue(),
+            style = ZashiTypography.textXl,
+            fontWeight = FontWeight.SemiBold,
+            color = ZashiColors.Text.textPrimary,
+        )
+        Spacer(4.dp)
+        Text(
+            text = body.getValue(),
+            style = ZashiTypography.textSm,
+            color = ZashiColors.Text.textTertiary,
+        )
+        Spacer(20.dp)
+        TorOffWarningCard(warning)
+        Spacer(24.dp)
+        ZashiButton(
+            state = topButton,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(12.dp)
+        ZashiButton(
+            state = turnOffButton,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TorOffWarningCard(warning: StyledStringResource) {
     val shape = RoundedCornerShape(ZashiDimensions.Radius.radius2xl)
     Text(
         text = warning.getValue(),

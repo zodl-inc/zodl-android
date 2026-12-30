@@ -188,7 +188,7 @@ internal data class SlowTorOffer(
         }
 }
 
-internal const val SLOW_TOR_LIMIT_SECONDS = 60
+private const val SLOW_TOR_LIMIT_SECONDS = 60
 
 /** A sync that gains less than this since the count began has made almost no progress. */
 private const val SLOW_TOR_PROGRESS_PERMILLE = 5

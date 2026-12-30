@@ -2,31 +2,21 @@ package co.electriccoin.zcash.ui.screen.torfailure
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import co.electriccoin.zcash.ui.design.component.Spacer
-import co.electriccoin.zcash.ui.design.component.ZashiButton
 import co.electriccoin.zcash.ui.design.component.ZashiScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.component.rememberScreenModalBottomSheetState
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
-import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
-import co.electriccoin.zcash.ui.design.util.getValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,40 +28,15 @@ fun TorFailureView(
         state = state,
         sheetState = sheetState,
     ) { innerState, contentPadding ->
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 24.dp, bottom = contentPadding.calculateBottomPadding()),
-        ) {
-            FailingTorIcon()
-            Spacer(12.dp)
-            Text(
-                text = innerState.title.getValue(),
-                style = ZashiTypography.textXl,
-                fontWeight = FontWeight.SemiBold,
-                color = ZashiColors.Text.textPrimary,
-            )
-            Spacer(4.dp)
-            Text(
-                text = innerState.body.getValue(),
-                style = ZashiTypography.textSm,
-                color = ZashiColors.Text.textTertiary,
-            )
-            Spacer(20.dp)
-            TorOffWarningCard(innerState.warning)
-            Spacer(24.dp)
-            ZashiButton(
-                state = innerState.retryButton,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(12.dp)
-            ZashiButton(
-                state = innerState.turnOffButton,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        TorOffSheetContent(
+            title = innerState.title,
+            body = innerState.body,
+            warning = innerState.warning,
+            topButton = innerState.retryButton,
+            turnOffButton = innerState.turnOffButton,
+            contentPadding = contentPadding,
+            icon = { FailingTorIcon() },
+        )
     }
 }
 
