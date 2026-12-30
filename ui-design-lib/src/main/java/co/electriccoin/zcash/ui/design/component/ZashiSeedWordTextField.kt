@@ -25,6 +25,7 @@ import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.getString
 import co.electriccoin.zcash.ui.design.util.rememberDesiredFormatLocale
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.util.withoutAutofill
 
 @Composable
 fun ZashiSeedWordTextField(
@@ -40,7 +41,7 @@ fun ZashiSeedWordTextField(
     val locale = rememberDesiredFormatLocale()
     ZashiTextField(
         modifier = modifier,
-        innerModifier = innerModifier,
+        innerModifier = Modifier.withoutAutofill().then(innerModifier),
         shape = RoundedCornerShape(12.dp),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
