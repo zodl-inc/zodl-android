@@ -17,6 +17,7 @@ import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -24,13 +25,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The help sheet behind the disconnected banner. It starts with the problem of the tapped banner, follows
  * [WalletConnectionStatusRepository] while open and keeps the last problem once it clears, so it always has a state. An
  * offline phone gets the No Internet Connection help, a server that doesn't answer Can't Reach the Server, which offers
- * another server and, while Tor is on, to turn Tor off until the app is closed; the setting itself stays on. That
- * rebuilds the Synchronizer, so it is not offered while a transaction or a migration send is in progress, nor while
+ * another server and, while Tor is on, to turn Tor off until it is turned on again in Settings. That rebuilds the
+ * Synchronizer, so it is not offered while a transaction or a migration send is in progress, nor while
  * [GetTorOffOfferUseCase] says no.
  */
 class WalletDisconnectedInfoVM(
@@ -120,13 +122,13 @@ class WalletDisconnectedInfoVM(
     private fun onSwitchServerClick() = navigationRouter.forward(ChooseServerArgs)
 
     /**
-     * Turns Tor off only until the app is closed and closes this sheet; the setting stays on. A send can begin or
-     * the network can fail just before the tap, and then it does nothing.
+     * Turns Tor off and closes this sheet. A send can begin or the network can fail just before the tap, and then it
+     * does nothing. Storing can't be cancelled, because the sheet and this scope can be gone before it is done.
      */
     private fun onTurnOffTorClick() {
         viewModelScope.launch {
             if (getTorOffOffer() && !getSendInProgress()) {
-                isTorEnabledStorageProvider.turnOffForSession()
+                withContext(NonCancellable) { isTorEnabledStorageProvider.store(false) }
                 navigationRouter.ifOnTop(WalletDisconnectedInfo::class, NavigationCommand.Back)
             }
         }

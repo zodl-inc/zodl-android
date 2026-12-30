@@ -55,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -717,14 +718,14 @@ class MigrationCompleteVMTest {
             val vm = sendingVm(sends) { submit.await() }
             val collectJob = launch { vm.state.collect {} }
             advanceUntilIdle()
-            assertFalse(sends.isSendingNow)
+            assertFalse(sends.isSending.first())
 
             invokeOnMigrateAnyway(vm)
             advanceUntilIdle()
-            assertTrue(sends.isSendingNow)
+            assertTrue(sends.isSending.first())
             submit.complete(mockk<SubmitResult.GrpcFailure>())
             advanceUntilIdle()
-            assertFalse(sends.isSendingNow)
+            assertFalse(sends.isSending.first())
 
             submit = CompletableDeferred()
             assertNotNull(
@@ -733,10 +734,10 @@ class MigrationCompleteVMTest {
                     ?.onRetry
             ).invoke()
             advanceUntilIdle()
-            assertTrue(sends.isSendingNow)
+            assertTrue(sends.isSending.first())
             submit.complete(SubmitResult.Success(listOf("txid")))
             advanceUntilIdle()
-            assertFalse(sends.isSendingNow)
+            assertFalse(sends.isSending.first())
             collectJob.cancel()
         }
 
@@ -748,11 +749,11 @@ class MigrationCompleteVMTest {
             val vm = sendingVm(sends) { submit.await() }
             invokeOnMigrateAnyway(vm)
             advanceUntilIdle()
-            assertTrue(sends.isSendingNow)
+            assertTrue(sends.isSending.first())
 
             submit.completeExceptionally(IllegalStateException("submit"))
             advanceUntilIdle()
-            assertFalse(sends.isSendingNow)
+            assertFalse(sends.isSending.first())
         }
 
     @Test
@@ -782,11 +783,11 @@ class MigrationCompleteVMTest {
 
             store.clear()
             advanceUntilIdle()
-            assertTrue(sends.isSendingNow)
+            assertTrue(sends.isSending.first())
 
             submit.complete(SubmitResult.Success(listOf("txid")))
             advanceUntilIdle()
-            assertFalse(sends.isSendingNow)
+            assertFalse(sends.isSending.first())
         }
 
     private fun sendingVm(

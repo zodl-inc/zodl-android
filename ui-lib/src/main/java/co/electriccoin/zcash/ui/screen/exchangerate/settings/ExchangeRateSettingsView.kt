@@ -240,7 +240,7 @@ private fun SettingsExchangeRateOptInPreview() =
                                 onClick = {}
                             ),
                         back = BackNavigation.PredictiveBack {},
-                        info = stringRes(R.string.currencyConversion_torOnInfo)
+                        info = stringRes(R.string.currencyConversion_infoWorks)
                     )
             )
         }

@@ -464,7 +464,7 @@ class TorFailureRepositoryTest {
             show(WalletConnectionStatus.SyncRunning)
             setOutage(true)
             assertEquals(0, prompt)
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             runCurrent()
             assertNull(prompt)
 
@@ -601,7 +601,7 @@ class TorFailureRepositoryTest {
             runCurrent()
             assertEquals(1, prompt)
 
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             runCurrent()
             assertNull(prompt)
             repository.onAppStarted()
@@ -620,7 +620,7 @@ class TorFailureRepositoryTest {
     fun aDismissalEndsWithItsFailure() =
         runRepositoryTest {
             show(SERVER_UNREACHABLE)
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             repository.retry()
             runCurrent()
 

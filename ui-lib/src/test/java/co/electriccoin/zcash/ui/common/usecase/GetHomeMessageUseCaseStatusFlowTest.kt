@@ -55,6 +55,7 @@ class GetHomeMessageUseCaseStatusFlowTest {
     private val coinholderPolling = MutableStateFlow(false)
     private val crashReporting = MutableStateFlow<Boolean?>(false)
     private val ohttpOptIn = MutableStateFlow(false)
+    private val exchangeRate = MutableStateFlow<ExchangeRateState>(mockk<ExchangeRateState.Data>())
     private val messageAvailability =
         mockk<MessageAvailabilityDataSource>(relaxed = true) { every { canShowShieldMessage } returns flowOf(true) }
     private val cache = FakeCache()
@@ -269,6 +270,19 @@ class GetHomeMessageUseCaseStatusFlowTest {
             assertNull(seen.last())
         }
 
+    @Test
+    fun `a paused currency conversion is not offered again`() =
+        runTest {
+            exchangeRate.value = ExchangeRateState.OptIn
+            snapshot.value = synced()
+            start()
+            assertEquals(HomeMessageData.EnableCurrencyConversion, seen.last())
+
+            exchangeRate.value = ExchangeRateState.Paused
+            step(2_000)
+            assertNull(seen.last())
+        }
+
     private fun TestScope.step(millis: Long) {
         advanceTimeBy(millis)
         runCurrent()
@@ -292,9 +306,7 @@ class GetHomeMessageUseCaseStatusFlowTest {
                 getIsShieldReady =
                     GetIsShieldReadyUseCase(accounts, snapshots, GetIsWalletSyncingUseCase(snapshots)),
                 exchangeRateRepository =
-                    mockk {
-                        every { state } returns MutableStateFlow<ExchangeRateState>(mockk<ExchangeRateState.Data>())
-                    },
+                    mockk { every { state } returns exchangeRate },
                 accountDataSource = accounts,
                 messageAvailabilityDataSource = messageAvailability,
                 cache = cache,

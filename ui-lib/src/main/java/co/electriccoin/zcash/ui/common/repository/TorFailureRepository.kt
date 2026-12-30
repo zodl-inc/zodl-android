@@ -39,7 +39,8 @@ interface TorFailureRepository {
 
     /**
      * Not null while the user is to be told about [TorCheckState.FAILING], which ends with [onPromptDismissed]. The
-     * value changes when the prompt is to be shown anew, because the UI it was shown in is gone.
+     * value changes when the prompt is to be shown anew, because the UI it was shown in is gone. It stays null for a
+     * start of Tor that the user has already closed the sheet about.
      */
     val prompt: Flow<Int?>
 
@@ -56,8 +57,12 @@ interface TorFailureRepository {
     /** Drops the confirmed failure and checks Tor again, also when the connection status does not change. */
     fun retry()
 
-    /** The user has seen the failure and closed its sheet. */
-    fun onPromptDismissed()
+    /**
+     * The user has closed the sheet. With [isTorStarting] it was about a Tor that is still starting, so a failure of
+     * that start is not told again. The start is over once a server is reached or Tor works, when the phone goes
+     * offline, the app goes to the background or Tor is turned off, and with [retry] and [onAppStarted].
+     */
+    fun onPromptDismissed(isTorStarting: Boolean)
 
     /** The UI was started without a saved state, so a sheet that was open is lost and a dismissal is over. */
     fun onAppStarted()
@@ -116,9 +121,10 @@ class TorFailureRepositoryImpl(
 
     override fun retry() = check.update { it.restarted() }
 
-    override fun onPromptDismissed() = check.update { it.copy(isDismissed = true) }
+    override fun onPromptDismissed(isTorStarting: Boolean) = check.update { it.dismissed(isTorStarting) }
 
-    override fun onAppStarted() = check.update { it.copy(uiSession = it.uiSession + 1, isDismissed = false) }
+    override fun onAppStarted() =
+        check.update { it.copy(uiSession = it.uiSession + 1, isDismissed = false, isStartDismissed = false) }
 
     /** The status must be followed even when this signal has no value yet or fails. */
     private fun ohttpUnavailable(): Flow<Boolean> =
@@ -191,6 +197,8 @@ private data class TorCheckInputs(
     val canPublish = status == SERVER_UNREACHABLE || isOhttpUnavailable
 
     val isServerReached = status.isServerReached() && !isOhttpUnavailable
+
+    val canTorBeStarting = isTorEnabled && isOnline && isInForeground && !status.isServerReached()
 }
 
 /**
@@ -222,6 +230,8 @@ private data class TorCheck(
     /** Counts the starts of the UI. */
     val uiSession: Int = 0,
     val isDismissed: Boolean = false,
+    /** The user has closed the sheet about the start of Tor that still goes on. */
+    val isStartDismissed: Boolean = false,
 ) {
     /** Nothing is probed in the background. */
     val run =
@@ -239,6 +249,7 @@ private data class TorCheck(
                 isOhttpOutageChecked =
                     next.isOhttpUnavailable && (isOhttpOutageChecked || (isNewOutage && !next.isTorEnabled)),
                 isOutageRecheckDue = isOutageRecheckDue && next.isOhttpUnavailable,
+                isStartDismissed = isStartDismissed && next.canTorBeStarting,
             ).outageRecheckRestarted(inputs)
         return when {
             state == TorCheckState.FAILING && next.isTorEnabled && next.isOnline -> followed.rechecked(inputs)
@@ -254,7 +265,14 @@ private data class TorCheck(
         inputs?.isTorSuspect != true || isNewOutage(next) || (next.canPublish && !inputs.canPublish)
 
     fun restarted() =
-        if (inputs?.isTorSuspect == true) started() else copy(state = TorCheckState.IDLE)
+        (if (inputs?.isTorSuspect == true) started() else copy(state = TorCheckState.IDLE))
+            .copy(isStartDismissed = false)
+
+    fun dismissed(isTorStarting: Boolean) =
+        copy(
+            isDismissed = state == TorCheckState.FAILING,
+            isStartDismissed = isTorStarting && state != TorCheckState.FAILING,
+        )
 
     fun completed(
         run: TorCheckRun,
@@ -264,6 +282,8 @@ private data class TorCheck(
 
         result == TorConnectionProbe.Result.WORKS &&
             (state == TorCheckState.FAILING || inputs?.canPublish == true) -> recovered()
+
+        result == TorConnectionProbe.Result.WORKS -> copy(result = result, isStartDismissed = false)
 
         else -> copy(result = result).published()
     }
@@ -324,6 +344,7 @@ private data class TorCheck(
             state = TorCheckState.IDLE,
             isOutageRecheckDue = inputs?.isOhttpUnavailable == true,
             failedOutageRechecks = 0,
+            isStartDismissed = false,
         )
 
     private fun published() =
@@ -331,7 +352,7 @@ private data class TorCheck(
             result == TorConnectionProbe.Result.FAILS &&
             inputs?.canPublish == true
         ) {
-            copy(state = TorCheckState.FAILING)
+            copy(state = TorCheckState.FAILING, isDismissed = isStartDismissed)
         } else {
             this
         }

@@ -25,7 +25,6 @@ import co.electriccoin.zcash.ui.common.usecase.DeleteTransactionNoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.DeriveKeystoneAccountUnifiedAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.DisconnectUseCase
 import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
-import co.electriccoin.zcash.ui.common.usecase.EndTorOffSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.EnsureSwapAssetsLoadedUseCase
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.ExpiredSwapQuoteGuardUseCase
@@ -56,6 +55,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPersistableWalletUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetPrivateConnectionInUseUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetReloadableSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
@@ -140,6 +140,7 @@ import co.electriccoin.zcash.ui.common.usecase.PersistServerSelectionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PostprocessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
 import co.electriccoin.zcash.ui.common.usecase.PreprocessSwapTransactionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PromptSlowTorOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.PromptTorFailureUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
 import co.electriccoin.zcash.ui.common.usecase.RecoverFromSeedMismatchUseCase
@@ -394,9 +395,10 @@ val useCaseModule =
         factoryOf(::ObserveServerConnectionModeUseCase)
         factoryOf(::ObserveOhttpUnavailablePromptUseCase)
         factoryOf(::PromptTorFailureUseCase)
+        factoryOf(::PromptSlowTorOfferUseCase)
         factoryOf(::GetTorOffOfferUseCase)
         factoryOf(::GetSendInProgressUseCase)
-        singleOf(::EndTorOffSessionUseCase)
+        factoryOf(::GetPrivateConnectionInUseUseCase)
         factoryOf(::RetireTPQHomePromptUseCase)
         factoryOf(::ObserveOhttpOptInVisibleUseCase)
         factoryOf(::OptOutOfOhttpUseCase)

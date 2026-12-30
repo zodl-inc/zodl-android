@@ -149,7 +149,13 @@ class PromptTorFailureUseCaseTest {
     fun onlyOneConnectionSheetIsEverOpen() =
         runTest {
             start()
-            for (sheet in listOf(OhttpUnavailableArgs::class, SyncErrorArgs::class, WalletDisconnectedInfo::class)) {
+            val sheets =
+                listOf(
+                    OhttpUnavailableArgs::class,
+                    SyncErrorArgs::class,
+                    WalletDisconnectedInfo::class,
+                )
+            for (sheet in sheets) {
                 onTop = sheet
                 prompt.value = 0
                 runCurrent()
