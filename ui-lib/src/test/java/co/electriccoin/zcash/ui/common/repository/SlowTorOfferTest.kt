@@ -399,6 +399,14 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
         assertTrue(counting(0).isFollowingTransactions)
         assertTrue(offered().isFollowingTransactions)
         assertFalse(offered().answered().isFollowingTransactions)
+
+        for (before in listOf(SlowTorOffer(), counting(30), due(), offered())) {
+            offer = before
+            change(conditions(isInForeground = false))
+            assertFalse(offer.isFollowingTransactions)
+            change(conditions())
+            assertTrue(offer.isFollowingTransactions)
+        }
     }
 
     private fun conditions(

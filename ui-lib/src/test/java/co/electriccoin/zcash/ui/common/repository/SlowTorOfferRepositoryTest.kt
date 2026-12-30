@@ -282,6 +282,31 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
+    fun `transactions are followed only in the foreground and the first list after a return is no change`() =
+        runTest {
+            foreground.value = false
+            startSession(reachedSyncing)
+            at(10_000)
+            assertEquals(0, transactions.subscriptionCount.value)
+
+            comeBack()
+            assertEquals(1, transactions.subscriptionCount.value)
+            at(20_000)
+            leave()
+            assertEquals(0, transactions.subscriptionCount.value)
+
+            at(30_000)
+            comeBack()
+            at(40_000)
+            assertEquals(1, transactions.subscriptionCount.value)
+            transactions.value = listOf(transaction())
+            at(89_999)
+            assertFalse(isReady)
+            at(90_000)
+            assertTrue(isReady)
+        }
+
+    @Test
     fun `an answer lasts over a rebuild and over Tor off and on until the app starts anew`() =
         runTest {
             answerOffer()

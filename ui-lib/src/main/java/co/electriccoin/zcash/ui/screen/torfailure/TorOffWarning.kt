@@ -66,7 +66,7 @@ internal fun TorIcon() {
     )
 }
 
-/** The same for every sheet that offers it: one of them can replace the other, so the buttons must not move. */
+/** The content of every sheet that offers to turn Tor off: one can replace the other, so the buttons must not move. */
 @Composable
 internal fun TorOffSheetContent(
     title: StringResource,

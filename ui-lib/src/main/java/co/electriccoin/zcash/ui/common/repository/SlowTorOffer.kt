@@ -95,7 +95,8 @@ internal data class SlowTorOffer(
     val isReadyToShow =
         phase == SlowTorPhase.DUE && !conditions.isPaused && !conditions.isPrivateConnectionDown
 
-    val isFollowingTransactions = conditions.work != SlowTorWork.None && phase != SlowTorPhase.ANSWERED
+    val isFollowingTransactions =
+        conditions.work != SlowTorWork.None && conditions.isInForeground && phase != SlowTorPhase.ANSWERED
 
     val gainedPermille = if (startPermille != null && lastPermille != null) lastPermille - startPermille else 0
 
