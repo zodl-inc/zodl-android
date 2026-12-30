@@ -264,11 +264,13 @@
     <string name="ohttpUnavailableSheet_keepWaiting">Seguir esperando</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Cambiar a servidores públicos</string>
     <string name="torFailureSheet_title">No se puede conectar a través de Tor</string>
-    <string name="torFailureSheet_body">No pudimos establecer una conexión Tor. Es posible que tu red esté bloqueando el tráfico de Tor. Puedes probar una VPN de confianza.</string>
-    <string name="torFailureSheet_warning">%1$s Desactivar Tor %2$s a la red.</string>
+    <string name="torFailureSheet_body">Tor no se está conectando de forma estable en este momento. Desactivarlo puede solucionarlo.</string>
+    <string name="torFailureSheet_warning">%1$s Sin Tor, tu servidor %2$s. Para mantenerla oculta, cambia a la conexión privada en Configuración avanzada.</string>
     <string name="torFailureSheet_warningImportant">Importante:</string>
-    <string name="torFailureSheet_warningExposesIp">expone tu dirección IP</string>
-    <string name="torFailureSheet_turnOff">Desactivar Tor temporalmente</string>
+    <string name="torFailureSheet_warningExposesIp">puede ver tu dirección IP</string>
+    <string name="torFailureSheet_warningPrivate">%1$s Sin Tor, la conexión privada %2$s a los servidores de Zcash.</string>
+    <string name="torFailureSheet_warningHidesIp">sigue ocultando tu dirección IP</string>
+    <string name="torFailureSheet_turnOff">Desactivar Tor</string>
     <string name="torFailureSheet_retry">Reintentar conexión</string>
 
     <!-- ===== connect_keystone ===== -->
@@ -377,8 +379,8 @@
     <string name="torSetup_ccSheet_title">Tor requerido para la conversión de moneda</string>
     <string name="exchange_rate_tor_opt_in_description">La protección con Tor es una función beta que ofrece protecciones adicionales para tu dirección IP. Las tasas de cambio en USD solo están disponibles cuando esta opción está activada.\n\nSi Tor está permitido en tu región, te recomendamos activarlo. Puedes administrarlo en Configuración avanzada.</string>
     <string name="torSetup_ccSheet_later">Hacerlo después</string>
-    <string name="currencyConversion_torOnInfo">Desactivar la Protección Tor también desactivará la función de Conversión de Moneda hasta que se vuelva a activar.</string>
-    <string name="currencyConversion_torOffInfo">Si deseas proteger tu dirección IP, activa la Protección Tor en la Configuración Avanzada.</string>
+    <string name="currencyConversion_infoPaused">La Conversión de Moneda está en pausa. Para usarla, activa la Protección Tor o cambia a una conexión privada.</string>
+    <string name="currencyConversion_infoWorks">La Conversión de Moneda solo funciona con la Protección Tor o con una conexión privada.</string>
     <string name="currencyConversion_selectCurrencyTitle">Seleccionar moneda</string>
     <string name="currencyConversion_pickerErrorDesc">No pudimos cargar las monedas. Verifica tu conexión e inténtalo de nuevo.</string>
 
@@ -457,7 +459,7 @@
     <string name="smartBanner_help_diconnected_info">Tu teléfono no está conectado a internet. Tu billetera retomará la sincronización cuando vuelvas a estar en línea.</string>
     <string name="smartBanner_help_serverUnreachable_info">Tu billetera sigue intentando reconectarse y retomará la sincronización cuando el servidor responda. Si esto continúa, revisa tu conexión a internet o cambia a otro servidor.</string>
     <string name="smartBanner_help_serverUnreachable_tor">Tor no se está conectando de forma estable en este momento. Desactivarlo puede solucionarlo.</string>
-    <string name="smartBanner_help_serverUnreachable_turnOffTor">Desactivar Tor temporalmente</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Desactivar Tor</string>
     <string name="smartBanner_help_restore_title">Restauración de Wallet en Progreso</string>
     <string name="smartBanner_help_restore_info">Zodl está escaneando la blockchain para recuperar tus transacciones. Restaurar wallets antiguas puede tardar horas. Sigue estos pasos para evitar interrupciones:</string>
     <string name="home_info_restoring_bullet_1">Mantén la app de Zodl abierta en la pantalla activa del teléfono.</string>

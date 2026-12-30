@@ -7,8 +7,24 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- The "Can't connect over Tor" sheet now also opens when Tor takes more than a minute to start, or when the sync over it
+  makes almost no progress for a minute.
+
+### Changed:
+
+- [MOB-1934] "Turn Off Tor" on the "Can't connect over Tor" and "Can't Reach the Server" sheets now turns Tor off until
+  it is turned on again in Settings, not only until the app is closed. With the private connection in use, the "Can't
+  connect over Tor" sheet says that it still hides your IP address without Tor.
+- Currency conversion now works only with Tor on or on the private connection. With Tor off on a public server or a
+  server of your own, it pauses and amounts show in ZEC. It comes back by itself when Tor is turned on or the wallet is
+  on the private connection again.
+
 ### Fixed:
 
+- A missing currency conversion rate is asked for again as soon as Tor is turned on, or turned off on the private
+  connection, instead of up to five minutes later.
 - [MOB-3135] Autofill is turned off in the whole app, so password managers are no longer asked to fill or save what is
   typed. The fields for a recovery phrase, a viewing key and a gift card link are also marked as not for autofill.
 

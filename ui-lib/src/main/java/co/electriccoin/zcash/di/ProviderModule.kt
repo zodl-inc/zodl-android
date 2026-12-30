@@ -30,6 +30,7 @@ import co.electriccoin.zcash.ui.common.provider.HasSeenHowToVoteStorageProviderI
 import co.electriccoin.zcash.ui.common.provider.HttpClientProvider
 import co.electriccoin.zcash.ui.common.provider.HttpClientProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
+import co.electriccoin.zcash.ui.common.provider.IsCurrencyConversionAllowedProvider
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsKeepScreenOnDuringRestoreProvider
@@ -40,6 +41,7 @@ import co.electriccoin.zcash.ui.common.provider.IsOhttpOptInDismissedProvider
 import co.electriccoin.zcash.ui.common.provider.IsOhttpOptInDismissedProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProviderImpl
+import co.electriccoin.zcash.ui.common.provider.IsPrivateConnectionInUseProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
@@ -161,6 +163,8 @@ val providerModule =
         singleOf(::IsSwapRefundWarningDismissedStorageProviderImpl) bind
             IsSwapRefundWarningDismissedStorageProvider::class
         singleOf(::IsTorEnabledStorageProviderImpl) bind IsTorEnabledStorageProvider::class
+        factoryOf(::IsPrivateConnectionInUseProvider)
+        factoryOf(::IsCurrencyConversionAllowedProvider)
         singleOf(::AppearanceModeStorageProviderImpl) bind AppearanceModeStorageProvider::class
         singleOf(::IsOledEnabledStorageProviderImpl) bind IsOledEnabledStorageProvider::class
         singleOf(::IsTPQBannerDismissedStorageProviderImpl) bind IsTPQBannerDismissedStorageProvider::class

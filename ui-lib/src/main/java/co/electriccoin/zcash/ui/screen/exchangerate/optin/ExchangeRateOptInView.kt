@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.CurrencyField
 import co.electriccoin.zcash.ui.screen.exchangerate.settings.CurrencyFieldState
@@ -66,7 +67,7 @@ fun ExchangeRateOptInView(state: ExchangeRateOptInState) {
                 )
             }
         },
-        info = null,
+        info = state.info?.getValue(),
         footer = {
             ZashiTextButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -105,6 +106,7 @@ private fun CurrencyConversionOptInPreview() =
                                 name = stringRes("US Dollar"),
                                 onClick = {}
                             ),
+                        info = stringRes(R.string.currencyConversion_infoWorks),
                         onEnableClick = {},
                         back = BackNavigation.PredictiveBack {},
                         onSkipClick = {},
