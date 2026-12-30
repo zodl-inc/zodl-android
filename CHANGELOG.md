@@ -7,6 +7,8 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [3.25.1 (4654)] - 2026-12-30
+
 ### Added:
 
 - The "Can't connect over Tor" sheet now also opens when Tor takes more than a minute to start, or when the sync over it

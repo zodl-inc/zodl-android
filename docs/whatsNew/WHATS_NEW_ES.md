@@ -14,6 +14,21 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.25.1 (4654)] - 2026-12-30
+
+### Añadido:
+
+- Cuando Tor puede estar ralentizando la sincronización, Zodl ahora ofrece desactivarlo.
+
+### Cambiado:
+
+- Rediseñamos el aviso de error de conexión con Tor. Si desactivas Tor, seguirá así hasta que lo actives de nuevo.
+- La Conversión de Moneda se pausa sin Tor en un servidor público o manual. Verás los montos en ZEC hasta activar Tor o la conexión privada.
+
+### Corregido:
+
+- Corregimos un problema por el que los gestores de contraseñas podían ofrecer guardar tu frase de recuperación.
+
 ## [3.25.0 (4637)] - 2026-12-29
 
 ### Añadido:

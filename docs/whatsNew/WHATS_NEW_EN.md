@@ -14,6 +14,21 @@ directly impact users rather than highlighting other key architectural updates.*
 
 ## [Unreleased]
 
+## [3.25.1 (4654)] - 2026-12-30
+
+### Added:
+
+- When Tor may be slowing your sync, Zodl now offers to turn it off.
+
+### Changed:
+
+- We redesigned the “Can’t connect over Tor” message. Turn Off Tor now keeps Tor off until you turn it on again.
+- Currency Conversion now pauses when Tor is off on a public or manual server. Amounts show in ZEC until you turn on Tor or Private connection.
+
+### Fixed:
+
+- We fixed an issue where password managers could offer to save your recovery phrase.
+
 ## [3.25.0 (4637)] - 2026-12-29
 
 ### Added:
