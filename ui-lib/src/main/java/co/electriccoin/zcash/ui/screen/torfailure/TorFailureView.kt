@@ -71,16 +71,31 @@ fun TorFailureView(
             WarningCard(innerState.warning)
             Spacer(24.dp)
             ZashiButton(
-                state = innerState.turnOffButton,
+                state = innerState.retryButton,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(12.dp)
             ZashiButton(
-                state = innerState.retryButton,
+                state = innerState.turnOffButton,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
+}
+
+@Composable
+private fun WarningCard(warning: StyledStringResource) {
+    val shape = RoundedCornerShape(ZashiDimensions.Radius.radius2xl)
+    Text(
+        text = warning.getValue(),
+        style = ZashiTypography.textSm,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(ZashiColors.Surfaces.bgPrimary, shape)
+                .border(BorderStroke(1.dp, ZashiColors.Surfaces.strokeSecondary), shape)
+                .padding(16.dp),
+    )
 }
 
 @Composable
@@ -104,25 +119,18 @@ private fun FailingTorIcon() {
     }
 }
 
-@Composable
-private fun WarningCard(warning: StyledStringResource) {
-    val shape = RoundedCornerShape(ZashiDimensions.Radius.radius2xl)
-    Text(
-        text = warning.getValue(),
-        style = ZashiTypography.textSm,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(ZashiColors.Surfaces.bgPrimary, shape)
-                .border(BorderStroke(1.dp, ZashiColors.Surfaces.strokeSecondary), shape)
-                .padding(16.dp),
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @PreviewScreens
 @Composable
 private fun Preview() =
     ZcashTheme {
         TorFailureView(state = TorFailureState.preview)
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@PreviewScreens
+@Composable
+private fun PreviewPrivateConnection() =
+    ZcashTheme {
+        TorFailureView(state = TorFailureState.previewPrivateConnection)
     }

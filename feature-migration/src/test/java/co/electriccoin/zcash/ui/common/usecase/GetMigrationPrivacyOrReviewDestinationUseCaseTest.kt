@@ -23,7 +23,7 @@ class GetMigrationPrivacyOrReviewDestinationUseCaseTest {
     ) = GetMigrationPrivacyOrReviewDestinationUseCase(
         isTorEnabledStorageProvider =
             mockk<IsTorEnabledStorageProvider> {
-                coEvery { getStored() } returns torOn
+                coEvery { get() } returns torOn
             },
         automaticServerRepository =
             mockk<AutomaticServerRepository> {

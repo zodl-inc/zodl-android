@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.update
 interface MigrationSendRepository {
     val isSending: Flow<Boolean>
 
-    /** The current value of [isSending]. */
-    val isSendingNow: Boolean
-
     /** Counts per [owner], because a new send screen can open before the previous one is gone. */
     fun hold(owner: Any)
 
@@ -23,8 +20,6 @@ class MigrationSendRepositoryImpl : MigrationSendRepository {
     private val owners = MutableStateFlow<Set<Any>>(emptySet())
 
     override val isSending: Flow<Boolean> = owners.map { it.isNotEmpty() }.distinctUntilChanged()
-
-    override val isSendingNow: Boolean get() = owners.value.isNotEmpty()
 
     override fun hold(owner: Any) = owners.update { it + owner }
 

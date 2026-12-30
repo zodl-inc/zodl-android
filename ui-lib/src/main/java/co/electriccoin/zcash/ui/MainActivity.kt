@@ -35,8 +35,8 @@ import co.electriccoin.zcash.ui.common.compose.DisableScreenTimeout
 import co.electriccoin.zcash.ui.common.extension.setContentCompat
 import co.electriccoin.zcash.ui.common.migration.MigrationAppHooks
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
-import co.electriccoin.zcash.ui.common.usecase.EndTorOffSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.HandleExternalLinkUseCase
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationUIState
 import co.electriccoin.zcash.ui.common.viewmodel.AuthenticationViewModel
@@ -89,8 +89,8 @@ class MainActivity : FragmentActivity() {
     private val migrationAppHooks: MigrationAppHooks by inject()
     private val handleExternalLink: HandleExternalLinkUseCase by inject()
     private val appAccessLockProvider: AppAccessLockProvider by inject()
-    private val endTorOffSession: EndTorOffSessionUseCase by inject()
     private val torFailureRepository: TorFailureRepository by inject()
+    private val slowTorOfferRepository: SlowTorOfferRepository by inject()
 
     /**
      * Initializes the activity. A recreated Activity starts locked; the first composition of
@@ -100,13 +100,14 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         Twig.debug { "Activity state: Create" }
 
-        if (savedInstanceState == null) endTorOffSession.onAppStarted()
-
         setAllowedScreenOrientation()
 
         appAccessLockProvider.setLocked(true)
 
-        if (savedInstanceState == null) torFailureRepository.onAppStarted()
+        if (savedInstanceState == null) {
+            torFailureRepository.onAppStarted()
+            slowTorOfferRepository.startOver()
+        }
 
         setupSplashScreen()
 
@@ -164,12 +165,6 @@ class MainActivity : FragmentActivity() {
         Twig.debug { "Activity state: Stop" }
         authenticationViewModel.onEnteredBackground()
         super.onStop()
-    }
-
-    override fun onDestroy() {
-        Twig.debug { "Activity state: Destroy" }
-        if (isFinishing) endTorOffSession.onAppFinished()
-        super.onDestroy()
     }
 
     /**

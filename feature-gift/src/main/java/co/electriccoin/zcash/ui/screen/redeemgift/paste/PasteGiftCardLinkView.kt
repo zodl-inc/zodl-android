@@ -45,6 +45,7 @@ import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
 import co.electriccoin.zcash.ui.design.util.Compose
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
+import co.electriccoin.zcash.ui.design.util.withoutAutofill
 
 @Composable
 fun PasteGiftCardLinkView(state: PasteGiftCardLinkState) {
@@ -144,11 +145,13 @@ private fun LinkField(state: PasteGiftCardLinkState) {
                         .fillMaxWidth()
                         .testTag(PasteGiftCardLinkTag.FIELD),
                 innerModifier =
-                    if (invalidHint == null) {
-                        ZashiTextFieldDefaults.innerModifier
-                    } else {
-                        ZashiTextFieldDefaults.innerModifier.semantics { error(invalidHint) }
-                    },
+                    Modifier.withoutAutofill().then(
+                        if (invalidHint == null) {
+                            ZashiTextFieldDefaults.innerModifier
+                        } else {
+                            ZashiTextFieldDefaults.innerModifier.semantics { error(invalidHint) }
+                        }
+                    ),
                 singleLine = true,
                 placeholder = { ZashiTextFieldPlaceholder(state.placeholder) },
                 keyboardOptions =

@@ -17,7 +17,7 @@ class IsImmediateMigrationTorRequiredUseCaseTest {
     ) = IsImmediateMigrationTorRequiredUseCase(
         isTorEnabledStorageProvider =
             mockk<IsTorEnabledStorageProvider> {
-                coEvery { getStored() } returns torOn
+                coEvery { get() } returns torOn
             },
         isMigrationTorEnabledStorageProvider =
             mockk<IsMigrationTorEnabledStorageProvider> {

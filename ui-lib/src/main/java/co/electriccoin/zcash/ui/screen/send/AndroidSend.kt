@@ -183,24 +183,11 @@ internal fun WrapSend(
     // transparent not)
     LaunchedEffect(recipientAddressState, exchangeRateState) {
         setAmountState(
-            if (amountState.value.getString(context).isNotBlank() ||
-                amountState.fiatValue.getString(context).isBlank()
-            ) {
-                AmountState.newFromZec(
-                    value = amountState.value.getString(context),
-                    fiatValue = amountState.fiatValue.getString(context),
-                    isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
-                    exchangeRateState = exchangeRateState,
-                    lastFieldChangedByUser = amountState.lastFieldChangedByUser,
-                )
-            } else {
-                AmountState.newFromFiat(
-                    value = amountState.value.getString(context),
-                    fiatValue = amountState.fiatValue.getString(context),
-                    isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
-                    exchangeRateState = exchangeRateState,
-                )
-            }
+            amountState.recalculate(
+                context = context,
+                isTransparentOrTextRecipient = recipientAddressState.isTransparentLike,
+                exchangeRateState = exchangeRateState,
+            )
         )
     }
 
@@ -288,7 +275,7 @@ internal fun WrapSend(
                             value = stringRes(value, TickerLocation.HIDDEN).getString(context),
                             fiatValue = amountState.fiatValue.getString(context),
                             isTransparentOrTextRecipient = recipient.isTransparentLike,
-                            exchangeRateState = exchangeRateState,
+                            exchangeRateState = currentExchangeRateState,
                         )
                     )
                     setMemoState(MemoState.new(it.memos?.firstOrNull().orEmpty()))

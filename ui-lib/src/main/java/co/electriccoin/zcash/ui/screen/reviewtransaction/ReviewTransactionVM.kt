@@ -50,9 +50,7 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,7 +62,7 @@ class ReviewTransactionVM(
     private val observeProposal: ObserveProposalUseCase,
     observeAccountIcon: ObserveAccountIconUseCase,
     private val cancelProposalFlow: CancelProposalFlowUseCase,
-    private val getExchangeRate: GetExchangeRateUseCase,
+    getExchangeRate: GetExchangeRateUseCase,
     private val navigationRouter: NavigationRouter,
     private val submitProposal: SubmitProposalUseCase,
     private val tpqMigrationEntry: TPQMigrationEntry,
@@ -81,15 +79,6 @@ class ReviewTransactionVM(
 
     private val isTPQAcknowledged = MutableStateFlow(false)
 
-    private val exchangeRate =
-        flow {
-            emit(getExchangeRate())
-        }.shareIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            replay = 1
-        )
-
     @Suppress("DestructuringDeclarationWithTooManyEntries")
     @OptIn(ExperimentalCoroutinesApi::class)
     private val baseState =
@@ -99,7 +88,7 @@ class ReviewTransactionVM(
             },
             observeProposal.filterReview(),
             isReceiverExpanded,
-            exchangeRate,
+            getExchangeRate.observe(),
             getWalletAccounts.observe()
         ) { wallet, zecSend, isReceiverExpanded, exchangeRate, accounts ->
             Quintuple(wallet, zecSend, isReceiverExpanded, exchangeRate, accounts)

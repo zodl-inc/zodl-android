@@ -269,12 +269,14 @@
     <string name="ohttpUnavailableSheet_keepWaiting">Keep waiting</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Switch to public servers</string>
     <string name="torFailureSheet_title">Can\'t connect over Tor</string>
-    <string name="torFailureSheet_body">We couldn\'t establish a Tor connection. Your network may be blocking Tor traffic. You can try a trusted VPN instead.</string>
-    <string name="torFailureSheet_warning">%1$s Turning off Tor %2$s to the network.</string>
+    <string name="torFailureSheet_body">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
+    <string name="torFailureSheet_warning">%1$s Without Tor, your server %2$s. To keep it hidden, switch to Private connection in Advanced Settings.</string>
     <string name="torFailureSheet_warningImportant">Important:</string>
-    <string name="torFailureSheet_warningExposesIp">exposes your IP address</string>
-    <string name="torFailureSheet_turnOff">Turn off Tor temporarily</string>
-    <string name="torFailureSheet_retry">Retry connection</string>
+    <string name="torFailureSheet_warningExposesIp">can see your IP address</string>
+    <string name="torFailureSheet_warningPrivate">%1$s Without Tor, Private connection %2$s from Zcash servers.</string>
+    <string name="torFailureSheet_warningHidesIp">still hides your IP address</string>
+    <string name="torFailureSheet_turnOff">Turn Off Tor</string>
+    <string name="torFailureSheet_retry">Retry Connection</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Scan your device’s QR code to connect.</string>
@@ -392,8 +394,8 @@
     <string name="exchange_rate_tor_opt_in_description">Tor Protection is a beta feature that provides additional
         protections for your IP address. USD exchange rates are only available when it is enabled.\n\nIf Tor is permitted in your region, we recommend enabling it. You can manage it in Advanced Settings.</string>
     <string name="torSetup_ccSheet_later">Do it later</string>
-    <string name="currencyConversion_torOnInfo">Disabling Tor Protection will also disable the Currency Conversion feature until re-enabled.</string>
-    <string name="currencyConversion_torOffInfo">If you would like to protect your IP address, enable Tor Protection in Advanced Settings.</string>
+    <string name="currencyConversion_infoPaused">Currency Conversion is paused. To use it, turn on Tor Protection or switch to a Private connection.</string>
+    <string name="currencyConversion_infoWorks">Currency Conversion works only with Tor Protection or a Private connection.</string>
     <string name="currencyConversion_selectCurrencyTitle">Select currency</string>
     <string name="currencyConversion_pickerErrorDesc">We couldn\’t load the currencies. Please check your connection and try again.</string>
 
@@ -485,7 +487,7 @@
     <string name="smartBanner_help_diconnected_info">Your phone isn\'t connected to the internet. Your wallet resumes syncing once you\'re back online.</string>
     <string name="smartBanner_help_serverUnreachable_info">Your wallet keeps trying to reconnect and resumes syncing once the server answers. If this continues, check your internet connection or switch to another server.</string>
     <string name="smartBanner_help_serverUnreachable_tor">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
-    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor Temporarily</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Turn Off Tor</string>
     <string name="smartBanner_help_restore_title">Wallet Restore in Progress</string>
     <string name="smartBanner_help_restore_info">Zodl is scanning the blockchain to retrieve your transactions. Older
         wallets can take hours to restore. Follow these steps to prevent interruption:</string>

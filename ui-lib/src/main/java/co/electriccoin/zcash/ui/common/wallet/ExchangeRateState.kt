@@ -17,6 +17,9 @@ sealed interface ExchangeRateState {
     data object OptIn : ExchangeRateState
 
     data object OptedOut : ExchangeRateState
+
+    /** Turned on, but a rate request would expose the IP address now: none is made and amounts show in ZEC only. */
+    data object Paused : ExchangeRateState
 }
 
 enum class ExchangeRateError {

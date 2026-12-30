@@ -172,7 +172,12 @@ private fun RequestBottomBar(
                 ZashiButton(
                     text = stringResource(id = R.string.general_next),
                     onClick = state.onDone,
-                    enabled = state.request.amountState.isValid == true,
+                    enabled =
+                        state.request.amountState.isValid == true &&
+                            (
+                                state.request.amountState.currency == RequestCurrency.ZEC ||
+                                    (state.exchangeRateState as? ExchangeRateState.Data)?.currencyConversion != null
+                            ),
                     modifier =
                         Modifier
                             .fillMaxWidth()
