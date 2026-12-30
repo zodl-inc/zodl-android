@@ -265,9 +265,9 @@
     <string name="ohttpUnavailableSheet_switchToPublic">Cambiar a servidores públicos</string>
     <string name="torFailureSheet_title">No se puede conectar a través de Tor</string>
     <string name="torFailureSheet_body">Tor no se está conectando de forma confiable en este momento. Desactivarlo puede solucionarlo.</string>
-    <string name="torFailureSheet_warning">%1$s Desactivar Tor %2$s a la red.</string>
+    <string name="torFailureSheet_warning">%1$s Sin Tor, tu servidor %2$s. Para mantenerla oculta, cambia a la conexión privada en Configuración avanzada.</string>
     <string name="torFailureSheet_warningImportant">Importante:</string>
-    <string name="torFailureSheet_warningExposesIp">expone tu dirección IP</string>
+    <string name="torFailureSheet_warningExposesIp">puede ver tu dirección IP</string>
     <string name="torFailureSheet_warningPrivate">%1$s Sin Tor, la conexión privada %2$s a los servidores de Zcash.</string>
     <string name="torFailureSheet_warningHidesIp">sigue ocultando tu dirección IP</string>
     <string name="torFailureSheet_turnOff">Desactivar Tor</string>

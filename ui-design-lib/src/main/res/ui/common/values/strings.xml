@@ -270,9 +270,9 @@
     <string name="ohttpUnavailableSheet_switchToPublic">Switch to public servers</string>
     <string name="torFailureSheet_title">Can\'t connect over Tor</string>
     <string name="torFailureSheet_body">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
-    <string name="torFailureSheet_warning">%1$s Turning off Tor %2$s to the network.</string>
+    <string name="torFailureSheet_warning">%1$s Without Tor, your server %2$s. To keep it hidden, switch to Private connection in Advanced Settings.</string>
     <string name="torFailureSheet_warningImportant">Important:</string>
-    <string name="torFailureSheet_warningExposesIp">exposes your IP address</string>
+    <string name="torFailureSheet_warningExposesIp">can see your IP address</string>
     <string name="torFailureSheet_warningPrivate">%1$s Without Tor, Private connection %2$s from Zcash servers.</string>
     <string name="torFailureSheet_warningHidesIp">still hides your IP address</string>
     <string name="torFailureSheet_turnOff">Turn Off Tor</string>
