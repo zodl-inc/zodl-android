@@ -116,7 +116,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             at(80_000)
             assertEquals(listOf(TOR_SHEET), commands)
 
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             leave()
             at(180_000)
             comeBack()
@@ -156,7 +156,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             at(41_000)
             assertEquals(listOf(TOR_SHEET), commands)
 
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             leave()
             at(100_000)
             comeBack()
@@ -225,7 +225,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             startSession()
             ohttpUnavailable.value = true
             at(30_000)
-            repository.onPromptDismissed()
+            repository.onPromptDismissed(isTorStarting = false)
             at(40_000)
             ohttpUnavailable.value = false
             at(45_000)

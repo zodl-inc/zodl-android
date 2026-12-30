@@ -11,7 +11,6 @@ import co.electriccoin.zcash.ui.screen.error.SyncErrorArgs
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
 import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import io.mockk.every
 import io.mockk.mockk
@@ -155,7 +154,6 @@ class PromptTorFailureUseCaseTest {
                     OhttpUnavailableArgs::class,
                     SyncErrorArgs::class,
                     WalletDisconnectedInfo::class,
-                    SlowTorOfferArgs::class,
                 )
             for (sheet in sheets) {
                 onTop = sheet
@@ -164,12 +162,12 @@ class PromptTorFailureUseCaseTest {
                 prompt.value = null
                 runCurrent()
             }
-            assertEquals(List(4) { NavigationCommand.Replace(listOf(TorFailureArgs)) }, commands)
+            assertEquals(List(3) { NavigationCommand.Replace(listOf(TorFailureArgs)) }, commands)
 
             onTop = TorFailureArgs::class
             prompt.value = 0
             runCurrent()
-            assertEquals(4, commands.size, "a sheet that is already open is not opened again")
+            assertEquals(3, commands.size, "a sheet that is already open is not opened again")
         }
 
     @Test

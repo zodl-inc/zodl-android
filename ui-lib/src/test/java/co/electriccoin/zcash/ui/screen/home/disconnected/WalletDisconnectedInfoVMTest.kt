@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.screen.home.disconnected
 
+import androidx.lifecycle.ViewModelStore
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
@@ -18,6 +19,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -35,11 +37,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The disconnected help sheet (MOB-3042): No Internet Connection for an offline phone, Can't Reach the Server for an
- * online one, which offers another server and, while Tor is on, turning Tor off until the app is closed. It names
- * the banner's problem.
+ * online one, which offers another server and, while Tor is on, turning Tor off for good. It names the
+ * banner's problem.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletDisconnectedInfoVMTest {
@@ -97,9 +100,28 @@ class WalletDisconnectedInfoVMTest {
             assertEquals(stringRes(R.string.smartBanner_help_serverUnreachable_turnOffTor), state.primaryButton.text)
 
             state.primaryButton.onClick()
-            verify(exactly = 1) { torProvider.turnOffForSession() }
-            coVerify(exactly = 0) { torProvider.store(any()) }
+            coVerify(exactly = 1) { torProvider.store(false) }
             assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
+        }
+
+    @Test
+    fun aSheetThatIsGoneStillTurnsTorOff() =
+        runTest {
+            torEnabled.value = true
+            val gate = CompletableDeferred<Unit>()
+            var isStored = false
+            coEvery { torProvider.store(false) } coAnswers {
+                gate.await()
+                isStored = true
+            }
+            val vm = vm()
+            val store = ViewModelStore().apply { put("vm", vm) }
+
+            state(vm).primaryButton.onClick()
+            store.clear()
+            gate.complete(Unit)
+
+            assertTrue(isStored)
         }
 
     @Test
@@ -133,7 +155,7 @@ class WalletDisconnectedInfoVMTest {
             )
 
             turnOffButton.onClick()
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             assertEquals(emptyList(), commands)
         }
 
@@ -147,7 +169,7 @@ class WalletDisconnectedInfoVMTest {
             sendInProgress.value = true
             turnOffButton.onClick()
 
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             assertEquals(emptyList(), commands)
         }
 

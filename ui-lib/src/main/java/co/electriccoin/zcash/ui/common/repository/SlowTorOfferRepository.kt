@@ -34,6 +34,9 @@ interface SlowTorOfferRepository {
     /** The offer is on the screen, from [onPresented] until it is answered, closed or over by itself. */
     val isOffered: Flow<Boolean>
 
+    /** No server has been reached over Tor yet, and Tor is not known to fail. */
+    val isTorStarting: Boolean
+
     fun init()
 
     /** The offer is about to be shown. False when it is no longer ready, and it must not be shown then. */
@@ -42,11 +45,11 @@ interface SlowTorOfferRepository {
     /** The offer is gone without an answer, so the time counts anew. Does nothing without an open offer. */
     fun onClosed()
 
-    /** Nothing is offered again until [onAppStarted]. False when the offer was already over. */
-    fun onAnswered(): Boolean
+    /** The user has closed the sheet: nothing is offered again until [startOver] or until Tor is turned off. */
+    fun onAnswered()
 
-    /** The UI was started without a saved state, so a sheet that was open is lost and an answer is over. */
-    fun onAppStarted()
+    /** Forgets the open offer, what was counted and that the user has closed the sheet. The time counts anew. */
+    fun startOver()
 }
 
 class SlowTorOfferRepositoryImpl(
@@ -71,6 +74,8 @@ class SlowTorOfferRepositoryImpl(
 
     override val isOffered: Flow<Boolean> = offer.map { it.phase == SlowTorPhase.OFFERED }.distinctUntilChanged()
 
+    override val isTorStarting: Boolean get() = offer.value.conditions.work == SlowTorWork.Connecting
+
     override fun init() {
         scope.launch { followConditions() }
         scope.launch { followTransactions() }
@@ -87,9 +92,9 @@ class SlowTorOfferRepositoryImpl(
 
     override fun onClosed() = offer.update { it.closed(timeSource.markNow()) }
 
-    override fun onAnswered(): Boolean = offer.getAndUpdate { it.answered() }.phase == SlowTorPhase.OFFERED
+    override fun onAnswered() = offer.update { it.answered() }
 
-    override fun onAppStarted() = offer.update { it.newSession(timeSource.markNow()) }
+    override fun startOver() = offer.update { it.newSession(timeSource.markNow()) }
 
     /**
      * The relay is asked over Tor too, so it goes silent while Tor is still starting. During a connect the private
@@ -103,7 +108,7 @@ class SlowTorOfferRepositoryImpl(
                 torFailureRepository.state,
             ) { snapshot, isTorEnabled, torCheckState ->
                 SlowTorConditions(
-                    hasWallet = snapshot != null,
+                    isTorInUse = snapshot != null && isTorEnabled == true,
                     work = slowTorWorkOf(snapshot, isTorEnabled == true, torCheckState),
                 )
             }

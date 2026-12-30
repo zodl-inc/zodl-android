@@ -7,7 +7,7 @@ import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -23,9 +23,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Opens the sheet that offers to turn off a slow Tor once [SlowTorOfferRepository.isReadyToShow] and Home is on top. It
- * is the least urgent of the connection sheets, so it never takes the place of another one. It waits until the app is
- * unlocked and no send is in progress, and either one ends an open offer.
+ * Opens the "Can't connect over Tor" sheet for a slow Tor once [SlowTorOfferRepository.isReadyToShow] and Home is on
+ * top. It is the least urgent of the connection sheets, so it never takes the place of another one. It waits until the
+ * app is unlocked and no send is in progress, and either one ends an open offer.
  */
 class PromptSlowTorOfferUseCase(
     private val slowTorOfferRepository: SlowTorOfferRepository,
@@ -88,7 +88,7 @@ class PromptSlowTorOfferUseCase(
             val isHome = current?.destination?.hasRoute(HomeArgs::class) == true
             if (current != null) isHomeOnTop.complete(isHome)
             if (isHome && slowTorOfferRepository.onPresented()) {
-                NavigationCommand.Forward(listOf(SlowTorOfferArgs))
+                NavigationCommand.Forward(listOf(TorFailureArgs))
             } else {
                 null
             }

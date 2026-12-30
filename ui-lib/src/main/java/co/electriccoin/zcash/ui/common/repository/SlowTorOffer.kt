@@ -41,7 +41,8 @@ internal fun slowTorWorkOf(
     }
 
 internal data class SlowTorConditions(
-    val hasWallet: Boolean = false,
+    /** There is a wallet and Tor is on. */
+    val isTorInUse: Boolean = false,
     val work: SlowTorWork = SlowTorWork.None,
     val isOnline: Boolean = false,
     val isInForeground: Boolean = false,
@@ -69,7 +70,7 @@ internal enum class SlowTorPhase {
     /** The offer is on the screen. */
     OFFERED,
 
-    /** The user has answered, and nothing is offered again in this session. */
+    /** The user has closed the sheet, and nothing is offered again until a new session. */
     ANSWERED,
 }
 
@@ -125,7 +126,7 @@ internal data class SlowTorOffer(
         val isKept =
             phase == SlowTorPhase.ANSWERED || (phase == SlowTorPhase.OFFERED && !followed.isOfferOver)
         return when {
-            !next.hasWallet -> SlowTorOffer(next)
+            !next.isTorInUse -> SlowTorOffer(next)
             isKept -> followed
             phase == SlowTorPhase.OFFERED || isNewCount(next) -> SlowTorOffer(next).counted(now)
             else -> followed.counted(now)
@@ -140,7 +141,8 @@ internal data class SlowTorOffer(
     /** The offer is gone without an answer. */
     fun closed(now: ComparableTimeMark) = if (phase == SlowTorPhase.OFFERED) newSession(now) else this
 
-    fun answered() = if (phase == SlowTorPhase.OFFERED) copy(phase = SlowTorPhase.ANSWERED) else this
+    /** The sheet can be open for a Tor that fails too, so this counts in every phase. */
+    fun answered() = SlowTorOffer(conditions, SlowTorPhase.ANSWERED)
 
     fun newSession(now: ComparableTimeMark) = SlowTorOffer(conditions).counted(now)
 

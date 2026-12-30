@@ -8,7 +8,7 @@ import co.electriccoin.zcash.ui.entryOf
 import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -207,6 +207,6 @@ class PromptSlowTorOfferUseCaseTest {
     }
 
     private companion object {
-        val OPEN: NavigationCommand = NavigationCommand.Forward(listOf(SlowTorOfferArgs))
+        val OPEN: NavigationCommand = NavigationCommand.Forward(listOf(TorFailureArgs))
     }
 }

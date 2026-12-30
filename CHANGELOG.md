@@ -9,14 +9,14 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Added:
 
-- When the sync over Tor makes almost no progress for a minute, Zodl now offers to turn Tor off. Tor then stays off
-  until it is turned on again in Settings.
+- The "Can't connect over Tor" sheet now also opens when Tor takes more than a minute to start, or when the sync over it
+  makes almost no progress for a minute.
 
 ### Changed:
 
-- [MOB-1934] "Turn Off Tor" on the "Can't connect over Tor" sheet now turns Tor off until it is turned on again in
-  Settings, not only until the app is closed. With the private connection in use, the sheet says that it still hides
-  your IP address without Tor.
+- [MOB-1934] "Turn Off Tor" on the "Can't connect over Tor" and "Can't Reach the Server" sheets now turns Tor off until
+  it is turned on again in Settings, not only until the app is closed. With the private connection in use, the "Can't
+  connect over Tor" sheet says that it still hides your IP address without Tor.
 - Currency conversion now works only with Tor on or on the private connection. With Tor off on a public server or a
   server of your own, it pauses and amounts show in ZEC. It comes back by itself when Tor is turned on or the wallet is
   on the private connection again.

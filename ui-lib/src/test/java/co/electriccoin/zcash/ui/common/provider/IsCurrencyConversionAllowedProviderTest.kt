@@ -19,7 +19,7 @@ import kotlin.test.assertEquals
 class IsCurrencyConversionAllowedProviderTest {
     private val wallet = MutableSharedFlow<PersistableWallet?>(replay = 1)
 
-    /** The effective setting: null was read and never set, false also stands for a Tor that is off for the session. */
+    /** Null was read and never set. */
     private val tor = MutableSharedFlow<Boolean?>(replay = 1)
     private val provider =
         IsCurrencyConversionAllowedProvider(

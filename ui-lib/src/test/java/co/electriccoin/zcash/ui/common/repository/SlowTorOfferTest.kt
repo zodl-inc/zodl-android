@@ -350,10 +350,23 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
     }
 
     @Test
-    fun closingOrAnsweringWithoutAnOfferChangesNothing() {
+    fun closingWithoutAnOfferChangesNothing() {
         for (before in listOf(SlowTorOffer(), counting(30), due())) {
             assertEquals(before, before.closed(clock.markNow()))
-            assertEquals(before, before.answered())
+        }
+    }
+
+    /** The sheet can be open for a Tor that fails, while there is no slow offer or even no count. */
+    @Test
+    fun anAnswerCountsInEveryPhase() {
+        for (before in listOf(SlowTorOffer(), counting(30), due(), offered())) {
+            offer = before.answered()
+            assertEquals(ANSWERED, offer.phase)
+            assertNull(offer.deadline)
+            change(conditions())
+            pass(120)
+            assertEquals(ANSWERED, offer.phase)
+            assertFalse(offer.isReadyToShow)
         }
     }
 
@@ -384,7 +397,7 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
     }
 
     @Test
-    fun aWalletThatIsGoneResetsEverything() {
+    fun aWalletThatIsGoneOrTorTurnedOffResetsEverything() {
         val gone = SlowTorConditions(isOnline = true, isInForeground = true)
         for (before in listOf(counting(55), due(), offered(), offered().answered())) {
             offer = before
@@ -416,7 +429,7 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
         isDown: Boolean = false,
         revision: Int = 0,
     ) = SlowTorConditions(
-        hasWallet = true,
+        isTorInUse = true,
         work = work,
         isOnline = isOnline,
         isInForeground = isInForeground,
@@ -469,9 +482,9 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
     private companion object {
         val ENDS =
             listOf(
-                SlowTorConditions(hasWallet = true, work = None, isOnline = true, isInForeground = true),
-                SlowTorConditions(hasWallet = true, work = Syncing(100), isOnline = false, isInForeground = true),
-                SlowTorConditions(hasWallet = true, work = Syncing(100), isOnline = true, isInForeground = false),
+                SlowTorConditions(isTorInUse = true, work = None, isOnline = true, isInForeground = true),
+                SlowTorConditions(isTorInUse = true, work = Syncing(100), isOnline = false, isInForeground = true),
+                SlowTorConditions(isTorInUse = true, work = Syncing(100), isOnline = true, isInForeground = false),
             )
     }
 }

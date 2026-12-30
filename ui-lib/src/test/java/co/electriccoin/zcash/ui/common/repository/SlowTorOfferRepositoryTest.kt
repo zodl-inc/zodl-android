@@ -9,8 +9,10 @@ import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkState
+import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
 import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe
 import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe.Result
+import co.electriccoin.zcash.ui.common.provider.retainWhileWalletExists
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
@@ -22,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -121,7 +124,6 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
             at(80_000)
             assertEquals(TorCheckState.FAILING, torCheck)
             assertFalse(isOffered)
-            assertFalse(repository.onAnswered())
         }
 
     @Test
@@ -276,7 +278,7 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
             runCurrent()
             assertEquals(1, transactions.subscriptionCount.value)
 
-            assertTrue(repository.onAnswered())
+            repository.onAnswered()
             runCurrent()
             assertEquals(0, transactions.subscriptionCount.value)
         }
@@ -307,23 +309,83 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
-    fun `an answer lasts over a rebuild and over Tor off and on until the app starts anew`() =
+    fun `an answer lasts until the count starts over`() =
         runTest {
             answerOffer()
-            snapshots.value = initializing
-            at(200_000)
-            assertFalse(isReady)
-            torEnabled.value = false
-            at(210_000)
-            torEnabled.value = true
             at(400_000)
             assertFalse(isReady)
 
-            repository.onAppStarted()
+            repository.startOver()
             at(459_999)
             assertFalse(isReady)
             at(460_000)
             assertTrue(isReady)
+        }
+
+    /** The synchronizer is null while it is rebuilt, but the snapshot of the wallet is kept. */
+    @Test
+    fun `an answer lasts over a reset of the synchronizer`() =
+        runTest {
+            val synchronizer = MutableStateFlow<WalletSnapshot?>(reachedSyncing)
+            val wallet =
+                mockk<PersistableWalletProvider> { every { persistableWallet } returns MutableStateFlow(mockk()) }
+            answerOffer()
+            backgroundScope.launch {
+                synchronizer.retainWhileWalletExists(wallet).drop(1).collect { snapshots.value = it }
+            }
+            for (next in listOf(reachedSyncing, null, initializing, staleSyncing)) {
+                synchronizer.value = next
+                runCurrent()
+            }
+            assertEquals(staleSyncing, snapshots.value)
+            at(400_000)
+            assertFalse(isReady)
+        }
+
+    @Test
+    fun `Tor turned off and on again counts from the start also after an answer`() =
+        runTest {
+            answerOffer()
+            at(200_000)
+            torEnabled.value = false
+            at(210_000)
+            assertFalse(isReady)
+
+            torEnabled.value = true
+            at(269_999)
+            assertFalse(isReady)
+            at(270_000)
+            assertTrue(isReady)
+        }
+
+    @Test
+    fun `Tor turned off and on again counts a full minute`() =
+        runTest {
+            startSession(reachedSyncing)
+            at(55_000)
+            torEnabled.value = false
+            runCurrent()
+            torEnabled.value = true
+            at(114_999)
+            assertFalse(isReady)
+            at(115_000)
+            assertTrue(isReady)
+        }
+
+    @Test
+    fun `a sheet closed about a failing Tor quiets the slow offer after the recovery too`() =
+        runTest {
+            probeResult = Result.FAILS
+            startSession(staleSyncing)
+            at(80_000)
+            assertEquals(TorCheckState.FAILING, torCheck)
+            repository.onAnswered()
+
+            probeResult = Result.WORKS
+            snapshots.value = reachedSyncing
+            at(400_000)
+            assertEquals(TorCheckState.IDLE, torCheck)
+            assertFalse(isReady)
         }
 
     @Test
@@ -341,15 +403,35 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
-    fun `an offer is presented and answered only once`() =
+    fun `an offer is presented only once`() =
         runTest {
             startSession(reachedSyncing)
             at(60_000)
-            assertFalse(repository.onAnswered())
             assertTrue(repository.onPresented())
             assertFalse(repository.onPresented())
-            assertTrue(repository.onAnswered())
-            assertFalse(repository.onAnswered())
+        }
+
+    @Test
+    fun `Tor is starting until a server is reached or Tor fails or is turned off`() =
+        runTest {
+            startSession(staleSyncing)
+            assertTrue(repository.isTorStarting)
+            snapshots.value = reachedSyncing
+            runCurrent()
+            assertFalse(repository.isTorStarting)
+
+            snapshots.value = staleSyncing
+            runCurrent()
+            assertTrue(repository.isTorStarting)
+            torEnabled.value = false
+            runCurrent()
+            assertFalse(repository.isTorStarting)
+
+            torEnabled.value = true
+            probeResult = Result.FAILS
+            at(200_000)
+            assertEquals(TorCheckState.FAILING, torCheck)
+            assertFalse(repository.isTorStarting)
         }
 
     @Test
@@ -417,7 +499,7 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
         startSession(reachedSyncing)
         at(60_000)
         assertTrue(repository.onPresented())
-        assertTrue(repository.onAnswered())
+        repository.onAnswered()
         runCurrent()
         assertFalse(isOffered)
     }

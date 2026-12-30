@@ -1,13 +1,18 @@
 package co.electriccoin.zcash.ui.screen.torfailure
 
+import androidx.compose.ui.text.font.FontWeight
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.design.util.StringResourceColor
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
+import co.electriccoin.zcash.ui.design.util.StyledStringStyle
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.design.util.styledStringResource
+import co.electriccoin.zcash.ui.design.util.withStyle
 
 data class TorFailureState(
     val title: StringResource,
@@ -55,3 +60,26 @@ data class TorFailureState(
         )
     }
 }
+
+/** What turning Tor off means for the wallet's IP address. */
+internal fun torOffWarning(isPrivateConnection: Boolean): StyledStringResource =
+    styledStringResource(
+        if (isPrivateConnection) R.string.torFailureSheet_warningPrivate else R.string.torFailureSheet_warning,
+        StringResourceColor.TERTIARY,
+        stringRes(R.string.torFailureSheet_warningImportant) withStyle
+            StyledStringStyle(
+                color = StringResourceColor.UTILITY_WARNING,
+                fontWeight = FontWeight.SemiBold
+            ),
+        stringRes(
+            if (isPrivateConnection) {
+                R.string.torFailureSheet_warningHidesIp
+            } else {
+                R.string.torFailureSheet_warningExposesIp
+            }
+        ) withStyle
+            StyledStringStyle(
+                color = StringResourceColor.PRIMARY,
+                fontWeight = FontWeight.SemiBold
+            ),
+    )

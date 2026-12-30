@@ -264,7 +264,7 @@
     <string name="ohttpUnavailableSheet_keepWaiting">Seguir esperando</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Cambiar a servidores públicos</string>
     <string name="torFailureSheet_title">No se puede conectar a través de Tor</string>
-    <string name="torFailureSheet_body">Tor no se está conectando de forma confiable en este momento. Desactivarlo puede solucionarlo.</string>
+    <string name="torFailureSheet_body">Tor no se está conectando de forma estable en este momento. Desactivarlo puede solucionarlo.</string>
     <string name="torFailureSheet_warning">%1$s Sin Tor, tu servidor %2$s. Para mantenerla oculta, cambia a la conexión privada en Configuración avanzada.</string>
     <string name="torFailureSheet_warningImportant">Importante:</string>
     <string name="torFailureSheet_warningExposesIp">puede ver tu dirección IP</string>
@@ -272,9 +272,6 @@
     <string name="torFailureSheet_warningHidesIp">sigue ocultando tu dirección IP</string>
     <string name="torFailureSheet_turnOff">Desactivar Tor</string>
     <string name="torFailureSheet_retry">Reintentar conexión</string>
-    <string name="slowTorOfferSheet_title">Tor puede estar ralentizando tu sincronización</string>
-    <string name="slowTorOfferSheet_body">Tu billetera casi no ha avanzado en el último minuto. Desactivar Tor puede ayudar.</string>
-    <string name="slowTorOfferSheet_keep">Seguir usando Tor</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Escanea el código QR de tu dispositivo para conectarte.</string>
@@ -462,7 +459,7 @@
     <string name="smartBanner_help_diconnected_info">Tu teléfono no está conectado a internet. Tu billetera retomará la sincronización cuando vuelvas a estar en línea.</string>
     <string name="smartBanner_help_serverUnreachable_info">Tu billetera sigue intentando reconectarse y retomará la sincronización cuando el servidor responda. Si esto continúa, revisa tu conexión a internet o cambia a otro servidor.</string>
     <string name="smartBanner_help_serverUnreachable_tor">Tor no se está conectando de forma estable en este momento. Desactivarlo puede solucionarlo.</string>
-    <string name="smartBanner_help_serverUnreachable_turnOffTor">Desactivar Tor temporalmente</string>
+    <string name="smartBanner_help_serverUnreachable_turnOffTor">Desactivar Tor</string>
     <string name="smartBanner_help_restore_title">Restauración de Wallet en Progreso</string>
     <string name="smartBanner_help_restore_info">Zodl está escaneando la blockchain para recuperar tus transacciones. Restaurar wallets antiguas puede tardar horas. Sigue estos pasos para evitar interrupciones:</string>
     <string name="home_info_restoring_bullet_1">Mantén la app de Zodl abierta en la pantalla activa del teléfono.</string>

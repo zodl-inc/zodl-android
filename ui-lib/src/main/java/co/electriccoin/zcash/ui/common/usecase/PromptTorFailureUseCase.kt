@@ -12,7 +12,6 @@ import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.error.SyncErrorArgs
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
 import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.collectLatest
@@ -26,7 +25,8 @@ import kotlin.time.Duration.Companion.seconds
  * user is on, and closes it when that ends if it is still on top. Like the private connection prompt it waits
  * until the app is in the foreground and unlocked, and until no send, signing flow or migration send is in progress:
  * turning Tor off rebuilds the Synchronizer, and a migration send has its own Tor sheet. A send that starts and
- * an app that locks close the sheet, which has a window of its own above the lock; it opens again after them.
+ * an app that locks close the sheet, which has a window of its own above the lock; it opens again after them. A sheet
+ * that [PromptSlowTorOfferUseCase] has opened stays as it is and is this one's from then on.
  */
 class PromptTorFailureUseCase(
     private val torFailureRepository: TorFailureRepository,
@@ -90,7 +90,6 @@ class PromptTorFailureUseCase(
             OhttpUnavailableArgs::class,
             SyncErrorArgs::class,
             WalletDisconnectedInfo::class,
-            SlowTorOfferArgs::class,
         ).any { hasRoute(it) }
 }
 

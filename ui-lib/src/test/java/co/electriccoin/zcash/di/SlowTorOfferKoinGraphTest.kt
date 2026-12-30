@@ -17,10 +17,8 @@ import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionRepository
-import co.electriccoin.zcash.ui.common.usecase.AnswerSlowTorOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
 import co.electriccoin.zcash.ui.common.usecase.PromptSlowTorOfferUseCase
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferVM
 import co.electriccoin.zcash.ui.screen.torfailure.TorFailureVM
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -60,9 +58,7 @@ class SlowTorOfferKoinGraphTest {
                 assertSame(get<SlowTorOfferRepository>(), get<SlowTorOfferRepository>())
                 assertNotNull(get<ExchangeRateRepository>())
                 assertNotNull(get<PromptSlowTorOfferUseCase>())
-                assertNotNull(get<AnswerSlowTorOfferUseCase>())
                 assertNotNull(get<ObserveOhttpUnavailablePromptUseCase>())
-                assertNotNull(get<SlowTorOfferVM>())
                 assertNotNull(get<TorFailureVM>())
             }
         } finally {

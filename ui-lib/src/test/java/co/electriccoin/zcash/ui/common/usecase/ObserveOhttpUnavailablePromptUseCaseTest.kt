@@ -13,7 +13,7 @@ import co.electriccoin.zcash.ui.entryOf
 import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -184,7 +184,7 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
             runCurrent()
             assertEquals(3, blocks.size)
 
-            assertNull(blocks.last().invoke(entryOf(SlowTorOfferArgs::class)))
+            assertNull(blocks.last().invoke(entryOf(TorFailureArgs::class)))
             assertEquals(OPEN, blocks.last().invoke(entryOf(HomeArgs::class)))
             assertNull(blocks.first().invoke(entryOf(HomeArgs::class)), "a late command must not open a second one")
             advanceTimeBy(60.seconds)

@@ -12,7 +12,7 @@ import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
-import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.catch
@@ -88,8 +88,8 @@ class ObserveOhttpUnavailablePromptUseCase(
         }
 
     /**
-     * The prompt can be left open while the gateway flaps and starts a new episode: never stack a second one. The offer
-     * to turn off a slow Tor is over a moment before its sheet is gone, and the prompt must not open above it.
+     * The prompt can be left open while the gateway flaps and starts a new episode: never stack a second one. What
+     * the Tor sheet was opened for is over a moment before it is gone, and the prompt must not open above it.
      *
      * The router drops commands, so this repeats until one of them has decided. A command that runs late, after another
      * one has decided or the episode is over, does nothing.
@@ -112,7 +112,7 @@ class ObserveOhttpUnavailablePromptUseCase(
     ): NavigationCommand? {
         val isPromptOpen = current?.hasRoute(OhttpUnavailableArgs::class) == true
         return when {
-            current?.hasRoute(SlowTorOfferArgs::class) == true -> null
+            current?.hasRoute(TorFailureArgs::class) == true -> null
             !decision.complete(Unit) || isPromptOpen -> null
             else -> NavigationCommand.Forward(listOf(OhttpUnavailableArgs))
         }
