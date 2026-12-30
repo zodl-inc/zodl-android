@@ -109,7 +109,7 @@ class RequestVM(
             ::Pair
         )
 
-    /** The last rate there was. An amount typed in the currency is worth this when currency conversion pauses. */
+    /** The last rate there was. An amount typed in the currency is worth this once there is no rate. */
     private var lastConversion: FiatCurrencyConversion? = null
 
     /** The request leaves the currency before a state without currency conversion shows, never after. */
@@ -441,7 +441,7 @@ class RequestVM(
         stage.update { RequestStage.QR_CODE }
     }
 
-    /** Without currency conversion an amount typed in the currency goes on as the ZEC it was worth. */
+    /** Without a rate an amount typed in the currency goes on as the ZEC it was worth. */
     private fun switchToZecOnly() =
         request.update {
             if (it.amountState.currency == RequestCurrency.ZEC) return@update it
@@ -460,7 +460,10 @@ class RequestVM(
         conversion: FiatCurrencyConversion?,
         onSwitchTo: RequestCurrency
     ) = viewModelScope.launch {
-        if (conversion == null) return@launch
+        if (conversion == null) {
+            if (onSwitchTo == RequestCurrency.ZEC) switchToZecOnly()
+            return@launch
+        }
 
         request.update {
             val newAmount =

@@ -138,6 +138,48 @@ class RequestVMPauseTest {
         }
 
     @Test
+    fun withoutARateTheSwitchToZecTakesTheZecTheAmountWasWorth() =
+        runTest {
+            val vm = vm()
+            typeInCurrency(vm)
+            exchangeRate.value = withoutRate
+            screen(vm).onSwitch(RequestCurrency.ZEC)
+            assertEquals(RequestCurrency.ZEC, amount(vm).currency)
+            assertRequested("2.5", amount(vm).amount)
+
+            screen(vm).onAmount(OnAmount.Number(9))
+            val typed = amount(vm)
+            assertEquals(true, typed.isValid)
+            assertRequested("2.5009", typed.amount)
+
+            screen(vm).onDone()
+            assertRequested("2.5009", assertIs<RequestState.Memo>(vm.state.value).request.memoState.zecAmount)
+        }
+
+    @Test
+    fun withoutAnyRateTheSwitchToZecStartsFromAnEmptyAmount() =
+        runTest {
+            exchangeRate.value = withoutRate
+            val vm = vm()
+            vm.request.value =
+                vm.request.value.copy(amountState = AmountState("125", RequestCurrency.FIAT, isValid = true))
+            screen(vm).onSwitch(RequestCurrency.ZEC)
+
+            assertEquals(AmountState("0", RequestCurrency.ZEC, isValid = null), amount(vm))
+        }
+
+    @Test
+    fun withoutARateTheSwitchToTheCurrencyDoesNothing() =
+        runTest {
+            val vm = vm()
+            screen(vm).onAmount(OnAmount.Number(3))
+            exchangeRate.value = withoutRate
+            screen(vm).onSwitch(RequestCurrency.FIAT)
+
+            assertEquals(AmountState("3", RequestCurrency.ZEC, isValid = true), amount(vm))
+        }
+
+    @Test
     fun aPauseLeavesAnAmountThatIsAlreadyOnTheMemoStage() =
         runTest {
             val vm = vm()
