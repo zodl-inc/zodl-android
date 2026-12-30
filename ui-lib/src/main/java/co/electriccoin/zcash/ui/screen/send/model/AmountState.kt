@@ -21,6 +21,35 @@ sealed interface AmountState {
     val fiatValue: StringResource
     val lastFieldChangedByUser: AmountField
 
+    /**
+     * This amount for a new recipient or exchange rate. The currency field is hidden while currency conversion is
+     * paused, so its text goes.
+     */
+    fun recalculate(
+        context: Context,
+        isTransparentOrTextRecipient: Boolean,
+        exchangeRateState: ExchangeRateState
+    ): AmountState {
+        val zec = value.getString(context)
+        val fiat = if (exchangeRateState == ExchangeRateState.Paused) "" else fiatValue.getString(context)
+        return if (zec.isNotBlank() || fiat.isBlank()) {
+            newFromZec(
+                value = zec,
+                fiatValue = fiat,
+                isTransparentOrTextRecipient = isTransparentOrTextRecipient,
+                exchangeRateState = exchangeRateState,
+                lastFieldChangedByUser = lastFieldChangedByUser,
+            )
+        } else {
+            newFromFiat(
+                value = zec,
+                fiatValue = fiat,
+                isTransparentOrTextRecipient = isTransparentOrTextRecipient,
+                exchangeRateState = exchangeRateState,
+            )
+        }
+    }
+
     data class Valid(
         override val value: StringResource,
         override val fiatValue: StringResource,

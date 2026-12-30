@@ -80,7 +80,6 @@ private fun SettingsExchangeRateOptInPreview() =
                 state =
                     TorSettingsState(
                         isOptedIn = true,
-                        isOffForSession = false,
                         onSaveClick = {},
                         back = BackNavigation.PredictiveBack {}
                     )

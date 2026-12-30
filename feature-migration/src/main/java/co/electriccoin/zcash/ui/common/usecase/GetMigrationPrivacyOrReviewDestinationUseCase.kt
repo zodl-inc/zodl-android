@@ -27,8 +27,6 @@ import co.electriccoin.zcash.ui.screen.migration.review.MigrationReviewArgs
  *
  * A non-null `saplingAccountKeyId` (Sapling→Ironwood move, IMMEDIATE only) travels through whichever Tor sheet is
  * shown into [MigrationReviewArgs]; the network Tor question is asked exactly as for Orchard.
- *
- * Reads the stored setting: a Tor that is only off for the app session does not change the migration's choice.
  */
 class GetMigrationPrivacyOrReviewDestinationUseCase(
     private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
@@ -41,7 +39,7 @@ class GetMigrationPrivacyOrReviewDestinationUseCase(
         require(saplingAccountKeyId == null || mode == MigrationMode.IMMEDIATE) {
             "The Sapling migration only supports the immediate mode"
         }
-        val torAlreadyOn = isTorEnabledStorageProvider.getStored() == true
+        val torAlreadyOn = isTorEnabledStorageProvider.get() == true
         val isForcedTorImmediate = mode == MigrationMode.IMMEDIATE && torAlreadyOn
         if (!isForcedTorImmediate && automaticServerRepository.isServerCustom()) {
             return MigrationCustomServerTorArgs(mode = mode, saplingAccountKeyId = saplingAccountKeyId)

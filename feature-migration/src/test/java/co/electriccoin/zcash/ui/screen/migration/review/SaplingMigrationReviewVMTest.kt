@@ -80,7 +80,7 @@ class SaplingMigrationReviewVMTest {
     private val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
     private val submitProposal = mockk<SubmitProposalUseCase>(relaxed = true)
     private val getOrchardBalance = mockk<GetOrchardBalanceUseCase>(relaxed = true)
-    private val globalTor = mockk<IsTorEnabledStorageProvider> { coEvery { getStored() } returns null }
+    private val globalTor = mockk<IsTorEnabledStorageProvider> { coEvery { get() } returns null }
     private val migrationTor =
         mockk<IsMigrationTorEnabledStorageProvider> { coEvery { this@mockk.get(keyId) } returns false }
 
@@ -420,7 +420,7 @@ class SaplingMigrationReviewVMTest {
         migration: Boolean,
         required: Boolean
     ) = runTest {
-        coEvery { globalTor.getStored() } returns global
+        coEvery { globalTor.get() } returns global
         coEvery { migrationTor.get(keyId) } returns migration
         val proposal = saplingProposal()
         val sdk = sdkProposing(proposal)

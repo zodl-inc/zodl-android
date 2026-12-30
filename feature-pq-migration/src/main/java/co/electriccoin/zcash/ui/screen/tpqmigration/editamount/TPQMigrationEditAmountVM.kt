@@ -246,8 +246,7 @@ class TPQMigrationEditAmountVM(
             fiatField =
                 NumberTextFieldState(
                     innerState =
-                        draft.fiat[pool]
-                            ?: rate?.let { fiatInner(zec.amount, it, NumberTextFieldInnerState()) }
+                        rate?.let { draft.fiat[pool] ?: fiatInner(zec.amount, it, NumberTextFieldInnerState()) }
                             ?: NumberTextFieldInnerState(),
                     isEnabled = isIncluded && rate != null,
                     onValueChange = { fiat -> rate?.let { onFiatChange(pool, fiat, it, balance) } }
@@ -292,12 +291,10 @@ class TPQMigrationEditAmountVM(
             zec = it.zec + (pool to text),
             lastValid = it.lastValid.withValid(pool, text.amount, balance),
             fiat =
-                if (rate !=
-                    null
-                ) {
+                if (rate != null) {
                     it.fiat + (pool to fiatInner(text.amount, rate, it.fiat[pool] ?: NumberTextFieldInnerState()))
                 } else {
-                    it.fiat
+                    it.fiat - pool
                 }
         )
     }

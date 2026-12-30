@@ -20,11 +20,9 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** MOB-1934: Save is there for a changed choice, and for either choice while Tor is off only for the session. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TorSettingsVMTest {
-    private val torEnabled = MutableStateFlow<Boolean?>(true)
-    private val isOffForSession = MutableStateFlow(false)
+    private val torEnabled = MutableStateFlow(true)
     private val optIn = mockk<OptInExchangeRateAndTorUseCase>(relaxed = true)
 
     @BeforeTest
@@ -50,20 +48,9 @@ class TorSettingsVMTest {
         }
 
     @Test
-    fun eitherChoiceCanBeSavedWhileTorIsOffForTheSession() =
+    fun theChoiceIsSaved() =
         runTest {
-            torEnabled.value = false
-            isOffForSession.value = true
-            val state = state()
-
-            assertTrue(state.isOptedIn, "the saved setting is preselected")
-            assertTrue(state.canSave(isOptInSelected = false))
-            assertTrue(state.canSave(isOptInSelected = true))
-
-            state.onSaveClick(true)
-            runCurrent()
-            coVerify(exactly = 1) { optIn(true) }
-            state.onSaveClick(false)
+            state().onSaveClick(false)
             runCurrent()
             coVerify(exactly = 1) { optIn(false) }
         }
@@ -71,11 +58,7 @@ class TorSettingsVMTest {
     private fun TestScope.state(): TorSettingsState {
         val vm =
             TorSettingsVM(
-                isTorEnabledStorageProvider =
-                    mockk {
-                        every { observe() } returns torEnabled
-                        every { observeIsOffForSession() } returns isOffForSession
-                    },
+                isTorEnabledUseCase = mockk { every { observe() } returns torEnabled },
                 navigationRouter = mockk(),
                 optInExchangeRateAndTor = optIn,
             )

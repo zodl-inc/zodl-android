@@ -24,6 +24,7 @@ import co.electriccoin.zcash.ui.common.usecase.EditAccountFixtures
 import co.electriccoin.zcash.ui.common.usecase.ObserveContactByAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
@@ -269,7 +270,7 @@ class ReviewTransactionVMTest {
             },
         observeAccountIcon = AccountIconFixtures.useCase(MutableStateFlow(emptyMap())),
         cancelProposalFlow = mockk(relaxed = true),
-        getExchangeRate = mockk(relaxed = true),
+        getExchangeRate = mockk { every { observe() } returns flowOf(ExchangeRateState.OptedOut) },
         navigationRouter = mockk(relaxed = true),
         submitProposal = mockk(relaxed = true),
         tpqMigrationEntry = entry,
@@ -300,7 +301,7 @@ class ReviewTransactionVMTest {
                 },
             observeAccountIcon = AccountIconFixtures.useCase(MutableStateFlow(metadata)),
             cancelProposalFlow = cancelProposalFlow,
-            getExchangeRate = mockk(relaxed = true),
+            getExchangeRate = mockk { every { observe() } returns flowOf(ExchangeRateState.OptedOut) },
             navigationRouter = navigationRouter,
             submitProposal = mockk(relaxed = true),
             tpqMigrationEntry = mockk(relaxed = true),
