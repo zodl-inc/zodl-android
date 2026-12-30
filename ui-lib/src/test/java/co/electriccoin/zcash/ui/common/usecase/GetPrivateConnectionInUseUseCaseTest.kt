@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.PersistableWallet
 import co.electriccoin.lightwallet.client.model.LightWalletEndpoint
+import co.electriccoin.zcash.ui.common.provider.IsPrivateConnectionInUseProvider
 import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
 import io.mockk.coEvery
 import io.mockk.every
@@ -27,8 +28,10 @@ class GetPrivateConnectionInUseUseCaseTest {
         }
     private val getPrivateConnectionInUse =
         GetPrivateConnectionInUseUseCase(
-            getSelectedEndpoint = GetSelectedEndpointUseCase(mockk { every { persistableWallet } returns wallet }),
-            lightWalletEndpointProvider = lightWalletEndpointProvider,
+            IsPrivateConnectionInUseProvider(
+                persistableWalletProvider = mockk { every { persistableWallet } returns wallet },
+                lightWalletEndpointProvider = lightWalletEndpointProvider,
+            )
         )
 
     @Test

@@ -382,8 +382,8 @@
     <string name="torSetup_ccSheet_title">Tor requerido para la conversión de moneda</string>
     <string name="exchange_rate_tor_opt_in_description">La protección con Tor es una función beta que ofrece protecciones adicionales para tu dirección IP. Las tasas de cambio en USD solo están disponibles cuando esta opción está activada.\n\nSi Tor está permitido en tu región, te recomendamos activarlo. Puedes administrarlo en Configuración avanzada.</string>
     <string name="torSetup_ccSheet_later">Hacerlo después</string>
-    <string name="currencyConversion_torOnInfo">Desactivar la Protección Tor también desactivará la función de Conversión de Moneda hasta que se vuelva a activar.</string>
-    <string name="currencyConversion_torOffInfo">Si deseas proteger tu dirección IP, activa la Protección Tor en la Configuración Avanzada.</string>
+    <string name="currencyConversion_infoPaused">La Conversión de Moneda está en pausa. Para usarla, activa la Protección Tor o cambia a una conexión privada.</string>
+    <string name="currencyConversion_infoWorks">La Conversión de Moneda solo funciona con la Protección Tor o con una conexión privada.</string>
     <string name="currencyConversion_selectCurrencyTitle">Seleccionar moneda</string>
     <string name="currencyConversion_pickerErrorDesc">No pudimos cargar las monedas. Verifica tu conexión e inténtalo de nuevo.</string>
 

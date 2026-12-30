@@ -17,11 +17,14 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 - [MOB-1934] "Turn Off Tor" on the "Can't connect over Tor" sheet now turns Tor off until it is turned on again in
   Settings, not only until the app is closed. With the private connection in use, the sheet says that it still hides
   your IP address without Tor.
+- Currency conversion now works only with Tor on or on the private connection. With Tor off on a public server or a
+  server of your own, it pauses and amounts show in ZEC. It comes back by itself when Tor is turned on or the wallet is
+  on the private connection again.
 
 ### Fixed:
 
-- A missing currency conversion rate is asked for again as soon as Tor is turned on or off, instead of up to five
-  minutes later.
+- A missing currency conversion rate is asked for again as soon as Tor is turned on, or turned off on the private
+  connection, instead of up to five minutes later.
 
 ## [3.25.0 (4637)] - 2026-12-29
 

@@ -397,8 +397,8 @@
     <string name="exchange_rate_tor_opt_in_description">Tor Protection is a beta feature that provides additional
         protections for your IP address. USD exchange rates are only available when it is enabled.\n\nIf Tor is permitted in your region, we recommend enabling it. You can manage it in Advanced Settings.</string>
     <string name="torSetup_ccSheet_later">Do it later</string>
-    <string name="currencyConversion_torOnInfo">Disabling Tor Protection will also disable the Currency Conversion feature until re-enabled.</string>
-    <string name="currencyConversion_torOffInfo">If you would like to protect your IP address, enable Tor Protection in Advanced Settings.</string>
+    <string name="currencyConversion_infoPaused">Currency Conversion is paused. To use it, turn on Tor Protection or switch to a Private connection.</string>
+    <string name="currencyConversion_infoWorks">Currency Conversion works only with Tor Protection or a Private connection.</string>
     <string name="currencyConversion_selectCurrencyTitle">Select currency</string>
     <string name="currencyConversion_pickerErrorDesc">We couldn\’t load the currencies. Please check your connection and try again.</string>
 

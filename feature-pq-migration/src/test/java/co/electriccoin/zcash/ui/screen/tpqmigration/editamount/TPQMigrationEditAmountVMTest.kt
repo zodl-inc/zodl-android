@@ -105,14 +105,15 @@ class TPQMigrationEditAmountVMTest {
         price: Double? = 250.0,
         swapPrice: Double? = null,
         minMovable: Flow<Zatoshi> = MutableStateFlow(TEST_MIN_MOVABLE),
-        getTPQMinMovable: GetTPQMinMovableUseCase = minMovableFrom(minMovable)
+        getTPQMinMovable: GetTPQMinMovableUseCase = minMovableFrom(minMovable),
+        exchangeRateRepository: ExchangeRateRepository = rate(price)
     ): TPQMigrationEditAmountVM {
         val vm =
             TPQMigrationEditAmountVM(
                 router,
                 repository,
                 sdk,
-                rate(price),
+                exchangeRateRepository,
                 swap(swapPrice),
                 migrationNavigator,
                 getTPQMinMovable
@@ -203,6 +204,26 @@ class TPQMigrationEditAmountVMTest {
 
             assertFalse(pool.fiatField.isEnabled)
             assertNull(pool.fiatField.innerState.amount)
+        }
+
+    @Test
+    fun aPauseOfCurrencyConversionDropsTheFiatTextAndKeepsTheAmount() =
+        runTest(UnconfinedTestDispatcher()) {
+            val exchangeRate = MutableStateFlow(rate(250.0).state.value)
+            val vm = vm(exchangeRateRepository = mockk { every { state } returns exchangeRate })
+            vm.pool().fiatField.onValueChange(zec("125"))
+
+            exchangeRate.value = ExchangeRateState.Paused
+
+            val pool = vm.pool()
+            assertFalse(pool.fiatField.isEnabled)
+            assertNull(pool.fiatField.innerState.amount)
+            assertEquals(0, BigDecimal("0.5").compareTo(pool.zecField.innerState.amount))
+
+            pool.zecField.onValueChange(zec("1"))
+            exchangeRate.value = rate(250.0).state.value
+            val resumed = vm.pool().fiatField.innerState
+            assertEquals(0, BigDecimal("250").compareTo(resumed.amount), "not the 125 from before the pause")
         }
 
     @Test

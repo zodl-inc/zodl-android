@@ -87,7 +87,16 @@ val repositoryModule =
     module {
         singleOf(::WalletRepositoryImpl) bind WalletRepository::class
         singleOf(::ConfigurationRepositoryImpl) bind ConfigurationRepository::class
-        singleOf(::ExchangeRateRepositoryImpl) bind ExchangeRateRepository::class
+        single<ExchangeRateRepository> {
+            ExchangeRateRepositoryImpl(
+                isExchangeRateEnabledStorageProvider = get(),
+                preferredFiatProvider = get(),
+                exchangeRateDataSource = get(),
+                synchronizerProvider = get(),
+                isTorEnabledStorageProvider = get(),
+                isCurrencyConversionAllowedProvider = get(),
+            )
+        }
         singleOf(::FiatCurrencyRepositoryImpl) bind FiatCurrencyRepository::class
         singleOf(::FlexaRepositoryImpl) bind FlexaRepository::class
         singleOf(::BiometricRepositoryImpl) bind BiometricRepository::class

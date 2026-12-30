@@ -44,7 +44,7 @@ fun StyledExchangeLabel(
             // do not show anything
         }
 
-        ExchangeRateState.OptedOut -> {
+        ExchangeRateState.OptedOut, ExchangeRateState.Paused -> {
             // do not show anything
         }
     }

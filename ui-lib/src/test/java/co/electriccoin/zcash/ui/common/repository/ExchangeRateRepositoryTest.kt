@@ -350,6 +350,7 @@ class ExchangeRateRepositoryTest {
                         },
                     synchronizerProvider = mockk(),
                     isTorEnabledStorageProvider = mockk { every { observe() } returns torEnabled },
+                    isCurrencyConversionAllowedProvider = mockk { every { observe() } returns flowOf(true) },
                 )
             withTimeout(20.seconds) {
                 val rate =
