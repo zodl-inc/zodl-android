@@ -1,15 +1,20 @@
 package co.electriccoin.zcash.ui.screen.torfailure
 
+import androidx.lifecycle.ViewModelStore
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.MigrationSendRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.TorCheckState
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.usecase.GetSendInProgressUseCase
+import co.electriccoin.zcash.ui.design.component.ButtonStyle
+import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -17,8 +22,11 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -28,6 +36,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TorFailureVMTest {
@@ -39,6 +49,7 @@ class TorFailureVMTest {
     private val migrationSendRepository = MigrationSendRepositoryImpl()
     private val inTransaction = MutableStateFlow(false)
     private val locked = MutableStateFlow(false)
+    private val isPrivateConnection = MutableSharedFlow<Boolean>()
     private var onTop: KClass<*> = TorFailureArgs::class
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
     private val commands = navigationRouter.recordCustomCommands { onTop }
@@ -54,7 +65,34 @@ class TorFailureVMTest {
     }
 
     @Test
-    fun turningTorOffLastsForTheSessionAndClosesTheSheet() =
+    fun turningTorOffIsThePrimaryButtonAndRetryingTheSecondaryOne() =
+        runTest {
+            val state = vm().state.value
+
+            assertEquals(stringRes(R.string.torFailureSheet_title), state.title)
+            assertEquals(stringRes(R.string.torFailureSheet_body), state.body)
+            assertEquals(stringRes(R.string.torFailureSheet_retry), state.retryButton.text)
+            assertEquals(ButtonStyle.SECONDARY, state.retryButton.style)
+            assertEquals(stringRes(R.string.torFailureSheet_turnOff), state.turnOffButton.text)
+            assertEquals(ButtonStyle.PRIMARY, state.turnOffButton.style)
+        }
+
+    @Test
+    fun theWarningFollowsTheServerInUse() =
+        runTest {
+            val vm = vm()
+            runCurrent()
+            assertEquals(torOffWarning(isPrivateConnection = false), vm.state.value.warning, "not known yet")
+
+            for (isPrivate in listOf(true, false, true)) {
+                isPrivateConnection.emit(isPrivate)
+                runCurrent()
+                assertEquals(torOffWarning(isPrivate), vm.state.value.warning)
+            }
+        }
+
+    @Test
+    fun turningTorOffStoresTheSettingAndClosesTheSheet() =
         runTest {
             val vm = vm()
 
@@ -62,9 +100,29 @@ class TorFailureVMTest {
                 .onClick()
             runCurrent()
 
-            verify(exactly = 1) { torProvider.turnOffForSession() }
-            coVerify(exactly = 0) { torProvider.store(any()) }
+            coVerify(exactly = 1) { torProvider.store(false) }
+            verify(exactly = 0) { torProvider.turnOffForSession() }
             assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
+        }
+
+    @Test
+    fun aSheetThatIsGoneStillTurnsTorOff() =
+        runTest {
+            var isStored = false
+            coEvery { torProvider.store(false) } coAnswers {
+                delay(1.seconds)
+                isStored = true
+            }
+            val vm = vm()
+            val store = ViewModelStore().apply { put("vm", vm) }
+
+            vm.state.value.turnOffButton
+                .onClick()
+            runCurrent()
+            store.clear()
+            advanceTimeBy(2.seconds)
+
+            assertTrue(isStored)
         }
 
     @Test
@@ -80,7 +138,7 @@ class TorFailureVMTest {
                 synchronizerProvider.resetSynchronizer()
                 torFailureRepository.retry()
             }
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), commands)
         }
 
@@ -102,7 +160,7 @@ class TorFailureVMTest {
                 .onClick()
             runCurrent()
 
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             verify(exactly = 0) { synchronizerProvider.resetSynchronizer() }
             verify(exactly = 0) { torFailureRepository.retry() }
         }
@@ -119,7 +177,7 @@ class TorFailureVMTest {
             vm.state.value.turnOffButton
                 .onClick()
             runCurrent()
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
         }
 
     @Test
@@ -133,7 +191,7 @@ class TorFailureVMTest {
             state.back.onBack()
             runCurrent()
 
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             verify(exactly = 0) { synchronizerProvider.resetSynchronizer() }
             verify(exactly = 0) { torFailureRepository.retry() }
             verify(exactly = 0) { torFailureRepository.onPromptDismissed() }
@@ -150,7 +208,7 @@ class TorFailureVMTest {
                 runCurrent()
             }
 
-            verify(exactly = 0) { torProvider.turnOffForSession() }
+            coVerify(exactly = 0) { torProvider.store(any()) }
             assertEquals(listOf<NavigationCommand>(NavigationCommand.Back, NavigationCommand.Back), commands)
         }
 
@@ -182,5 +240,6 @@ class TorFailureVMTest {
                 ),
             appAccessLockProvider = mockk { every { isLocked } returns locked },
             navigationRouter = navigationRouter,
+            getPrivateConnectionInUse = mockk { every { observe() } returns isPrivateConnection },
         )
 }

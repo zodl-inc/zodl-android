@@ -1,13 +1,12 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
-import co.electriccoin.zcash.ui.common.provider.IsSlowTorOfferAnsweredStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-enum class SlowTorOfferAnswer { KEEP_TOR, TURN_OFF_FOR_SESSION, TURN_OFF_FOR_GOOD }
+enum class SlowTorOfferAnswer { KEEP_TOR, TURN_OFF }
 
 /**
  * Applies the answer to the slow Tor offer. Nothing happens while the app is locked, once the offer is over, or when
@@ -17,20 +16,16 @@ enum class SlowTorOfferAnswer { KEEP_TOR, TURN_OFF_FOR_SESSION, TURN_OFF_FOR_GOO
  */
 class AnswerSlowTorOfferUseCase(
     private val slowTorOfferRepository: SlowTorOfferRepository,
-    private val isSlowTorOfferAnsweredStorageProvider: IsSlowTorOfferAnsweredStorageProvider,
     private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
-    private val setTorEnabled: SetTorEnabledUseCase,
     private val getSendInProgress: GetSendInProgressUseCase,
     private val appAccessLockProvider: AppAccessLockProvider,
 ) {
     suspend operator fun invoke(answer: SlowTorOfferAnswer) =
         withContext(NonCancellable) {
             if (canAnswer(answer) && slowTorOfferRepository.onAnswered()) {
-                isSlowTorOfferAnsweredStorageProvider.store(true)
                 when (answer) {
                     SlowTorOfferAnswer.KEEP_TOR -> Unit
-                    SlowTorOfferAnswer.TURN_OFF_FOR_SESSION -> isTorEnabledStorageProvider.turnOffForSession()
-                    SlowTorOfferAnswer.TURN_OFF_FOR_GOOD -> setTorEnabled(false)
+                    SlowTorOfferAnswer.TURN_OFF -> isTorEnabledStorageProvider.store(false)
                 }
             }
         }

@@ -63,12 +63,12 @@ fun TorFailureView(
             TorOffWarningCard(innerState.warning)
             Spacer(24.dp)
             ZashiButton(
-                state = innerState.turnOffButton,
+                state = innerState.retryButton,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(12.dp)
             ZashiButton(
-                state = innerState.retryButton,
+                state = innerState.turnOffButton,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -98,4 +98,12 @@ private fun FailingTorIcon() {
 private fun Preview() =
     ZcashTheme {
         TorFailureView(state = TorFailureState.preview)
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@PreviewScreens
+@Composable
+private fun PreviewPrivateConnection() =
+    ZcashTheme {
+        TorFailureView(state = TorFailureState.previewPrivateConnection)
     }

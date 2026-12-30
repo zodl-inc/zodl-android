@@ -14,52 +14,43 @@ data class SlowTorOfferState(
     val title: StringResource,
     val body: StringResource,
     val warning: StyledStringResource,
-    val turnOffForGoodButton: ButtonState?,
-    val turnOffButton: ButtonState,
     val keepButton: ButtonState,
+    val turnOffButton: ButtonState,
     override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
-        val preview = preview(isTurnOffForGoodOffered = false)
+        val preview = preview(isPrivateConnection = false)
 
-        val previewForGood = preview(isTurnOffForGoodOffered = true)
+        val previewPrivateConnection = preview(isPrivateConnection = true)
 
-        private fun preview(isTurnOffForGoodOffered: Boolean) =
+        private fun preview(isPrivateConnection: Boolean) =
             create(
-                isTurnOffForGoodOffered = isTurnOffForGoodOffered,
-                onTurnOffForGoodClick = {},
-                onTurnOffClick = {},
+                isPrivateConnection = isPrivateConnection,
                 onKeepClick = {},
+                onTurnOffClick = {},
                 back = BackNavigation.PredictiveBack {},
             )
 
         fun create(
-            isTurnOffForGoodOffered: Boolean,
-            onTurnOffForGoodClick: () -> Unit,
-            onTurnOffClick: () -> Unit,
+            isPrivateConnection: Boolean,
             onKeepClick: () -> Unit,
+            onTurnOffClick: () -> Unit,
             back: BackNavigation,
         ) = SlowTorOfferState(
             title = stringRes(R.string.slowTorOfferSheet_title),
             body = stringRes(R.string.slowTorOfferSheet_body),
-            warning = torOffWarning(),
-            turnOffForGoodButton =
-                ButtonState(
-                    text = stringRes(R.string.slowTorOfferSheet_turnOffForGood),
-                    style = ButtonStyle.DESTRUCTIVE1,
-                    onClick = onTurnOffForGoodClick,
-                ).takeIf { isTurnOffForGoodOffered },
-            turnOffButton =
-                ButtonState(
-                    text = stringRes(R.string.torFailureSheet_turnOff),
-                    style = ButtonStyle.DESTRUCTIVE1,
-                    onClick = onTurnOffClick,
-                ),
+            warning = torOffWarning(isPrivateConnection),
             keepButton =
                 ButtonState(
                     text = stringRes(R.string.slowTorOfferSheet_keep),
-                    style = ButtonStyle.PRIMARY,
+                    style = ButtonStyle.SECONDARY,
                     onClick = onKeepClick,
+                ),
+            turnOffButton =
+                ButtonState(
+                    text = stringRes(R.string.torFailureSheet_turnOff),
+                    style = ButtonStyle.PRIMARY,
+                    onClick = onTurnOffClick,
                 ),
             back = back,
         )

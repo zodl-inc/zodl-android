@@ -13,32 +13,43 @@ data class TorFailureState(
     val title: StringResource,
     val body: StringResource,
     val warning: StyledStringResource,
-    val turnOffButton: ButtonState,
     val retryButton: ButtonState,
+    val turnOffButton: ButtonState,
     override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
-        val preview = create(onTurnOffClick = {}, onRetryClick = {}, back = BackNavigation.PredictiveBack {})
+        val preview = preview(isPrivateConnection = false)
+
+        val previewPrivateConnection = preview(isPrivateConnection = true)
+
+        private fun preview(isPrivateConnection: Boolean) =
+            create(
+                isPrivateConnection = isPrivateConnection,
+                onRetryClick = {},
+                onTurnOffClick = {},
+                back = BackNavigation.PredictiveBack {},
+            )
 
         fun create(
-            onTurnOffClick: () -> Unit,
+            isPrivateConnection: Boolean,
             onRetryClick: () -> Unit,
+            onTurnOffClick: () -> Unit,
             back: BackNavigation,
         ) = TorFailureState(
             title = stringRes(R.string.torFailureSheet_title),
             body = stringRes(R.string.torFailureSheet_body),
-            warning = torOffWarning(),
-            turnOffButton =
-                ButtonState(
-                    text = stringRes(R.string.torFailureSheet_turnOff),
-                    style = ButtonStyle.DESTRUCTIVE1,
-                    onClick = onTurnOffClick,
-                ),
+            warning = torOffWarning(isPrivateConnection),
             retryButton =
                 ButtonState(
                     text = stringRes(R.string.torFailureSheet_retry),
-                    style = ButtonStyle.PRIMARY,
+                    style = ButtonStyle.SECONDARY,
                     onClick = onRetryClick,
+                ),
+            turnOffButton =
+                ButtonState(
+                    text = stringRes(R.string.torFailureSheet_turnOff),
+                    style = ButtonStyle.PRIMARY,
+                    onClick = onTurnOffClick,
                 ),
             back = back,
         )

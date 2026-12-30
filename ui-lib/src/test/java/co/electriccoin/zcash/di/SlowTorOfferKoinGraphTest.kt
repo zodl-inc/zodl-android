@@ -8,7 +8,7 @@ import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.privateconnection.RequestHealthDetection
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
-import co.electriccoin.zcash.ui.common.provider.IsSlowTorOfferAnsweredStorageProvider
+import co.electriccoin.zcash.ui.common.provider.LightWalletEndpointProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
@@ -19,10 +19,9 @@ import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.repository.TransactionRepository
 import co.electriccoin.zcash.ui.common.usecase.AnswerSlowTorOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
-import co.electriccoin.zcash.ui.common.usecase.OptInExchangeRateAndTorUseCase
 import co.electriccoin.zcash.ui.common.usecase.PromptSlowTorOfferUseCase
-import co.electriccoin.zcash.ui.common.usecase.SetTorEnabledUseCase
 import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferVM
+import co.electriccoin.zcash.ui.screen.torfailure.TorFailureVM
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,14 +58,12 @@ class SlowTorOfferKoinGraphTest {
         try {
             with(application.koin) {
                 assertSame(get<SlowTorOfferRepository>(), get<SlowTorOfferRepository>())
-                assertNotNull(get<IsSlowTorOfferAnsweredStorageProvider>())
                 assertNotNull(get<ExchangeRateRepository>())
                 assertNotNull(get<PromptSlowTorOfferUseCase>())
                 assertNotNull(get<AnswerSlowTorOfferUseCase>())
-                assertNotNull(get<SetTorEnabledUseCase>())
-                assertNotNull(get<OptInExchangeRateAndTorUseCase>())
                 assertNotNull(get<ObserveOhttpUnavailablePromptUseCase>())
                 assertNotNull(get<SlowTorOfferVM>())
+                assertNotNull(get<TorFailureVM>())
             }
         } finally {
             application.close()
@@ -79,6 +76,7 @@ class SlowTorOfferKoinGraphTest {
             single<EncryptedPreferenceProvider> { mockk(relaxed = true) }
             single<WalletSnapshotDataSource> { mockk(relaxed = true) }
             single<ExchangeRateDataSource> { mockk(relaxed = true) }
+            single<LightWalletEndpointProvider> { mockk(relaxed = true) }
             single<NetworkConnectivityProvider> { mockk(relaxed = true) }
             single<ApplicationStateProvider> { mockk(relaxed = true) }
             single<AppAccessLockProvider> { mockk(relaxed = true) }

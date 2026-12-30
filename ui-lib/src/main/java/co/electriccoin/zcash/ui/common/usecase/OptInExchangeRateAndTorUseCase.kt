@@ -1,13 +1,14 @@
 package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 
 class OptInExchangeRateAndTorUseCase(
     private val navigationRouter: NavigationRouter,
-    private val setTorEnabled: SetTorEnabledUseCase
+    private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider
 ) {
     suspend operator fun invoke(optIn: Boolean) {
-        setTorEnabled(optIn)
+        isTorEnabledStorageProvider.store(optIn)
         navigationRouter.back()
     }
 }

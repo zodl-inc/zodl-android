@@ -5,11 +5,11 @@ import androidx.lifecycle.viewModelScope
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
-import co.electriccoin.zcash.ui.common.provider.IsSlowTorOfferAnsweredStorageProvider
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorCheckState
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.usecase.AnswerSlowTorOfferUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetPrivateConnectionInUseUseCase
 import co.electriccoin.zcash.ui.common.usecase.PromptTorFailureUseCase
 import co.electriccoin.zcash.ui.common.usecase.SlowTorOfferAnswer
 import co.electriccoin.zcash.ui.design.util.BackNavigation
@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,17 +29,20 @@ import kotlin.time.Duration.Companion.seconds
  * a lock, a send, and a sync that is done. A sheet that is restored without an offer closes at once.
  */
 class SlowTorOfferVM(
-    private val isSlowTorOfferAnsweredStorageProvider: IsSlowTorOfferAnsweredStorageProvider,
     private val slowTorOfferRepository: SlowTorOfferRepository,
     private val torFailureRepository: TorFailureRepository,
     private val appAccessLockProvider: AppAccessLockProvider,
     private val answerSlowTorOffer: AnswerSlowTorOfferUseCase,
     private val navigationRouter: NavigationRouter,
+    getPrivateConnectionInUse: GetPrivateConnectionInUseUseCase,
 ) : ViewModel() {
-    /** The flag is read only once: an answer changes it while the sheet is still on its way out. */
-    val state: StateFlow<SlowTorOfferState?> =
-        flow { emit(createState(isTurnOffForGoodOffered = isSlowTorOfferAnsweredStorageProvider.get())) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
+    val state: StateFlow<SlowTorOfferState> =
+        getPrivateConnectionInUse
+            .observe()
+            .map(::createState)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, createState(isPrivateConnection = false))
 
     init {
         viewModelScope.launch {
@@ -67,13 +70,12 @@ class SlowTorOfferVM(
         }
     }
 
-    private fun createState(isTurnOffForGoodOffered: Boolean) =
+    private fun createState(isPrivateConnection: Boolean) =
         SlowTorOfferState.create(
-            isTurnOffForGoodOffered = isTurnOffForGoodOffered,
-            onTurnOffForGoodClick = { answer(SlowTorOfferAnswer.TURN_OFF_FOR_GOOD) },
-            onTurnOffClick = { answer(SlowTorOfferAnswer.TURN_OFF_FOR_SESSION) },
+            isPrivateConnection = isPrivateConnection,
             onKeepClick = ::onBack,
-            back = BackNavigation.PredictiveBack(::onBack),
+            onTurnOffClick = { answer(SlowTorOfferAnswer.TURN_OFF) },
+            back = predictiveBack,
         )
 
     private fun onBack() = answer(SlowTorOfferAnswer.KEEP_TOR)

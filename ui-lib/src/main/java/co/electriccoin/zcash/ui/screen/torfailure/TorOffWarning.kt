@@ -26,17 +26,23 @@ import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.styledStringResource
 import co.electriccoin.zcash.ui.design.util.withStyle
 
-/** What turning Tor off means, for every sheet that offers it. */
-internal fun torOffWarning(): StyledStringResource =
+/** What turning Tor off means for the wallet's IP address, for every sheet that offers it. */
+internal fun torOffWarning(isPrivateConnection: Boolean): StyledStringResource =
     styledStringResource(
-        R.string.torFailureSheet_warning,
+        if (isPrivateConnection) R.string.torFailureSheet_warningPrivate else R.string.torFailureSheet_warning,
         StringResourceColor.TERTIARY,
         stringRes(R.string.torFailureSheet_warningImportant) withStyle
             StyledStringStyle(
                 color = StringResourceColor.UTILITY_WARNING,
                 fontWeight = FontWeight.SemiBold
             ),
-        stringRes(R.string.torFailureSheet_warningExposesIp) withStyle
+        stringRes(
+            if (isPrivateConnection) {
+                R.string.torFailureSheet_warningHidesIp
+            } else {
+                R.string.torFailureSheet_warningExposesIp
+            }
+        ) withStyle
             StyledStringStyle(
                 color = StringResourceColor.PRIMARY,
                 fontWeight = FontWeight.SemiBold

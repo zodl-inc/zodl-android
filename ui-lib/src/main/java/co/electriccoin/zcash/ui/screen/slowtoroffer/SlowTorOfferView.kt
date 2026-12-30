@@ -58,20 +58,13 @@ fun SlowTorOfferView(
             Spacer(20.dp)
             TorOffWarningCard(innerState.warning)
             Spacer(24.dp)
-            innerState.turnOffForGoodButton?.let {
-                ZashiButton(
-                    state = it,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(12.dp)
-            }
             ZashiButton(
-                state = innerState.turnOffButton,
+                state = innerState.keepButton,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(12.dp)
             ZashiButton(
-                state = innerState.keepButton,
+                state = innerState.turnOffButton,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -89,7 +82,7 @@ private fun Preview() =
 @OptIn(ExperimentalMaterial3Api::class)
 @PreviewScreens
 @Composable
-private fun PreviewForGood() =
+private fun PreviewPrivateConnection() =
     ZcashTheme {
-        SlowTorOfferView(state = SlowTorOfferState.previewForGood)
+        SlowTorOfferView(state = SlowTorOfferState.previewPrivateConnection)
     }

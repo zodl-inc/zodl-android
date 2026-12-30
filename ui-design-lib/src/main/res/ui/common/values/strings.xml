@@ -269,16 +269,17 @@
     <string name="ohttpUnavailableSheet_keepWaiting">Keep waiting</string>
     <string name="ohttpUnavailableSheet_switchToPublic">Switch to public servers</string>
     <string name="torFailureSheet_title">Can\'t connect over Tor</string>
-    <string name="torFailureSheet_body">We couldn\'t establish a Tor connection. Your network may be blocking Tor traffic. You can try a trusted VPN instead.</string>
+    <string name="torFailureSheet_body">Tor isn\'t connecting reliably right now. Turning it off may fix this.</string>
     <string name="torFailureSheet_warning">%1$s Turning off Tor %2$s to the network.</string>
     <string name="torFailureSheet_warningImportant">Important:</string>
     <string name="torFailureSheet_warningExposesIp">exposes your IP address</string>
-    <string name="torFailureSheet_turnOff">Turn off Tor temporarily</string>
-    <string name="torFailureSheet_retry">Retry connection</string>
+    <string name="torFailureSheet_warningPrivate">%1$s Without Tor, Private connection %2$s from Zcash servers.</string>
+    <string name="torFailureSheet_warningHidesIp">still hides your IP address</string>
+    <string name="torFailureSheet_turnOff">Turn Off Tor</string>
+    <string name="torFailureSheet_retry">Retry Connection</string>
     <string name="slowTorOfferSheet_title">Tor may be slowing your sync</string>
-    <string name="slowTorOfferSheet_body">Your wallet has made almost no progress in the last minute. Turning off Tor may help. If you turn it off temporarily, it stays off until you close the app.</string>
-    <string name="slowTorOfferSheet_turnOffForGood">Turn off Tor for good</string>
-    <string name="slowTorOfferSheet_keep">Keep using Tor</string>
+    <string name="slowTorOfferSheet_body">Your wallet has made almost no progress in the last minute. Turning off Tor may help.</string>
+    <string name="slowTorOfferSheet_keep">Keep Using Tor</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Scan your device’s QR code to connect.</string>

@@ -57,6 +57,7 @@ import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPersistableWalletUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetPrivateConnectionInUseUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetReloadableSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetResyncDataFromHeightUseCase
@@ -400,6 +401,7 @@ val useCaseModule =
         factoryOf(::AnswerSlowTorOfferUseCase)
         factoryOf(::GetTorOffOfferUseCase)
         factoryOf(::GetSendInProgressUseCase)
+        factoryOf(::GetPrivateConnectionInUseUseCase)
         singleOf(::EndTorOffSessionUseCase)
         factoryOf(::RetireTPQHomePromptUseCase)
         factoryOf(::ObserveOhttpOptInVisibleUseCase)

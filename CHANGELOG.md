@@ -9,8 +9,14 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ### Added:
 
-- When the sync over Tor makes almost no progress for a minute, Zodl now offers to turn Tor off until the app is closed.
-  If that happens again after the app was reopened, Tor can also be turned off for good.
+- When the sync over Tor makes almost no progress for a minute, Zodl now offers to turn Tor off. Tor then stays off
+  until it is turned on again in Settings.
+
+### Changed:
+
+- [MOB-1934] "Turn Off Tor" on the "Can't connect over Tor" sheet now turns Tor off until it is turned on again in
+  Settings, not only until the app is closed. With the private connection in use, the sheet says that it still hides
+  your IP address without Tor.
 
 ### Fixed:
 
