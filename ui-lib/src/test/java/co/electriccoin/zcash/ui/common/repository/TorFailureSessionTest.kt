@@ -269,6 +269,7 @@ class TorFailureSessionTest : WalletConnectionStatusTestBase() {
             navigationRouter = navigationRouter,
             requestHealthDetection = { true },
             torFailureRepository = repository,
+            slowTorOfferRepository = mockk { every { isOffered } returns MutableStateFlow(false) },
         )()
 
     private companion object {

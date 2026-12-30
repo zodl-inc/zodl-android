@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.datasource.ExchangeRateUnavailable
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.provider.CmcHttpStatusException
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProvider
+import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PreferredFiatProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateError
@@ -23,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -58,6 +61,7 @@ class ExchangeRateRepositoryImpl(
     preferredFiatProvider: PreferredFiatProvider,
     private val exchangeRateDataSource: ExchangeRateDataSource,
     private val synchronizerProvider: SynchronizerProvider,
+    private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
 ) : ExchangeRateRepository {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -111,6 +115,13 @@ class ExchangeRateRepositoryImpl(
                                         wait = nextExchangeRateRetryWait(wait)
                                     }
                                 }
+                        }
+                        launch {
+                            askForMissingRateOnTorChange(
+                                isTorEnabled = isTorEnabledStorageProvider.observe(),
+                                hasExchangeRate = { hasExchangeRate.value },
+                                ask = { refreshPipeline.emit(Unit) }
+                            )
                         }
                         launch {
                             refreshPipeline
@@ -342,6 +353,20 @@ internal fun shouldKeepAskingForExchangeRate(
     hasExchangeRate: Boolean,
     isLastFailureTransient: Boolean
 ): Boolean = !hasExchangeRate && isLastFailureTransient
+
+/**
+ * Runs [ask] each time Tor is turned on or off while there is no rate, without the wait of the background loop and also
+ * while a lookup runs: that one still uses the previous route. A rate that is there is kept.
+ */
+internal suspend fun askForMissingRateOnTorChange(
+    isTorEnabled: Flow<Boolean?>,
+    hasExchangeRate: () -> Boolean,
+    ask: suspend () -> Unit
+) = isTorEnabled
+    .map { it == true }
+    .distinctUntilChanged()
+    .drop(1)
+    .collect { if (!hasExchangeRate()) ask() }
 
 /** The wait before the next background lookup: double the last one, up to [EXCHANGE_RATE_RETRY_WHILE_MISSING_MAX]. */
 internal fun nextExchangeRateRetryWait(current: Duration): Duration =

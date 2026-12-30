@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.privateconnection.RequestHealthDetection
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
 import kotlinx.coroutines.awaitCancellation
@@ -25,7 +26,8 @@ import kotlinx.coroutines.flow.first
  * the lock screen. It also waits while a send or signing flow is in progress: the switch rebuilds the
  * Synchronizer, which the automatic lane never does mid-transaction. And with Tor on it waits
  * until Tor is known not to be the cause ([TorFailureRepository.isOhttpOutageConfirmed]): a failing Tor breaks the
- * private connection too, and has its own sheet (see [PromptTorFailureUseCase]).
+ * private connection too, and has its own sheet (see [PromptTorFailureUseCase]). An open offer to turn off a slow Tor
+ * is not covered either.
  */
 class ObserveOhttpUnavailablePromptUseCase(
     private val automaticServerRepository: AutomaticServerRepository,
@@ -35,6 +37,7 @@ class ObserveOhttpUnavailablePromptUseCase(
     private val navigationRouter: NavigationRouter,
     private val requestHealthDetection: RequestHealthDetection,
     private val torFailureRepository: TorFailureRepository,
+    private val slowTorOfferRepository: SlowTorOfferRepository,
 ) {
     /**
      * Observes OHTTP unavailability and shows the prompt when appropriate.
@@ -52,8 +55,9 @@ class ObserveOhttpUnavailablePromptUseCase(
                         appAccessLockProvider.isLocked,
                         getSendInProgress.observe(),
                         torFailureRepository.isOhttpOutageConfirmed,
-                    ) { foreground, locked, sendInProgress, isConfirmed ->
-                        foreground && !locked && !sendInProgress && isConfirmed
+                        slowTorOfferRepository.isOffered,
+                    ) { foreground, locked, sendInProgress, isConfirmed, isSlowTorOffered ->
+                        foreground && !locked && !sendInProgress && isConfirmed && !isSlowTorOffered
                     }.first { it }
                     showPrompt()
                     try {

@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.error.SyncErrorArgs
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
+import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
 import co.electriccoin.zcash.ui.screen.torfailure.TorFailureArgs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.collectLatest
@@ -85,8 +86,12 @@ class PromptTorFailureUseCase(
     private fun NavDestination.isOnboarding() = parent?.route == OnboardingGraph::class.qualifiedName
 
     private fun NavDestination.isConnectionSheet() =
-        listOf(OhttpUnavailableArgs::class, SyncErrorArgs::class, WalletDisconnectedInfo::class)
-            .any { hasRoute(it) }
+        listOf(
+            OhttpUnavailableArgs::class,
+            SyncErrorArgs::class,
+            WalletDisconnectedInfo::class,
+            SlowTorOfferArgs::class,
+        ).any { hasRoute(it) }
 }
 
 /** After this the sheet is tried again. */

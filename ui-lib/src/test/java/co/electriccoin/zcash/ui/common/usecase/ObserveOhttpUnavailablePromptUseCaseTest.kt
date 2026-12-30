@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.privateconnection.RequestHealthDetection
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
 import io.mockk.every
@@ -29,6 +30,7 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
     private val locked = MutableStateFlow(false)
     private val sendInProgress = MutableStateFlow(false)
     private val isConfirmed = MutableStateFlow(true)
+    private val isSlowTorOffered = MutableStateFlow(false)
     private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
 
     private var detection = true
@@ -44,6 +46,7 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
             navigationRouter = navigationRouter,
             requestHealthDetection = RequestHealthDetection { detection },
             torFailureRepository = mockk<TorFailureRepository> { every { isOhttpOutageConfirmed } returns isConfirmed },
+            slowTorOfferRepository = mockk<SlowTorOfferRepository> { every { isOffered } returns isSlowTorOffered },
         )
 
     /**
@@ -145,6 +148,20 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
             verify(exactly = 0) { navigationRouter.custom(any()) }
 
             isConfirmed.value = true
+            runCurrent()
+            verify(exactly = 1) { navigationRouter.custom(any()) }
+        }
+
+    @Test
+    fun anOpenOfferToTurnOffASlowTorHoldsThePromptBack() =
+        runTest {
+            isSlowTorOffered.value = true
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            runCurrent()
+            verify(exactly = 0) { navigationRouter.custom(any()) }
+
+            isSlowTorOffered.value = false
             runCurrent()
             verify(exactly = 1) { navigationRouter.custom(any()) }
         }

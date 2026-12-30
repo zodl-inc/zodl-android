@@ -275,6 +275,10 @@
     <string name="torFailureSheet_warningExposesIp">exposes your IP address</string>
     <string name="torFailureSheet_turnOff">Turn off Tor temporarily</string>
     <string name="torFailureSheet_retry">Retry connection</string>
+    <string name="slowTorOfferSheet_title">Tor may be slowing your sync</string>
+    <string name="slowTorOfferSheet_body">Your wallet has made almost no progress in the last minute. Turning off Tor may help. If you turn it off temporarily, it stays off until you close the app.</string>
+    <string name="slowTorOfferSheet_turnOffForGood">Turn off Tor for good</string>
+    <string name="slowTorOfferSheet_keep">Keep using Tor</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Scan your device’s QR code to connect.</string>

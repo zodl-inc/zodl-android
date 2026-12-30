@@ -176,6 +176,8 @@ import co.electriccoin.zcash.ui.screen.send.Send
 import co.electriccoin.zcash.ui.screen.send.WrapSend
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionArgs
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionScreen
+import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
+import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferScreen
 import co.electriccoin.zcash.ui.screen.swap.SwapArgs
 import co.electriccoin.zcash.ui.screen.swap.SwapScreen
 import co.electriccoin.zcash.ui.screen.swap.ab.AddSwapABContactArgs
@@ -259,6 +261,7 @@ fun NavGraphBuilder.walletNavGraph(
         dialogComposable<OhttpInfoArgs> { OhttpInfoScreen() }
         dialogComposable<OhttpUnavailableArgs> { OhttpUnavailableScreen() }
         dialogComposable<TorFailureArgs> { TorFailureScreen() }
+        dialogComposable<SlowTorOfferArgs> { SlowTorOfferScreen() }
         screenComposable<OhttpOptInArgs> { OhttpOptInScreen() }
         screenComposable<WalletBackup> { AndroidWalletBackup(it.toRoute()) }
         screenComposable<FeedbackArgs> { FeedbackScreen() }

@@ -270,6 +270,10 @@
     <string name="torFailureSheet_warningExposesIp">expone tu dirección IP</string>
     <string name="torFailureSheet_turnOff">Desactivar Tor temporalmente</string>
     <string name="torFailureSheet_retry">Reintentar conexión</string>
+    <string name="slowTorOfferSheet_title">Tor puede estar ralentizando tu sincronización</string>
+    <string name="slowTorOfferSheet_body">Tu billetera casi no ha avanzado en el último minuto. Desactivar Tor puede ayudar. Si lo desactivas temporalmente, seguirá desactivado hasta que cierres la app.</string>
+    <string name="slowTorOfferSheet_turnOffForGood">Desactivar Tor de forma permanente</string>
+    <string name="slowTorOfferSheet_keep">Seguir usando Tor</string>
 
     <!-- ===== connect_keystone ===== -->
     <string name="keystone_addHWWallet_scan">Escanea el código QR de tu dispositivo para conectarte.</string>

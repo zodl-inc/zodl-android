@@ -44,6 +44,8 @@ import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProviderImpl
+import co.electriccoin.zcash.ui.common.provider.IsSlowTorOfferAnsweredStorageProvider
+import co.electriccoin.zcash.ui.common.provider.IsSlowTorOfferAnsweredStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsSwapRefundWarningDismissedStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsSwapRefundWarningDismissedStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsTPQBannerDismissedStorageProvider
@@ -164,6 +166,7 @@ val providerModule =
         singleOf(::AppearanceModeStorageProviderImpl) bind AppearanceModeStorageProvider::class
         singleOf(::IsOledEnabledStorageProviderImpl) bind IsOledEnabledStorageProvider::class
         singleOf(::IsTPQBannerDismissedStorageProviderImpl) bind IsTPQBannerDismissedStorageProvider::class
+        singleOf(::IsSlowTorOfferAnsweredStorageProviderImpl) bind IsSlowTorOfferAnsweredStorageProvider::class
         singleOf(::BlockchainProviderImpl) bind BlockchainProvider::class
         singleOf(::TokenIconProviderImpl) bind TokenIconProvider::class
         singleOf(::TokenNameProviderImpl) bind TokenNameProvider::class

@@ -7,6 +7,16 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Added:
+
+- When the sync over Tor makes almost no progress for a minute, Zodl now offers to turn Tor off until the app is closed.
+  If that happens again after the app was reopened, Tor can also be turned off for good.
+
+### Fixed:
+
+- A missing currency conversion rate is asked for again as soon as Tor is turned on or off, instead of up to five
+  minutes later.
+
 ## [3.25.0 (4637)] - 2026-12-29
 
 ### Added:

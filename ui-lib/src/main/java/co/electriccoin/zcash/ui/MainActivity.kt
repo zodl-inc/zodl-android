@@ -35,6 +35,7 @@ import co.electriccoin.zcash.ui.common.compose.DisableScreenTimeout
 import co.electriccoin.zcash.ui.common.extension.setContentCompat
 import co.electriccoin.zcash.ui.common.migration.MigrationAppHooks
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
 import co.electriccoin.zcash.ui.common.usecase.EndTorOffSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.HandleExternalLinkUseCase
@@ -91,6 +92,7 @@ class MainActivity : FragmentActivity() {
     private val appAccessLockProvider: AppAccessLockProvider by inject()
     private val endTorOffSession: EndTorOffSessionUseCase by inject()
     private val torFailureRepository: TorFailureRepository by inject()
+    private val slowTorOfferRepository: SlowTorOfferRepository by inject()
 
     /**
      * Initializes the activity. A recreated Activity starts locked; the first composition of
@@ -106,7 +108,10 @@ class MainActivity : FragmentActivity() {
 
         appAccessLockProvider.setLocked(true)
 
-        if (savedInstanceState == null) torFailureRepository.onAppStarted()
+        if (savedInstanceState == null) {
+            torFailureRepository.onAppStarted()
+            slowTorOfferRepository.onAppStarted()
+        }
 
         setupSplashScreen()
 

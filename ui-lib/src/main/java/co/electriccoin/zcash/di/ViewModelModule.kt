@@ -83,6 +83,7 @@ import co.electriccoin.zcash.ui.screen.scankeystone.viewmodel.ScanKeystoneSignIn
 import co.electriccoin.zcash.ui.screen.selectkeystoneaccount.viewmodel.SelectKeystoneAccountViewModel
 import co.electriccoin.zcash.ui.screen.send.SendViewModel
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionVM
+import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferVM
 import co.electriccoin.zcash.ui.screen.support.viewmodel.SupportViewModel
 import co.electriccoin.zcash.ui.screen.swap.SwapVM
 import co.electriccoin.zcash.ui.screen.swap.ab.AddSwapABContactVM
@@ -141,6 +142,7 @@ val viewModelModule =
         viewModelOf(::OhttpInfoVM)
         viewModelOf(::OhttpUnavailableVM)
         viewModelOf(::TorFailureVM)
+        viewModelOf(::SlowTorOfferVM)
         viewModelOf(::OhttpOptInVM)
         viewModelOf(::ReceiveVM)
         viewModelOf(::QrCodeVM)

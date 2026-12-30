@@ -3,6 +3,7 @@ package co.electriccoin.zcash.di
 import co.electriccoin.zcash.ui.common.mapper.SwapSupportMapper
 import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.usecase.AnswerSlowTorOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.ApplyTransactionFulltextFiltersUseCase
 import co.electriccoin.zcash.ui.common.usecase.CancelProposalFlowUseCase
@@ -140,6 +141,7 @@ import co.electriccoin.zcash.ui.common.usecase.PersistServerSelectionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PostprocessSwapTransactionUseCase
 import co.electriccoin.zcash.ui.common.usecase.PrefillSendUseCase
 import co.electriccoin.zcash.ui.common.usecase.PreprocessSwapTransactionUseCase
+import co.electriccoin.zcash.ui.common.usecase.PromptSlowTorOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.PromptTorFailureUseCase
 import co.electriccoin.zcash.ui.common.usecase.ReadClipboardTextUseCase
 import co.electriccoin.zcash.ui.common.usecase.RecoverFromSeedMismatchUseCase
@@ -394,6 +396,8 @@ val useCaseModule =
         factoryOf(::ObserveServerConnectionModeUseCase)
         factoryOf(::ObserveOhttpUnavailablePromptUseCase)
         factoryOf(::PromptTorFailureUseCase)
+        factoryOf(::PromptSlowTorOfferUseCase)
+        factoryOf(::AnswerSlowTorOfferUseCase)
         factoryOf(::GetTorOffOfferUseCase)
         factoryOf(::GetSendInProgressUseCase)
         singleOf(::EndTorOffSessionUseCase)

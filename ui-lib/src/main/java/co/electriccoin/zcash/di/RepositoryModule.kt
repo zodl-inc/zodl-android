@@ -37,6 +37,8 @@ import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
 import co.electriccoin.zcash.ui.common.repository.MigrationSendRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.MockOrchardBalanceRepository
 import co.electriccoin.zcash.ui.common.repository.MockOrchardBalanceRepositoryImpl
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
+import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepositoryImpl
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
@@ -98,6 +100,7 @@ val repositoryModule =
         singleOf(::WalletSnapshotRepositoryImpl) bind WalletSnapshotRepository::class
         singleOf(::WalletConnectionStatusRepositoryImpl) bind WalletConnectionStatusRepository::class
         singleOf(::TorFailureRepositoryImpl) bind TorFailureRepository::class
+        singleOf(::SlowTorOfferRepositoryImpl) bind SlowTorOfferRepository::class
         singleOf(::MigrationSendRepositoryImpl) bind MigrationSendRepository::class
         singleOf(::ApplicationStateRepositoryImpl) bind ApplicationStateRepository::class
         single { EvaluationInterval(minimumInterval = MINIMUM_EVALUATION_INTERVAL) }
