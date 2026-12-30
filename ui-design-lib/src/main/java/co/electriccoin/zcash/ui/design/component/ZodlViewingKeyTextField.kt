@@ -12,12 +12,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.withoutAutofill
 
 /**
  * The single-line field a viewing key is pasted into. It truncates the key to its head and tail
  * around an ellipsis while it is not focused, exactly as [ZashiAddressTextField] does for an address,
- * and shows the whole key while it is. It differs from the address field only in its defaults: the
- * 14 sp text and a keyboard that does not suggest, store or correct what is typed.
+ * and shows the whole key while it is. It differs from the address field in its defaults, the 14 sp
+ * text and a keyboard that does not suggest, store or correct what is typed, and in being left out
+ * of autofill, so that no password manager offers to save the key.
  *
  * A button at the end of the field goes in [suffix], as in the Crosspay address field: the field pads
  * a suffix 4 dp on every side, so a 36 dp button leaves 4 dp around it.
@@ -41,7 +43,7 @@ fun ZodlViewingKeyTextField(
     ZashiAddressTextField(
         state = state,
         modifier = modifier,
-        innerModifier = innerModifier,
+        innerModifier = Modifier.withoutAutofill().then(innerModifier),
         textStyle = textStyle,
         placeholder = placeholder,
         suffix = suffix,
