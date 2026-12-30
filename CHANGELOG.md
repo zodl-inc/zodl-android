@@ -7,6 +7,11 @@ and this application adheres to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed:
+
+- [MOB-3135] Autofill is turned off in the whole app, so password managers are no longer asked to fill or save what is
+  typed. The fields for a recovery phrase, a viewing key and a gift card link are also marked as not for autofill.
+
 ## [3.25.0 (4637)] - 2026-12-29
 
 ### Added:
