@@ -9,7 +9,11 @@ import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.repository.AutomaticServerRepository
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
 import co.electriccoin.zcash.ui.common.repository.TorFailureRepository
+import co.electriccoin.zcash.ui.entryOf
+import co.electriccoin.zcash.ui.recordCustomCommands
+import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
+import co.electriccoin.zcash.ui.screen.slowtoroffer.SlowTorOfferArgs
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -17,11 +21,13 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ObserveOhttpUnavailablePromptUseCaseTest {
@@ -167,6 +173,66 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
         }
 
     @Test
+    fun aDroppedPromptIsRepeatedUntilOneIsDecided() =
+        runTest {
+            val blocks = mutableListOf<(NavBackStackEntry?) -> NavigationCommand?>()
+            every { navigationRouter.custom(capture(blocks)) } returns Unit
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            runCurrent()
+            advanceTimeBy(2.seconds)
+            runCurrent()
+            assertEquals(3, blocks.size)
+
+            assertNull(blocks.last().invoke(entryOf(SlowTorOfferArgs::class)))
+            assertEquals(OPEN, blocks.last().invoke(entryOf(HomeArgs::class)))
+            assertNull(blocks.first().invoke(entryOf(HomeArgs::class)), "a late command must not open a second one")
+            advanceTimeBy(60.seconds)
+            assertEquals(3, blocks.size)
+        }
+
+    @Test
+    fun aRepeatedPromptWaitsForASendThatHasStartedSince() =
+        runTest {
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            runCurrent()
+            sendInProgress.value = true
+            advanceTimeBy(60.seconds)
+            verify(exactly = 1) { navigationRouter.custom(any()) }
+
+            sendInProgress.value = false
+            runCurrent()
+            verify(exactly = 2) { navigationRouter.custom(any()) }
+        }
+
+    @Test
+    fun aPromptThatRunsAfterTheOutageIsOverDoesNotOpen() =
+        runTest {
+            val blocks = mutableListOf<(NavBackStackEntry?) -> NavigationCommand?>()
+            every { navigationRouter.custom(capture(blocks)) } returns Unit
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            runCurrent()
+            unavailable.value = false
+            runCurrent()
+
+            assertNull(blocks.first().invoke(entryOf(HomeArgs::class)))
+        }
+
+    @Test
+    fun aPromptThatIsStillOpenIsNotStacked() =
+        runTest {
+            val commands = navigationRouter.recordCustomCommands { OhttpUnavailableArgs::class }
+            backgroundScope.launch { useCase() }
+            unavailable.value = true
+            advanceTimeBy(60.seconds)
+
+            assertEquals(emptyList(), commands)
+            verify(exactly = 1) { navigationRouter.custom(any()) }
+        }
+
+    @Test
     fun thePromptIsOpenedAsAForwardNavigationFromAnyScreen() =
         runTest {
             val block = slot<(androidx.navigation.NavBackStackEntry?) -> NavigationCommand?>()
@@ -175,7 +241,7 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
             unavailable.value = true
             runCurrent()
 
-            assertEquals(NavigationCommand.Forward(listOf(OhttpUnavailableArgs)), block.captured(null))
+            assertEquals(OPEN, block.captured(null))
         }
 
     /** Without the request-health detection (release builds) the prompt behaves as before: recovery leaves it open. */
@@ -193,4 +259,8 @@ class ObserveOhttpUnavailablePromptUseCaseTest {
 
             verify(exactly = 1) { navigationRouter.custom(any()) }
         }
+
+    private companion object {
+        val OPEN: NavigationCommand = NavigationCommand.Forward(listOf(OhttpUnavailableArgs))
+    }
 }

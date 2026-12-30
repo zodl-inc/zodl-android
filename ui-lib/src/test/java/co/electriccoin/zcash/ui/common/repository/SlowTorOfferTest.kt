@@ -1,6 +1,8 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import cash.z.ecc.android.sdk.Synchronizer
+import cash.z.ecc.android.sdk.model.BlockHeight
+import co.electriccoin.zcash.ui.common.model.SynchronizerError
 import co.electriccoin.zcash.ui.common.repository.SlowTorPhase.ANSWERED
 import co.electriccoin.zcash.ui.common.repository.SlowTorPhase.COUNTING
 import co.electriccoin.zcash.ui.common.repository.SlowTorPhase.DUE
@@ -33,6 +35,26 @@ class SlowTorOfferTest : WalletConnectionStatusTestBase() {
         assertEquals(None, slowTorWorkOf(reachedSyncing, isTorEnabled = true, TorCheckState.FAILING))
         assertEquals(None, slowTorWorkOf(reachedSynced, isTorEnabled = true, TorCheckState.IDLE))
         assertEquals(None, slowTorWorkOf(staleSynced, isTorEnabled = true, TorCheckState.IDLE))
+    }
+
+    @Test
+    fun onlyAFailedWalletSetupEndsTheWaitForTor() {
+        val chain = SynchronizerError.Chain(BlockHeight.new(2), BlockHeight.new(1))
+        val others =
+            listOf(
+                SynchronizerError.Critical(null),
+                SynchronizerError.Processor(null),
+                SynchronizerError.Submission(null),
+                chain
+            )
+        for ((snapshot, work) in listOf(staleSyncing to Connecting, reachedSyncing to Syncing(500))) {
+            val failedSetup = snapshot.copy(synchronizerError = SynchronizerError.Setup(null))
+            assertEquals(None, slowTorWorkOf(failedSetup, isTorEnabled = true, TorCheckState.IDLE))
+            for (error in others) {
+                val failed = snapshot.copy(synchronizerError = error)
+                assertEquals(work, slowTorWorkOf(failed, isTorEnabled = true, TorCheckState.IDLE), "$error")
+            }
+        }
     }
 
     @Test

@@ -91,28 +91,34 @@ class SlowTorOfferRepositoryImpl(
 
     override fun onAppStarted() = offer.update { it.newSession(timeSource.markNow()) }
 
+    /**
+     * The relay is asked over Tor too, so it goes silent while Tor is still starting. During a connect the private
+     * connection is therefore down only once Tor is known not to be the cause.
+     */
     private suspend fun followConditions() {
-        val connection =
+        val wallet =
             combine(
-                networkConnectivityProvider.observeNetworkState(),
-                applicationStateProvider.isInForeground,
-                ohttpUnavailable(),
-            ) { networkState, isInForeground, isOhttpUnavailable ->
+                walletSnapshotDataSource.observe(),
+                isTorEnabledStorageProvider.observe(),
+                torFailureRepository.state,
+            ) { snapshot, isTorEnabled, torCheckState ->
                 SlowTorConditions(
-                    isOnline = networkState == NetworkState.ONLINE,
-                    isInForeground = isInForeground,
-                    isPrivateConnectionDown = isOhttpUnavailable,
+                    hasWallet = snapshot != null,
+                    work = slowTorWorkOf(snapshot, isTorEnabled == true, torCheckState),
                 )
             }
         combine(
-            walletSnapshotDataSource.observe(),
-            isTorEnabledStorageProvider.observe(),
-            torFailureRepository.state,
-            connection,
-        ) { snapshot, isTorEnabled, torCheckState, conditions ->
+            wallet,
+            networkConnectivityProvider.observeNetworkState(),
+            applicationStateProvider.isInForeground,
+            ohttpUnavailable(),
+            torFailureRepository.isOhttpOutageConfirmed,
+        ) { conditions, networkState, isInForeground, isOhttpUnavailable, isOhttpOutageConfirmed ->
             conditions.copy(
-                hasWallet = snapshot != null,
-                work = slowTorWorkOf(snapshot, isTorEnabled == true, torCheckState),
+                isOnline = networkState == NetworkState.ONLINE,
+                isInForeground = isInForeground,
+                isPrivateConnectionDown =
+                    if (conditions.work == SlowTorWork.Connecting) isOhttpOutageConfirmed else isOhttpUnavailable,
             )
         }.collect { conditions ->
             offer.update {

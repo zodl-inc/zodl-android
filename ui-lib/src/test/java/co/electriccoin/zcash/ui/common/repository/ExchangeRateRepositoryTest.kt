@@ -21,12 +21,16 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -253,31 +257,78 @@ class ExchangeRateRepositoryTest {
         }
 
     @Test
-    fun aMissingRateIsAskedForEachTimeTorIsTurnedOnOrOff() =
+    fun aMissingRateIsAskedForAtOnceAndFromTheShortWaitWhenTorChanges() =
         runTest {
             val torEnabled = MutableStateFlow<Boolean?>(null)
-            var hasRate = false
-            var asked = 0
-            backgroundScope.launch {
-                askForMissingRateOnTorChange(torEnabled, hasExchangeRate = { hasRate }, ask = { asked++ })
+            val asked = askWhileMissing(torEnabled)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(30L, 90L, 210L), asked, "a choice that changes nothing asks for nothing")
+
+            for (isEnabled in listOf(true, false)) {
+                asked.clear()
+                val changedAt = currentTime / 1000
+                torEnabled.value = isEnabled
+                advanceTimeBy(100.seconds)
+                assertEquals(listOf(0L, 30L, 90L), asked.map { it - changedAt })
             }
-            runCurrent()
-            torEnabled.value = false
-            runCurrent()
-            assertEquals(0, asked, "a choice that changes nothing asks for nothing")
-
-            torEnabled.value = true
-            runCurrent()
-            assertEquals(1, asked)
-            torEnabled.value = false
-            runCurrent()
-            assertEquals(2, asked)
-
-            hasRate = true
-            torEnabled.value = true
-            runCurrent()
-            assertEquals(2, asked, "a rate that is shown is kept")
         }
+
+    @Test
+    fun aRateThatIsShownIsKeptWhenTorChanges() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val hasRate = MutableStateFlow(true)
+            val asked = askWhileMissing(torEnabled, hasRate = hasRate)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(emptyList(), asked)
+
+            hasRate.value = false
+            advanceTimeBy(31.seconds)
+            assertEquals(listOf(330L), asked)
+        }
+
+    @Test
+    fun aRunningLookupIsReplacedByATorChangeButNotByTheNextTick() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val asked = askWhileMissing(torEnabled, isFetching = MutableStateFlow(true))
+            advanceTimeBy(300.seconds)
+            assertEquals(emptyList(), asked)
+
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(300L), asked)
+        }
+
+    @Test
+    fun aFailureThatWouldRepeatIsAskedForAgainOnlyWhenTorChanges() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val asked = askWhileMissing(torEnabled, isLastFailureTransient = MutableStateFlow(false))
+            advanceTimeBy(300.seconds)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(300L), asked)
+        }
+
+    /** The seconds at which a rate was asked for. */
+    private fun TestScope.askWhileMissing(
+        torEnabled: Flow<Boolean?>,
+        hasRate: StateFlow<Boolean> = MutableStateFlow(false),
+        isLastFailureTransient: Flow<Boolean> = MutableStateFlow(true),
+        isFetching: StateFlow<Boolean> = MutableStateFlow(false),
+    ): MutableList<Long> {
+        val asked = mutableListOf<Long>()
+        backgroundScope.launch {
+            askWhileExchangeRateIsMissing(torEnabled, hasRate, isLastFailureTransient, isFetching) {
+                asked += currentTime / 1000
+            }
+        }
+        runCurrent()
+        return asked
+    }
 
     /** The running lookup still goes over the previous route, so it must not hold the new one back. */
     @Test

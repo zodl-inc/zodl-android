@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -43,6 +42,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import java.net.UnknownHostException
@@ -98,28 +98,11 @@ class ExchangeRateRepositoryImpl(
                         val isFetching = MutableStateFlow(true)
                         val isLastFailureTransient = MutableStateFlow(true)
                         launch {
-                            // The short retries cover a blip. An outage that outlasts them would leave "unavailable" on
-                            // screen until the app restarts, so while there is no rate at all keep asking, slowly: the
-                            // wait doubles up to a cap, and it stops for a failure that would repeat identically
-                            // (a currency CMC has no quote for, a 4xx answer such as a rejected key, an unreadable
-                            // answer).
-                            combine(hasExchangeRate, isLastFailureTransient) { hasRate, isTransient ->
-                                shouldKeepAskingForExchangeRate(hasRate, isTransient)
-                            }.distinctUntilChanged()
-                                .collectLatest { keepAsking ->
-                                    var wait = EXCHANGE_RATE_RETRY_WHILE_MISSING
-                                    while (keepAsking) {
-                                        delay(wait)
-                                        // A lookup that is still running is not cut short by the next tick.
-                                        if (!isFetching.value) refreshPipeline.emit(Unit)
-                                        wait = nextExchangeRateRetryWait(wait)
-                                    }
-                                }
-                        }
-                        launch {
-                            askForMissingRateOnTorChange(
+                            askWhileExchangeRateIsMissing(
                                 isTorEnabled = isTorEnabledStorageProvider.observe(),
-                                hasExchangeRate = { hasExchangeRate.value },
+                                hasExchangeRate = hasExchangeRate,
+                                isLastFailureTransient = isLastFailureTransient,
+                                isFetching = isFetching,
                                 ask = { refreshPipeline.emit(Unit) }
                             )
                         }
@@ -355,18 +338,36 @@ internal fun shouldKeepAskingForExchangeRate(
 ): Boolean = !hasExchangeRate && isLastFailureTransient
 
 /**
- * Runs [ask] each time Tor is turned on or off while there is no rate, without the wait of the background loop and also
- * while a lookup runs: that one still uses the previous route. A rate that is there is kept.
+ * Runs [ask] while there is no rate. The short retries of a lookup cover a blip. An outage that outlasts them would
+ * leave "unavailable" on screen until the app restarts, so this keeps asking, slowly: the wait doubles up to a cap, and
+ * it stops for a failure that would repeat identically (a currency CMC has no quote for, a 4xx answer such as a
+ * rejected key, an unreadable answer). A lookup that is still running is not cut short by the next tick.
+ *
+ * Each time Tor is turned on or off it asks at once, also while a lookup runs, because that one still uses the previous
+ * route. The waits then start anew: the new lookup can still meet the synchronizer of the previous route and fail.
  */
-internal suspend fun askForMissingRateOnTorChange(
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun askWhileExchangeRateIsMissing(
     isTorEnabled: Flow<Boolean?>,
-    hasExchangeRate: () -> Boolean,
+    hasExchangeRate: StateFlow<Boolean>,
+    isLastFailureTransient: Flow<Boolean>,
+    isFetching: StateFlow<Boolean>,
     ask: suspend () -> Unit
 ) = isTorEnabled
     .map { it == true }
     .distinctUntilChanged()
-    .drop(1)
-    .collect { if (!hasExchangeRate()) ask() }
+    .withIndex()
+    .flatMapLatest { (changes, _) ->
+        if (changes > 0 && !hasExchangeRate.value) ask()
+        combine(hasExchangeRate, isLastFailureTransient, ::shouldKeepAskingForExchangeRate).distinctUntilChanged()
+    }.collectLatest { keepAsking ->
+        var wait = EXCHANGE_RATE_RETRY_WHILE_MISSING
+        while (keepAsking) {
+            delay(wait)
+            if (!isFetching.value) ask()
+            wait = nextExchangeRateRetryWait(wait)
+        }
+    }
 
 /** The wait before the next background lookup: double the last one, up to [EXCHANGE_RATE_RETRY_WHILE_MISSING_MAX]. */
 internal fun nextExchangeRateRetryWait(current: Duration): Duration =

@@ -1,13 +1,20 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import cash.z.ecc.android.sdk.Synchronizer
+import co.electriccoin.zcash.ui.NavigationCommand
+import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
+import co.electriccoin.zcash.ui.common.privateconnection.RequestHealthDetection
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkConnectivityProvider
 import co.electriccoin.zcash.ui.common.provider.NetworkState
 import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe
 import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe.Result
+import co.electriccoin.zcash.ui.common.usecase.ObserveOhttpUnavailablePromptUseCase
+import co.electriccoin.zcash.ui.recordCustomCommands
+import co.electriccoin.zcash.ui.screen.home.HomeArgs
+import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -15,7 +22,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -35,6 +44,7 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
     private var ohttpSignal: Flow<Boolean> = ohttpUnavailable
     private val transactions = MutableStateFlow<List<Transaction>?>(null)
     private var probeResult = Result.WORKS
+    private var probeTime = 3.seconds
     private var isReady = false
     private var isOffered = false
     private var torCheck = TorCheckState.IDLE
@@ -61,7 +71,7 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
             torConnectionProbe =
                 object : TorConnectionProbe {
                     override suspend fun probe(): Result {
-                        delay(3.seconds)
+                        delay(probeTime)
                         return probeResult
                     }
                 },
@@ -115,7 +125,7 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
         }
 
     @Test
-    fun `an outage of the private connection holds a connecting offer back until it clears`() =
+    fun `a confirmed outage of the private connection holds a connecting offer back until it clears`() =
         runTest {
             startSession(initializing)
             at(20_000)
@@ -127,6 +137,66 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
 
             ohttpUnavailable.value = false
             runCurrent()
+            assertTrue(isReady)
+        }
+
+    /** The relay is asked over a Tor that is still starting, so it does not answer either. The probe starts at 15 s. */
+    @Test
+    fun `an outage that Tor may explain does not hold a connecting offer back`() =
+        runTest {
+            probeResult = Result.FAILS
+            probeTime = 50.seconds
+            startSession(initializing)
+            at(44_000)
+            ohttpUnavailable.value = true
+            at(59_999)
+            assertFalse(isReady)
+            at(60_000)
+            assertTrue(isReady)
+            assertTrue(repository.onPresented())
+            at(64_999)
+            assertTrue(isOffered)
+
+            at(65_000)
+            assertEquals(TorCheckState.FAILING, torCheck)
+            assertFalse(isOffered)
+        }
+
+    @Test
+    fun `an open connecting offer outlasts an outage that is confirmed and its prompt waits`() =
+        runTest {
+            probeTime = 50.seconds
+            startSession(initializing)
+            val commands = startOutagePrompt()
+            at(44_000)
+            ohttpUnavailable.value = true
+            at(60_000)
+            assertTrue(repository.onPresented())
+            at(69_999)
+            assertFalse(torFailureRepository.isOhttpOutageConfirmed.first())
+            at(70_000)
+            assertTrue(torFailureRepository.isOhttpOutageConfirmed.first())
+            assertTrue(isOffered)
+            assertEquals(emptyList(), commands)
+
+            repository.onAnswered()
+            runCurrent()
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Forward(listOf(OhttpUnavailableArgs))), commands)
+        }
+
+    @Test
+    fun `an outage that is not confirmed yet holds an offer about a sync back`() =
+        runTest {
+            probeTime = 30.seconds
+            startSession(reachedSyncing)
+            at(44_000)
+            ohttpUnavailable.value = true
+            at(60_000)
+            assertFalse(torFailureRepository.isOhttpOutageConfirmed.first())
+            assertFalse(isReady)
+
+            ohttpUnavailable.value = false
+            at(76_000)
             assertTrue(isReady)
         }
 
@@ -299,6 +369,24 @@ class SlowTorOfferRepositoryTest : WalletConnectionStatusTestBase() {
             at(60_000)
             assertTrue(isReady)
         }
+
+    private fun TestScope.startOutagePrompt(): List<NavigationCommand> {
+        val router = mockk<NavigationRouter>()
+        val commands = router.recordCustomCommands { HomeArgs::class }
+        val prompt =
+            ObserveOhttpUnavailablePromptUseCase(
+                automaticServerRepository = automaticServerRepository,
+                getSendInProgress = mockk { every { observe() } returns flowOf(false) },
+                applicationStateProvider = applicationState,
+                appAccessLockProvider = mockk { every { isLocked } returns MutableStateFlow(false) },
+                navigationRouter = router,
+                requestHealthDetection = RequestHealthDetection { true },
+                torFailureRepository = torFailureRepository,
+                slowTorOfferRepository = repository,
+            )
+        backgroundScope.launch { prompt() }
+        return commands
+    }
 
     private fun TestScope.answerOffer() {
         startSession(reachedSyncing)

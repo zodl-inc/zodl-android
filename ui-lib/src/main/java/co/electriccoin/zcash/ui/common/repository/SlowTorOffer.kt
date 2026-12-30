@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.common.repository
 
 import cash.z.ecc.android.sdk.Synchronizer
+import co.electriccoin.zcash.ui.common.model.SynchronizerError
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import kotlin.math.roundToInt
 import kotlin.time.ComparableTimeMark
@@ -10,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What the wallet waits for Tor with. */
 internal sealed interface SlowTorWork {
-    /** Nothing waits for Tor: it is off or fails, there is no wallet, or the wallet is synced. */
+    /** Nothing waits for Tor: it is off or fails, or the wallet is missing, failed to set up or is synced. */
     data object None : SlowTorWork
 
     /** No server has given a chain tip in this run yet, which stands for a Tor that is starting. */
@@ -32,6 +33,7 @@ internal fun slowTorWorkOf(
 ): SlowTorWork =
     when {
         snapshot == null || !isTorEnabled || torCheckState == TorCheckState.FAILING -> SlowTorWork.None
+        snapshot.synchronizerError is SynchronizerError.Setup -> SlowTorWork.None
         snapshot.status == Synchronizer.Status.SYNCED -> SlowTorWork.None
         !snapshot.isChainTipFresh -> SlowTorWork.Connecting
         snapshot.status != Synchronizer.Status.SYNCING -> SlowTorWork.Waiting

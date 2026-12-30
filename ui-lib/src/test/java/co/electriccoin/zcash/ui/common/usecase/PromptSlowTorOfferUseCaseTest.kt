@@ -1,8 +1,10 @@
 package co.electriccoin.zcash.ui.common.usecase
 
+import androidx.navigation.NavBackStackEntry
 import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.repository.SlowTorOfferRepository
+import co.electriccoin.zcash.ui.entryOf
 import co.electriccoin.zcash.ui.recordCustomCommands
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.ohttpunavailable.OhttpUnavailableArgs
@@ -11,6 +13,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -20,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +35,9 @@ class PromptSlowTorOfferUseCaseTest {
     private val locked = MutableStateFlow(false)
     private val sending = MutableStateFlow(false)
     private var onTop: KClass<*> = HomeArgs::class
-    private val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+    private val routesLeft = MutableSharedFlow<Set<String>>(extraBufferCapacity = 1)
+    private val navigationRouter =
+        mockk<NavigationRouter>(relaxed = true) { every { observeRoutesLeftBackStack() } returns routesLeft }
     private val commands = navigationRouter.recordCustomCommands { onTop }
     private val repository =
         mockk<SlowTorOfferRepository> {
@@ -76,8 +82,54 @@ class PromptSlowTorOfferUseCaseTest {
             verify(exactly = 0) { repository.onPresented() }
 
             onTop = HomeArgs::class
-            advanceTimeBy(1.seconds)
+            routesLeft.emit(setOf("prompt"))
+            runCurrent()
             assertEquals(listOf(OPEN), commands)
+        }
+
+    @Test
+    fun theRouterIsNotAskedAgainWhileAnotherScreenStaysOnTop() =
+        runTest {
+            onTop = OhttpUnavailableArgs::class
+            start()
+            ready.value = true
+            advanceTimeBy(5.minutes)
+            verify(exactly = 1) { navigationRouter.custom(any()) }
+
+            routesLeft.emit(setOf("a screen above it"))
+            advanceTimeBy(5.minutes)
+            verify(exactly = 2) { navigationRouter.custom(any()) }
+            assertEquals(emptyList(), commands)
+        }
+
+    @Test
+    fun aScreenThatLeavesWhileTheRouterIsAskedIsNotMissed() =
+        runTest {
+            val blocks = mutableListOf<(NavBackStackEntry?) -> NavigationCommand?>()
+            every { navigationRouter.custom(capture(blocks)) } returns Unit
+            start()
+            ready.value = true
+            runCurrent()
+
+            routesLeft.emit(setOf("prompt"))
+            assertNull(blocks.single().invoke(entryOf(OhttpUnavailableArgs::class)))
+            runCurrent()
+            assertEquals(OPEN, blocks.last().invoke(entryOf(HomeArgs::class)))
+            assertEquals(2, blocks.size)
+        }
+
+    @Test
+    fun theSheetStillOpensWhenThereWasNoScreenYet() =
+        runTest {
+            val blocks = mutableListOf<(NavBackStackEntry?) -> NavigationCommand?>()
+            every { navigationRouter.custom(capture(blocks)) } returns Unit
+            start()
+            ready.value = true
+            runCurrent()
+            assertNull(blocks.single().invoke(null))
+
+            advanceTimeBy(2.seconds)
+            assertEquals(OPEN, blocks.last().invoke(entryOf(HomeArgs::class)))
         }
 
     @Test
