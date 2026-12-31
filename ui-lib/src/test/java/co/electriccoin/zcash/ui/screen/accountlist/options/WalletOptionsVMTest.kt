@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.accountlist.options
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
@@ -100,7 +101,7 @@ class WalletOptionsVMTest {
             val state = assertNotNull(vm.state.value)
             state.options.single().onClick()
             state.options.single().onClick()
-            state.onBack()
+            state.back.onBack()
             advanceTimeBy(SHEET_HIDE_DELAY_MS + 1)
 
             verify(exactly = 1) { navigationRouter.replace(any()) }
@@ -160,6 +161,7 @@ class WalletOptionsVMTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystone() =

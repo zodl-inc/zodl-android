@@ -83,6 +83,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.orDark
@@ -102,7 +103,7 @@ fun ChooseServerView(state: ChooseServerState?) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             ChooseServerTopAppBar(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -694,7 +695,7 @@ private fun ChooseServerPreview(
                         onClick = {},
                     ),
                 dialogState = dialogState,
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             ),
     )
 }

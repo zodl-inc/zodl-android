@@ -38,6 +38,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ScreenLogoHeader
@@ -56,7 +57,7 @@ internal fun ThemeSettingsView(state: ThemeSettingsState) {
                         .fillMaxWidth()
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
-                    ZashiTopAppBarBackNavigation(onBack = state.onBack)
+                    ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
                 },
                 colors =
                     ZcashTheme.colors.topAppBarColors.copyColors(
@@ -185,5 +186,5 @@ private fun previewState(selected: AppearanceMode) =
                 text = stringRes(R.string.currencyConversion_saveBtn),
                 onClick = {}
             ),
-        onBack = {}
+        back = BackNavigation.PredictiveBack {}
     )

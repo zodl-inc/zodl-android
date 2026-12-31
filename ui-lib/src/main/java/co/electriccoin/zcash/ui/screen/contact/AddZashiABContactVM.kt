@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.gift.GiftResources
 import co.electriccoin.zcash.ui.common.usecase.ContactAddressValidationResult
 import co.electriccoin.zcash.ui.common.usecase.SaveABContactUseCase
 import co.electriccoin.zcash.ui.common.usecase.ValidateContactNameResult
@@ -13,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.ValidateGenericABContactNameUseCa
 import co.electriccoin.zcash.ui.common.usecase.ValidateZashiABContactAddressUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,12 +32,15 @@ class AddZashiABContactVM(
     private val validateContactName: ValidateGenericABContactNameUseCase,
     private val saveContact: SaveABContactUseCase,
     private val navigationRouter: NavigationRouter,
+    private val giftResources: GiftResources,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val contactAddress = MutableStateFlow(args.address.orEmpty())
     private val contactName = MutableStateFlow("")
     private val isSavingContact = MutableStateFlow(false)
 
-    private val refusedGiftCardLink = RefusedGiftCardLinkAddress()
+    private val refusedGiftCardLink = RefusedGiftCardLinkAddress(giftResources)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val contactAddressError =
@@ -54,7 +59,7 @@ class AddZashiABContactVM(
                         }
 
                         ContactAddressValidationResult.GiftCardLink -> {
-                            stringRes(R.string.contact_error_giftCardLink)
+                            giftResources.contactLinkError()
                         }
 
                         ContactAddressValidationResult.Valid -> {
@@ -142,7 +147,7 @@ class AddZashiABContactVM(
                 chain = null,
                 negativeButton = null,
                 positiveButton = saveButton,
-                onBack = ::onBack
+                back = predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,

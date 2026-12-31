@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.ohttpoptin
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.serialization.Serializable
@@ -31,7 +31,7 @@ import org.koin.androidx.compose.koinViewModel
 fun OhttpOptInScreen() {
     val vm = koinViewModel<OhttpOptInVM>()
     val state by vm.state.collectAsStateWithLifecycle()
-    BackHandler { state.onBack() }
+    ScreenBack(state.back)
     OhttpOptInView(state = state)
 }
 
@@ -43,7 +43,7 @@ fun OhttpOptInView(state: OhttpOptInState) {
     ZashiBaseSettingsOptIn(
         header = state.title.getValue(),
         image = R.drawable.ic_ohttp_incognito,
-        onDismiss = state.onBack,
+        onDismiss = state.back.onBack,
         content = {
             Spacer(20.dp)
             Text(

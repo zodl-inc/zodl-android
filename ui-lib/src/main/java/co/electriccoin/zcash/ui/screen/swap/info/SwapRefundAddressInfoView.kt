@@ -13,6 +13,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.common.ZodlInfoBottomSheetView
@@ -25,7 +26,7 @@ fun SwapRefundAddressInfoView(state: SwapRefundAddressInfoState?) {
         primaryButton =
             ButtonState(
                 text = stringRes(co.electriccoin.zcash.ui.design.R.string.general_dismiss),
-                onClick = { state?.onBack?.invoke() },
+                onClick = { state?.back?.onBack?.invoke() },
             ),
     ) { innerState ->
         Text(
@@ -51,7 +52,7 @@ private fun Preview() =
             state =
                 SwapRefundAddressInfoState(
                     message = stringRes(R.string.swap_refund_address_info_message, "A", "B"),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 ),
         )
     }

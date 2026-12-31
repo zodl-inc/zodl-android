@@ -36,11 +36,15 @@ class ObserveMigrationLiveReadoutUseCase(
 ) {
     operator fun invoke(accountKeyId: String): Flow<MigrationLiveReadout?> =
         combine(migrationTransferStateRepository.observe(accountKeyId), recheckTicker()) { published, _ -> published }
-            .map { published -> published ?: fetchFreshReadout() }
+            .map { published -> published ?: fetchFreshReadout(accountKeyId) }
             .flowOn(Dispatchers.Default)
 
-    private suspend fun fetchFreshReadout(): MigrationLiveReadout? =
-        runCatching { getOrchardMigrationSdk().readUnreconciledLiveReadout() }.getOrNull()
+    /**
+     * Reads [accountKeyId]'s own SDK, never the currently selected account's, so an account switch cannot pair this
+     * account's flow with another account's state; an account that no longer exists yields `null`.
+     */
+    private suspend fun fetchFreshReadout(accountKeyId: String): MigrationLiveReadout? =
+        runCatching { getOrchardMigrationSdk(accountKeyId)?.readUnreconciledLiveReadout() }.getOrNull()
 
     private fun recheckTicker(): Flow<Unit> =
         flow {

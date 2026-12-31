@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.viewonly.ViewOnlyContent
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByNumber
 import co.electriccoin.zcash.ui.screen.common.EstimatedBlockHeightState
@@ -34,6 +35,8 @@ class HWEstimationVM(
     private val errorStateMapper: ErrorMapperUseCase,
     viewOnlyContent: ViewOnlyContent,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val branding = brandingOf(args.enrollment, viewOnlyContent)
     private val createAccountLce = mutableLce<Unit>()
 
@@ -59,7 +62,7 @@ class HWEstimationVM(
                 icon = R.drawable.ic_help,
                 onClick = ::onInfoClick,
             ),
-        onBack = ::onBack,
+        back = blockableBack.blockedWhile(isLoading),
         blockHeightText = stringResByNumber(args.blockHeight, 0),
         copyButton =
             ButtonState(

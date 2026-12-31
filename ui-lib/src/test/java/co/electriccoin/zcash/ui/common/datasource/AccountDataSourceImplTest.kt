@@ -5,6 +5,8 @@ import cash.z.ecc.android.sdk.ledger.LedgerAccountPairing
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountBalance
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
+import cash.z.ecc.android.sdk.model.UnifiedAddressRequest
 import cash.z.ecc.android.sdk.model.WalletBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
@@ -55,6 +57,7 @@ class AccountDataSourceImplTest {
     private fun accountBalance(
         available: Long,
         unshielded: Long,
+        unshieldedLocked: Long? = null,
     ): Map<AccountUuid, AccountBalance> =
         mapOf(
             accountUuid to
@@ -63,6 +66,7 @@ class AccountDataSourceImplTest {
                     orchard = zeroBalance().copy(available = Zatoshi(available)),
                     ironwood = zeroBalance(),
                     unshielded = Zatoshi(unshielded),
+                    unshieldedLocked = unshieldedLocked?.let { Zatoshi(it) },
                 )
         )
 
@@ -70,12 +74,15 @@ class AccountDataSourceImplTest {
         walletBalances: MutableStateFlow<Map<AccountUuid, AccountBalance>?>,
         sdkAccount: Account = account,
         ledgerBinding: LedgerAccountBindingData? = null,
+        addressRequests: MutableList<UnifiedAddressRequest> = mutableListOf(),
     ): AccountDataSourceImpl {
         val synchronizer =
             mockk<Synchronizer> {
+                every { supportsTPQSpending } returns false
                 every { accountsFlow } returns MutableStateFlow(listOf(sdkAccount))
+                every { supportsTPQSpending } returns false
                 every { this@mockk.walletBalances } returns walletBalances
-                coEvery { getCustomUnifiedAddress(any(), any()) } returns "unified-address"
+                coEvery { getCustomUnifiedAddress(any(), capture(addressRequests)) } returns "unified-address"
                 coEvery { getTransparentAddress(any()) } returns "transparent-address"
                 coEvery { getSaplingAddress(any()) } returns "sapling-address"
             }
@@ -104,6 +111,24 @@ class AccountDataSourceImplTest {
             context = mockk(relaxed = true),
         )
     }
+
+    /** #236: the Zodl account's new address is Orchard-only, like every other account type's. */
+    @Test
+    fun aZodlAccountsNewAddressIsRequestedWithAnOrchardReceiverOnly() =
+        runBlocking {
+            val requests = mutableListOf<UnifiedAddressRequest>()
+            val dataSource =
+                dataSource(
+                    walletBalances = MutableStateFlow(accountBalance(available = 1L, unshielded = 0L)),
+                    addressRequests = requests,
+                )
+
+            val accounts = withTimeout(5_000) { dataSource.allAccounts.filterNotNull().first() }
+
+            val zodlAccount = accounts.single() as ZodlAccount
+            assertEquals("unified-address", zodlAccount.unifiedAddress)
+            assertEquals(listOf<UnifiedAddressRequest>(UnifiedAddressRequest.Orchard), requests)
+        }
 
     @Test
     fun nullBalancesMapEmitsAccountWithNullBalancesRatherThanNoEmissionOrZeros() =
@@ -151,6 +176,42 @@ class AccountDataSourceImplTest {
             assertEquals(Zatoshi(0), zashiAccount.ironwoodBalance?.available)
             assertEquals(Zatoshi(750_000L), zashiAccount.totalBalance)
             assertEquals(Zatoshi(500_000L), zashiAccount.spendableShieldedBalance)
+        }
+
+    @Test
+    fun everyKindOfAccountCarriesTheLockedPartOfItsTransparentBalance() =
+        runBlocking {
+            listOf(null, "keystone", "ledger", VIEW_ONLY_KEYSOURCE).forEach { source ->
+                val sdkAccount =
+                    mockk<Account> {
+                        every { accountUuid } returns this@AccountDataSourceImplTest.accountUuid
+                        every { keySource } returns source
+                        every { accountName } returns null
+                        every { ufvk } returns null
+                        every { hdAccountIndex } returns null
+                    }
+                listOf(200_000L, null).forEach { locked ->
+                    val dataSource =
+                        dataSource(
+                            walletBalances =
+                                MutableStateFlow(
+                                    accountBalance(
+                                        available = 0L,
+                                        unshielded = 250_000L,
+                                        unshieldedLocked = locked
+                                    )
+                                ),
+                            sdkAccount = sdkAccount,
+                        )
+
+                    val account =
+                        withTimeout(5_000) { dataSource.allAccounts.filterNotNull().first() }.single()
+
+                    assertEquals(locked?.let { Zatoshi(it) }, account.transparentLockedBalance, "key source $source")
+                    assertEquals(Zatoshi(250_000L), account.totalTransparentBalance, "key source $source")
+                    assertEquals(locked == null, account.isShieldingAvailable, "key source $source")
+                }
+            }
         }
 
     @Test
@@ -224,6 +285,7 @@ class AccountDataSourceImplTest {
                 ironwoodBalance = null,
                 transparentBalance = null,
                 isSelected = true,
+                tpqBalance = TPQBalance.ZERO,
             )
         val keystone =
             KeystoneAccount(
@@ -474,6 +536,7 @@ class AccountDataSourceImplTest {
                     ironwoodBalance = null,
                     transparentBalance = null,
                     isSelected = false,
+                    tpqBalance = TPQBalance.ZERO,
                 )
 
             dataSource(synchronizer, ledgerAccountBindingProvider).deleteAccount(zashi)

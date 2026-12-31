@@ -15,6 +15,7 @@ import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
 import co.electriccoin.zcash.ui.design.component.ZashiInScreenModalBottomSheet
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.connectledger.scan.LedgerDeviceScanTag
@@ -50,7 +51,7 @@ data class LedgerErrorSheetState(
     override val message: StringResource,
     override val primary: ButtonState?,
     override val secondary: ButtonState?,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : LedgerErrorContentState,
     ModalBottomSheetState {
     companion object {
@@ -66,7 +67,7 @@ data class LedgerErrorSheetState(
                     ),
                 primary = ButtonState(stringRes("Try again")),
                 secondary = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewTwoButtons =
@@ -77,7 +78,7 @@ data class LedgerErrorSheetState(
                 message = stringRes("This account is already connected to Zodl."),
                 primary = ButtonState(stringRes("Go to Account")),
                 secondary = ButtonState(stringRes("Cancel"), style = ButtonStyle.SECONDARY),
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewBluetoothOff =
@@ -88,7 +89,7 @@ data class LedgerErrorSheetState(
                 message = stringRes("Turn on Bluetooth in Settings to connect to your Ledger."),
                 primary = ButtonState(stringRes("Try again")),
                 secondary = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
 
         val previewUnlock =
@@ -99,7 +100,7 @@ data class LedgerErrorSheetState(
                 message = stringRes("Unlock your Ledger to continue."),
                 primary = ButtonState(stringRes("Try again")),
                 secondary = null,
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
     }
 }

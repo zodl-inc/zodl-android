@@ -71,8 +71,10 @@ android {
 dependencies {
     implementation(projects.configurationApiLib)
     implementation(projects.configurationImplAndroidLib)
+    implementation(projects.featureGift)
     implementation(projects.featureLedger)
     implementation(projects.featureMigration)
+    implementation(projects.featurePqMigration)
     implementation(projects.featureViewingKey)
     implementation(projects.featureVoting)
     implementation(projects.sdkExtLib)

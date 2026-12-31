@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package co.electriccoin.zcash.ui.screen.migration.complete
 
 import androidx.compose.foundation.Image
@@ -46,7 +48,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
-import co.electriccoin.zcash.ui.design.util.StringResource
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -58,39 +60,21 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import co.electriccoin.zcash.ui.design.R as DesignR
 
-data class MigrationCompleteState(
-    val totalTransferred: StringResource,
-    val remainingDust: StringResource?,
-    val isDustLocked: Boolean,
-    val transfersProgress: StringResource,
-    val duration: StringResource,
-    val onDone: () -> Unit,
-    val onMigrateAnyway: () -> Unit,
-    val onLockBalance: () -> Unit,
-    val onHelp: () -> Unit,
-    val isMigrating: Boolean = false,
-    val isLocking: Boolean = false,
-    val failureSheet: co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState? = null,
-    // MOB-1750: true for a small leftover Orchard balance not tied to an unseen in-app migration
-    // celebration ("You've moved to Ironwood" copy, no Transfers/Duration rows) — false for the
-    // original post-migration celebration variant ("Migration Complete"), unchanged.
-    val isResidueOnly: Boolean = false,
-)
-
-@Serializable
-data class MigrationCompleteArgs(
-    val isResidueOnly: Boolean = false
-)
-
 @Composable
 fun MigrationCompleteScreen(args: MigrationCompleteArgs) {
     val vm = koinViewModel<MigrationCompleteVM> { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
+    ScreenBack(state.content?.back)
     LceRenderer(
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { MigrationCompleteView(it) }
 }
+
+@Serializable
+data class MigrationCompleteArgs(
+    val isResidueOnly: Boolean = false
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +95,7 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
                 // there's an unlocked residue that can still be locked, so it's hidden once the
                 // balance is locked or when there's no residual dust at all.
                 regularActions = {
-                    if (state.remainingDust != null && !state.isDustLocked) {
+                    if (state.remainder != null && !state.remainder.isLocked) {
                         ZashiIconButton(
                             state =
                                 IconButtonState(
@@ -148,14 +132,7 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
                 )
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text =
-                        stringRes(
-                            if (state.isResidueOnly) {
-                                DesignR.string.migrationComplete_residueTitle
-                            } else {
-                                DesignR.string.migrationComplete_title
-                            }
-                        ).getValue(),
+                    text = state.title.getValue(),
                     style = ZashiTypography.header5,
                     fontWeight = FontWeight.SemiBold,
                     color = ZashiColors.Text.textPrimary,
@@ -163,23 +140,16 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text =
-                        stringRes(
-                            if (state.isResidueOnly) {
-                                DesignR.string.migrationComplete_residueSubtitle
-                            } else {
-                                DesignR.string.migrationComplete_subtitle
-                            }
-                        ).getValue(),
+                    text = state.subtitle.getValue(),
                     style = ZashiTypography.textSm,
                     color = ZashiColors.Text.textTertiary,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(24.dp))
-                SummaryCard(state)
+                SummaryCard(state.summary)
                 Spacer(Modifier.weight(1f))
                 when {
-                    state.remainingDust == null -> {
+                    state.remainder == null -> {
                         ZashiButton(
                             state =
                                 ButtonState(
@@ -190,9 +160,9 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
                         )
                     }
 
-                    state.isDustLocked -> {
+                    state.remainder.isLocked -> {
                         Spacer(Modifier.height(20.dp))
-                        LockedDisclaimer(dustAmount = state.remainingDust.getValue())
+                        LockedDisclaimer(state.remainder)
                         Spacer(Modifier.height(24.dp))
                         ZashiButton(
                             state =
@@ -207,16 +177,8 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
                     else -> {
                         Spacer(Modifier.height(20.dp))
                         PrivacyDisclaimerCard(
-                            title = stringRes(DesignR.string.migrationComplete_orchardBalanceRemainingTitle).getValue(),
-                            body =
-                                stringRes(
-                                    if (state.isResidueOnly) {
-                                        DesignR.string.migrationComplete_residueRecommendationBody
-                                    } else {
-                                        DesignR.string.migrationComplete_orchardBalanceRemainingBody
-                                    },
-                                    state.remainingDust.getValue()
-                                ).getValue(),
+                            title = state.remainder.offeredTitle.getValue(),
+                            body = state.remainder.offeredBody.getValue(),
                         )
                         Spacer(Modifier.height(24.dp))
                         ZashiButton(
@@ -268,7 +230,7 @@ fun MigrationCompleteView(state: MigrationCompleteState) {
 }
 
 @Composable
-private fun SummaryCard(state: MigrationCompleteState) {
+private fun SummaryCard(rows: List<MigrationCompleteSummaryRowState>) {
     Column(
         modifier =
             Modifier
@@ -278,39 +240,8 @@ private fun SummaryCard(state: MigrationCompleteState) {
                 .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (state.isResidueOnly) {
-            // MOB-1750: reduced summary — no Transfers/Duration rows, since a residue not tied
-            // to an unseen in-app celebration has no round-trip campaign to report on (whether
-            // it's genuinely 0 sent-in-app, or an already-seen completion's leftover residue).
-            SummaryRow(
-                label = stringRes(DesignR.string.migrationComplete_inIronwoodLabel).getValue(),
-                value = state.totalTransferred.getValue(),
-            )
-            state.remainingDust?.let { dust ->
-                SummaryRow(
-                    label = stringRes(DesignR.string.migrationComplete_leftInOrchardLabel).getValue(),
-                    value = dust.getValue(),
-                )
-            }
-        } else {
-            SummaryRow(
-                label = stringRes(DesignR.string.migrationComplete_totalTransferredLabel).getValue(),
-                value = state.totalTransferred.getValue(),
-            )
-            state.remainingDust?.let { dust ->
-                SummaryRow(
-                    label = stringRes(DesignR.string.migrationComplete_remainingDustLabel).getValue(),
-                    value = dust.getValue(),
-                )
-            }
-            SummaryRow(
-                label = stringRes(DesignR.string.migrationComplete_transfersLabel).getValue(),
-                value = state.transfersProgress.getValue(),
-            )
-            SummaryRow(
-                label = stringRes(DesignR.string.migrationComplete_durationLabel).getValue(),
-                value = state.duration.getValue(),
-            )
+        rows.forEach { row ->
+            SummaryRow(label = row.label.getValue(), value = row.value.getValue())
         }
     }
 }
@@ -337,7 +268,7 @@ private fun SummaryRow(label: String, value: String) {
 }
 
 @Composable
-private fun LockedDisclaimer(dustAmount: String) {
+private fun LockedDisclaimer(state: MigrationCompleteRemainderState) {
     Row(
         modifier =
             Modifier
@@ -348,14 +279,14 @@ private fun LockedDisclaimer(dustAmount: String) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringRes(DesignR.string.migrationComplete_orchardBalanceLockedTitle).getValue(),
+                text = state.lockedTitle.getValue(),
                 style = ZashiTypography.textSm,
                 fontWeight = FontWeight.Medium,
                 color = ZashiColors.Text.textPrimary,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringRes(DesignR.string.migrationComplete_orchardBalanceLockedBody, dustAmount).getValue(),
+                text = state.lockedBody.getValue(),
                 style = ZashiTypography.textSm,
                 color = ZashiColors.Text.textTertiary,
             )
@@ -374,79 +305,40 @@ private fun LockedDisclaimer(dustAmount: String) {
 @Composable
 private fun PreviewWithDust() =
     ZcashTheme {
-        MigrationCompleteView(
-            state =
-                MigrationCompleteState(
-                    totalTransferred = stringRes("12.458 ZEC"),
-                    remainingDust = stringRes("0.00031 ZEC"),
-                    isDustLocked = false,
-                    transfersProgress = stringRes("5 of 5 sent"),
-                    duration = stringRes("~24 hours"),
-                    onDone = {},
-                    onMigrateAnyway = {},
-                    onLockBalance = {},
-                    onHelp = {},
-                )
-        )
+        MigrationCompleteView(state = MigrationCompleteState.preview)
     }
 
 @PreviewScreens
 @Composable
 private fun PreviewWithLockedDust() =
     ZcashTheme {
-        MigrationCompleteView(
-            state =
-                MigrationCompleteState(
-                    totalTransferred = stringRes("12.458 ZEC"),
-                    remainingDust = stringRes("0.00031 ZEC"),
-                    isDustLocked = true,
-                    transfersProgress = stringRes("5 of 5 sent"),
-                    duration = stringRes("~24 hours"),
-                    onDone = {},
-                    onMigrateAnyway = {},
-                    onLockBalance = {},
-                    onHelp = {},
-                )
-        )
+        MigrationCompleteView(state = MigrationCompleteState.previewLocked)
     }
 
 @PreviewScreens
 @Composable
 private fun PreviewNoDust() =
     ZcashTheme {
-        MigrationCompleteView(
-            state =
-                MigrationCompleteState(
-                    totalTransferred = stringRes("12.458 ZEC"),
-                    remainingDust = null,
-                    isDustLocked = false,
-                    transfersProgress = stringRes("5 of 5 sent"),
-                    duration = stringRes("~24 hours"),
-                    onDone = {},
-                    onMigrateAnyway = {},
-                    onLockBalance = {},
-                    onHelp = {},
-                )
-        )
+        MigrationCompleteView(state = MigrationCompleteState.previewNoRemainder)
     }
 
 @PreviewScreens
 @Composable
 private fun PreviewResidueOnly() =
     ZcashTheme {
-        MigrationCompleteView(
-            state =
-                MigrationCompleteState(
-                    totalTransferred = stringRes("12.45 ZEC"),
-                    remainingDust = stringRes("0.008 ZEC"),
-                    isDustLocked = false,
-                    transfersProgress = stringRes("0 of 0 sent"),
-                    duration = stringRes("~0 hours"),
-                    isResidueOnly = true,
-                    onDone = {},
-                    onMigrateAnyway = {},
-                    onLockBalance = {},
-                    onHelp = {},
-                )
-        )
+        MigrationCompleteView(state = MigrationCompleteState.previewResidueOnly)
+    }
+
+@PreviewScreens
+@Composable
+private fun PreviewSapling() =
+    ZcashTheme {
+        MigrationCompleteView(state = MigrationCompleteState.previewSapling)
+    }
+
+@PreviewScreens
+@Composable
+private fun PreviewSaplingLocked() =
+    ZcashTheme {
+        MigrationCompleteView(state = MigrationCompleteState.previewSaplingLocked)
     }

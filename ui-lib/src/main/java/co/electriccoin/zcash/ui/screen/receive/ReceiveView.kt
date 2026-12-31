@@ -50,6 +50,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Compose
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -90,7 +91,7 @@ internal fun ReceiveView(
                                 ZcashTheme.colors.topAppBarColors.copyColors(
                                     containerColor = Color.Transparent
                                 ),
-                            onBack = state.onBack
+                            onBack = state.back.onBack
                         )
                     }
                 },
@@ -328,7 +329,7 @@ private fun LoadingPreview() =
                 ReceiveState(
                     items = null,
                     isLoading = true,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )
@@ -376,10 +377,20 @@ private fun ZashiPreview() =
                                         R.drawable.ic_receive_zashi_shielded_info,
                                         onClick = {}
                                     )
+                            ),
+                            ReceiveAddressState.createTPQ(
+                                icon = imageRes(R.drawable.ic_zec_round_full),
+                                address = "subtitle",
+                                isExpanded = false,
+                                onClick = {},
+                                onCopyClicked = {},
+                                onQrClicked = {},
+                                onRequestClicked = {},
+                                onInfoClicked = {},
                             )
                         ),
                     isLoading = false,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )
@@ -430,7 +441,7 @@ private fun KeystonePreview() =
                             )
                         ),
                     isLoading = false,
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )

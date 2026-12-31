@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.provider.CrashReportingStorageProvider
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.crashreporting.model.CrashReportingOptInState
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,8 @@ class CrashReportingViewModel(
     private val navigationRouter: NavigationRouter,
     private val crashReportingStorageProvider: CrashReportingStorageProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isAnalyticsEnabled = crashReportingStorageProvider.observe()
 
     val state: StateFlow<CrashReportingOptInState?> =
@@ -24,7 +27,7 @@ class CrashReportingViewModel(
             .map { currentOptInState ->
                 CrashReportingOptInState.new(
                     isOptedIn = currentOptInState == true,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                     onSaveClicked = {
                         onSaveClicked(it)
                         onBack()

@@ -16,6 +16,7 @@ import co.electriccoin.zcash.ui.common.compose.AccountNameFieldTag
 import co.electriccoin.zcash.ui.common.model.AccountNameLimit
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import org.junit.Rule
@@ -104,6 +105,6 @@ class EditAccountViewTest {
         onAvatarEditClick = {},
         onValueChange = {},
         onSaveClick = onSave,
-        onBack = {},
+        back = BackNavigation.BackHandler {},
     )
 }

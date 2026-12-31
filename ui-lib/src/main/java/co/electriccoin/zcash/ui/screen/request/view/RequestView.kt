@@ -43,6 +43,7 @@ import co.electriccoin.zcash.ui.design.component.zashiFrostedHeader
 import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.AppearanceMode
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.request.model.AmountState
 import co.electriccoin.zcash.ui.screen.request.model.MemoState
 import co.electriccoin.zcash.ui.screen.request.model.QrCodeState
@@ -83,7 +84,7 @@ private fun RequestPreview() =
                     zcashCurrency = ZcashCurrency.ZEC,
                     onAmount = {},
                     onSwitch = {},
-                    onBack = {}
+                    back = BackNavigation.PredictiveBack {}
                 ) {},
             snackbarHostState = SnackbarHostState(),
         )
@@ -104,7 +105,7 @@ internal fun RequestView(
             BlankBgScaffold(
                 topBar = {
                     RequestTopAppBar(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -171,7 +172,12 @@ private fun RequestBottomBar(
                 ZashiButton(
                     text = stringResource(id = R.string.general_next),
                     onClick = state.onDone,
-                    enabled = state.request.amountState.isValid == true,
+                    enabled =
+                        state.request.amountState.isValid == true &&
+                            (
+                                state.request.amountState.currency == RequestCurrency.ZEC ||
+                                    (state.exchangeRateState as? ExchangeRateState.Data)?.currencyConversion != null
+                            ),
                     modifier =
                         Modifier
                             .fillMaxWidth()

@@ -2,7 +2,6 @@
 
 package co.electriccoin.zcash.ui.screen.about
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import co.electriccoin.zcash.configuration.api.ConfigurationProvider
@@ -23,7 +22,6 @@ internal fun AboutScreen() {
     val configInfo = ConfigInfo.new(androidConfigurationProvider)
     val versionInfo = VersionInfo.new(activity.applicationContext)
     LaunchedEffect(Unit) { androidConfigurationProvider.hintToRefresh() }
-    BackHandler { navigationRouter.back() }
     About(
         onBack = { navigationRouter.back() },
         configInfo = configInfo,

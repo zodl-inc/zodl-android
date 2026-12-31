@@ -4,6 +4,7 @@ import androidx.navigation.NavGraphBuilder
 import cash.z.ecc.android.sdk.exception.InitializeException
 import cash.z.ecc.android.sdk.exception.PcztException
 import cash.z.ecc.android.sdk.model.BlockHeight
+import cash.z.ecc.android.sdk.model.Pczt
 import cash.z.ecc.android.sdk.model.ZecSend
 import co.electriccoin.zcash.ui.common.datasource.ExactInputSwapTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProposal
@@ -66,6 +67,9 @@ interface LedgerProposalPipeline {
     fun clear()
 
     suspend fun getTransactionProposal(): TransactionProposal
+
+    /** The PCZT [createPCZTFromProposal] created for the current proposal, or null while none exists. */
+    fun getProposalPCZT(): Pczt?
 }
 
 /**

@@ -6,7 +6,8 @@ enum class AddressType {
     UNIFIED,
     TRANSPARENT,
     SAPLING,
-    TEX;
+    TEX,
+    TPQ;
 
     suspend fun toWalletAddress(address: String) =
         when (this) {
@@ -14,6 +15,7 @@ enum class AddressType {
             TRANSPARENT -> WalletAddress.Transparent.new(address)
             SAPLING -> WalletAddress.Sapling.new(address)
             TEX -> WalletAddress.Tex.new(address)
+            TPQ -> WalletAddress.TPQ.new(address)
         }
 
     companion object {
@@ -21,6 +23,7 @@ enum class AddressType {
             when (walletAddress) {
                 is WalletAddress.Sapling -> SAPLING
                 is WalletAddress.Tex -> TEX
+                is WalletAddress.TPQ -> TPQ
                 is WalletAddress.Transparent -> TRANSPARENT
                 is WalletAddress.Unified -> UNIFIED
             }

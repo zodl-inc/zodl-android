@@ -13,12 +13,16 @@ import co.electriccoin.zcash.ui.common.datasource.ExactOutputSwapTransactionProp
 import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.MigrationSweepTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
+import co.electriccoin.zcash.ui.common.datasource.SdkTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwarePolicy
 import co.electriccoin.zcash.ui.common.model.KeystoneFirmwareVersion
 import co.electriccoin.zcash.ui.common.model.SubmitResult
@@ -54,6 +58,17 @@ interface KeystoneProposalRepository {
 
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactInputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactInputSwapTransactionProposal
+
+    /**
+     * Creates the two-output exact input deposit of [quote] from [zip321Uri], the request of
+     * [co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest]: the value to the quote's deposit
+     * address and a zero-valued memo note to its [SwapQuote.depositMemoAddress].
+     */
+    @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
+    suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote
+    ): ExactInputSwapTransactionProposal
 
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactOutputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactOutputSwapTransactionProposal
@@ -99,7 +114,8 @@ interface KeystoneProposalRepository {
     @Throws(ParsePCZTException::class)
     suspend fun parsePCZT(ur: UR)
 
-    suspend fun submit(): SubmitResult
+    /** Submits the signed proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 
     fun clear()
 
@@ -170,6 +186,18 @@ class KeystoneProposalRepositoryImpl(
             )
         }
 
+    override suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        createProposalInternal {
+            proposalDataSource.createExactInputMemoNoteProposal(
+                account = accountDataSource.getSelectedAccount(),
+                zip321Uri = zip321Uri,
+                quote = quote
+            )
+        }
+
     override suspend fun createExactOutputSwapProposal(
         zecSend: ZecSend,
         quote: SwapQuote,
@@ -204,6 +232,10 @@ class KeystoneProposalRepositoryImpl(
 
     override suspend fun createPCZTFromProposal() {
         val transactionProposal = getTransactionProposal()
+        val isTPQMigration = transactionProposal is TPQMigrationTransactionProposal
+        check(transactionProposal is SdkTransactionProposal && !isTPQMigration) {
+            "The PQ migration cannot be signed with Keystone"
+        }
         val account = accountDataSource.getSelectedAccount()
         val result =
             try {
@@ -276,7 +308,7 @@ class KeystoneProposalRepositoryImpl(
         }
 
     @Suppress("UseCheckOrError", "ThrowingExceptionsWithoutMessageOrCause", "TooGenericExceptionCaught")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -297,20 +329,25 @@ class KeystoneProposalRepositoryImpl(
                         submitState.update { SubmitProposalState.Result(SubmitResult.Error(cause)) }
                         throw cause
                     } else {
-                        try {
-                            val result =
+                        val result =
+                            try {
                                 proposalDataSource.submitTransaction(
                                     pcztWithProofs = pcztWithProofs,
-                                    pcztWithSignatures = pcztWithSignatures
+                                    pcztWithSignatures = pcztWithSignatures,
+                                    beforeSending = beforeSending,
+                                    submitDeadline = transactionProposal.submitDeadline
                                 )
-                            submitState.update { SubmitProposalState.Result(result) }
-                            if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
-                            result
-                        } catch (e: Exception) {
-                            val result = SubmitResult.Error(e)
-                            submitState.update { SubmitProposalState.Result(result) }
-                            throw e
+                            } catch (e: Exception) {
+                                submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
+                                throw e
+                            }
+                        submitState.update { SubmitProposalState.Result(result) }
+                        if (result is SubmitResult.Success) {
+                            runOrFallback("Unable to end the signer capabilities flow", fallback = Unit) {
+                                signerCapabilitiesProvider.endFlow()
+                            }
                         }
+                        result
                     }
                 }
             }.await()

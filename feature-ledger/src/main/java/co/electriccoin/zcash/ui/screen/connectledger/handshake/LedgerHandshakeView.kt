@@ -29,7 +29,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerWaitingIndicat
 @Composable
 fun LedgerHandshakeView(state: LedgerHandshakeState) {
     LedgerStepLayout(
-        navigationAction = { ZashiTopAppBarBackNavigation(state.onBack) },
+        navigationAction = { ZashiTopAppBarBackNavigation(state.back.onBack) },
         step = 4,
         title = state.title.getValue(),
         description = state.message.getValue(),

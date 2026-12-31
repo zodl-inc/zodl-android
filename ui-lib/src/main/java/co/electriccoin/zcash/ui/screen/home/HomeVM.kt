@@ -9,8 +9,10 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.migration.MigrationHomeMessageSource
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
+import co.electriccoin.zcash.ui.common.repository.ConnectionProblem
 import co.electriccoin.zcash.ui.common.repository.HomeMessageData
 import co.electriccoin.zcash.ui.common.repository.MigrationHomeMessage
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import co.electriccoin.zcash.ui.common.usecase.GetHomeMessageUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsRestoreSuccessDialogVisibleUseCase
@@ -23,7 +25,6 @@ import co.electriccoin.zcash.ui.common.usecase.ShieldFundsFromMessageUseCase
 import co.electriccoin.zcash.ui.common.voting.VotingHomeHooks
 import co.electriccoin.zcash.ui.design.component.BigIconButtonState
 import co.electriccoin.zcash.ui.design.util.stringRes
-import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
 import co.electriccoin.zcash.ui.screen.exchangerate.optin.ExchangeRateOptInArgs
@@ -31,6 +32,7 @@ import co.electriccoin.zcash.ui.screen.home.backup.SeedBackupInfo
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupDetail
 import co.electriccoin.zcash.ui.screen.home.backup.WalletBackupMessageState
 import co.electriccoin.zcash.ui.screen.home.coinholderpolling.CoinholderPollingMessageState
+import co.electriccoin.zcash.ui.screen.home.connection.WalletConnectionMessageState
 import co.electriccoin.zcash.ui.screen.home.currency.EnableCurrencyConversionMessageState
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedInfo
 import co.electriccoin.zcash.ui.screen.home.disconnected.WalletDisconnectedMessageState
@@ -45,6 +47,7 @@ import co.electriccoin.zcash.ui.screen.home.resyncing.WalletResyncingMessageStat
 import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingInfo
 import co.electriccoin.zcash.ui.screen.home.syncing.WalletSyncingMessageState
 import co.electriccoin.zcash.ui.screen.home.tor.EnableTorMessageState
+import co.electriccoin.zcash.ui.screen.home.tpqmigration.TPQMigrationMessageState
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingInfo
 import co.electriccoin.zcash.ui.screen.home.updating.WalletUpdatingMessageState
 import co.electriccoin.zcash.ui.screen.keepopen.KeepOpenArgs
@@ -79,6 +82,7 @@ class HomeVM(
     private val navigateToVoting: NavigateToVotingUseCase,
     private val votingHomeHooks: VotingHomeHooks,
     private val migrationHomeMessageSource: MigrationHomeMessageSource,
+    private val tpqMigrationEntry: TPQMigrationEntry,
     private val homeMessageMapper: HomeMessageMapper,
     walletSnapshotDataSource: WalletSnapshotDataSource,
     getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
@@ -112,7 +116,9 @@ class HomeVM(
             createMessageState(message, isShieldFundsInfoEnabled)
         }.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(0, 0),
+            // Never reset to null while Home is covered: on return that would blink the banner until
+            // the preference is read again.
+            started = SharingStarted.Eagerly,
             initialValue = null
         )
 
@@ -241,9 +247,29 @@ class HomeVM(
                 )
             }
 
-            HomeMessageData.Disconnected -> {
-                WalletDisconnectedMessageState(
-                    onClick = ::onWalletDisconnectedMessageClick
+            is HomeMessageData.Disconnected -> {
+                WalletDisconnectedMessageState.create(
+                    problem = data.problem,
+                    onClick = { onWalletDisconnectedMessageClick(data.problem) }
+                )
+            }
+
+            is HomeMessageData.Connecting -> {
+                WalletConnectionMessageState(
+                    title =
+                        when {
+                            !data.isStillConnecting -> stringRes(R.string.home_message_connecting_title)
+                            data.isOverTor -> stringRes(R.string.home_message_still_connecting_tor_title)
+                            else -> stringRes(R.string.home_message_still_connecting_title)
+                        },
+                    subtitle = stringRes(R.string.home_message_connecting_subtitle)
+                )
+            }
+
+            HomeMessageData.Reconnecting -> {
+                WalletConnectionMessageState(
+                    title = stringRes(R.string.home_message_reconnecting_title),
+                    subtitle = stringRes(R.string.home_message_reconnecting_subtitle)
                 )
             }
 
@@ -269,6 +295,10 @@ class HomeVM(
                     onClick = ::onEnableTorClick,
                     onButtonClick = ::onEnableTorClick
                 )
+            }
+
+            HomeMessageData.TPQMigration -> {
+                TPQMigrationMessageState.create(onView = tpqMigrationEntry::navigateToAnnouncement)
             }
 
             HomeMessageData.CoinholderPolling -> {
@@ -368,8 +398,8 @@ class HomeVM(
 
     private fun onEnableCurrencyConversionClick() = navigationRouter.forward(ExchangeRateOptInArgs)
 
-    private fun onWalletDisconnectedMessageClick() =
-        navigationRouter.forward(WalletDisconnectedInfo)
+    private fun onWalletDisconnectedMessageClick(problem: ConnectionProblem) =
+        navigationRouter.forward(WalletDisconnectedInfo(isOffline = problem == ConnectionProblem.OFFLINE))
 
     private fun onWalletBackupMessageClick() = navigationRouter.forward(SeedBackupInfo)
 

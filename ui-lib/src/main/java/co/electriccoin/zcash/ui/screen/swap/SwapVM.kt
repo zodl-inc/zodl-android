@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.swap
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cash.z.ecc.android.sdk.ext.convertZecToZatoshi
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
@@ -12,9 +13,13 @@ import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapDirection
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_FROM_ZEC
 import co.electriccoin.zcash.ui.common.model.SwapDirection.SWAP_INTO_ZEC
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.model.SwapQuote
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.model.canSpend
+import co.electriccoin.zcash.ui.common.model.canSwap
+import co.electriccoin.zcash.ui.common.model.findSameAsset
+import co.electriccoin.zcash.ui.common.model.shieldedOnlySpendableOrNull
 import co.electriccoin.zcash.ui.common.model.spendability
 import co.electriccoin.zcash.ui.common.model.toSwapMode
 import co.electriccoin.zcash.ui.common.repository.DEFAULT_SLIPPAGE
@@ -22,7 +27,9 @@ import co.electriccoin.zcash.ui.common.repository.EnhancedABContact
 import co.electriccoin.zcash.ui.common.repository.SwapAssetsData
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapUseCase
+import co.electriccoin.zcash.ui.common.usecase.EndSwapSessionUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetCuratedSwapAssetsUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMaxSendAmountUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetPreselectedSwapAssetUseCase
@@ -35,12 +42,14 @@ import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapAssetPickerUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapQuoteIfAvailableUseCase
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSwapRefundWarningUseCase
+import co.electriccoin.zcash.ui.common.usecase.NavigateToTooManyNotesUseCase
 import co.electriccoin.zcash.ui.common.usecase.RequestSwapQuoteUseCase
 import co.electriccoin.zcash.ui.common.usecase.TooManyNotesOutcome
 import co.electriccoin.zcash.ui.common.usecase.resolve
 import co.electriccoin.zcash.ui.common.viewmodel.MaxAmountRequester
 import co.electriccoin.zcash.ui.common.viewmodel.MaxFeedbackController
 import co.electriccoin.zcash.ui.common.viewmodel.MaxFillPolicy
+import co.electriccoin.zcash.ui.common.viewmodel.TPQSpendWarningGate
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.InnerTextFieldState
 import co.electriccoin.zcash.ui.design.component.MaxFeedback
@@ -48,19 +57,21 @@ import co.electriccoin.zcash.ui.design.component.MaxTooManyNotesSheetState
 import co.electriccoin.zcash.ui.design.component.MaxVariant
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.component.TextSelection
+import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicNumber
 import co.electriccoin.zcash.ui.screen.balances.spendable.SpendableBalanceArgs
+import co.electriccoin.zcash.ui.screen.reviewtransaction.TPQSpendFlow
 import co.electriccoin.zcash.ui.screen.swap.info.SwapRefundAddressInfoArgs
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -89,6 +100,8 @@ internal class SwapVM(
     private val navigateToSwapAssetPicker: NavigateToSwapAssetPickerUseCase,
     private val navigateToSwapRefundWarning: NavigateToSwapRefundWarningUseCase,
     private val getMaxSendAmount: GetMaxSendAmountUseCase,
+    private val navigateToTooManyNotes: NavigateToTooManyNotesUseCase,
+    tpqSpendWarnings: TPQSpendWarningRepository,
 ) : ViewModel() {
     // VM-owned state. The externally-observed `swapAssets`/`account` fields are injected by the
     // `state` combine below, so the VM only ever updates the fields it owns.
@@ -131,6 +144,15 @@ internal class SwapVM(
     /** Emits when the screen should focus the From amount field (the sheet's OK). */
     val amountFocusRequests: SharedFlow<Unit> = maxFeedback.focusRequests
 
+    private val tpqSpendWarning =
+        TPQSpendWarningGate(
+            flow = TPQSpendFlow.SWAP,
+            warnings = tpqSpendWarnings,
+        )
+
+    /** The PQ spending warning over the form after a Get a Quote tap that spends PQ transparent funds, or null. */
+    val tpqSpendingWarning: StateFlow<ZashiConfirmationState?> = tpqSpendWarning.sheet
+
     /**
      * Identifies the current Max intent: bumped whenever the intent ends or a new Max tap starts. A refill captures it
      * when it starts and drops its write if it changed, so a refill cannot overwrite what the user did meanwhile.
@@ -138,6 +160,14 @@ internal class SwapVM(
     private var maxIntentGeneration = 0
 
     private val isCancelStateVisible = MutableStateFlow(false)
+
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    /**
+     * The back of the base step. [CancelSwapUseCase] returns to the root, which is the same plain pop as the gesture's
+     * because only Home opens this screen; after either, [EndSwapSessionUseCase] ends the swap session.
+     */
+    private val predictiveBack = BackNavigation.PredictiveBack(cancelSwap::invoke)
 
     /**
      * Whether the selected account holds spend authority, null until it has loaded; tracked so the
@@ -164,7 +194,7 @@ internal class SwapVM(
                                 text = stringRes(R.string.swap_cancel_positive),
                                 onClick = ::onDismissCancelClick
                             ),
-                        onBack = ::onBack
+                        back = backHandler
                     )
                 } else {
                     null
@@ -181,14 +211,17 @@ internal class SwapVM(
             getCuratedSwapAssetsUseCase.observe(),
             selectedAccount,
             maxFeedback.error,
-        ) { state, swapAssets, account, maxError ->
+            isCancelStateVisible,
+        ) { state, swapAssets, account, maxError, isCancelVisible ->
             createState(
-                state.copy(
-                    swapAssets = swapAssets,
-                    account = account,
-                    maxError = maxError,
-                    swapDirection = state.swapDirection.coerceFor(account?.isSpendable)
-                )
+                internalState =
+                    state.copy(
+                        swapAssets = swapAssets,
+                        account = account,
+                        maxError = maxError,
+                        swapDirection = state.swapDirection.coerceFor(account?.isSpendable)
+                    ),
+                back = if (state.isRequestingQuote || isCancelVisible) backHandler else predictiveBack
             )
         }.stateIn(
             scope = viewModelScope,
@@ -197,6 +230,11 @@ internal class SwapVM(
         )
 
     init {
+        viewModelScope.launch {
+            navigateToTooManyNotes.swapFormRequests.collectLatest { args ->
+                if (navigateToTooManyNotes.replacingQuote(args) == TooManyNotesOutcome.OK) onTooManyNotesOk()
+            }
+        }
         viewModelScope.launch {
             getSelectedWalletAccount
                 .observe()
@@ -211,9 +249,15 @@ internal class SwapVM(
             val asset = getPreselectedSwapAsset()
             val currentAssets = swapRepository.assets.value
             val resolvedAsset =
-                currentAssets.data?.firstOrNull { it.assetId == asset.assetId }
+                currentAssets.data?.findSameAsset(asset)
                     ?: asset.takeUnless { currentAssets.data != null && !currentAssets.isLoading }
-            internalState.update { if (it.swapAsset == null) it.copy(swapAsset = resolvedAsset) else it }
+            internalState.update {
+                if (it.swapAsset == null) {
+                    it.copy(swapAsset = resolvedAsset?.takeIf { asset -> it.swapDirection.canSwap(asset) })
+                } else {
+                    it
+                }
+            }
         }
         viewModelScope.launch {
             swapRepository.quote
@@ -228,7 +272,7 @@ internal class SwapVM(
                     // The update lambda may run again after a lost race: the flag is set afresh each time
                     delisted = false
                     val selected = state.swapAsset ?: return@update state
-                    val refreshed = catalog.firstOrNull { it.assetId == selected.assetId }
+                    val refreshed = catalog.findSameAsset(selected)
                     when {
                         refreshed == selected -> {
                             state
@@ -258,7 +302,6 @@ internal class SwapVM(
     // Stable method references — created once and reused across every state emission.
     private val callbacks =
         SwapStateCallbacks(
-            onBack = ::onBack,
             onSwapInfoClick = ::onSwapInfoClick,
             onSwapAssetPickerClick = ::onSwapAssetPickerClick,
             onSwapCurrencyTypeClick = ::onSwapCurrencyTypeClick,
@@ -276,8 +319,10 @@ internal class SwapVM(
             onAddressClick = ::onAddressClick
         )
 
-    private fun createState(internalState: InternalStateImpl): SwapState =
-        swapVMMapper.createState(internalState = internalState, callbacks = callbacks)
+    private fun createState(
+        internalState: InternalStateImpl,
+        back: BackNavigation
+    ): SwapState = swapVMMapper.createState(internalState = internalState, callbacks = callbacks, back = back)
 
     /**
      * Fills the From field with the max spendable ZEC (net of fees, against the account's own transparent receiver
@@ -300,10 +345,7 @@ internal class SwapVM(
         maxFeedback.clearError()
         val generation = ++maxIntentGeneration
         maxAmountRequester.clearIntent()
-        maxAmountRequester.request(
-            target = MaxSendTarget.OwnTransparentReceiver,
-            spendableAtTap = selectedAccount.value?.spendability?.shieldedSpendableOrNull()
-        ) {
+        maxAmountRequester.request(target = MaxSendTarget.OwnTransparentReceiver) {
             // Stale-resolve guard: an edit, a direction flip or a re-tap since the tap ended this intent
             if (generation == maxIntentGeneration) applyMaxAmount(it.amount, showHint = true)
         }
@@ -345,7 +387,8 @@ internal class SwapVM(
     private fun maxFillFor(quote: SwapQuote): Zatoshi? {
         val baseline = maxAmountRequester.activeBaseline.value
         val reserve = maxAmountRequester.activeReserve.value
-        val spendable = selectedAccount.value?.spendability?.shieldedSpendableOrNull()
+        // The shielded-only balance: Max never spends PQ transparent funds, so they must not offset a shielded drop
+        val spendable = selectedAccount.value?.shieldedOnlySpendableOrNull()
         if (baseline == null || reserve == null || spendable == null) return null
         val netSpendable = MaxFillPolicy.netSpendable(spendable, reserve)
         return MaxFillPolicy.refresh(baseline, netSpendable, SwapMaxAmountFormatter.quoteAdjust(quote))
@@ -400,16 +443,19 @@ internal class SwapVM(
 
     private fun onSpendableClick() = navigationRouter.forward(SpendableBalanceArgs)
 
+    /** Switching to a swap into ZEC drops a selected asset only a sell-ZEC provider quotes. */
     private fun onChangeButtonClick() {
         if (isSelectedAccountSpendable.value != true) return
         endMaxIntent()
         internalState.update {
+            val swapDirection =
+                when (it.swapDirection) {
+                    SWAP_FROM_ZEC -> SWAP_INTO_ZEC
+                    SWAP_INTO_ZEC -> SWAP_FROM_ZEC
+                }
             it.copy(
-                swapDirection =
-                    when (it.swapDirection) {
-                        SWAP_FROM_ZEC -> SWAP_INTO_ZEC
-                        SWAP_INTO_ZEC -> SWAP_FROM_ZEC
-                    }
+                swapDirection = swapDirection,
+                swapAsset = it.swapAsset?.takeIf { asset -> swapDirection.canSwap(asset) }
             )
         }
     }
@@ -446,8 +492,9 @@ internal class SwapVM(
             val matchingAssets =
                 getCuratedSwapAssetsUseCase()
                     .data
-                    ?.filter { asset -> asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) }
-                    .orEmpty()
+                    ?.filter { asset ->
+                        asset.chainTicker.equals(selectedChainTicker, ignoreCase = true) && SWAP_INTO_ZEC.canSwap(asset)
+                    }.orEmpty()
             endMaxIntent()
             internalState.update { it.copy(swapAsset = matchingAssets.singleOrNull()) }
         }
@@ -457,7 +504,7 @@ internal class SwapVM(
         viewModelScope.launch {
             val result = navigateToScanAddress()
             if (result != null) {
-                navigationRouter.back()
+                navigateToScanAddress.closeScanner()
                 // In SWAP_INTO_ZEC, the address field being scanned is the refund address for the
                 // *source* asset, not a payment recipient -- it has no bearing on which asset is
                 // being swapped. Skip resolution entirely in that direction rather than computing
@@ -592,7 +639,10 @@ internal class SwapVM(
         internalState.update { it.copy(amountTextState = new) }
     }
 
-    /** Gates the quote request behind the refund warning, on the direction snapshotted at tap time. */
+    /**
+     * Gates the quote request behind the refund warning and then, for a swap from ZEC, the PQ spending warning, on
+     * the direction snapshotted at tap time.
+     */
     private fun onRequestSwapQuoteClick(amount: BigDecimal, fiatAmount: BigDecimal?, address: String) =
         viewModelScope.launch {
             // Leaving the form must not let a late Max rewrite the amount that is being quoted. A Max still running is
@@ -602,6 +652,11 @@ internal class SwapVM(
             val slippage = internalState.value.slippage
             val direction = internalState.value.swapDirection.coerceFor(isSelectedAccountSpendable.value)
             if (!navigateToSwapRefundWarning(fiatAmount = fiatAmount, mode = direction.toSwapMode())) {
+                return@launch
+            }
+            if (direction == SWAP_FROM_ZEC &&
+                !tpqSpendWarning.confirm(selectedAccount.value, amount.convertZecToZatoshi())
+            ) {
                 return@launch
             }
             internalState.update { it.copy(isRequestingQuote = true) }
@@ -645,6 +700,10 @@ internal class SwapVM(
     private fun onAddressChange(new: String) =
         internalState.update { it.copy(selectedContact = null, addressText = new) }
 
+    /**
+     * A swap into ZEC picks from NEAR's assets alone, the only provider that buys ZEC; the pick is then matched
+     * to the aggregated asset, so switching the direction back still quotes every provider.
+     */
     private fun onSwapAssetPickerClick() =
         viewModelScope.launch {
             val asset =
@@ -652,11 +711,15 @@ internal class SwapVM(
                     onlyChainTicker =
                         internalState.value.selectedContact
                             ?.blockchain
-                            ?.chainTicker
+                            ?.chainTicker,
+                    provider = SwapProvider.NEAR.takeIf { internalState.value.swapDirection == SWAP_INTO_ZEC }
                 )
             if (asset != null) {
                 endMaxIntent()
-                internalState.update { it.copy(swapAsset = asset) }
+                val aggregated =
+                    swapRepository.assets.value.data
+                        ?.findSameAsset(asset)
+                internalState.update { it.copy(swapAsset = aggregated ?: asset) }
             }
         }
 }

@@ -15,11 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  QA_REVISION: af7290f3bf8ae46dfd5c8dd29861bb97f5ef3013
+  QA_REVISION: main
 
 jobs:
   validate_artifact_privacy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -52,12 +52,16 @@ jobs:
           sdk-token: ${{ secrets.SDK_COMPANION_TOKEN }}
           cargo-app-id: ${{ secrets.CARGO_PRIVATE_APP_ID }}
           cargo-app-private-key: ${{ secrets.CARGO_PRIVATE_APP_KEY }}
+          native-library: release
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+      - name: Set up Java
+        uses: ./.github/actions/setup-java
+
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+
+      - name: Size Gradle for this runner
+        uses: ./.github/actions/size-gradle
 
       - name: Restore cached APK
         # Keyed on hashes of every input that affects the APK output.
@@ -72,13 +76,13 @@ jobs:
         uses: actions/cache@v5
         with:
           path: app/build/outputs/apk/zcashmainnetInternal/debug
-          key: ${{ runner.os }}-android-apk-v2-${{ hashFiles('app/src/**', 'ui-lib/src/**', 'sdk-ext-lib/src/**', 'ui-design-lib/src/**', 'buildSrc/src/**', 'build-conventions-secant/src/**', '**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-android-apk-v2-${{ hashFiles('app/src/**', 'ui-lib/src/**', 'feature-*/src/**', 'sdk-ext-lib/src/**', 'ui-design-lib/src/**', 'buildSrc/src/**', 'build-conventions-secant/src/**', '**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
 
       - name: Build debug APK
         if: steps.apk-cache.outputs.cache-hit != 'true'
         # The root task also assembles screenshot-test APKs and can exhaust D8 heap.
         run: |
-          ./gradlew :app:assembleZcashmainnetInternalDebug --max-workers=2 --no-parallel
+          ./gradlew :app:assembleZcashmainnetInternalDebug
           git rev-parse HEAD > app/build/outputs/apk/zcashmainnetInternal/debug/app-revision.txt
 
       - name: Upload APK
@@ -95,7 +99,7 @@ jobs:
   # existing inputFocus() fallback finds that field. Build the one-line fix
   # once and share the binary with both E2E phases.
   build-speedrun:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -215,7 +219,7 @@ jobs:
   e2e-android:
     needs: [build, build-speedrun]
     # The standard private-repo runner (2 vCPU / 7 GB) starves the API 35 emulator.
-    runs-on: ubuntu-24.04-8cores
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04-8cores' }}
     # Cold-cache phase 2 runs (no cached SDK DB yet for the seed)
     # spend most of the budget scanning blocks from birthday height.
     # 45 min leaves headroom for the first run; warm-cache runs
@@ -260,6 +264,11 @@ jobs:
 
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -453,7 +462,7 @@ jobs:
     # plus the Keystone simulator (SDL under xvfb) plus the Maestro JVM.
     # On the standard 2 vCPU runner the emulator starves and the suite
     # fails inside its first two minutes about two runs in three.
-    runs-on: ubuntu-24.04-8cores
+    runs-on: ${{ vars.LINUX_RUNNER_KVM || 'ubuntu-24.04-8cores' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -481,6 +490,11 @@ jobs:
 
       - name: Enable KVM
         run: |
+          # The self-hosted KVM runners already get /dev/kvm read-write (and have no udev).
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "/dev/kvm is usable"
+            exit 0
+          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

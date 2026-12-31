@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -22,7 +23,7 @@ data class DisconnectState(
     val infoText: StringResource,
     val disconnectButton: ButtonState,
     val confirmationDialog: ZashiConfirmationState?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -47,7 +48,7 @@ data class DisconnectState(
                         style = ButtonStyle.DESTRUCTIVE1
                     ) {},
                 confirmationDialog = null,
-                onBack = {}
+                back = BackNavigation.PredictiveBack {}
             )
     }
 }

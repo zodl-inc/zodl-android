@@ -39,6 +39,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -132,7 +133,7 @@ private fun AppBar(
         title = state.title.getValue(),
         navigationAction = {
             ZashiTopAppBarBackNavigation(
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },
@@ -165,7 +166,7 @@ private fun Preview() =
                         ).withStyle(),
                     restore = ButtonState(stringRes("Estimate")) {},
                     dialogButton = IconButtonState(R.drawable.ic_help) {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                     text = stringRes("123456"),
                     copy = ButtonState(stringRes("Copy"), icon = R.drawable.ic_copy) {}
                 )

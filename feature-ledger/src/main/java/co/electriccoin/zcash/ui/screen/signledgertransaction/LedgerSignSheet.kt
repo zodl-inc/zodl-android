@@ -14,10 +14,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +49,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerWaitingIndicat
 
 /**
  * Non-dismissable: neither a drag nor a tap outside hides it; only Cancel Transaction or the end of
- * the session leaves it. System back reaches [LedgerSignSheetState.onBack], which cancels the
+ * the session leaves it. System back reaches [LedgerSignSheetState.back], which cancels the
  * transaction once an issue is shown and does nothing while the session is under way.
  *
  * Only the part that changes size animates: the slot between the sheet's top and Cancel Transaction
@@ -62,7 +64,6 @@ internal fun LedgerSignSheet(state: LedgerSignSheetState?) {
     ZashiScreenModalBottomSheet(
         state = state,
         sheetGesturesEnabled = false,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         sheetState = rememberScreenModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden }),
         dragHandle = null,
     ) { sheetState, contentPadding ->
@@ -180,7 +181,64 @@ private fun ProgressContent(content: LedgerSignContent.Progress) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         LedgerWaitingIndicator(title = content.status.getValue())
+        content.recipient?.let { recipient ->
+            Spacer(RECIPIENT_TOP_GAP.dp)
+            RecipientContent(recipient)
+        }
+        content.notice?.let { notice ->
+            Spacer(NOTICE_TOP_GAP.dp)
+            Text(
+                modifier = Modifier.testTag(LedgerSignTag.NOTICE),
+                text = notice.getValue(),
+                style = ZashiTypography.textSm,
+                color = ZashiColors.Text.textTertiary,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(PROGRESS_CANCEL_GAP.dp)
+    }
+}
+
+/**
+ * The complete address, to compare with the device's: wrapped over as many lines as it needs, and
+ * scrolled inside a bounded height so a long unified address cannot push Cancel Transaction off a
+ * small screen.
+ */
+@Composable
+private fun RecipientContent(recipient: LedgerSignRecipient) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag(LedgerSignTag.RECIPIENT),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = recipient.title.getValue(),
+            style = ZashiTypography.textSm,
+            fontWeight = FontWeight.SemiBold,
+            color = ZashiColors.Text.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(4.dp)
+        Text(
+            modifier =
+                Modifier
+                    .heightIn(max = RECIPIENT_ADDRESS_MAX_HEIGHT.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag(LedgerSignTag.RECIPIENT_ADDRESS),
+            text = recipient.address,
+            style = ZashiTypography.textSm,
+            color = ZashiColors.Text.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(4.dp)
+        Text(
+            text = recipient.hint.getValue(),
+            style = ZashiTypography.textSm,
+            color = ZashiColors.Text.textTertiary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -243,6 +301,15 @@ private fun ColumnScope.Header(body: StringResource) {
 
 private const val PROGRESS_CANCEL_GAP = 44
 
+private const val NOTICE_TOP_GAP = 12
+
+private const val RECIPIENT_TOP_GAP = 16
+
+/**
+ * About seven lines of the 213-character unified address at the sheet's text size.
+ */
+private const val RECIPIENT_ADDRESS_MAX_HEIGHT = 168
+
 private const val DEVICES_CANCEL_GAP = 32
 
 /**
@@ -272,6 +339,14 @@ private fun OpeningZcashAppPreview() =
 private fun AwaitingReviewPreview() =
     ZcashTheme {
         LedgerSignSheet(state = LedgerSignSheetState.previewAwaitingReview)
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@PreviewScreens
+@Composable
+private fun AwaitingReviewWithRecipientPreview() =
+    ZcashTheme {
+        LedgerSignSheet(state = LedgerSignSheetState.previewAwaitingReviewWithRecipient)
     }
 
 @OptIn(ExperimentalMaterial3Api::class)

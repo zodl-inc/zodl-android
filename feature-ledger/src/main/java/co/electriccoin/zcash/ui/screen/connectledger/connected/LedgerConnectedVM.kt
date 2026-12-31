@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.connectledger.connected
 
 import androidx.lifecycle.ViewModel
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,9 +13,11 @@ import kotlinx.coroutines.flow.asStateFlow
 class LedgerConnectedVM(
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
     val state: StateFlow<LedgerConnectedState> =
         MutableStateFlow(
-            LedgerConnectedState(onBack = ::onBack)
+            LedgerConnectedState(back = backHandler)
         ).asStateFlow()
 
     private fun onBack() = navigationRouter.backToRoot()

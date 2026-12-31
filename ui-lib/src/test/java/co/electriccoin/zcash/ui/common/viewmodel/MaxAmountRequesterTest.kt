@@ -50,11 +50,11 @@ class MaxAmountRequesterTest {
             val unavailable = MaxSendAmountUnavailableException(MaxSendAmountFailure.OTHER, RuntimeException())
             coEvery { getMaxSendAmount(any()) } returnsMany listOf(MAX) andThenThrows unavailable
             val requester = requester()
-            requester.request(MaxSendTarget.OwnTransparentReceiver, spendableAtTap = Zatoshi(110_000)) { }
+            requester.request(MaxSendTarget.OwnTransparentReceiver) { }
             runCurrent()
             assertEquals(MAX.amount, requester.activeBaseline.value)
 
-            requester.request(MaxSendTarget.OwnTransparentReceiver, spendableAtTap = Zatoshi(110_000)) { }
+            requester.request(MaxSendTarget.OwnTransparentReceiver) { }
             runCurrent()
 
             assertNull(requester.activeBaseline.value)
@@ -130,16 +130,17 @@ class MaxAmountRequesterTest {
         }
 
     @Test
-    fun theReserveIsTheSpendableAtTapMinusTheBaseline() =
+    fun theReserveIsTheProposalsFeePlusTheBuffer() =
         runTest {
-            answers(CompletableDeferred(MAX))
+            answers(CompletableDeferred(BUFFERED_MAX))
             val requester = requester()
 
-            requester.request(MaxSendTarget.OwnTransparentReceiver, spendableAtTap = Zatoshi(110_000)) { }
+            requester.request(MaxSendTarget.OwnTransparentReceiver) { }
             runCurrent()
 
             assertEquals(Zatoshi(90_000), requester.activeBaseline.value)
-            assertEquals(Zatoshi(20_000), requester.activeReserve.value)
+            // 15_000 fee (three notes) plus the 10_000 buffer; no balance read by the screen is involved
+            assertEquals(Zatoshi(25_000), requester.activeReserve.value)
         }
 
     @Test
@@ -147,7 +148,7 @@ class MaxAmountRequesterTest {
         runTest {
             answers(CompletableDeferred(MAX))
             val requester = requester()
-            requester.request(MaxSendTarget.OwnTransparentReceiver, spendableAtTap = Zatoshi(110_000)) { }
+            requester.request(MaxSendTarget.OwnTransparentReceiver) { }
             runCurrent()
 
             requester.clearIntent()
@@ -157,7 +158,7 @@ class MaxAmountRequesterTest {
         }
 
     @Test
-    fun noReserveIsRecordedWithoutASpendableAtTap() =
+    fun aProposalWithoutABufferReservesItsFeeOnly() =
         runTest {
             answers(CompletableDeferred(MAX))
             val requester = requester()
@@ -165,7 +166,7 @@ class MaxAmountRequesterTest {
             requester.requestMax()
             runCurrent()
 
-            assertNull(requester.activeReserve.value)
+            assertEquals(MAX.fee, requester.activeReserve.value)
         }
 
     @Test
@@ -325,7 +326,8 @@ class MaxAmountRequesterTest {
     @Test
     fun theTargetIsPassedThrough() =
         runTest {
-            val target = MaxSendTarget.Recipient(address = "addr", type = mockk(), memoText = "memo")
+            val target =
+                MaxSendTarget.Recipient(address = "addr", type = mockk(), memoText = "memo", isTPQ = false)
             coEvery { getMaxSendAmount(target) } returns MAX
             val requester = requester()
 
@@ -432,5 +434,6 @@ class MaxAmountRequesterTest {
     private companion object {
         val MAX = MaxSendAmount(amount = Zatoshi(90_000), fee = Zatoshi(10_000))
         val OTHER_MAX = MaxSendAmount(amount = Zatoshi(80_000), fee = Zatoshi(10_000))
+        val BUFFERED_MAX = MaxSendAmount(amount = Zatoshi(90_000), fee = Zatoshi(15_000), buffer = Zatoshi(10_000))
     }
 }

@@ -11,14 +11,20 @@ import co.electriccoin.zcash.ui.common.datasource.InsufficientFundsException
 import co.electriccoin.zcash.ui.common.datasource.MigrationSweepTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
 import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.SdkTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.ZashiSpendingKeyDataSource
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.sizeBoundFor
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.ZodlAccount
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
+import co.electriccoin.zcash.ui.common.tpqmigration.TPQMigrationEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +35,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 
+@Suppress("TooManyFunctions")
 interface ZashiProposalRepository {
     val transactionProposal: StateFlow<TransactionProposal?>
 
@@ -43,6 +50,17 @@ interface ZashiProposalRepository {
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactInputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactInputSwapTransactionProposal
 
+    /**
+     * Creates the two-output exact input deposit of [quote] from [zip321Uri], the request of
+     * [co.electriccoin.zcash.ui.common.datasource.SwapMemoNoteDepositRequest]: the value to the quote's deposit
+     * address and a zero-valued memo note to its [SwapQuote.depositMemoAddress].
+     */
+    @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
+    suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote
+    ): ExactInputSwapTransactionProposal
+
     @Throws(TransactionProposalNotCreatedException::class, InsufficientFundsException::class)
     suspend fun createExactOutputSwapProposal(zecSend: ZecSend, quote: SwapQuote): ExactOutputSwapTransactionProposal
 
@@ -56,7 +74,11 @@ interface ZashiProposalRepository {
      */
     fun setMigrationSweepProposal(proposal: Proposal, amount: Zatoshi)
 
-    suspend fun submit(): SubmitResult
+    /** Adopt a built PQ migration [proposal] as the current transaction, to go through the shared review and submit. */
+    fun setTPQMigrationProposal(proposal: Proposal)
+
+    /** Submits the current proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 
     suspend fun getTransactionProposal(): TransactionProposal
 
@@ -69,6 +91,7 @@ class ZashiProposalRepositoryImpl(
     private val proposalDataSource: ProposalDataSource,
     private val zashiSpendingKeyDataSource: ZashiSpendingKeyDataSource,
     private val signerCapabilitiesProvider: SignerCapabilitiesProvider,
+    private val tpqMigrationEntry: TPQMigrationEntry,
 ) : ZashiProposalRepository {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -104,6 +127,18 @@ class ZashiProposalRepositoryImpl(
             )
         }
 
+    override suspend fun createExactInputMemoNoteSwapProposal(
+        zip321Uri: String,
+        quote: SwapQuote,
+    ): ExactInputSwapTransactionProposal =
+        createProposalInternal {
+            proposalDataSource.createExactInputMemoNoteProposal(
+                account = accountDataSource.getSelectedAccount(),
+                zip321Uri = zip321Uri,
+                quote = quote
+            )
+        }
+
     override suspend fun createExactOutputSwapProposal(
         zecSend: ZecSend,
         quote: SwapQuote,
@@ -128,8 +163,12 @@ class ZashiProposalRepositoryImpl(
         transactionProposal.update { MigrationSweepTransactionProposal(amount, proposal) }
     }
 
+    override fun setTPQMigrationProposal(proposal: Proposal) {
+        transactionProposal.update { TPQMigrationTransactionProposal(proposal) }
+    }
+
     @Suppress("TooGenericExceptionCaught", "UseCheckOrError")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -139,26 +178,58 @@ class ZashiProposalRepositoryImpl(
                     throw cause
                 } else {
                     submitState.update { SubmitProposalState.Submitting }
-                    try {
-                        val result =
-                            proposalDataSource.submitTransaction(
-                                proposal = transactionProposal.proposal,
-                                usk = zashiSpendingKeyDataSource.getZashiSpendingKey(),
-                                sizeBound =
-                                    signerCapabilitiesProvider.sizeBoundFor(
-                                        account = accountDataSource.getSelectedAccount(),
-                                        proposal = transactionProposal
-                                    )
-                            )
-                        submitState.update { SubmitProposalState.Result(result) }
-                        if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
-                        result
-                    } catch (e: Exception) {
-                        submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
-                        throw e
-                    }
+                    val result =
+                        try {
+                            submitProposal(transactionProposal, beforeSending)
+                        } catch (e: Exception) {
+                            submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
+                            throw e
+                        }
+                    submitState.update { SubmitProposalState.Result(result) }
+                    if (result is SubmitResult.Success) onSubmitted(transactionProposal)
+                    result
                 }
             }.await()
+
+    private suspend fun submitProposal(
+        transactionProposal: TransactionProposal,
+        beforeSending: suspend (txIds: List<String>) -> Unit
+    ): SubmitResult {
+        val account =
+            accountDataSource.getSelectedAccount() as? ZodlAccount
+                ?: error("Only the Zodl account signs with the wallet seed")
+        val sizeBound =
+            signerCapabilitiesProvider.sizeBoundFor(
+                account = account,
+                proposal = transactionProposal
+            )
+        return when (transactionProposal) {
+            is SdkTransactionProposal -> {
+                zashiSpendingKeyDataSource.useZashiSeed { seed ->
+                    proposalDataSource.submitTransaction(
+                        proposal = transactionProposal.proposal,
+                        account = account,
+                        seed = seed,
+                        sizeBound = sizeBound,
+                        beforeSending = beforeSending,
+                        submitDeadline = transactionProposal.submitDeadline
+                    )
+                }
+            }
+        }
+    }
+
+    /** The transaction is sent, so a failure here is only logged and never changes the result. */
+    private suspend fun onSubmitted(transactionProposal: TransactionProposal) {
+        runOrFallback("Unable to end the signer capabilities flow", fallback = Unit) {
+            signerCapabilitiesProvider.endFlow()
+        }
+        if (transactionProposal is TPQMigrationTransactionProposal) {
+            runOrFallback("Unable to complete the PQ migration entry", fallback = Unit) {
+                tpqMigrationEntry.onMoveCompleted()
+            }
+        }
+    }
 
     override suspend fun getTransactionProposal(): TransactionProposal = transactionProposal.filterNotNull().first()
 

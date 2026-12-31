@@ -6,6 +6,7 @@ import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.canConnectHardwareWallet
 import co.electriccoin.zcash.ui.common.model.stateIn
 import co.electriccoin.zcash.ui.common.usecase.GetWalletAccountsUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.accountlist.options.WalletOptionsState
 import co.electriccoin.zcash.ui.screen.choosehwwallet.ChooseHWWalletArgs
 import co.electriccoin.zcash.ui.screen.viewingkey.importvk.ImportVKArgs
@@ -29,6 +30,8 @@ internal class AddVKAccountVM(
     getWalletAccounts: GetWalletAccountsUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val isHidden = MutableStateFlow(false)
 
     private var navigateJob: Job? = null
@@ -42,7 +45,7 @@ internal class AddVKAccountVM(
                     canConnectHardwareWallet = accounts.canConnectHardwareWallet(),
                     onConnectHardwareWalletClick = { hideThenReplaceWith(ChooseHWWalletArgs) },
                     onImportClick = { hideThenReplaceWith(ImportVKArgs) },
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }
         }.stateIn(this)

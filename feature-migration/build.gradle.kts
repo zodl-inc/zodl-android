@@ -23,6 +23,7 @@ android {
         // JVM unit tests instead of no-oping — needed so ViewModel logging doesn't crash tests
         // that don't otherwise touch Android framework classes.
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 
     composeOptions {
@@ -85,4 +86,7 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.test.junit)
+    testImplementation(libs.androidx.compose.test.manifest)
 }

@@ -18,6 +18,7 @@ import co.electriccoin.zcash.ui.common.datasource.LedgerSigningDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
 import co.electriccoin.zcash.ui.common.datasource.RegularTransactionProposal
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
+import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
 import io.mockk.coEvery
 import io.mockk.every
@@ -28,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 
 /**
  * The mocks, the repository under test and the proposal fixtures the Ledger signing session tests
@@ -70,6 +73,7 @@ abstract class LedgerProposalRepositoryTestBase {
         onProofsCancelled: () -> Unit = {},
     ): Pczt {
         coEvery { accountDataSource.getSelectedAccount() } returns account
+        coEvery { accountDataSource.getAllAccounts() } returns listOf(account)
         coEvery { proposalDataSource.createProposal(any(), any()) } returns
             RegularTransactionProposal(
                 destination = WalletAddress.Unified.new(RECIPIENT),
@@ -100,6 +104,21 @@ abstract class LedgerProposalRepositoryTestBase {
         return pczt
     }
 
+    /** A signed proposal which [submit] submits, given the hook the repository passes on. */
+    protected suspend fun TestScope.givenSubmittable(
+        submit: suspend (beforeSending: suspend (List<String>) -> Unit) -> SubmitResult
+    ) {
+        val proofsPczt = Pczt(byteArrayOf(7))
+        givenPczt(ledgerAccount(), proofsPczt = proofsPczt)
+        runCurrent()
+        every { ledgerSigningDataSource.isLinked } returns true
+        val signed = Pczt(byteArrayOf(5))
+        coEvery { ledgerSigningDataSource.sign(any(), any(), any(), any()) } returns signed
+        coEvery { proposalDataSource.submitTransaction(proofsPczt, signed, any()) } coAnswers { submit(thirdArg()) }
+        repository.startSigning()
+        runCurrent()
+    }
+
     protected fun device(identifier: String) =
         LedgerBluetoothDevice(
             model = LedgerDeviceModel.NANO_X,
@@ -108,17 +127,22 @@ abstract class LedgerProposalRepositoryTestBase {
             rssi = -40,
         )
 
-    protected fun ledgerAccount(bound: Boolean = true) =
+    protected fun ledgerAccount(
+        bound: Boolean = true,
+        uuidSeed: Byte = 0,
+        deviceIdentity: String = "tpk0-deadbeef",
+        zip32AccountIndex: Long = 0L,
+    ) =
         LedgerAccount(
-            sdkAccount = Account.new(AccountUuid.new(ByteArray(16) { it.toByte() })),
+            sdkAccount = Account.new(AccountUuid.new(ByteArray(16) { (it + uuidSeed).toByte() })),
             unifiedAddress = "u1secret",
             transparentAddress = "t1secret",
             orchardBalance = null,
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = false,
-            deviceIdentity = if (bound) "tpk0-deadbeef" else null,
-            zip32AccountIndex = if (bound) Zip32AccountIndex.new(0L) else null,
+            deviceIdentity = if (bound) deviceIdentity else null,
+            zip32AccountIndex = if (bound) Zip32AccountIndex.new(zip32AccountIndex) else null,
         )
 
     private companion object {

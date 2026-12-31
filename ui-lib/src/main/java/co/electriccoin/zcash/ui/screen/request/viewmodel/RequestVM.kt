@@ -10,13 +10,16 @@ import co.electriccoin.zcash.spackle.Twig
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.ZodlAccount
+import co.electriccoin.zcash.ui.common.model.isTransparentLike
 import co.electriccoin.zcash.ui.common.provider.GetZcashCurrencyProvider
 import co.electriccoin.zcash.ui.common.repository.ExchangeRateRepository
+import co.electriccoin.zcash.ui.common.usecase.GetTPQAddressUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveAccountIconUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.common.usecase.Zip321BuildUriUseCase
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource.Companion.NUMBER_FORMAT_LOCALE
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -32,10 +35,14 @@ import co.electriccoin.zcash.ui.screen.request.model.RequestCurrency
 import co.electriccoin.zcash.ui.screen.request.model.RequestStage
 import co.electriccoin.zcash.ui.screen.request.model.RequestState
 import co.electriccoin.zcash.ui.util.CURRENCY_TICKER
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,16 +51,21 @@ import java.text.DecimalFormatSymbols
 
 @Suppress("TooManyFunctions")
 class RequestVM(
-    private val addressTypeOrdinal: Int,
+    addressTypeOrdinal: Int,
     private val application: Application,
-    exchangeRateRepository: ExchangeRateRepository,
+    private val exchangeRateRepository: ExchangeRateRepository,
     getZcashCurrency: GetZcashCurrencyProvider,
     zip321BuildUriUseCase: Zip321BuildUriUseCase,
     observeSelectedWalletAccount: ObserveSelectedWalletAccountUseCase,
     private val navigationRouter: NavigationRouter,
     private val shareQR: ShareQRUseCase,
     private val observeAccountIcon: ObserveAccountIconUseCase,
+    getTPQAddress: GetTPQAddressUseCase,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onBack)
+
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     companion object {
         private const val MAX_ZCASH_SUPPLY = 21_000_000
         private const val DEFAULT_MEMO = ""
@@ -87,17 +99,40 @@ class RequestVM(
 
     private val stage = MutableStateFlow(RequestStage.AMOUNT)
 
+    private val addressType = ReceiveAddressType.fromOrdinal(addressTypeOrdinal)
+
+    /** The PQ address is asked once per account, not on every keystroke of the amount or the memo. */
+    private val accountWithTPQAddress =
+        combine(
+            observeSelectedWalletAccount.require(),
+            if (addressType == ReceiveAddressType.TPQ) getTPQAddress.observe() else flowOf(null),
+            ::Pair
+        )
+
+    /** The last rate there was. An amount typed in the currency is worth this once there is no rate. */
+    private var lastConversion: FiatCurrencyConversion? = null
+
+    /** The request leaves the currency before a state without currency conversion shows, never after. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val requestWithExchangeRate =
+        exchangeRateRepository.state.flatMapLatest { exchangeRate ->
+            if (exchangeRate is ExchangeRateState.Data) {
+                lastConversion = exchangeRate.currencyConversion ?: lastConversion
+            } else {
+                switchToZecOnly()
+            }
+            request.map { it to exchangeRate }
+        }
+
     internal val state =
         combine(
-            request,
+            requestWithExchangeRate,
             stage,
-            exchangeRateRepository.state,
-            observeSelectedWalletAccount.require(),
+            accountWithTPQAddress,
             observeAccountIcon.observeAll()
-        ) { request, currentStage, exchangeRateUsd, account, colors ->
+        ) { (request, exchangeRateUsd), currentStage, (account, tpqAddress), colors ->
             val walletAddress =
-                account.fromReceiveAddressType(ReceiveAddressType.fromOrdinal(addressTypeOrdinal))
-                    ?: return@combine RequestState.Loading
+                account.fromReceiveAddressType(addressType, tpqAddress) ?: return@combine RequestState.Loading
 
             when (currentStage) {
                 RequestStage.AMOUNT -> {
@@ -106,8 +141,8 @@ class RequestVM(
                         exchangeRateState = exchangeRateUsd,
                         zcashCurrency = getZcashCurrency(),
                         onAmount = { onAmount(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateUsd), it) },
-                        onBack = { onBack() },
+                        onSwitch = { onSwitch(resolveExchangeRateValue(exchangeRateRepository.state.value), it) },
+                        back = predictiveBack,
                     ) { onNextClick(walletAddress, zip321BuildUriUseCase, exchangeRateUsd) }
                 }
 
@@ -123,7 +158,7 @@ class RequestVM(
                         request = request,
                         onMemo = { onMemo(it) },
                         onDone = { onMemoDone(walletAddress.address, zip321BuildUriUseCase) },
-                        onBack = ::onBack,
+                        back = backHandler,
                         zcashCurrency = getZcashCurrency(),
                     )
                 }
@@ -131,7 +166,7 @@ class RequestVM(
                 RequestStage.QR_CODE -> {
                     RequestState.QrCode(
                         icon =
-                            if (walletAddress is WalletAddress.Transparent) {
+                            if (walletAddress.isTransparentLike()) {
                                 R.drawable.ic_zec_qr_transparent
                             } else {
                                 R.drawable.ic_zec_qr_shielded
@@ -147,7 +182,7 @@ class RequestVM(
                                         stringRes(R.string.request_qr_code_share_chooser_title, CURRENCY_TICKER),
                                     filenamePrefix = TEMP_FILE_NAME_PREFIX,
                                     centerIcon =
-                                        if (walletAddress is WalletAddress.Transparent) {
+                                        if (walletAddress.isTransparentLike()) {
                                             R.drawable.ic_zec_qr_transparent
                                         } else {
                                             R.drawable.ic_zec_qr_shielded
@@ -155,7 +190,7 @@ class RequestVM(
                                 )
                             }
                         },
-                        onBack = ::onBack,
+                        back = backHandler,
                         onClose = ::onClose,
                         zcashCurrency = getZcashCurrency(),
                     )
@@ -173,7 +208,7 @@ class RequestVM(
         exchangeRateUsd: ExchangeRateState
     ) {
         when (walletAddress) {
-            is WalletAddress.Transparent -> {
+            is WalletAddress.Transparent, is WalletAddress.TPQ -> {
                 onAmountAndMemoDone(
                     walletAddress.address,
                     zip321BuildUriUseCase,
@@ -210,6 +245,7 @@ class RequestVM(
         }
 
     private fun onAmount(conversion: FiatCurrencyConversion?, onAmount: OnAmount) {
+        if (conversion == null && request.value.amountState.currency == RequestCurrency.FIAT) return
         request.update {
             val newState =
                 when (onAmount) {
@@ -318,7 +354,7 @@ class RequestVM(
             } ?: newAmount
     }
 
-    internal fun onBack() {
+    private fun onBack() {
         when (stage.value) {
             RequestStage.AMOUNT -> {
                 navigationRouter.back()
@@ -329,8 +365,10 @@ class RequestVM(
             }
 
             RequestStage.QR_CODE -> {
-                when (ReceiveAddressType.fromOrdinal(addressTypeOrdinal)) {
-                    ReceiveAddressType.Transparent -> stage.update { RequestStage.AMOUNT }
+                when (addressType) {
+                    ReceiveAddressType.Transparent,
+                    ReceiveAddressType.TPQ -> stage.update { RequestStage.AMOUNT }
+
                     ReceiveAddressType.Unified, ReceiveAddressType.Sapling -> stage.update { RequestStage.MEMO }
                 }
             }
@@ -339,29 +377,21 @@ class RequestVM(
 
     private fun onClose() = navigationRouter.back()
 
-    private fun onAmountDone(conversion: FiatCurrencyConversion?) {
-        request.update {
-            val memoAmount =
-                when (it.amountState.currency) {
-                    RequestCurrency.FIAT -> {
-                        if (conversion != null) {
-                            it.amountState.toZecStringFloored(
-                                conversion,
-                                application
-                            )
-                        } else {
-                            Twig.error { "Unexpected screen state" }
-                            it.amountState.amount
-                        }
-                    }
-
-                    RequestCurrency.ZEC -> {
-                        it.amountState.amount
-                    }
-                }
-
-            it.copy(memoState = MemoState.new(DEFAULT_MEMO, memoAmount))
+    /**
+     * The amount to request in ZEC. Null for an amount typed in the currency while there is no rate: its digits must
+     * never be read as ZEC.
+     */
+    private fun requestedZecAmount(conversion: FiatCurrencyConversion?): String? {
+        val amountState = request.value.amountState
+        return when (amountState.currency) {
+            RequestCurrency.FIAT -> conversion?.let { amountState.toZecStringFloored(it, application) }
+            RequestCurrency.ZEC -> amountState.amount
         }
+    }
+
+    private fun onAmountDone(conversion: FiatCurrencyConversion?) {
+        val memoAmount = requestedZecAmount(conversion) ?: return
+        request.update { it.copy(memoState = MemoState.new(DEFAULT_MEMO, memoAmount)) }
         stage.update { RequestStage.MEMO }
     }
 
@@ -390,25 +420,8 @@ class RequestVM(
         zip321BuildUriUseCase: Zip321BuildUriUseCase,
         conversion: FiatCurrencyConversion?
     ) {
+        val qrCodeAmount = requestedZecAmount(conversion) ?: return
         request.update {
-            val qrCodeAmount =
-                when (it.amountState.currency) {
-                    RequestCurrency.FIAT -> {
-                        if (conversion != null) {
-                            it.amountState.toZecStringFloored(
-                                conversion,
-                                application
-                            )
-                        } else {
-                            Twig.error { "Unexpected screen state" }
-                            it.amountState.amount
-                        }
-                    }
-
-                    RequestCurrency.ZEC -> {
-                        it.amountState.amount
-                    }
-                }
             it.copy(
                 qrCodeState =
                     QrCodeState(
@@ -428,11 +441,29 @@ class RequestVM(
         stage.update { RequestStage.QR_CODE }
     }
 
+    /** Without a rate an amount typed in the currency goes on as the ZEC it was worth. */
+    private fun switchToZecOnly() =
+        request.update {
+            if (it.amountState.currency == RequestCurrency.ZEC) return@update it
+            val zecAmount = lastConversion?.let { rate -> it.amountState.toZecString(rate, application) }.orEmpty()
+            it.copy(
+                amountState =
+                    if (zecAmount.contains(defaultAmountValidationRegex)) {
+                        AmountState(amount = defaultAmount, currency = RequestCurrency.ZEC, isValid = null)
+                    } else {
+                        it.amountState.copy(amount = zecAmount, currency = RequestCurrency.ZEC)
+                    }
+            )
+        }
+
     private fun onSwitch(
         conversion: FiatCurrencyConversion?,
         onSwitchTo: RequestCurrency
     ) = viewModelScope.launch {
-        if (conversion == null) return@launch
+        if (conversion == null) {
+            if (onSwitchTo == RequestCurrency.ZEC) switchToZecOnly()
+            return@launch
+        }
 
         request.update {
             val newAmount =

@@ -8,12 +8,14 @@ import co.electriccoin.zcash.ui.common.model.toStorageKeyId
 import co.electriccoin.zcash.ui.common.provider.IsMigrationTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.repository.PendingMigrationTorFailureDecisionRepository
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.screen.home.HomeArgs
 import co.electriccoin.zcash.ui.screen.migration.progress.MigrationProgressArgs
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -22,19 +24,24 @@ class MigrationTorFailureVM(
     private val getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
     private val pendingMigrationTorFailureDecisionRepository: PendingMigrationTorFailureDecisionRepository,
     private val isMigrationTorEnabledStorageProvider: IsMigrationTorEnabledStorageProvider,
+    getTorOffOffer: GetTorOffOfferUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<MigrationTorFailureState?> =
-        flowOf(
-            MigrationTorFailureState(
-                onContinueWithoutTor = ::onContinueWithoutTor,
-                onTryAgain = ::onTryAgain,
-                onBack = ::onBack,
+        getTorOffOffer
+            .observe()
+            .map { canOfferTorOff ->
+                MigrationTorFailureState(
+                    onContinueWithoutTor = if (canOfferTorOff) ::onContinueWithoutTor else null,
+                    onTryAgain = ::onTryAgain,
+                    back = predictiveBack,
+                )
+            }.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
+                initialValue = null,
             )
-        ).stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-            initialValue = null,
-        )
 
     private fun onContinueWithoutTor() {
         // Persists the migration-scoped Tor setting itself (distinct from the app's global Tor

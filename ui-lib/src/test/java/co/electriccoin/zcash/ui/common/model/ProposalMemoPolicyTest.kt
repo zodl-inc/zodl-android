@@ -8,31 +8,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The one memo rule shared by the Send form and Max: no memo for transparent or TEX recipients, the text
- * otherwise, and an empty text is no memo.
+ * The one memo rule shared by the Send form and Max: no memo for a transparent-like recipient (transparent, TEX or
+ * PQ-only), the text otherwise, and an empty text is no memo.
  */
 class ProposalMemoPolicyTest {
     @Test
-    fun transparentAndTexRecipientsGetNoMemo() {
-        assertNull(ProposalMemoPolicy.memoFor(AddressType.Transparent, "hello"))
-        assertNull(ProposalMemoPolicy.memoFor(AddressType.Tex, "hello"))
+    fun aTransparentLikeRecipientGetsNoMemo() {
+        assertNull(ProposalMemoPolicy.memoFor(isTransparentLikeRecipient = true, memoText = "hello"))
     }
 
     @Test
-    fun shieldedCapableRecipientsKeepTheMemoText() {
-        assertEquals("hello", ProposalMemoPolicy.memoFor(AddressType.Unified, "hello"))
-        assertEquals("hello", ProposalMemoPolicy.memoFor(AddressType.Shielded, "hello"))
-    }
-
-    @Test
-    fun anUnknownRecipientTypeKeepsTheMemoText() {
-        assertEquals("hello", ProposalMemoPolicy.memoFor(null, "hello"))
+    fun anyOtherRecipientKeepsTheMemoText() {
+        assertEquals("hello", ProposalMemoPolicy.memoFor(isTransparentLikeRecipient = false, memoText = "hello"))
     }
 
     @Test
     fun anEmptyTextIsNoMemo() {
-        assertNull(ProposalMemoPolicy.memoFor(AddressType.Unified, ""))
-        assertNull(ProposalMemoPolicy.memoFor(AddressType.Transparent, ""))
+        assertNull(ProposalMemoPolicy.memoFor(isTransparentLikeRecipient = false, memoText = ""))
+        assertNull(ProposalMemoPolicy.memoFor(isTransparentLikeRecipient = true, memoText = ""))
     }
 
     @Test
@@ -43,5 +36,15 @@ class ProposalMemoPolicyTest {
         assertFalse(AddressType.Shielded.isTransparentOrTex)
         assertFalse(AddressType.Invalid().isTransparentOrTex)
         assertFalse((null as AddressType?).isTransparentOrTex)
+    }
+
+    @Test
+    fun isTransparentLikeAddsTPQOnlyRecipientsToTransparentAndTex() {
+        assertTrue(AddressType.Unified.isTransparentLike(isTPQ = true))
+        assertTrue(AddressType.Transparent.isTransparentLike(isTPQ = false))
+        assertTrue(AddressType.Tex.isTransparentLike(isTPQ = false))
+        assertFalse(AddressType.Unified.isTransparentLike(isTPQ = false))
+        assertFalse(AddressType.Shielded.isTransparentLike(isTPQ = false))
+        assertFalse((null as AddressType?).isTransparentLike(isTPQ = false))
     }
 }

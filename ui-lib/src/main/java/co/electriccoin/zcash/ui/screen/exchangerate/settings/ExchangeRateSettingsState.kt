@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.exchangerate.settings
 
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 internal data class ExchangeRateSettingsState(
@@ -9,7 +10,7 @@ internal data class ExchangeRateSettingsState(
     val currencyField: CurrencyFieldState?,
     val saveButton: ButtonState,
     val info: StringResource?,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )
 
 data class SimpleCheckboxState(

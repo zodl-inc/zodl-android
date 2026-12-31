@@ -1,15 +1,15 @@
 package co.electriccoin.zcash.ui.screen.swap.quote
 
-import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.GiftCardAddressNotAllowedException
+import co.electriccoin.zcash.ui.common.gift.FakeGiftResources
 import co.electriccoin.zcash.ui.common.model.SwapMode
 import co.electriccoin.zcash.ui.common.model.WalletAccount
 import co.electriccoin.zcash.ui.common.provider.ApplicationStateProvider
+import co.electriccoin.zcash.ui.common.repository.SwapAggregatorRepository
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
-import co.electriccoin.zcash.ui.common.repository.SwapRepository
+import co.electriccoin.zcash.ui.common.repository.TPQSpendWarningRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.ObserveProposalUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveSelectedWalletAccountUseCase
-import co.electriccoin.zcash.ui.design.util.stringRes
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +52,7 @@ class SwapQuoteVMGiftCardLinkTest {
                 val job = launch { vm.state.collect {} }
 
                 val state = assertIs<SwapQuoteState.Error>(vm.state.value)
-                assertEquals(stringRes(R.string.swap_error_giftCardLink), state.subtitle)
+                assertEquals(FakeGiftResources.swapLinkError(), state.subtitle)
 
                 job.cancel()
             }
@@ -60,8 +60,9 @@ class SwapQuoteVMGiftCardLinkTest {
 
     private fun createVM(quote: SwapQuoteData): SwapQuoteVM {
         val swapRepository =
-            mockk<SwapRepository>(relaxed = true) {
+            mockk<SwapAggregatorRepository>(relaxed = true) {
                 every { this@mockk.quote } returns MutableStateFlow(quote)
+                every { quotes } returns MutableStateFlow(listOf(quote))
             }
         return SwapQuoteVM(
             observeProposal = mockk<ObserveProposalUseCase> { every { observeNullable() } returns flowOf(null) },
@@ -76,7 +77,11 @@ class SwapQuoteVMGiftCardLinkTest {
             cancelSwap = mockk(relaxed = true),
             swapQuoteSuccessMapper = mockk(relaxed = true),
             submitProposal = mockk(relaxed = true),
+            selectSwapProvider = mockk(relaxed = true),
+            createSwapProposal = mockk(relaxed = true),
             navigationRouter = mockk(relaxed = true),
+            giftResources = FakeGiftResources,
+            tpqSpendWarnings = TPQSpendWarningRepositoryImpl(),
         )
     }
 }

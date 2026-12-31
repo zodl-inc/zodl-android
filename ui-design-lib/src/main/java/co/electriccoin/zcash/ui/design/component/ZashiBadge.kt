@@ -15,7 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ fun ZashiBadge(
     )
 }
 
+/** [leadingIconTint] tints [leadingIconVector]; [Color.Unspecified] draws it in its own colours. */
 @Composable
 fun ZashiBadge(
     text: StringResource,
@@ -53,6 +56,7 @@ fun ZashiBadge(
     shape: Shape = CircleShape,
     contentPadding: PaddingValues = ZashiBadgeDefaults.contentPadding,
     leadingIconVector: Painter? = null,
+    leadingIconTint: Color = Color.Unspecified,
     colors: ZashiBadgeColors = ZashiBadgeDefaults.successColors()
 ) {
     Surface(
@@ -69,6 +73,7 @@ fun ZashiBadge(
                 Image(
                     painter = leadingIconVector,
                     contentDescription = null,
+                    colorFilter = if (leadingIconTint.isSpecified) ColorFilter.tint(leadingIconTint) else null,
                     modifier = Modifier.size(14.dp)
                 )
 

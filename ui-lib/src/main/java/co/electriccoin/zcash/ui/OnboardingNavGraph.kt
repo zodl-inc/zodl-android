@@ -2,7 +2,6 @@ package co.electriccoin.zcash.ui
 
 import androidx.activity.ComponentActivity
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.navigation
 import androidx.navigation.toRoute
 import cash.z.ecc.android.sdk.fixture.WalletFixture
@@ -26,6 +25,8 @@ import co.electriccoin.zcash.ui.screen.restore.height.AndroidRestoreHeight
 import co.electriccoin.zcash.ui.screen.restore.height.RestoreHeight
 import co.electriccoin.zcash.ui.screen.restore.info.AndroidSeedInfo
 import co.electriccoin.zcash.ui.screen.restore.info.SeedInfo
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthArgs
+import co.electriccoin.zcash.ui.screen.restore.length.RestoreLengthScreen
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedArgs
 import co.electriccoin.zcash.ui.screen.restore.seed.RestoreSeedScreen
 import co.electriccoin.zcash.ui.screen.restore.tor.RestoreTorArgs
@@ -41,7 +42,7 @@ fun NavGraphBuilder.onboardingNavGraph(
     navigation<OnboardingGraph>(
         startDestination = Onboarding,
     ) {
-        composable<Onboarding> {
+        screenComposable<Onboarding> {
             Onboarding(
                 onImportWallet = {
                     if (FirebaseTestLabUtil.isFirebaseTestLab(activity.applicationContext)) {
@@ -53,7 +54,7 @@ fun NavGraphBuilder.onboardingNavGraph(
                                 .getBirthday(ZcashNetwork.Companion.fromResources(activity.applicationContext))
                         )
                     } else {
-                        navigationRouter.forward(RestoreSeedArgs)
+                        navigationRouter.forward(RestoreLengthArgs)
                     }
                 },
                 onCreateWallet = {
@@ -74,12 +75,13 @@ fun NavGraphBuilder.onboardingNavGraph(
                 }
             )
         }
-        composable<RestoreSeedArgs> { RestoreSeedScreen() }
-        composable<RestoreHeight> { AndroidRestoreHeight(it.toRoute()) }
-        composable<RestoreDateArgs> { RestoreDateScreen(it.toRoute()) }
-        composable<RestoreEstimationArgs> { RestoreEstimationScreen(it.toRoute()) }
+        screenComposable<RestoreLengthArgs> { RestoreLengthScreen() }
+        screenComposable<RestoreSeedArgs> { RestoreSeedScreen(it.toRoute()) }
+        screenComposable<RestoreHeight> { AndroidRestoreHeight(it.toRoute()) }
+        screenComposable<RestoreDateArgs> { RestoreDateScreen(it.toRoute()) }
+        screenComposable<RestoreEstimationArgs> { RestoreEstimationScreen(it.toRoute()) }
         dialogComposable<SeedInfo> { AndroidSeedInfo() }
-        composable<ThirdPartyScan> { AndroidThirdPartyScan() }
+        screenComposable<ThirdPartyScan> { AndroidThirdPartyScan() }
         dialogComposable<ErrorDialog> { AndroidErrorDialog() }
         dialogComposable<ErrorBottomSheet> { AndroidErrorBottomSheet() }
         dialogComposable<RestoreTorArgs> { RestoreTorScreen(it.toRoute()) }

@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.VKType
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.exportvk.ExportVKArgs
 import co.electriccoin.zcash.ui.screen.exportvk.detail.VKDetailArgs
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.update
 internal class ExportVKConfirmVM(
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     private val checked = MutableStateFlow(setOf<Int>())
 
     val state =
@@ -53,7 +56,7 @@ internal class ExportVKConfirmVM(
                     isEnabled = checked.size == CONSENT_TITLES.size,
                     onClick = ::onExportClick
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun onCheckboxClick(index: Int) =

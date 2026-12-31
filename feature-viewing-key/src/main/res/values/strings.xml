@@ -2,7 +2,7 @@
 <resources>
     <string name="view_only_account_default_name">View Only Account</string>
     <string name="view_only_top_bar_subtitle">View Only</string>
-    <string name="view_only_add_account">Add Account</string>
+    <string name="view_only_add_account">Add Wallet</string>
     <string name="view_only_account_list_section">View Only Account</string>
     <string name="view_only_account_list_section_plural">View Only Accounts</string>
     <string name="view_only_unsupported_title">Not available</string>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +39,12 @@ import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.pressMorph
 import co.electriccoin.zcash.ui.design.util.stringRes
 
+/**
+ * @param textColor the label colour; [Color.Unspecified] keeps the colour of [textStyle].
+ * @param reserveMinimumTouchTarget lays the chip out in at least Material's minimum interactive size (48 dp), centred,
+ *        so a chip drawn smaller still has a 48 dp touch target that no neighbour overlaps.
+ */
+@Suppress("LongParameterList")
 @Composable
 fun ZashiChipButton(
     state: ChipButtonState,
@@ -47,13 +55,18 @@ fun ZashiChipButton(
     color: Color = ZashiChipButtonDefaults.color,
     contentPadding: PaddingValues = ZashiChipButtonDefaults.contentPadding,
     textStyle: TextStyle = ZashiChipButtonDefaults.textStyle,
+    textColor: Color = Color.Unspecified,
     endIconSpacer: Dp = ZashiChipButtonDefaults.endIconSpacer,
+    reserveMinimumTouchTarget: Boolean = false,
 ) {
     val normalizedColor by animateColorAsState(color)
-    val normalizedTextColor by animateColorAsState(textStyle.color)
+    val normalizedTextColor by animateColorAsState(textColor.takeOrElse { textStyle.color })
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
-        modifier = modifier.pressMorph(interactionSource),
+        modifier =
+            modifier
+                .then(if (reserveMinimumTouchTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
+                .pressMorph(interactionSource),
         shape = shape,
         border = border,
         color = normalizedColor,

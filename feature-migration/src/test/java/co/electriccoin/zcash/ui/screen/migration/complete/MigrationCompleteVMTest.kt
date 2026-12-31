@@ -1,12 +1,14 @@
 package co.electriccoin.zcash.ui.screen.migration.complete
 
+import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavBackStackEntry
 import cash.z.ecc.android.sdk.MigrationState
 import cash.z.ecc.android.sdk.MigrationSummary
 import cash.z.ecc.android.sdk.OrchardMigrationSdk
+import cash.z.ecc.android.sdk.model.FirstClassByteArray
 import cash.z.ecc.android.sdk.model.Proposal
+import cash.z.ecc.android.sdk.model.TransactionPool
 import cash.z.ecc.android.sdk.model.TransactionSizeBound
-import cash.z.ecc.android.sdk.model.UnifiedSpendingKey
 import cash.z.ecc.android.sdk.model.Zatoshi
 import co.electriccoin.zcash.ui.BaseNavigationCommand
 import co.electriccoin.zcash.ui.NavigationCommand
@@ -27,12 +29,17 @@ import co.electriccoin.zcash.ui.common.provider.HasLockedOrchardDustStorageProvi
 import co.electriccoin.zcash.ui.common.provider.HasSeenMigrationCompleteStorageProvider
 import co.electriccoin.zcash.ui.common.provider.MigrationNotifier
 import co.electriccoin.zcash.ui.common.repository.BiometricRepository
+import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.KeystoneProposalRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepository
+import co.electriccoin.zcash.ui.common.repository.MigrationSendRepositoryImpl
 import co.electriccoin.zcash.ui.common.usecase.ErrorMapperUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetIronwoodBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardMigrationSdkUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.IsImmediateMigrationTorRequiredUseCase
+import co.electriccoin.zcash.ui.common.usecase.ObservePendingMigrationUseCase
 import co.electriccoin.zcash.ui.common.usecase.migrationMessageFor
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.migration.success.MigrationSuccessArgs
@@ -42,10 +49,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -58,9 +68,13 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import co.electriccoin.zcash.ui.design.R as DesignR
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class MigrationCompleteVMTest {
     @BeforeTest
@@ -260,22 +274,29 @@ class MigrationCompleteVMTest {
             val router = FakeNavigationRouter()
             val proposalDataSource = mockk<ProposalDataSource>(relaxed = true)
             val proposal = mockk<Proposal>(relaxed = true)
-            val usk = mockk<UnifiedSpendingKey>(relaxed = true)
+            val account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true }
+            val seed = FirstClassByteArray(byteArrayOf(1, 2, 3))
             val sdk =
                 mockk<OrchardMigrationSdk> {
                     coEvery { proposeImmediateMigration() } returns proposal
                     coEvery { getMigrationSummary() } returns null
                 }
-            coEvery { proposalDataSource.submitTransaction(proposal, usk, TransactionSizeBound.CONSENSUS) } returns
-                SubmitResult.Success(listOf("txid"))
+            coEvery {
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS, any())
+            } returns SubmitResult.Success(listOf("txid"))
 
             val vm =
                 vm(
-                    account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+                    account = account,
                     orchardBalanceZatoshi = 500_000L,
                     router = router,
-                    getOrchardMigrationSdk = mockk { coEvery { this@mockk() } returns sdk },
-                    zashiSpendingKeyDataSource = mockk { coEvery { getZashiSpendingKey() } returns usk },
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                    zashiSpendingKeyDataSource =
+                        mockk {
+                            coEvery { useZashiSeed<SubmitResult>(any()) } coAnswers {
+                                firstArg<suspend (FirstClassByteArray) -> SubmitResult>().invoke(seed)
+                            }
+                        },
                     proposalDataSource = proposalDataSource,
                 )
 
@@ -284,7 +305,7 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             coVerify(exactly = 1) {
-                proposalDataSource.submitTransaction(proposal, usk, TransactionSizeBound.CONSENSUS)
+                proposalDataSource.submitTransaction(proposal, account, seed, TransactionSizeBound.CONSENSUS, any())
             }
             assertEquals(listOf<Any>(MigrationSuccessArgs("txid")), router.forwardedRoutes)
         }
@@ -307,7 +328,7 @@ class MigrationCompleteVMTest {
                     account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
                     orchardBalanceZatoshi = 500_000L,
                     router = router,
-                    getOrchardMigrationSdk = mockk { coEvery { this@mockk() } returns sdk },
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
                     keystoneProposalRepository = keystoneProposalRepository,
                     proposalDataSource = proposalDataSource,
                 )
@@ -319,7 +340,7 @@ class MigrationCompleteVMTest {
             coVerify(exactly = 1) { keystoneProposalRepository.setMigrationSweepProposal(proposal, Zatoshi(500_000L)) }
             coVerify(exactly = 1) { keystoneProposalRepository.createPCZTFromProposal() }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any<UnifiedSpendingKey>(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
             }
             assertEquals(1, router.forwardedRoutes.count { it == SignKeystoneTransactionArgs })
         }
@@ -391,7 +412,9 @@ class MigrationCompleteVMTest {
             assertEquals(
                 stringRes(Zatoshi(12_450_000L)),
                 vm.state.value.content
-                    ?.totalTransferred
+                    ?.summary
+                    ?.first()
+                    ?.value
             )
             coVerify(exactly = 0) { sdk.getMigrationSummary() }
             collectJob.cancel()
@@ -433,16 +456,17 @@ class MigrationCompleteVMTest {
             assertEquals(
                 expected,
                 vm.state.value.content
-                    ?.duration
+                    ?.summary
+                    ?.last()
+                    ?.value
             )
             collectJob.cancel()
         }
 
+    /** MOB-1750: MigrationCompleteArgs.isResidueOnly picks the copy and the summary card's rows. */
     @Test
     fun isResidueOnlyArgPropagatesThroughToState() =
         runTest {
-            // MOB-1750: MigrationCompleteArgs.isResidueOnly must reach MigrationCompleteState
-            // unchanged — this is what MigrationCompleteScreen branches its copy/summary card on.
             val vm =
                 vm(
                     account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
@@ -455,9 +479,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                true,
+                stringRes(DesignR.string.migrationComplete_residueTitle),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
@@ -477,9 +501,9 @@ class MigrationCompleteVMTest {
             advanceUntilIdle()
 
             assertEquals(
-                false,
+                stringRes(DesignR.string.migrationComplete_title),
                 vm.state.value.content
-                    ?.isResidueOnly
+                    ?.title
             )
             collectJob.cancel()
         }
@@ -501,7 +525,7 @@ class MigrationCompleteVMTest {
                     account = mockk<ViewOnlyAccount>(relaxed = true) { every { isSpendable } returns false },
                     orchardBalanceZatoshi = 500_000L,
                     router = router,
-                    getOrchardMigrationSdk = mockk { coEvery { this@mockk() } returns sdk },
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
                     zashiSpendingKeyDataSource = zashiSpendingKeyDataSource,
                     keystoneProposalRepository = keystoneProposalRepository,
                     proposalDataSource = proposalDataSource,
@@ -521,13 +545,280 @@ class MigrationCompleteVMTest {
                 AccountOperationUnsupportedException.Kind.VIEW_ONLY,
                 assertIs<AccountOperationUnsupportedException>(error.cause).kind
             )
-            coVerify(exactly = 0) { zashiSpendingKeyDataSource.getZashiSpendingKey() }
+            coVerify(exactly = 0) { zashiSpendingKeyDataSource.useZashiSeed<Any?>(any()) }
             coVerify(exactly = 0) {
-                proposalDataSource.submitTransaction(any<Proposal>(), any<UnifiedSpendingKey>(), any())
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
             }
             coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
             coVerify(exactly = 0) { keystoneProposalRepository.createPCZTFromProposal() }
             assertEquals(emptyList(), router.forwardedRoutes)
+        }
+
+    @Test
+    fun migrateAnywayProposesWithRequiredTorWhenTheRequirementHolds() =
+        runTest {
+            val proposal = mockk<Proposal>(relaxed = true)
+            val sdk =
+                mockk<OrchardMigrationSdk>(relaxed = true) {
+                    coEvery {
+                        proposeImmediateMigration(TransactionPool.ORCHARD, TransactionPool.IRONWOOD, true)
+                    } returns proposal
+                }
+            val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
+            val vm =
+                vm(
+                    account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
+                    orchardBalanceZatoshi = 500_000L,
+                    router = FakeNavigationRouter(),
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                    keystoneProposalRepository = keystoneProposalRepository,
+                    isImmediateMigrationTorRequired = mockk { coEvery { withoutPrompt(any()) } returns true },
+                )
+
+            advanceUntilIdle()
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { sdk.proposeImmediateMigration() }
+            coVerify(exactly = 1) { keystoneProposalRepository.setMigrationSweepProposal(proposal, Zatoshi(500_000L)) }
+        }
+
+    @Test
+    fun migrateAnywayProposesNothingWhenTheTorRequirementCannotBeRead() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
+            val proposalDataSource = mockk<ProposalDataSource>(relaxed = true)
+            val vm =
+                vm(
+                    account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+                    orchardBalanceZatoshi = 500_000L,
+                    router = FakeNavigationRouter(),
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                    keystoneProposalRepository = keystoneProposalRepository,
+                    proposalDataSource = proposalDataSource,
+                    isImmediateMigrationTorRequired =
+                        mockk { coEvery { withoutPrompt(any()) } throws IllegalStateException("storage") },
+                )
+
+            advanceUntilIdle()
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { sdk.proposeImmediateMigration() }
+            coVerify(exactly = 0) { sdk.proposeImmediateMigration(any(), any(), any()) }
+            coVerify(exactly = 0) {
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
+            }
+            coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
+        }
+
+    @Test
+    fun migrateAnywayProposesAndAdoptsNothingWhileAMigrationIsPending() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            val keystoneProposalRepository = mockk<KeystoneProposalRepository>(relaxed = true)
+            val vm =
+                vm(
+                    account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
+                    orchardBalanceZatoshi = 500_000L,
+                    router = FakeNavigationRouter(),
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                    keystoneProposalRepository = keystoneProposalRepository,
+                    observePendingMigration =
+                        mockk { coEvery { requireNone(any()) } throws IllegalStateException("pending") },
+                )
+
+            advanceUntilIdle()
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { sdk.proposeImmediateMigration() }
+            coVerify(exactly = 0) { keystoneProposalRepository.setMigrationSweepProposal(any(), any()) }
+        }
+
+    @Test
+    fun migrateAnywayRetryIsRefusedWhileTheFirstAttemptIsPending() =
+        runTest {
+            var isPending = false
+            val proposal = mockk<Proposal>(relaxed = true)
+            val sdk =
+                mockk<OrchardMigrationSdk> {
+                    coEvery { proposeImmediateMigration() } returns proposal
+                    coEvery { getMigrationSummary() } returns null
+                }
+            val proposalDataSource = mockk<ProposalDataSource>(relaxed = true)
+            coEvery {
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
+            } returns mockk<SubmitResult.GrpcFailure>()
+            val seed = FirstClassByteArray(byteArrayOf(1, 2, 3))
+            val vm =
+                vm(
+                    account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+                    orchardBalanceZatoshi = 500_000L,
+                    router = FakeNavigationRouter(),
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                    zashiSpendingKeyDataSource =
+                        mockk {
+                            coEvery { useZashiSeed<SubmitResult>(any()) } coAnswers {
+                                firstArg<suspend (FirstClassByteArray) -> SubmitResult>().invoke(seed)
+                            }
+                        },
+                    proposalDataSource = proposalDataSource,
+                    observePendingMigration = mockk { coEvery { requireNone(any()) } answers { check(!isPending) } },
+                )
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+            isPending = true
+
+            val sheet =
+                assertNotNull(
+                    vm.state.value.content
+                        ?.failureSheet
+                )
+            assertNotNull(sheet.onRetry).invoke()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                proposalDataSource.submitTransaction(any<Proposal>(), any(), any(), any(), any())
+            }
+            collectJob.cancel()
+        }
+
+    @Test
+    fun doubleTappedMigrateAnywayProposesOnce() =
+        runTest {
+            val sdk = mockk<OrchardMigrationSdk>(relaxed = true)
+            val vm =
+                vm(
+                    account = mockk<KeystoneAccount>(relaxed = true) { every { isSpendable } returns true },
+                    orchardBalanceZatoshi = 500_000L,
+                    router = FakeNavigationRouter(),
+                    getOrchardMigrationSdk = sdkUseCase(sdk),
+                )
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            val content = assertNotNull(vm.state.value.content)
+
+            content.onMigrateAnyway()
+            content.onMigrateAnyway()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { sdk.proposeImmediateMigration() }
+            collectJob.cancel()
+        }
+
+    @Test
+    fun migrateAnywayHoldsTheMigrationSendForTheWholeSubmitAndItsRetry() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            var submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            val collectJob = launch { vm.state.collect {} }
+            advanceUntilIdle()
+            assertFalse(sends.isSending.first())
+
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+            assertTrue(sends.isSending.first())
+            submit.complete(mockk<SubmitResult.GrpcFailure>())
+            advanceUntilIdle()
+            assertFalse(sends.isSending.first())
+
+            submit = CompletableDeferred()
+            assertNotNull(
+                vm.state.value.content
+                    ?.failureSheet
+                    ?.onRetry
+            ).invoke()
+            advanceUntilIdle()
+            assertTrue(sends.isSending.first())
+            submit.complete(SubmitResult.Success(listOf("txid")))
+            advanceUntilIdle()
+            assertFalse(sends.isSending.first())
+            collectJob.cancel()
+        }
+
+    @Test
+    fun migrateAnywayHoldsNothingAfterAnException() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            val submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+            assertTrue(sends.isSending.first())
+
+            submit.completeExceptionally(IllegalStateException("submit"))
+            advanceUntilIdle()
+            assertFalse(sends.isSending.first())
+        }
+
+    @Test
+    fun migrateAnywayHoldsNothingWithoutBiometrics() =
+        runTest {
+            val sends = mockk<MigrationSendRepository>(relaxed = true)
+            val biometrics =
+                mockk<BiometricRepository> {
+                    coEvery { requestBiometrics(any()) } throws BiometricsCancelledException()
+                }
+            invokeOnMigrateAnyway(sendingVm(sends, biometrics) { error("not submitted") })
+            advanceUntilIdle()
+
+            verify(exactly = 0) { sends.hold(any()) }
+        }
+
+    /** The submit can't be cancelled, so it goes on without its screen. */
+    @Test
+    fun aClosedScreenHoldsTheMigrationSendUntilItsSubmitEnds() =
+        runTest {
+            val sends = MigrationSendRepositoryImpl()
+            val submit = CompletableDeferred<SubmitResult>()
+            val vm = sendingVm(sends) { submit.await() }
+            val store = ViewModelStore().apply { put("complete", vm) }
+            invokeOnMigrateAnyway(vm)
+            advanceUntilIdle()
+
+            store.clear()
+            advanceUntilIdle()
+            assertTrue(sends.isSending.first())
+
+            submit.complete(SubmitResult.Success(listOf("txid")))
+            advanceUntilIdle()
+            assertFalse(sends.isSending.first())
+        }
+
+    private fun sendingVm(
+        migrationSendRepository: MigrationSendRepository,
+        biometricRepository: BiometricRepository = mockk(relaxed = true),
+        submit: suspend () -> SubmitResult,
+    ) = vm(
+        account = mockk<ZodlAccount>(relaxed = true) { every { isSpendable } returns true },
+        orchardBalanceZatoshi = 500_000L,
+        router = FakeNavigationRouter(),
+        getOrchardMigrationSdk = sdkUseCase(mockk(relaxed = true)),
+        zashiSpendingKeyDataSource =
+            mockk {
+                coEvery { useZashiSeed<SubmitResult>(any()) } coAnswers {
+                    firstArg<suspend (FirstClassByteArray) -> SubmitResult>()
+                        .invoke(FirstClassByteArray(byteArrayOf(1)))
+                }
+            },
+        biometricRepository = biometricRepository,
+        proposalDataSource =
+            mockk {
+                coEvery { submitTransaction(any<Proposal>(), any(), any(), any(), any()) } coAnswers { submit() }
+            },
+        migrationSendRepository = migrationSendRepository,
+    )
+
+    /** Serves [sdk] both to the summary load (selected account) and to "Migrate anyway" (pinned account). */
+    private fun sdkUseCase(sdk: OrchardMigrationSdk) =
+        mockk<GetOrchardMigrationSdkUseCase> {
+            coEvery { this@mockk() } returns sdk
+            coEvery { this@mockk(any()) } returns sdk
         }
 
     private fun invokeOnDone(vm: MigrationCompleteVM) {
@@ -560,6 +851,10 @@ class MigrationCompleteVMTest {
         keystoneProposalRepository: KeystoneProposalRepository = mockk(relaxed = true),
         migrationScheduler: MigrationScheduler = mockk(relaxed = true),
         migrationNotifier: MigrationNotifier = mockk(relaxed = true),
+        isImmediateMigrationTorRequired: IsImmediateMigrationTorRequiredUseCase =
+            mockk { coEvery { withoutPrompt(any()) } returns false },
+        observePendingMigration: ObservePendingMigrationUseCase = mockk(relaxed = true),
+        migrationSendRepository: MigrationSendRepository = MigrationSendRepositoryImpl(),
     ) = MigrationCompleteVM(
         args = args,
         getOrchardBalance =
@@ -592,6 +887,9 @@ class MigrationCompleteVMTest {
         keystoneProposalRepository = keystoneProposalRepository,
         migrationScheduler = migrationScheduler,
         migrationNotifier = migrationNotifier,
+        isImmediateMigrationTorRequired = isImmediateMigrationTorRequired,
+        observePendingMigration = observePendingMigration,
+        migrationSendRepository = migrationSendRepository,
     )
 
     private class FakeNavigationRouter : NavigationRouter {
@@ -612,6 +910,8 @@ class MigrationCompleteVMTest {
 
         override fun backTo(route: KClass<*>) = Unit
 
+        override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
         override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
         override fun backToRoot() {
@@ -619,5 +919,9 @@ class MigrationCompleteVMTest {
         }
 
         override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+        override fun onBackStackChanged(routes: List<String?>) = Unit
+
+        override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
     }
 }

@@ -23,5 +23,6 @@ class HomeMessageMapper {
             ),
         onClick = onClick.takeIf { isShieldFundsInfoEnabled },
         onButtonClick = onButtonClick,
+        isButtonEnabled = data.isShieldEnabled,
     )
 }

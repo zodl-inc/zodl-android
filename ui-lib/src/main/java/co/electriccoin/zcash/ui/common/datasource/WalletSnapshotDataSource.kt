@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.common.datasource
 
-import cash.z.ecc.android.sdk.model.BlockSpacing
 import co.electriccoin.zcash.ui.common.model.WalletSnapshot
 import co.electriccoin.zcash.ui.common.provider.PersistableWalletProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
@@ -18,6 +17,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 interface WalletSnapshotDataSource {
+    /**
+     * The state of the current synchronizer. A snapshot never carries a chain tip freshness that is older than its
+     * status: the synchronizer publishes the freshness first, but two flows that are collected side by side can arrive
+     * in the other order, so the freshness is read when the snapshot is built and its flow only triggers a new one.
+     */
     fun observe(): StateFlow<WalletSnapshot?>
 }
 
@@ -36,26 +40,8 @@ class WalletSnapshotDataSourceImpl(
                 if (synchronizer == null) {
                     flowOf(null)
                 } else {
-                    val blocksRemainingFlow =
-                        combine(
-                            synchronizer.networkHeight,
-                            synchronizer.fullyScannedHeight,
-                        ) { networkHeight, fullyScannedHeight ->
-                            if (networkHeight != null && fullyScannedHeight != null) {
-                                val blocks = (networkHeight.value - fullyScannedHeight.value).coerceAtLeast(0L)
-                                val seconds =
-                                    BlockSpacing.targetSecondsBetween(
-                                        synchronizer.network,
-                                        fullyScannedHeight,
-                                        networkHeight
-                                    )
-                                blocks to seconds
-                            } else {
-                                -1L to -1L
-                            }
-                        }
                     combine(
-                        synchronizer.status,
+                        combine(synchronizer.status, synchronizer.isChainTipFresh) { status, _ -> status },
                         synchronizer.progress,
                         synchronizerProvider.error,
                         synchronizer.areFundsSpendable,
@@ -67,9 +53,8 @@ class WalletSnapshotDataSourceImpl(
                             synchronizerError = error,
                             isSpendable = isSpendable,
                             restoringState = restoringState,
+                            isChainTipFresh = synchronizer.isChainTipFresh.value,
                         )
-                    }.combine(blocksRemainingFlow) { snapshot, (blocksRemaining, behindSeconds) ->
-                        snapshot.copy(blocksRemaining = blocksRemaining, behindSeconds = behindSeconds)
                     }
                 }
             }.retainWhileWalletExists(persistableWalletProvider)

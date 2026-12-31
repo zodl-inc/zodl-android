@@ -183,6 +183,92 @@ class SubmitResultMixedFailureMappingTest {
     }
 
     @Test
+    fun sdkLocalRefusalIsTerminalFailureWithoutTheRejectedSet() {
+        val expired = transaction(40)
+        val wrongBranch = transaction(41)
+
+        val expiredResult =
+            listOf(
+                failure(
+                    expired,
+                    code = TransactionSubmitResult.Failure.CODE_EXPIRED,
+                    grpcError = false
+                )
+            ).toSubmitResult(emptyMap())
+        val wrongBranchResult =
+            listOf(
+                failure(
+                    wrongBranch,
+                    code = TransactionSubmitResult.Failure.CODE_WRONG_CONSENSUS_BRANCH,
+                    grpcError = false
+                )
+            ).toSubmitResult(emptyMap())
+
+        assertEquals(
+            SubmitResult.Failure(
+                txIds = listOf(expired.txIdString()),
+                code = TransactionSubmitResult.Failure.CODE_EXPIRED,
+                description = "failure -9102",
+                rejection = SubmitRejection.EXPIRED
+            ),
+            expiredResult
+        )
+        assertEquals(
+            SubmitResult.Failure(
+                txIds = listOf(wrongBranch.txIdString()),
+                code = TransactionSubmitResult.Failure.CODE_WRONG_CONSENSUS_BRANCH,
+                description = "failure -9101"
+            ),
+            wrongBranchResult
+        )
+    }
+
+    /** The first transaction may have reached a server, so the user must not simply pay again. */
+    @Test
+    fun aTransportFailureNextToADeadlineRefusalIsPartial() {
+        val unreachable = failure(transaction(50), code = -1, grpcError = true)
+        val refused = deadlineRefusal(transaction(51))
+
+        assertPartial(listOf(unreachable, refused), listOf("grpcFailure", "notSent: submit deadline"))
+        assertPartial(listOf(refused, unreachable), listOf("notSent: submit deadline", "grpcFailure"))
+    }
+
+    /** The refused transaction is never sent, so the result must not be pending. */
+    @Test
+    fun anAcceptedTransactionNextToADeadlineRefusalIsPartial() {
+        val accepted = TransactionSubmitResult.Success(transaction(52).txId)
+        val refused = deadlineRefusal(transaction(53))
+
+        assertPartial(listOf(accepted, refused), listOf("success", "notSent: submit deadline"))
+    }
+
+    @Test
+    fun aServersRefusalNextToADeadlineRefusalIsPartial() {
+        val answered = failure(transaction(54), code = -26, grpcError = false, description = "mempool full")
+        val refused = deadlineRefusal(transaction(55))
+
+        assertPartial(listOf(answered, refused), listOf("rejected code: -26", "notSent: submit deadline"))
+    }
+
+    @Test
+    fun onlyDeadlineRefusalsAreAFailure() {
+        listOf(listOf(56), listOf(57, 58)).forEach { indexes ->
+            val transactions = indexes.map { transaction(it) }
+
+            val result = transactions.map { deadlineRefusal(it) }.toSubmitResult(emptyMap())
+
+            assertEquals(
+                SubmitResult.Failure(
+                    txIds = transactions.map { it.txIdString() },
+                    code = TransactionSubmitResult.Failure.CODE_SUBMIT_DEADLINE_PASSED,
+                    description = "failure -9103"
+                ),
+                result
+            )
+        }
+    }
+
+    @Test
     fun theSdksRecordedRefusalIsTheOneReported() {
         val transaction = transaction(16)
 
@@ -233,6 +319,21 @@ class SubmitResultMixedFailureMappingTest {
 
         assertEquals(SubmitResult.Success(txIds = listOf(transaction.txIdString())), result)
     }
+
+    private fun assertPartial(
+        results: List<TransactionSubmitResult>,
+        statuses: List<String>
+    ) = assertEquals(
+        SubmitResult.Partial(txIds = results.map { it.txIdString() }, statuses = statuses),
+        results.toSubmitResult(emptyMap())
+    )
+
+    private fun deadlineRefusal(transaction: CreatedTransaction) =
+        failure(
+            transaction,
+            code = TransactionSubmitResult.Failure.CODE_SUBMIT_DEADLINE_PASSED,
+            grpcError = false
+        )
 
     private fun verdict(
         transaction: CreatedTransaction,

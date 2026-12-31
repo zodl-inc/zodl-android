@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import co.electriccoin.zcash.ui.design.R
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,7 +75,7 @@ class ColorPickerViewTest {
                 onSpectrumPick = { _: Offset -> },
                 onChannelChange = { _, _ -> },
                 onFieldChange = { _, _ -> },
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
             )
         composeTestRule.setContent { ZcashTheme { ColorPickerView(state) } }
         composeTestRule.waitForIdle()

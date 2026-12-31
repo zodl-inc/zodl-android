@@ -14,6 +14,7 @@ import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.ObserveFastestServersUseCase
 import co.electriccoin.zcash.ui.common.usecase.PersistServerSelectionUseCase
 import co.electriccoin.zcash.ui.common.usecase.SetTorEnabledUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +41,8 @@ class OhttpUnavailableVM(
     private val observeFastestServers: ObserveFastestServersUseCase,
     private val lightWalletEndpointProvider: LightWalletEndpointProvider,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<OhttpUnavailableState?> =
         isTorEnabled
             .observe()
@@ -55,7 +58,7 @@ class OhttpUnavailableVM(
                     onTorToggle = ::onTorToggle,
                     onKeepWaiting = ::onBack,
                     onSwitchToPublic = ::onSwitchToPublic,
-                    onBack = ::onBack,
+                    back = predictiveBack,
                 )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 

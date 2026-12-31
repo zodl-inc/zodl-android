@@ -19,11 +19,15 @@ import co.electriccoin.zcash.ui.common.datasource.LedgerDeviceDataSource
 import co.electriccoin.zcash.ui.common.datasource.LedgerLinkMissingException
 import co.electriccoin.zcash.ui.common.datasource.LedgerSigningDataSource
 import co.electriccoin.zcash.ui.common.datasource.ProposalDataSource
+import co.electriccoin.zcash.ui.common.datasource.SdkTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.SendTransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.TPQMigrationTransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TexUnsupportedOnKSException
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposal
 import co.electriccoin.zcash.ui.common.datasource.TransactionProposalNotCreatedException
 import co.electriccoin.zcash.ui.common.datasource.Zip321TransactionProposal
+import co.electriccoin.zcash.ui.common.datasource.submitDeadline
+import co.electriccoin.zcash.ui.common.extension.runOrFallback
 import co.electriccoin.zcash.ui.common.ledger.LedgerProposalPipeline
 import co.electriccoin.zcash.ui.common.model.LedgerAccount
 import co.electriccoin.zcash.ui.common.model.LedgerIssue
@@ -32,6 +36,7 @@ import co.electriccoin.zcash.ui.common.model.LedgerSigningDevice
 import co.electriccoin.zcash.ui.common.model.LedgerSigningState
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapQuote
+import co.electriccoin.zcash.ui.common.model.siblingAccountsOf
 import co.electriccoin.zcash.ui.common.model.toLedgerIssue
 import co.electriccoin.zcash.ui.common.provider.LEDGER_SCAN_TIMEOUT
 import co.electriccoin.zcash.ui.common.provider.SignerCapabilitiesProvider
@@ -103,9 +108,8 @@ interface LedgerProposalRepository : LedgerProposalPipeline {
      */
     fun failSignedSessionWithoutProposal()
 
-    suspend fun submit(): SubmitResult
-
-    fun getProposalPCZT(): Pczt?
+    /** Submits the signed proposal; [beforeSending] as in [ProposalDataSource.submitTransaction]. */
+    suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit = {}): SubmitResult
 }
 
 @Suppress("TooManyFunctions")
@@ -218,6 +222,10 @@ class LedgerProposalRepositoryImpl(
 
     override suspend fun createPCZTFromProposal() {
         val transactionProposal = getTransactionProposal()
+        val isTPQMigration = transactionProposal is TPQMigrationTransactionProposal
+        check(transactionProposal is SdkTransactionProposal && !isTPQMigration) {
+            "The PQ migration cannot be signed with Ledger"
+        }
         val result =
             try {
                 proposalDataSource.createPcztFromProposal(
@@ -508,8 +516,9 @@ class LedgerProposalRepositoryImpl(
     ) {
         Twig.info { "Ledger signing: stage Preparing" }
         publish(session, LedgerSigningState.Preparing)
+        val siblingAccounts = siblingAccountsOf(signing = account, wallet = accountDataSource.getAllAccounts())
         val signed =
-            ledgerSigningDataSource.sign(pczt.clonePczt(), account) { progress ->
+            ledgerSigningDataSource.sign(pczt.clonePczt(), account, siblingAccounts) { progress ->
                 publish(session, progress.toSigningState())
             }
         synchronized(lock) {
@@ -563,7 +572,7 @@ class LedgerProposalRepositoryImpl(
     }
 
     @Suppress("UseCheckOrError", "ThrowingExceptionsWithoutMessageOrCause", "TooGenericExceptionCaught")
-    override suspend fun submit(): SubmitResult =
+    override suspend fun submit(beforeSending: suspend (txIds: List<String>) -> Unit): SubmitResult =
         scope
             .async {
                 val transactionProposal = transactionProposal.value
@@ -584,20 +593,25 @@ class LedgerProposalRepositoryImpl(
                         submitState.update { SubmitProposalState.Result(SubmitResult.Error(cause)) }
                         throw cause
                     } else {
-                        try {
-                            val result =
+                        val result =
+                            try {
                                 proposalDataSource.submitTransaction(
                                     pcztWithProofs = pcztWithProofs,
-                                    pcztWithSignatures = pcztWithSignatures
+                                    pcztWithSignatures = pcztWithSignatures,
+                                    beforeSending = beforeSending,
+                                    submitDeadline = transactionProposal.submitDeadline
                                 )
-                            submitState.update { SubmitProposalState.Result(result) }
-                            if (result is SubmitResult.Success) signerCapabilitiesProvider.endFlow()
-                            result
-                        } catch (e: Exception) {
-                            val result = SubmitResult.Error(e)
-                            submitState.update { SubmitProposalState.Result(result) }
-                            throw e
+                            } catch (e: Exception) {
+                                submitState.update { SubmitProposalState.Result(SubmitResult.Error(e)) }
+                                throw e
+                            }
+                        submitState.update { SubmitProposalState.Result(result) }
+                        if (result is SubmitResult.Success) {
+                            runOrFallback("Unable to end the signer capabilities flow", fallback = Unit) {
+                                signerCapabilitiesProvider.endFlow()
+                            }
                         }
+                        result
                     }
                 }
             }.await()

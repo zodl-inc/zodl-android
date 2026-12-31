@@ -6,7 +6,9 @@ import co.electriccoin.zcash.ui.common.datasource.ExchangeRateDataSource
 import co.electriccoin.zcash.ui.common.datasource.ExchangeRateUnavailable
 import co.electriccoin.zcash.ui.common.model.VersionInfo
 import co.electriccoin.zcash.ui.common.provider.CmcHttpStatusException
+import co.electriccoin.zcash.ui.common.provider.IsCurrencyConversionAllowedProvider
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProvider
+import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.PreferredFiatProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateError
@@ -23,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,12 +37,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import java.net.UnknownHostException
@@ -58,9 +63,10 @@ class ExchangeRateRepositoryImpl(
     preferredFiatProvider: PreferredFiatProvider,
     private val exchangeRateDataSource: ExchangeRateDataSource,
     private val synchronizerProvider: SynchronizerProvider,
+    private val isTorEnabledStorageProvider: IsTorEnabledStorageProvider,
+    private val isCurrencyConversionAllowedProvider: IsCurrencyConversionAllowedProvider,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
 ) : ExchangeRateRepository {
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
     private val refreshPipeline = MutableSharedFlow<Unit>()
 
     private val isExchangeRateOptedIn =
@@ -85,32 +91,24 @@ class ExchangeRateRepositoryImpl(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val exchangeRateUsdInternal =
-        combine(isExchangeRateOptedIn, preferredFiat) { optedIn, fiat -> optedIn to fiat }
-            .flatMapLatest { (optedIn, fiat) ->
-                if (optedIn == true) {
+        combine(isExchangeRateOptedIn, preferredFiat, isCurrencyConversionAllowedProvider.observe(), ::Triple)
+            .flatMapLatest { (optedIn, fiat, isAllowed) ->
+                if (optedIn == true && !isAllowed) {
+                    flowOf(ExchangeRateResult(isPaused = true))
+                } else if (optedIn == true) {
                     channelFlow {
                         var cache = ExchangeRateResult(ObserveFiatCurrencyResult(isLoading = true))
                         val hasExchangeRate = MutableStateFlow(false)
                         val isFetching = MutableStateFlow(true)
                         val isLastFailureTransient = MutableStateFlow(true)
                         launch {
-                            // The short retries cover a blip. An outage that outlasts them would leave "unavailable" on
-                            // screen until the app restarts, so while there is no rate at all keep asking, slowly: the
-                            // wait doubles up to a cap, and it stops for a failure that would repeat identically
-                            // (a currency CMC has no quote for, a 4xx answer such as a rejected key, an unreadable
-                            // answer).
-                            combine(hasExchangeRate, isLastFailureTransient) { hasRate, isTransient ->
-                                shouldKeepAskingForExchangeRate(hasRate, isTransient)
-                            }.distinctUntilChanged()
-                                .collectLatest { keepAsking ->
-                                    var wait = EXCHANGE_RATE_RETRY_WHILE_MISSING
-                                    while (keepAsking) {
-                                        delay(wait)
-                                        // A lookup that is still running is not cut short by the next tick.
-                                        if (!isFetching.value) refreshPipeline.emit(Unit)
-                                        wait = nextExchangeRateRetryWait(wait)
-                                    }
-                                }
+                            askWhileExchangeRateIsMissing(
+                                isTorEnabled = isTorEnabledStorageProvider.observe(),
+                                hasExchangeRate = hasExchangeRate,
+                                isLastFailureTransient = isLastFailureTransient,
+                                isFetching = isFetching,
+                                ask = { refreshPipeline.emit(Unit) }
+                            )
                         }
                         launch {
                             refreshPipeline
@@ -125,6 +123,7 @@ class ExchangeRateRepositoryImpl(
                                                         isLoading = false,
                                                         currencyConversion =
                                                             retryTransientExchangeRateFailure {
+                                                                awaitConversionAllowed()
                                                                 exchangeRateDataSource.getExchangeRate(fiat)
                                                             }
                                                     )
@@ -133,6 +132,7 @@ class ExchangeRateRepositoryImpl(
                                     }.catch { error ->
                                         isLastFailureTransient.value = isTransientExchangeRateFailure(error)
                                         if (shouldFallBackToSynchronizerRoute(VersionInfo.IS_CMC_AVAILABLE)) {
+                                            awaitConversionAllowed()
                                             synchronizerProvider.getSynchronizer().refreshExchangeRateUsd()
                                             emitAll(
                                                 exchangeRateDataSource
@@ -159,7 +159,7 @@ class ExchangeRateRepositoryImpl(
                         awaitClose()
                     }
                 } else {
-                    flowOf(ExchangeRateResult())
+                    flowOf(ExchangeRateResult(ObserveFiatCurrencyResult(isLoading = true)))
                 }
             }.stateIn(
                 scope = scope,
@@ -216,8 +216,12 @@ class ExchangeRateRepositoryImpl(
         isRefreshEnabled: Boolean,
         expectedCurrency: FiatCurrency,
     ): ExchangeRateState =
-        when (isOptedIn) {
-            true -> {
+        when {
+            isOptedIn == true && exchangeRate.isPaused -> {
+                ExchangeRateState.Paused
+            }
+
+            isOptedIn == true -> {
                 ExchangeRateState.Data(
                     isLoading = exchangeRate.observed.isLoading,
                     isStale = isStale,
@@ -233,14 +237,20 @@ class ExchangeRateRepositoryImpl(
                 )
             }
 
-            false -> {
+            isOptedIn == false -> {
                 ExchangeRateState.OptedOut
             }
 
-            null -> {
+            else -> {
                 ExchangeRateState.OptIn
             }
         }
+
+    /**
+     * Every request waits here first. A change of Tor can start a lookup just before the pause it causes is noticed,
+     * and that pause then cancels the waiting lookup.
+     */
+    private suspend fun awaitConversionAllowed() = isCurrencyConversionAllowedProvider.observe().first { it }
 
     override fun refreshExchangeRateUsd() {
         refreshExchangeRateUsdInternal()
@@ -343,6 +353,38 @@ internal fun shouldKeepAskingForExchangeRate(
     isLastFailureTransient: Boolean
 ): Boolean = !hasExchangeRate && isLastFailureTransient
 
+/**
+ * Runs [ask] while there is no rate. The short retries of a lookup cover a blip. An outage that outlasts them would
+ * leave "unavailable" on screen until the app restarts, so this keeps asking, slowly: the wait doubles up to a cap, and
+ * it stops for a failure that would repeat identically (a currency CMC has no quote for, a 4xx answer such as a
+ * rejected key, an unreadable answer). A lookup that is still running is not cut short by the next tick.
+ *
+ * Each time Tor is turned on or off it asks at once, also while a lookup runs, because that one still uses the previous
+ * route. The waits then start anew: the new lookup can still meet the synchronizer of the previous route and fail.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun askWhileExchangeRateIsMissing(
+    isTorEnabled: Flow<Boolean?>,
+    hasExchangeRate: StateFlow<Boolean>,
+    isLastFailureTransient: Flow<Boolean>,
+    isFetching: StateFlow<Boolean>,
+    ask: suspend () -> Unit
+) = isTorEnabled
+    .map { it == true }
+    .distinctUntilChanged()
+    .withIndex()
+    .flatMapLatest { (changes, _) ->
+        if (changes > 0 && !hasExchangeRate.value) ask()
+        combine(hasExchangeRate, isLastFailureTransient, ::shouldKeepAskingForExchangeRate).distinctUntilChanged()
+    }.collectLatest { keepAsking ->
+        var wait = EXCHANGE_RATE_RETRY_WHILE_MISSING
+        while (keepAsking) {
+            delay(wait)
+            if (!isFetching.value) ask()
+            wait = nextExchangeRateRetryWait(wait)
+        }
+    }
+
 /** The wait before the next background lookup: double the last one, up to [EXCHANGE_RATE_RETRY_WHILE_MISSING_MAX]. */
 internal fun nextExchangeRateRetryWait(current: Duration): Duration =
     (current * 2).coerceAtMost(EXCHANGE_RATE_RETRY_WHILE_MISSING_MAX)
@@ -354,6 +396,7 @@ internal fun nextExchangeRateRetryWait(current: Duration): Duration =
 private data class ExchangeRateResult(
     val observed: ObserveFiatCurrencyResult = ObserveFiatCurrencyResult(),
     val error: ExchangeRateError? = null,
+    val isPaused: Boolean = false,
 )
 
 private val EXCHANGE_RATE_RETRY_DELAYS = listOf(2.seconds, 6.seconds)

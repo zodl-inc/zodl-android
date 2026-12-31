@@ -24,17 +24,35 @@ import kotlinx.coroutines.flow.flowOf
 interface IsMigrationTorEnabledStorageProvider : BooleanStorageProvider {
     /** Reads the Tor-enabled flag for the explicitly supplied account key, bypassing the selected account. */
     suspend fun get(accountKeyId: String): Boolean
+
+    /** The flag as stored for the explicitly supplied account key, or null when it was never stored. */
+    suspend fun getSaved(accountKeyId: String): Boolean?
+
+    /** Stores the Tor-enabled flag for the explicitly supplied account key, bypassing the selected account. */
+    suspend fun store(accountKeyId: String, value: Boolean)
+
+    /** The storage key id of the selected account, for callers that must pin it before writing. */
+    suspend fun currentAccountKeyId(): String
 }
 
 class IsMigrationTorEnabledStorageProviderImpl(
     private val preferenceHolder: StandardPreferenceProvider,
     private val accountDataSource: AccountDataSource,
 ) : IsMigrationTorEnabledStorageProvider {
-    override suspend fun get(): Boolean = default(currentAccountUuid()).getValue(preferenceHolder())
+    override suspend fun get(): Boolean = default(currentAccountKeyId()).getValue(preferenceHolder())
 
     override suspend fun get(accountKeyId: String): Boolean = default(accountKeyId).getValue(preferenceHolder())
 
-    override suspend fun store(value: Boolean) = default(currentAccountUuid()).putValue(preferenceHolder(), value)
+    override suspend fun getSaved(accountKeyId: String): Boolean? {
+        val preferences = preferenceHolder()
+        val entry = default(accountKeyId)
+        return if (preferences.hasKey(entry.key)) entry.getValue(preferences) else null
+    }
+
+    override suspend fun store(value: Boolean) = store(currentAccountKeyId(), value)
+
+    override suspend fun store(accountKeyId: String, value: Boolean) =
+        default(accountKeyId).putValue(preferenceHolder(), value)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(): Flow<Boolean> =
@@ -46,11 +64,11 @@ class IsMigrationTorEnabledStorageProviderImpl(
             }
         }
 
-    override suspend fun clear() = default(currentAccountUuid()).clear(preferenceHolder())
+    override suspend fun clear() = default(currentAccountKeyId()).clear(preferenceHolder())
 
     override suspend fun flip() = store(!get())
 
-    private suspend fun currentAccountUuid(): String =
+    override suspend fun currentAccountKeyId(): String =
         accountDataSource
             .getSelectedAccount()
             .sdkAccount.accountUuid

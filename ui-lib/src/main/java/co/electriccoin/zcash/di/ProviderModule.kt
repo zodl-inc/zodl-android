@@ -1,6 +1,8 @@
 package co.electriccoin.zcash.di
 
 import android.os.SystemClock
+import co.electriccoin.zcash.ui.common.datasource.SwapkitProviderConfig
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.provider.ActivityManagerAvailableMemorySource
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProvider
 import co.electriccoin.zcash.ui.common.provider.AppAccessLockProviderImpl
@@ -28,10 +30,9 @@ import co.electriccoin.zcash.ui.common.provider.HasSeenHowToVoteStorageProviderI
 import co.electriccoin.zcash.ui.common.provider.HttpClientProvider
 import co.electriccoin.zcash.ui.common.provider.HttpClientProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsBackgroundExecutionAvailableProvider
+import co.electriccoin.zcash.ui.common.provider.IsCurrencyConversionAllowedProvider
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsExchangeRateEnabledStorageProviderImpl
-import co.electriccoin.zcash.ui.common.provider.IsIronwoodAnnouncementShownStorageProvider
-import co.electriccoin.zcash.ui.common.provider.IsIronwoodAnnouncementShownStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsKeepScreenOnDuringRestoreProvider
 import co.electriccoin.zcash.ui.common.provider.IsKeepScreenOnDuringRestoreProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsOhttpFallbackActiveProvider
@@ -40,12 +41,15 @@ import co.electriccoin.zcash.ui.common.provider.IsOhttpOptInDismissedProvider
 import co.electriccoin.zcash.ui.common.provider.IsOhttpOptInDismissedProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsOledEnabledStorageProviderImpl
+import co.electriccoin.zcash.ui.common.provider.IsPrivateConnectionInUseProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProvider
 import co.electriccoin.zcash.ui.common.provider.IsPublicConnectionProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProvider
 import co.electriccoin.zcash.ui.common.provider.IsServerSelectionAutomaticProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsSwapRefundWarningDismissedStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsSwapRefundWarningDismissedStorageProviderImpl
+import co.electriccoin.zcash.ui.common.provider.IsTPQBannerDismissedStorageProvider
+import co.electriccoin.zcash.ui.common.provider.IsTPQBannerDismissedStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProvider
 import co.electriccoin.zcash.ui.common.provider.IsTorEnabledStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.KeepScreenOnSyncSessionProvider
@@ -53,6 +57,7 @@ import co.electriccoin.zcash.ui.common.provider.KeepScreenOnSyncSessionProviderI
 import co.electriccoin.zcash.ui.common.provider.KeystoneSDKProvider
 import co.electriccoin.zcash.ui.common.provider.KeystoneSDKProviderImpl
 import co.electriccoin.zcash.ui.common.provider.KtorNearApiProvider
+import co.electriccoin.zcash.ui.common.provider.KtorSwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.LastNetworkActivityStorageProvider
 import co.electriccoin.zcash.ui.common.provider.LastNetworkActivityStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.LedgerAccountBindingProvider
@@ -81,12 +86,15 @@ import co.electriccoin.zcash.ui.common.provider.SimpleSwapAssetProvider
 import co.electriccoin.zcash.ui.common.provider.SimpleSwapAssetProviderImpl
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProvider
 import co.electriccoin.zcash.ui.common.provider.SwapAssetCacheProviderImpl
+import co.electriccoin.zcash.ui.common.provider.SwapkitApiProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProviderImpl
 import co.electriccoin.zcash.ui.common.provider.TokenIconProvider
 import co.electriccoin.zcash.ui.common.provider.TokenIconProviderImpl
 import co.electriccoin.zcash.ui.common.provider.TokenNameProvider
 import co.electriccoin.zcash.ui.common.provider.TokenNameProviderImpl
+import co.electriccoin.zcash.ui.common.provider.TorConnectionProbe
+import co.electriccoin.zcash.ui.common.provider.TorConnectionProbeImpl
 import co.electriccoin.zcash.ui.common.provider.WalletBackupConsentStorageProvider
 import co.electriccoin.zcash.ui.common.provider.WalletBackupConsentStorageProviderImpl
 import co.electriccoin.zcash.ui.common.provider.WalletBackupFlagStorageProvider
@@ -100,6 +108,7 @@ import co.electriccoin.zcash.ui.common.provider.WalletRestoringStateProviderImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -143,8 +152,6 @@ val providerModule =
         singleOf(::WalletBackupRemindMeTimestampStorageProviderImpl) bind
             WalletBackupRemindMeTimestampStorageProvider::class
         singleOf(::WalletBackupFlagStorageProviderImpl) bind WalletBackupFlagStorageProvider::class
-        singleOf(::IsIronwoodAnnouncementShownStorageProviderImpl) bind
-            IsIronwoodAnnouncementShownStorageProvider::class
         singleOf(::WalletBackupConsentStorageProviderImpl) bind WalletBackupConsentStorageProvider::class
         singleOf(::WalletRestoringStateProviderImpl) bind WalletRestoringStateProvider::class
         singleOf(::CrashReportingStorageProviderImpl) bind CrashReportingStorageProvider::class
@@ -156,15 +163,30 @@ val providerModule =
         singleOf(::IsSwapRefundWarningDismissedStorageProviderImpl) bind
             IsSwapRefundWarningDismissedStorageProvider::class
         singleOf(::IsTorEnabledStorageProviderImpl) bind IsTorEnabledStorageProvider::class
+        factoryOf(::IsPrivateConnectionInUseProvider)
+        factoryOf(::IsCurrencyConversionAllowedProvider)
         singleOf(::AppearanceModeStorageProviderImpl) bind AppearanceModeStorageProvider::class
         singleOf(::IsOledEnabledStorageProviderImpl) bind IsOledEnabledStorageProvider::class
+        singleOf(::IsTPQBannerDismissedStorageProviderImpl) bind IsTPQBannerDismissedStorageProvider::class
         singleOf(::BlockchainProviderImpl) bind BlockchainProvider::class
         singleOf(::TokenIconProviderImpl) bind TokenIconProvider::class
         singleOf(::TokenNameProviderImpl) bind TokenNameProvider::class
         singleOf(::KtorNearApiProvider) bind NearApiProvider::class
+        singleOf(::KtorSwapkitApiProvider) bind SwapkitApiProvider::class
         factoryOf(::HttpClientProviderImpl) bind HttpClientProvider::class
+        singleOf(::TorConnectionProbeImpl) bind TorConnectionProbe::class
         singleOf(::SimpleSwapAssetProviderImpl) bind SimpleSwapAssetProvider::class
-        singleOf(::SwapAssetCacheProviderImpl) bind SwapAssetCacheProvider::class
+        (listOf(SwapProvider.NEAR) + SwapkitProviderConfig.ALL.map { it.provider }).forEach { swapProvider ->
+            single<SwapAssetCacheProvider>(named(swapProvider)) {
+                SwapAssetCacheProviderImpl(
+                    swapProvider = swapProvider,
+                    standardPreferenceProvider = get(),
+                    tokenIconProvider = get(),
+                    tokenNameProvider = get(),
+                    blockchainProvider = get(),
+                )
+            }
+        }
         factoryOf(::IsKeepScreenOnDuringRestoreProviderImpl) bind IsKeepScreenOnDuringRestoreProvider::class
         factoryOf(::KeepScreenOnSyncSessionProviderImpl) bind KeepScreenOnSyncSessionProvider::class
         singleOf(::EphemeralAddressStorageProviderImpl) bind EphemeralAddressStorageProvider::class

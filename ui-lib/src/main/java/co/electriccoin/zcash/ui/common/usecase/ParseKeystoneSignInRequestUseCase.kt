@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.provider.KeystoneSDKProvider
+import co.electriccoin.zcash.ui.screen.connectkeystone.connect.ConnectKeystoneArgs
 import co.electriccoin.zcash.ui.screen.selectkeystoneaccount.SelectKeystoneAccount
 import com.sparrowwallet.hummingbird.UR
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +14,7 @@ class ParseKeystoneSignInRequestUseCase(
 ) : BaseKeystoneScanner(keystoneSDKProvider) {
     override suspend fun onSuccess(ur: UR) {
         parseOrThrow(ur)
-        navigationRouter.replace(SelectKeystoneAccount(ur.toString()))
+        navigationRouter.replaceFrom(ConnectKeystoneArgs::class, SelectKeystoneAccount(ur.toString()))
     }
 
     @Suppress("TooGenericExceptionCaught")

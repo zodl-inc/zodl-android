@@ -1,18 +1,20 @@
 package co.electriccoin.zcash.ui.screen.crashreporting.model
 
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+
 data class CrashReportingOptInState(
     val isOptedIn: Boolean,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onSaveClicked: (enabled: Boolean) -> Unit,
 ) {
     companion object {
         fun new(
             isOptedIn: Boolean = true,
-            onBack: () -> Unit = {},
+            back: BackNavigation = BackNavigation.PredictiveBack {},
             onSaveClicked: (enabled: Boolean) -> Unit = {}
         ) = CrashReportingOptInState(
             isOptedIn = isOptedIn,
-            onBack = onBack,
+            back = back,
             onSaveClicked = onSaveClicked
         )
     }

@@ -51,7 +51,8 @@ import co.electriccoin.zcash.ui.design.R as DesignR
 
 /**
  * The Figma "Advanced options" card of step 2: a header that expands and collapses the card, then
- * the explanation and the account index field with its label and hint. The body opens and closes
+ * the explanation and the account index field with its label and hint, then a static line on how
+ * the Ledger numbers its accounts. The body opens and closes
  * the way the rows of the transaction details do, growing down from the header. The header
  * announces whether the card is open through the expand and collapse accessibility actions.
  */
@@ -165,6 +166,12 @@ internal fun LedgerAdvancedOptions(
                         } else {
                             ZashiColors.Inputs.Default.hint
                         },
+                )
+                Spacer(8.dp)
+                Text(
+                    text = state.accountNumbering.getValue(),
+                    style = UntrimmedTextXs,
+                    color = ZashiColors.Text.textTertiary,
                 )
             }
         }

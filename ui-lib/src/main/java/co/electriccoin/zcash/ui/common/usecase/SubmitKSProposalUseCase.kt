@@ -17,18 +17,23 @@ class SubmitKSProposalUseCase(
     private val keystoneProposalRepository: KeystoneProposalRepository,
     private val navigationRouter: NavigationRouter,
     private val swapRepository: SwapRepository,
-    private val processSwapTransaction: ProcessSwapTransactionUseCase,
+    private val preprocessSwapTransaction: PreprocessSwapTransactionUseCase,
+    private val postprocessSwapTransaction: PostprocessSwapTransactionUseCase,
     private val prefillSend: PrefillSendUseCase,
+    private val expiredSwapQuoteGuard: ExpiredSwapQuoteGuardUseCase,
 ) {
     @set:RestrictTo(RestrictTo.Scope.TESTS)
     @VisibleForTesting
     internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
     /**
-     * Submit a prepared Keystone proposal and navigate to Transaction Progress screen.
+     * Submit a prepared Keystone proposal and navigate to Transaction Progress screen, unless it is a swap
+     * deposit whose quote expired while it was being signed or which no longer pays the selected quote (see
+     * [ExpiredSwapQuoteGuardUseCase]).
      */
     suspend operator fun invoke() {
         val proposal = keystoneProposalRepository.getTransactionProposal()
+        if (expiredSwapQuoteGuard(proposal)) return
         swapRepository.clear()
         submitKSProposal(proposal)
         navigationRouter.replace(TransactionProgressArgs)
@@ -37,9 +42,14 @@ class SubmitKSProposalUseCase(
     private fun submitKSProposal(proposal: TransactionProposal) {
         scope.launch {
             try {
-                val result = keystoneProposalRepository.submit()
+                val result =
+                    keystoneProposalRepository.submit { txIds ->
+                        if (proposal is SwapTransactionProposal) {
+                            preprocessSwapTransaction(proposal, txIds)
+                        }
+                    }
                 if (proposal is SwapTransactionProposal) {
-                    processSwapTransaction(proposal, result)
+                    postprocessSwapTransaction(proposal, result)
                 }
             } catch (_: Exception) {
                 // do nothing

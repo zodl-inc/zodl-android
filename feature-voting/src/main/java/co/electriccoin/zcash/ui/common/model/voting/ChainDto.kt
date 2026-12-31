@@ -5,6 +5,7 @@ package co.electriccoin.zcash.ui.common.model.voting
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
+import java.net.URI
 import java.time.Instant
 import java.util.Base64
 
@@ -102,7 +103,7 @@ data class ChainRoundDto(
             id = voteRoundId.normalizeRoundId(),
             title = title,
             description = description,
-            discussionUrl = discussionUrl,
+            discussionUrl = discussionUrl.toSafeLinkOrNull(),
             createdAtHeight = createdAtHeight,
             snapshotHeight = snapshotHeight,
             snapshotDate = Instant.ofEpochSecond(ceremonyPhaseStart.takeIf { it > 0 } ?: voteEndTime),
@@ -137,7 +138,7 @@ data class ChainRoundDto(
             creator = creator,
             title = title,
             description = description,
-            discussionUrl = discussionUrl,
+            discussionUrl = discussionUrl.toSafeLinkOrNull(),
             proposals = validatedProposals,
             status =
                 when (status) {
@@ -173,7 +174,7 @@ data class ChainProposalDto(
             description = description,
             options = options.map(ChainVoteOptionDto::toVoteOption),
             zipNumber = zipNumber,
-            forumUrl = forumUrl
+            forumUrl = forumUrl.toSafeLinkOrNull()
         )
 }
 
@@ -223,6 +224,20 @@ private fun validateChainProposals(proposals: List<Proposal>) {
         if (optionIds.sorted() != expectedOptionIds.toList()) {
             throw VotingConfigException("option index values within a proposal must be 0-indexed contiguous")
         }
+    }
+}
+
+/**
+ * Links come from the vote server and are not covered by the round id, so only a plain absolute
+ * `https` URL with a host and no user-info is kept; anything else is dropped before it can be opened.
+ */
+internal fun String?.toSafeLinkOrNull(): String? {
+    val uri = if (isNullOrEmpty()) null else runCatching { URI(this) }.getOrNull()
+    return takeIf {
+        uri != null &&
+            uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrEmpty() &&
+            uri.rawUserInfo == null
     }
 }
 

@@ -60,7 +60,7 @@ fun VoteConfirmSubmissionView(state: VoteConfirmSubmissionState) {
                         .zashiFrostedHeader(hazeState),
                 navigationAction = {
                     ZashiTopAppBarBackNavigation(
-                        onBack = state.onBack,
+                        onBack = state.back.onBack,
                         modifier = Modifier.testTag(ZashiTopAppBarTags.BACK),
                         enabled = !state.status.isInFlight(),
                     )

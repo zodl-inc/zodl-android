@@ -52,6 +52,7 @@ import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.imageRes
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -93,7 +94,7 @@ private fun SupportTopAppBar(
         modifier = modifier,
         title = stringResource(id = R.string.support_header),
         navigationAction = {
-            ZashiTopAppBarBackNavigation(onBack = state.onBack)
+            ZashiTopAppBarBackNavigation(onBack = state.back.onBack)
         },
         colors =
             ZcashTheme.colors.topAppBarColors.copyColors(
@@ -265,7 +266,7 @@ private fun Preview() =
             FeedbackView(
                 state =
                     FeedbackState(
-                        onBack = {},
+                        back = BackNavigation.PredictiveBack {},
                         sendButton = ButtonState(stringRes("Button")),
                         feedback = TextFieldState(stringRes("")) {},
                         emojiState =

@@ -27,6 +27,7 @@ class LedgerTurnOnVMTest {
 
         LedgerTurnOnVM(navigationRouter)
             .state.value
+            .back
             .onBack()
 
         verify(exactly = 1) { navigationRouter.back() }

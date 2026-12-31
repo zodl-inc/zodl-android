@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.repository.BiometricsCancelledException
 import co.electriccoin.zcash.ui.common.repository.BiometricsFailureException
 import co.electriccoin.zcash.ui.common.usecase.GetViewOnlyAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.RemoveViewOnlyAccountUseCase
+import co.electriccoin.zcash.ui.design.util.BlockableBackNavigation
 import co.electriccoin.zcash.ui.screen.accountlist.AccountListArgs
 import co.electriccoin.zcash.ui.screen.error.ErrorArgs
 import co.electriccoin.zcash.ui.screen.error.NavigateToErrorUseCase
@@ -38,6 +39,8 @@ internal class RemoveVKAccountVM(
     private val navigateToError: NavigateToErrorUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val blockableBack = BlockableBackNavigation(::onBack)
+
     private val accountKeyId = args.accountKeyId
 
     private val isRemoving = MutableStateFlow(false)
@@ -55,7 +58,7 @@ internal class RemoveVKAccountVM(
                     isRemoving = isRemoving,
                     onRemoveClick = ::onRemoveClick,
                     onCancelClick = ::onBack,
-                    onBack = ::onBack,
+                    back = blockableBack.blockedWhile(isRemoving),
                 )
             }
         }.stateIn(this)

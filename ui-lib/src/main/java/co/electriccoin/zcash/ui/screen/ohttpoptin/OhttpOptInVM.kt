@@ -2,12 +2,15 @@ package co.electriccoin.zcash.ui.screen.ohttpoptin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.usecase.OptOutOfOhttpUseCase
 import co.electriccoin.zcash.ui.common.usecase.PersistServerSelectionUseCase
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.ifOnTop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -17,6 +20,8 @@ class OhttpOptInVM(
     private val optOutOfOhttp: OptOutOfOhttpUseCase,
     private val navigationRouter: NavigationRouter,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<OhttpOptInState> =
         MutableStateFlow(
             OhttpOptInState(
@@ -44,22 +49,25 @@ class OhttpOptInVM(
                 turnOnText = stringRes(R.string.ohttpOptIn_turnOn),
                 onTurnOn = ::onTurnOn,
                 onNotNow = ::onNotNow,
-                onBack = ::onBack,
+                back = predictiveBack,
             )
         )
 
     private fun onTurnOn() =
         viewModelScope.launch {
             persistServerSelection.persistPrivate()
-            navigationRouter.back()
+            close()
         }
 
     /** The only opt-out: the home widget is gone for good. Closing the screen (X / back) keeps it. */
     private fun onNotNow() =
         viewModelScope.launch {
             optOutOfOhttp()
-            navigationRouter.back()
+            close()
         }
+
+    /** The back gesture may have popped the screen while the choice was stored. */
+    private fun close() = navigationRouter.ifOnTop(OhttpOptInArgs::class, NavigationCommand.Back)
 
     private fun onBack() = navigationRouter.back()
 }

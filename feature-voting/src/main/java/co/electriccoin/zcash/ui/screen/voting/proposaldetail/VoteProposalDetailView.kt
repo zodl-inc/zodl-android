@@ -67,7 +67,7 @@ fun VoteProposalDetailView(state: VoteProposalDetailState) {
         topBar = {
             VoteAppBar(
                 title = state.positionLabel.getValue(),
-                onBack = state.onBack,
+                onBack = state.back.onBack,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -154,12 +154,7 @@ fun VoteProposalDetailView(state: VoteProposalDetailState) {
         }
     )
 
-    if (state.showPollEndedSheet) {
-        PollEndedBottomSheet(
-            onViewResults = state.onPollEndedViewResults,
-            onClose = state.onPollEndedClose,
-        )
-    }
+    PollEndedBottomSheet(state.pollEndedSheet)
 }
 
 @Composable

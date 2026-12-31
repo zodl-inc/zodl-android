@@ -2,12 +2,16 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.common.model.AccountOperationUnsupportedException
 import co.electriccoin.zcash.ui.common.model.ViewOnlyAccount
+import co.electriccoin.zcash.ui.common.recordCustomCommands
 import co.electriccoin.zcash.ui.common.repository.VotingProofPrecomputeRepository
 import co.electriccoin.zcash.ui.common.repository.VotingRecoveryRepository
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.voting.coinholderpolling.VoteCoinholderPollingArgs
+import co.electriccoin.zcash.ui.screen.voting.howtovote.VoteHowToVoteArgs
 import co.electriccoin.zcash.ui.screen.voting.howtovote.VoteHowToVoteVM
 import co.electriccoin.zcash.voting.VotingHomeHooksImpl
 import io.mockk.coEvery
@@ -20,12 +24,14 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.reflect.KClass
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * A view-only account holds no spend authority, so it can never vote: submitting and preparing a
@@ -140,17 +146,28 @@ class ViewOnlyVotingGuardTest {
     @Test
     fun theHowToVoteScreenLeavesAtOnce() =
         runTest {
-            val navigationRouter = mockk<NavigationRouter>(relaxed = true)
-
-            VoteHowToVoteVM(
-                navigationRouter = navigationRouter,
-                hasSeenHowToVote = mockk(relaxed = true),
-                hasSeenHowToVoteKeystone = mockk(relaxed = true),
-                getSelectedWalletAccount = getSelectedWalletAccount,
-            )
-
-            verify(exactly = 1) { navigationRouter.back() }
+            assertEquals(listOf<NavigationCommand>(NavigationCommand.Back), howToVoteCommands(VoteHowToVoteArgs::class))
         }
+
+    /** The back gesture may have popped the screen before the account was read. */
+    @Test
+    fun theHowToVoteScreenPopsNothingElseOnceItHasLeft() =
+        runTest {
+            assertTrue(howToVoteCommands(VoteCoinholderPollingArgs::class).isEmpty())
+        }
+
+    private fun howToVoteCommands(routeOnTop: KClass<*>): List<NavigationCommand> {
+        val navigationRouter = mockk<NavigationRouter>(relaxed = true)
+        val commands = navigationRouter.recordCustomCommands { routeOnTop }
+        VoteHowToVoteVM(
+            navigationRouter = navigationRouter,
+            hasSeenHowToVote = mockk(relaxed = true),
+            hasSeenHowToVoteKeystone = mockk(relaxed = true),
+            getSelectedWalletAccount = getSelectedWalletAccount,
+        )
+        verify(exactly = 0) { navigationRouter.back() }
+        return commands
+    }
 
     @Test
     fun homeNeverRestoresAPendingVotingRoute() =

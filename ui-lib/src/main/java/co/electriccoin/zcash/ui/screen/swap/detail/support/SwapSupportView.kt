@@ -27,6 +27,7 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -117,7 +118,7 @@ private fun Preview() =
                         text = stringRes(R.string.reportSwap_report),
                         onClick = { }
                     ),
-                onBack = { }
+                back = BackNavigation.PredictiveBack {}
             ),
             PaddingValues(horizontal = 0.dp, vertical = 16.dp)
         )

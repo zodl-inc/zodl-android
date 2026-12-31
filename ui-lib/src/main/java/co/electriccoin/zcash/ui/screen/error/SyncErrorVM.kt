@@ -6,18 +6,19 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.SynchronizerProvider
+import co.electriccoin.zcash.ui.common.usecase.GetTorOffOfferUseCase
 import co.electriccoin.zcash.ui.common.usecase.IsTorEnabledUseCase
 import co.electriccoin.zcash.ui.common.usecase.SendEmailUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.chooseserver.ChooseServerArgs
 import co.electriccoin.zcash.ui.screen.tor.settings.TorSettingsArgs
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 
 class SyncErrorVM(
@@ -25,23 +26,26 @@ class SyncErrorVM(
     private val navigationRouter: NavigationRouter,
     private val sendEmailUseCase: SendEmailUseCase,
     private val synchronizerProvider: SynchronizerProvider,
-    isTorEnabledUseCase: IsTorEnabledUseCase
+    isTorEnabledUseCase: IsTorEnabledUseCase,
+    getTorOffOffer: GetTorOffOfferUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<SyncErrorState> =
-        isTorEnabledUseCase
-            .observe()
-            .take(1)
-            .map { isTorEnabled ->
-                createState(isTorEnabled)
-            }.stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
-                initialValue = createState(false)
-            )
+        combine(
+            isTorEnabledUseCase.observe(),
+            getTorOffOffer.observe()
+        ) { isTorEnabled, canOfferTorOff ->
+            createState(canDisableTor = isTorEnabled && canOfferTorOff)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(ANDROID_STATE_FLOW_TIMEOUT),
+            initialValue = createState(canDisableTor = false)
+        )
 
     private fun onBack() = navigationRouter.back()
 
-    private fun createState(isTorEnabled: Boolean) =
+    private fun createState(canDisableTor: Boolean) =
         SyncErrorState(
             tryAgain =
                 ButtonState(
@@ -58,7 +62,7 @@ class SyncErrorVM(
                     onClick = ::onSwitchServerClick
                 ),
             disableTor =
-                if (isTorEnabled) {
+                if (canDisableTor) {
                     ButtonState(
                         text = stringRes(R.string.sync_error_disable_tor),
                         icon = R.drawable.ic_sync_error_disable_tor,
@@ -73,7 +77,7 @@ class SyncErrorVM(
                     text = stringRes(R.string.sync_error_contact_support),
                     onClick = ::sendReportClick
                 ),
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun onTryAgainClick() {

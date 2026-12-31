@@ -1,6 +1,5 @@
 package co.electriccoin.zcash.ui.screen.migration.invalid
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,8 @@ import co.electriccoin.zcash.ui.design.newcomponent.PreviewScreens
 import co.electriccoin.zcash.ui.design.theme.ZcashTheme
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
+import co.electriccoin.zcash.ui.design.util.ScreenBack
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.scaffoldPadding
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -57,7 +58,7 @@ fun MigrationTransferInvalidScreen() {
         state = state,
         loading = { isLoading -> if (isLoading && state.content == null) CircularScreenProgressIndicator() },
     ) { s ->
-        BackHandler { s.onBack() }
+        ScreenBack(s.back)
         MigrationTransferInvalidView(s)
     }
 }
@@ -76,7 +77,7 @@ fun MigrationTransferInvalidView(state: MigrationTransferInvalidState) {
                     ZcashTheme.colors.topAppBarColors.copyColors(
                         containerColor = Color.Transparent
                     ),
-                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.onBack) },
+                navigationAction = { ZashiTopAppBarBackNavigation(onBack = state.back.onBack) },
             )
         }
     ) { padding ->
@@ -226,7 +227,7 @@ private fun PreviewTransferExpired() =
                     remainingCount = 3,
                     invalidRange = stringRes("3–5"),
                     onContinue = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }
@@ -244,7 +245,7 @@ private fun PreviewPlanUpdate() =
                     remainingCount = 1,
                     invalidRange = stringRes("3"),
                     onContinue = {},
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 )
         )
     }

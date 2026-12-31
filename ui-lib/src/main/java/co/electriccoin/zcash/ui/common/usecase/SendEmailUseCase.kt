@@ -2,13 +2,15 @@ package co.electriccoin.zcash.ui.common.usecase
 
 import android.content.Context
 import co.electriccoin.zcash.ui.R
-import co.electriccoin.zcash.ui.common.datasource.NEAR_SWAP_PROVIDER
 import co.electriccoin.zcash.ui.common.model.SubmitResult
 import co.electriccoin.zcash.ui.common.model.SwapAsset
 import co.electriccoin.zcash.ui.common.model.SwapMode
+import co.electriccoin.zcash.ui.common.model.SwapProvider
+import co.electriccoin.zcash.ui.common.model.SwapQuoteStatus
 import co.electriccoin.zcash.ui.common.model.SynchronizerError
 import co.electriccoin.zcash.ui.common.model.ZEC_TICKER
 import co.electriccoin.zcash.ui.common.provider.BlockchainProvider
+import co.electriccoin.zcash.ui.common.repository.TransactionSwapMetadata
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.getString
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -178,7 +180,7 @@ class SendEmailUseCase(
     }
 
     /**
-     * Sends a support email for swap issues.
+     * Sends a support email for swap issues; see [swapSupportEmailBody] for what identifies the swap.
      */
     @Suppress("MagicNumber")
     suspend operator fun invoke(swapData: SwapData) {
@@ -188,12 +190,11 @@ class SendEmailUseCase(
             messageBody =
                 EmailUtil.formatMessage(
                     body =
-                        context.getString(
-                            R.string.transaction_detail_support_email_body,
-                            status.depositAddress.address,
-                            status.originAsset.value(),
-                            status.destinationAsset.value(),
-                        ),
+                        swapSupportEmailBody(
+                            status = status,
+                            metadata = swapData.metadata,
+                            assetLabel = { stringRes(it.value()) }
+                        ).getString(context),
                     supportInfo =
                         getSupport().toSupportString(
                             setOf(
@@ -336,13 +337,47 @@ internal fun submitErrorPreSubmissionDetail(cause: Exception): SubmitErrorPreSub
     )
 
 /**
+ * The body of a swap support email. A NEAR swap is identified by its own deposit address. Every swap of a provider
+ * with a shared deposit address pays the same address, so such a swap is identified by its provider, its deposit
+ * transaction id and the provider's swap id instead, each reported as unknown when the record holds none.
+ * [assetLabel] renders a swap asset.
+ */
+internal fun swapSupportEmailBody(
+    status: SwapQuoteStatus,
+    metadata: TransactionSwapMetadata?,
+    assetLabel: (SwapAsset) -> StringResource
+): StringResource {
+    val provider = metadata?.provider?.let { SwapProvider.from(it) }
+    val unknown = stringRes(R.string.transaction_detail_support_email_unknown)
+    return if (metadata != null && provider?.isDepositAddressShared == true) {
+        stringRes(
+            R.string.transaction_detail_support_email_body_sharedDeposit,
+            swapQuoteMismatchProviderLabel(provider.value),
+            metadata.depositTxId?.takeIf { it.isNotBlank() }?.let { stringRes(it) } ?: unknown,
+            metadata.swapId?.takeIf { it.isNotBlank() }?.let { stringRes(it) } ?: unknown,
+            assetLabel(status.originAsset),
+            assetLabel(status.destinationAsset),
+        )
+    } else {
+        stringRes(
+            R.string.transaction_detail_support_email_body,
+            stringRes(status.depositAddress.address),
+            assetLabel(status.originAsset),
+            assetLabel(status.destinationAsset),
+        )
+    }
+}
+
+/**
  * The support-facing name of a swap provider, e.g. the `near` [co.electriccoin.zcash.ui.common.model.SwapQuote]
  * provider id renders as `NEAR`. A provider we carry no copy for falls back to its uppercased id.
  */
 internal fun swapQuoteMismatchProviderLabel(provider: String): StringResource =
-    when (provider.lowercase()) {
-        NEAR_SWAP_PROVIDER -> stringRes(R.string.swap_mismatch_provider_near)
-        else -> stringRes(provider.uppercase())
+    when (SwapProvider.entries.firstOrNull { it.value.equals(provider, ignoreCase = true) }) {
+        SwapProvider.NEAR -> stringRes(R.string.swap_mismatch_provider_near)
+        SwapProvider.MAYA -> stringRes(R.string.swap_mismatch_provider_maya)
+        SwapProvider.FLASHNET -> stringRes(R.string.swap_mismatch_provider_flashnet)
+        null -> stringRes(provider.uppercase())
     }
 
 /**

@@ -25,7 +25,7 @@ class SpendablePillStateTest {
         pendingShieldedBalance = Zatoshi(pending),
         isShieldedPending = pending > 0,
         isShieldingAvailable = transparent > 0,
-        transparentBalance = Zatoshi(transparent),
+        shieldableTransparentBalance = Zatoshi(transparent),
     )
 
     private fun pill(balances: LoadedAccountBalances?) = spendablePillState(balances, onClick)

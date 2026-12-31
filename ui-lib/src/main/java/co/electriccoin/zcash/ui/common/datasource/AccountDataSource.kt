@@ -184,6 +184,7 @@ class AccountDataSourceImpl(
                                             transparentAddress = transparentAddress,
                                             saplingAddress = saplingAddress,
                                             isSelected = isSelected,
+                                            isTPQSpendingEnabled = synchronizer.supportsTPQSpending,
                                         )
                                     },
                                     observeLedgerBinding(sdkAccount),
@@ -484,6 +485,7 @@ class AccountDataSourceImpl(
                     orchardBalance = snapshot.balance?.orchard,
                     ironwoodBalance = snapshot.balance?.ironwood,
                     transparentBalance = snapshot.balance?.unshielded,
+                    transparentLockedBalance = snapshot.balance?.unshieldedLocked,
                     isSelected = snapshot.isSelected,
                     deviceIdentity = ledgerBinding?.deviceIdentityEncoding,
                     zip32AccountIndex = ledgerBinding?.zip32AccountIndex,
@@ -498,6 +500,7 @@ class AccountDataSourceImpl(
                     orchardBalance = snapshot.balance?.orchard,
                     ironwoodBalance = snapshot.balance?.ironwood,
                     transparentBalance = snapshot.balance?.unshielded,
+                    transparentLockedBalance = snapshot.balance?.unshieldedLocked,
                     isSelected = snapshot.isSelected,
                 )
             }
@@ -512,6 +515,7 @@ class AccountDataSourceImpl(
                     saplingBalance = snapshot.balance?.sapling,
                     ironwoodBalance = snapshot.balance?.ironwood,
                     transparentBalance = snapshot.balance?.unshielded,
+                    transparentLockedBalance = snapshot.balance?.unshieldedLocked,
                     isSelected = snapshot.isSelected,
                     name = customName?.let { stringRes(it) } ?: viewOnlyContent.defaultAccountName,
                     customName = customName,
@@ -529,7 +533,10 @@ class AccountDataSourceImpl(
                     saplingBalance = snapshot.balance?.sapling,
                     ironwoodBalance = snapshot.balance?.ironwood,
                     transparentBalance = snapshot.balance?.unshielded,
+                    transparentLockedBalance = snapshot.balance?.unshieldedLocked,
                     isSelected = snapshot.isSelected,
+                    tpqBalance = snapshot.balance?.tpq,
+                    isTPQSpendingEnabled = snapshot.isTPQSpendingEnabled,
                 )
             }
         }
@@ -564,14 +571,10 @@ class AccountDataSourceImpl(
         suspend fun rotateAddress(): String {
             log("deriving unified address for ${sdkAccount.accountUuid}")
 
-            val addressRequest =
-                if (isOrchardOnlyAccount(sdkAccount)) {
-                    UnifiedAddressRequest.Orchard
-                } else {
-                    UnifiedAddressRequest.shielded
-                }
-
-            val address = synchronizer.getCustomUnifiedAddress(sdkAccount, addressRequest)
+            // Every new address is Orchard-only, for every account type (#236): a payment to an
+            // Orchard receiver lands in the Ironwood pool, and new addresses no longer carry a
+            // Sapling receiver. Addresses handed out before keep their receivers.
+            val address = synchronizer.getCustomUnifiedAddress(sdkAccount, UnifiedAddressRequest.Orchard)
 
             log("derived address $address for ${sdkAccount.accountUuid}")
 
@@ -659,6 +662,7 @@ private data class AccountSnapshot(
     val transparentAddress: String,
     val saplingAddress: String?,
     val isSelected: Boolean,
+    val isTPQSpendingEnabled: Boolean = false,
 )
 
 private const val RETRY_DELAY = 3L

@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.common.repository.FiatCurrenciesData
 import co.electriccoin.zcash.ui.common.repository.FiatCurrencyRepository
 import co.electriccoin.zcash.ui.common.usecase.NavigateToSelectFiatCurrencyUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByFiatDisplayName
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,8 @@ class CurrencyConversionPickerVM(
     private val navigateToSelectFiatCurrency: NavigateToSelectFiatCurrencyUseCase,
     private val fiatCurrencyRepository: FiatCurrencyRepository,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     init {
         fiatCurrencyRepository.ensureLoaded()
     }
@@ -73,7 +76,7 @@ class CurrencyConversionPickerVM(
                         CurrencyConversionPickerDataState.Loading
                     }
                 },
-            onBack = ::onBack
+            back = predictiveBack
         )
 
     private fun onCurrencyClick(currency: FiatCurrency) =

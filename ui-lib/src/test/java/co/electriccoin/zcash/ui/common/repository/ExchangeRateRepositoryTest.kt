@@ -1,18 +1,40 @@
 package co.electriccoin.zcash.ui.common.repository
 
+import cash.z.ecc.android.sdk.model.FiatCurrencyConversion
 import co.electriccoin.zcash.ui.common.datasource.ExchangeRateUnavailable
 import co.electriccoin.zcash.ui.common.provider.CmcHttpStatusException
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateError
+import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.ContentConvertException
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -22,6 +44,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -230,6 +254,116 @@ class ExchangeRateRepositoryTest {
             assertTrue(failure is ExchangeRateUnavailable)
             assertEquals(1, attempts)
             assertEquals(0L, currentTime)
+        }
+
+    @Test
+    fun aMissingRateIsAskedForAtOnceAndFromTheShortWaitWhenTorChanges() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(null)
+            val asked = askWhileMissing(torEnabled)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(30L, 90L, 210L), asked, "a choice that changes nothing asks for nothing")
+
+            for (isEnabled in listOf(true, false)) {
+                asked.clear()
+                val changedAt = currentTime / 1000
+                torEnabled.value = isEnabled
+                advanceTimeBy(100.seconds)
+                assertEquals(listOf(0L, 30L, 90L), asked.map { it - changedAt })
+            }
+        }
+
+    @Test
+    fun aRateThatIsShownIsKeptWhenTorChanges() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val hasRate = MutableStateFlow(true)
+            val asked = askWhileMissing(torEnabled, hasRate = hasRate)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(emptyList(), asked)
+
+            hasRate.value = false
+            advanceTimeBy(31.seconds)
+            assertEquals(listOf(330L), asked)
+        }
+
+    @Test
+    fun aRunningLookupIsReplacedByATorChangeButNotByTheNextTick() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val asked = askWhileMissing(torEnabled, isFetching = MutableStateFlow(true))
+            advanceTimeBy(300.seconds)
+            assertEquals(emptyList(), asked)
+
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(300L), asked)
+        }
+
+    @Test
+    fun aFailureThatWouldRepeatIsAskedForAgainOnlyWhenTorChanges() =
+        runTest {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val asked = askWhileMissing(torEnabled, isLastFailureTransient = MutableStateFlow(false))
+            advanceTimeBy(300.seconds)
+            torEnabled.value = false
+            advanceTimeBy(300.seconds)
+            assertEquals(listOf(300L), asked)
+        }
+
+    /** The seconds at which a rate was asked for. */
+    private fun TestScope.askWhileMissing(
+        torEnabled: Flow<Boolean?>,
+        hasRate: StateFlow<Boolean> = MutableStateFlow(false),
+        isLastFailureTransient: Flow<Boolean> = MutableStateFlow(true),
+        isFetching: StateFlow<Boolean> = MutableStateFlow(false),
+    ): MutableList<Long> {
+        val asked = mutableListOf<Long>()
+        backgroundScope.launch {
+            askWhileExchangeRateIsMissing(torEnabled, hasRate, isLastFailureTransient, isFetching) {
+                asked += currentTime / 1000
+            }
+        }
+        runCurrent()
+        return asked
+    }
+
+    /** The running lookup still goes over the previous route, so it must not hold the new one back. */
+    @Test
+    fun turningTorOffReplacesALookupThatIsStillRunning() =
+        runBlocking {
+            val torEnabled = MutableStateFlow<Boolean?>(true)
+            val conversion = FiatCurrencyConversion(timestamp = Clock.System.now(), priceOfZec = 50.0)
+            val firstLookup = CompletableDeferred<Unit>()
+            val repository =
+                ExchangeRateRepositoryImpl(
+                    isExchangeRateEnabledStorageProvider = mockk { every { observe() } returns flowOf(true) },
+                    preferredFiatProvider = mockk { every { observe() } returns flowOf(null) },
+                    exchangeRateDataSource =
+                        mockk {
+                            coEvery { getExchangeRate(any()) } coAnswers {
+                                if (firstLookup.complete(Unit)) awaitCancellation()
+                                conversion
+                            }
+                        },
+                    synchronizerProvider = mockk(),
+                    isTorEnabledStorageProvider = mockk { every { observe() } returns torEnabled },
+                    isCurrencyConversionAllowedProvider = mockk { every { observe() } returns flowOf(true) },
+                )
+            withTimeout(20.seconds) {
+                val rate =
+                    async(Dispatchers.Default) {
+                        repository.state.first { (it as? ExchangeRateState.Data)?.currencyConversion != null }
+                    }
+                firstLookup.await()
+                while (rate.isActive) {
+                    torEnabled.update { it != true }
+                    delay(50.milliseconds)
+                }
+                assertEquals(conversion, (rate.await() as ExchangeRateState.Data).currencyConversion)
+            }
         }
 
     // endregion

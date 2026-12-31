@@ -33,11 +33,20 @@ interface MaxSendAmountDataSource {
  * @property fee the fee of the max-send proposal. It is never adjusted: when a buffer is kept back from [amount]
  * (see [co.electriccoin.zcash.ui.common.usecase.MaxSendTarget.OwnTransparentReceiver]) the buffer is not added
  * here, so this is the fee of the proposal that was priced, not of the transaction that is eventually built.
+ * @property buffer what was kept back from [amount] on top of [fee]; zero when nothing was
  */
 data class MaxSendAmount(
     val amount: Zatoshi,
     val fee: Zatoshi,
-)
+    val buffer: Zatoshi = Zatoshi(0),
+) {
+    /**
+     * What this Max leaves unspent out of the funds its proposal spends: the proposal's own fee plus the buffer. It is
+     * read from the proposal, so it stays right when the balance changed between the tap and the proposal.
+     */
+    val reserve: Zatoshi
+        get() = Zatoshi(fee.value + buffer.value)
+}
 
 enum class MaxSendAmountFailure {
     /** The transaction would spend too many notes to fit in a block. */

@@ -55,6 +55,7 @@ import co.electriccoin.zcash.ui.design.theme.balances.LocalBalancesAvailable
 import co.electriccoin.zcash.ui.design.theme.colors.ZashiColors
 import co.electriccoin.zcash.ui.design.theme.dimensions.ZashiDimensions
 import co.electriccoin.zcash.ui.design.theme.typography.ZashiTypography
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.getValue
 import co.electriccoin.zcash.ui.design.util.imageRes
@@ -226,7 +227,7 @@ private fun TopAppBar(
     ZashiSmallTopAppBar(
         modifier = modifier,
         navigationAction = {
-            ZashiTopAppBarCloseNavigation(onBack = state.onBack)
+            ZashiTopAppBarCloseNavigation(onBack = state.back.onBack)
         },
         regularActions = {
             appBarState?.balanceVisibilityButton?.let {
@@ -329,7 +330,7 @@ private fun Preview() =
                         ),
                     infoFooter = stringRes("Info"),
                     primaryButton = ButtonState(stringRes("Contact Support"), ButtonStyle.PRIMARY),
-                    onBack = {},
+                    back = BackNavigation.PredictiveBack {},
                 ),
             appBarState = ZashiMainTopAppBarStateFixture.new()
         )

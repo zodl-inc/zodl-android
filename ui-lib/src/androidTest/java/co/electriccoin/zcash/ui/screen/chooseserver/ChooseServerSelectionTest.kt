@@ -302,7 +302,6 @@ private class FakeWalletRepository(
     override val secretState = MutableStateFlow(SecretState.NONE)
     override val fastestEndpoints = MutableStateFlow(FastestServersState(listOf(fastestEndpoint), false))
     override val walletRestoringState = MutableStateFlow(WalletRestoringState.NONE)
-    override val isIronwoodAnnouncementShown = MutableStateFlow<Boolean?>(true)
 
     val endpointUpdateStarted = CompletableDeferred<Unit>()
 
@@ -331,8 +330,6 @@ private class FakeWalletRepository(
     override fun refreshFastestServers() {
         refreshCount++
     }
-
-    override suspend fun markIronwoodAnnouncementShown() = Unit
 }
 
 private class FakeSynchronizerProvider : SynchronizerProvider {
@@ -362,9 +359,15 @@ private object FakeNavigationRouter : NavigationRouter {
 
     override fun backTo(route: KClass<*>) = Unit
 
+    override fun backToAndForward(route: KClass<*>, vararg routes: Any) = Unit
+
     override fun custom(block: (NavBackStackEntry?) -> NavigationCommand?) = Unit
 
     override fun backToRoot() = Unit
 
     override fun observePipeline(): Flow<BaseNavigationCommand> = emptyFlow()
+
+    override fun onBackStackChanged(routes: List<String?>) = Unit
+
+    override fun observeRoutesLeftBackStack(): Flow<Set<String>> = emptyFlow()
 }

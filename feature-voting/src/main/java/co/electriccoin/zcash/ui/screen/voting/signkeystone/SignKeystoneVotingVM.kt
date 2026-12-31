@@ -22,6 +22,7 @@ import co.electriccoin.zcash.ui.common.usecase.SkipRemainingKeystoneBundlesUseCa
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.addressbook.ADDRESS_MAX_LENGTH
 import co.electriccoin.zcash.ui.screen.signkeystonetransaction.SignKeystoneTransactionBottomSheetState
@@ -49,6 +50,14 @@ class SignKeystoneVotingVM(
     private val skipRemainingKeystoneBundles: SkipRemainingKeystoneBundlesUseCase,
     private val votingRecoveryRepository: VotingRecoveryRepository,
 ) : ViewModel() {
+    private val backHandler = BackNavigation.BackHandler(::onCancelClick)
+
+    private val closeBottomSheetBack = BackNavigation.PredictiveBack(::onCloseBottomSheetClick)
+
+    private val closeSkipBottomSheetBack = BackNavigation.PredictiveBack(::onCloseSkipBottomSheetClick)
+
+    private val dismissScanNoticeBack = BackNavigation.PredictiveBack(::onDismissScanNotice)
+
     private var signingBundle: VotingKeystoneSigningBundle? = null
     private val selectedAccountUuid =
         observeSelectedWalletAccount
@@ -71,6 +80,9 @@ class SignKeystoneVotingVM(
                 votingRecoveryRepository.observe(accountUuid, args.roundIdHex)
             }.stateIn(this)
 
+    /** The plain pop of the loading screen, shown until the signing bundle is loaded and [state] has content. */
+    val loadingBack: BackNavigation = BackNavigation.PredictiveBack(::onBack)
+
     val loading: StateFlow<Boolean> = isLoading
     val errorSheet: StateFlow<ZashiConfirmationState?> = errorSheetState
     val scanNoticeSheet: StateFlow<ZashiConfirmationState?> =
@@ -87,7 +99,7 @@ class SignKeystoneVotingVM(
             .map { isVisible ->
                 if (isVisible) {
                     SignKeystoneTransactionBottomSheetState(
-                        onBack = ::onCloseBottomSheetClick,
+                        back = closeBottomSheetBack,
                         positiveButton =
                             ButtonState(
                                 text = stringRes(R.string.keystoneTransactionReject_goBack),
@@ -128,7 +140,7 @@ class SignKeystoneVotingVM(
                 val awaitingWeight = bundleWeights.drop(signedCount).sum()
 
                 AuthorizeVoteSignKeystoneState(
-                    onBack = ::onCancelClick,
+                    back = backHandler,
                     accountInfo =
                         ZashiAccountInfoListItemState(
                             icon = wallet.icon,
@@ -193,9 +205,7 @@ class SignKeystoneVotingVM(
         isSkipBottomSheetVisible.update { false }
     }
 
-    fun onScreenBack() {
-        navigationRouter.back()
-    }
+    private fun onBack() = navigationRouter.back()
 
     private fun onCancelClick() {
         viewModelScope.launch {
@@ -248,7 +258,7 @@ class SignKeystoneVotingVM(
                 errorSheetState.value =
                     ZashiConfirmationState.error(
                         onPrimary = ::onConfirmSkipRemainingClick,
-                        onBack = { errorSheetState.value = null }
+                        back = BackNavigation.PredictiveBack { errorSheetState.value = null }
                     )
             }
         }
@@ -285,7 +295,7 @@ class SignKeystoneVotingVM(
                     errorSheetState.value =
                         ZashiConfirmationState.error(
                             onPrimary = ::loadSigningBundle,
-                            onBack = { errorSheetState.value = null }
+                            back = BackNavigation.PredictiveBack { errorSheetState.value = null }
                         )
                 }
             isLoading.value = false
@@ -310,7 +320,7 @@ class SignKeystoneVotingVM(
                     signedWeight.toVotingWeightLabel(),
                     skippedWeight.toVotingWeightLabel()
                 ),
-            onBack = ::onCloseSkipBottomSheetClick,
+            back = closeSkipBottomSheetBack,
             skipButton =
                 ButtonState(
                     text = stringRes(R.string.sign_keystone_voting_skip_remaining_confirm),
@@ -338,7 +348,7 @@ class SignKeystoneVotingVM(
             secondaryText = null,
             primaryStyle = ButtonStyle.PRIMARY,
             onPrimary = ::onDismissScanNotice,
-            onBack = ::onDismissScanNotice
+            back = dismissScanNoticeBack
         )
 
     private fun onDismissScanNotice() {

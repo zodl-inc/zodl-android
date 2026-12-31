@@ -187,7 +187,7 @@ private fun TopAppBar(
         title = stringRes(co.electriccoin.zcash.ui.R.string.currencyConversion_selectCurrencyTitle).getValue(),
         navigationAction = {
             ZashiTopAppBarCloseNavigation(
-                onBack = innerState.onBack,
+                onBack = innerState.back.onBack,
                 modifier = Modifier.testTag(ZashiTopAppBarTags.BACK)
             )
         },

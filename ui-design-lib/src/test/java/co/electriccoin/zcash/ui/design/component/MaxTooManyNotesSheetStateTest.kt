@@ -33,7 +33,7 @@ class MaxTooManyNotesSheetStateTest {
 
     @Test
     fun backOnlyDismisses() {
-        state.onBack()
+        state.back.onBack()
 
         assertEquals(0, okClicks)
         assertEquals(1, dismissals)
@@ -46,7 +46,7 @@ class MaxTooManyNotesSheetStateTest {
 
         assertEquals(stringRes(R.string.general_ok), closeOnly.ok.text)
         closeOnly.ok.onClick()
-        closeOnly.onBack()
+        closeOnly.back.onBack()
 
         assertEquals(2, closes)
     }

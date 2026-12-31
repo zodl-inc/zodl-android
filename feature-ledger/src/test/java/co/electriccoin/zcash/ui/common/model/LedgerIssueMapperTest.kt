@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 /**
  * The mapping from every [LedgerException] to the issue the user sees, in each of the three
@@ -92,6 +93,25 @@ class LedgerIssueMapperTest {
         )
     }
 
+    /**
+     * The two refusals the SDK raises before anything is sent to the device read differently from
+     * each other and from a generic failure; the app-update one points at updating the Zcash app.
+     */
+    @Test
+    fun theSdkRefusalsBeforeTheDeviceSeesAnythingHaveTheirOwnCopy() {
+        val refused =
+            mockk<LedgerException.UserAddressRefused>(relaxed = true).toLedgerIssue(LedgerIssueContext.SIGNING)
+        val notReviewable =
+            mockk<LedgerException.OutputNotReviewable>(relaxed = true).toLedgerIssue(LedgerIssueContext.SIGNING)
+
+        assertNotEquals(refused.message, notReviewable.message)
+        assertNotEquals(refused.title, notReviewable.title)
+        assertNotEquals(LedgerIssue.unknown.message, refused.message)
+        assertNotEquals(LedgerIssue.unknown.message, notReviewable.message)
+        assertEquals(LedgerIssueRetry.NONE, refused.retry)
+        assertEquals(LedgerIssueRetry.RECONNECT, notReviewable.retry)
+    }
+
     @Test
     fun theUnknownIssueWithoutRetryOnlyDiffersInItsRetry() {
         assertEquals(LedgerIssue.unknown.copy(retry = LedgerIssueRetry.NONE), LedgerIssue.unknownWithoutRetry)
@@ -125,7 +145,7 @@ class LedgerIssueMapperTest {
         val issue = mockk<LedgerException.AppTooOld>(relaxed = true).toLedgerIssue(LedgerIssueContext.ENROLLMENT)
 
         assertEquals(
-            StringResource.ByResource(R.string.ledger_error_appTooOld_message, listOf("3.6.0")),
+            StringResource.ByResource(R.string.ledger_error_appTooOld_message, listOf("3.12.0")),
             issue.message
         )
         assertEquals(issue.message, issue.inlineMessage)
@@ -241,6 +261,8 @@ class LedgerIssueMapperTest {
         val enrollmentLocked = Copies.enrollmentLocked
         val unknown = Copies.unknown
         val pairingFailed = Expected(LedgerIssueKind.PAIRING_FAILED, LedgerIssueRetry.RECONNECT, Copies.pairingFailed)
+        val finishOnDevice =
+            Expected(LedgerIssueKind.FINISH_ON_DEVICE, LedgerIssueRetry.SAME_LINK, Copies.finishOnDevice)
         val setupDisconnected =
             Expected(LedgerIssueKind.DISCONNECTED, LedgerIssueRetry.RECONNECT, Copies.disconnected)
         val signDisconnected =
@@ -275,6 +297,24 @@ class LedgerIssueMapperTest {
             Row.same(
                 "transient DeviceRefused",
                 mockk<LedgerException.DeviceRefused>(relaxed = true) { every { isTransient } returns true },
+                enrollment = Expected(LedgerIssueKind.LOCKED, LedgerIssueRetry.SAME_LINK, enrollmentLocked),
+                signing = Expected(LedgerIssueKind.LOCKED, LedgerIssueRetry.RECONNECT, locked),
+            ),
+            Row.same(
+                "DeviceRefused 0x6901, the device still waiting on an earlier request",
+                refused(CMD_NOT_ACCEPTED_STATUS, isTransient = true),
+                enrollment = finishOnDevice,
+                signing = Expected(LedgerIssueKind.LOCKED, LedgerIssueRetry.RECONNECT, locked),
+            ),
+            Row.same(
+                "DeviceRefused 0x6901 from the app query, which reports it as not transient",
+                refused(CMD_NOT_ACCEPTED_STATUS, isTransient = false),
+                enrollment = finishOnDevice,
+                signing = Expected(LedgerIssueKind.UNKNOWN, LedgerIssueRetry.RECONNECT, unknown),
+            ),
+            Row.same(
+                "DeviceRefused 0x5515, a locked device",
+                refused(LOCKED_STATUS, isTransient = true),
                 enrollment = Expected(LedgerIssueKind.LOCKED, LedgerIssueRetry.SAME_LINK, enrollmentLocked),
                 signing = Expected(LedgerIssueKind.LOCKED, LedgerIssueRetry.RECONNECT, locked),
             ),
@@ -341,6 +381,16 @@ class LedgerIssueMapperTest {
                 signing = Expected(LedgerIssueKind.NOT_SIGNABLE, LedgerIssueRetry.NONE, Copies.notSignable),
             ),
             Row.all(
+                "UserAddressRefused",
+                mockk<LedgerException.UserAddressRefused>(relaxed = true),
+                Expected(LedgerIssueKind.USER_ADDRESS_REFUSED, LedgerIssueRetry.NONE, Copies.userAddressRefused),
+            ),
+            Row.all(
+                "OutputNotReviewable",
+                mockk<LedgerException.OutputNotReviewable>(relaxed = true),
+                Expected(LedgerIssueKind.OUTPUT_NOT_REVIEWABLE, LedgerIssueRetry.RECONNECT, Copies.outputNotReviewable),
+            ),
+            Row.all(
                 "BluetoothUnavailable with a scan error code",
                 mockk<LedgerException.BluetoothUnavailable>(relaxed = true) { every { scanErrorCode } returns 1 },
                 Expected(LedgerIssueKind.NO_DEVICES, LedgerIssueRetry.RECONNECT, Copies.noDevices),
@@ -396,6 +446,14 @@ class LedgerIssueMapperTest {
         )
     }
 
+    private fun refused(
+        status: Int,
+        isTransient: Boolean
+    ) = mockk<LedgerException.DeviceRefused>(relaxed = true) {
+        every { statusWord } returns status
+        every { this@mockk.isTransient } returns isTransient
+    }
+
     private fun StringResource.resourceId(): Int = (this as StringResource.ByResource).resource
 
     private object Copies {
@@ -406,6 +464,8 @@ class LedgerIssueMapperTest {
         val enrollmentLocked =
             Copy(R.string.ledger_error_locked_title, R.string.ledger_error_locked_enrollment_message)
         val unknown = Copy(R.string.ledger_error_unknown_title, R.string.ledger_error_unknown_message)
+        val finishOnDevice =
+            Copy(R.string.ledger_error_finishOnDevice_title, R.string.ledger_error_finishOnDevice_message)
         val restartApp = Copy(R.string.ledger_error_restartApp_title, R.string.ledger_error_restartApp_message)
         val appTooOld = Copy(R.string.ledger_error_appTooOld_title, R.string.ledger_error_appTooOld_message)
         val appNotInstalled =
@@ -419,6 +479,16 @@ class LedgerIssueMapperTest {
         val unbound = Copy(R.string.ledger_sign_error_unbound_title, R.string.ledger_sign_error_unbound_message)
         val notSignable =
             Copy(R.string.ledger_sign_error_notSignable_title, R.string.ledger_sign_error_notSignable_message)
+        val userAddressRefused =
+            Copy(
+                R.string.ledger_sign_error_userAddressRefused_title,
+                R.string.ledger_sign_error_userAddressRefused_message
+            )
+        val outputNotReviewable =
+            Copy(
+                R.string.ledger_sign_error_outputNotReviewable_title,
+                R.string.ledger_sign_error_outputNotReviewable_message
+            )
         val noDevices = Copy(R.string.ledger_error_noDevices_title, R.string.ledger_error_noDevices_message)
         val unavailable = Copy(R.string.ledger_error_unavailable_title, R.string.ledger_error_unavailable_message)
         val permissions = Copy(R.string.ledger_error_permissions_title, R.string.ledger_error_permissions_message)
@@ -473,3 +543,5 @@ class LedgerIssueMapperTest {
 }
 
 private const val WRONG_APP_STATUS = 0x6E00
+private const val CMD_NOT_ACCEPTED_STATUS = 0x6901
+private const val LOCKED_STATUS = 0x5515

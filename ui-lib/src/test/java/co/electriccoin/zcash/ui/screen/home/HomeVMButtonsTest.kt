@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.home
 
 import cash.z.ecc.android.sdk.model.Account
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
@@ -155,6 +156,7 @@ class HomeVMButtonsTest {
         navigateToVoting = mockk(relaxed = true),
         votingHomeHooks = mockk(relaxed = true),
         migrationHomeMessageSource = mockk(relaxed = true),
+        tpqMigrationEntry = mockk(relaxed = true),
         homeMessageMapper = mockk(relaxed = true),
         walletSnapshotDataSource =
             mockk<WalletSnapshotDataSource> {
@@ -181,6 +183,7 @@ class HomeVMButtonsTest {
             ironwoodBalance = null,
             transparentBalance = null,
             isSelected = true,
+            tpqBalance = TPQBalance.ZERO,
         )
 
     private fun keystone() =

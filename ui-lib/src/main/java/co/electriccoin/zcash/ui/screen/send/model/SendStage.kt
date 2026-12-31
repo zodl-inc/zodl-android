@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.send.model
 
 import androidx.compose.runtime.saveable.mapSaver
+import co.electriccoin.zcash.ui.design.util.StringResource
 
 sealed class SendStage {
     data object Form : SendStage()
@@ -10,8 +11,13 @@ sealed class SendStage {
     /** The transaction needs more notes than one transaction can spend on this device; nothing was created. */
     data object TooManyNotes : SendStage()
 
+    /**
+     * Creating the proposal failed with [error], the raw failure text. [reason] is the user copy for a failure the app
+     * knows how to explain, shown instead of [error].
+     */
     data class SendFailure(
-        val error: String
+        val error: String,
+        val reason: StringResource? = null
     ) : SendStage()
 
     companion object {

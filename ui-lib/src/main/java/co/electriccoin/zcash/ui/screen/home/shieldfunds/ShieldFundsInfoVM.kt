@@ -8,10 +8,12 @@ import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.provider.ShieldFundsInfoProvider
+import co.electriccoin.zcash.ui.common.usecase.GetIsShieldReadyUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
 import co.electriccoin.zcash.ui.common.usecase.ShieldFundsUseCase
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.CheckboxState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.TickerLocation.HIDDEN
 import co.electriccoin.zcash.ui.design.util.asPrivacySensitive
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -28,20 +30,25 @@ class ShieldFundsInfoVM(
     private val shieldFundsInfoProvider: ShieldFundsInfoProvider,
     private val navigationRouter: NavigationRouter,
     private val shieldFunds: ShieldFundsUseCase,
+    getIsShieldReady: GetIsShieldReadyUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
     val state: StateFlow<ShieldFundsInfoState?> =
         combine(
             getSelectedWalletAccount.observe(),
             shieldFundsInfoProvider.observe(),
-        ) { account, infoEnabled ->
-            val transparentAmount = account?.transparentBalance ?: Zatoshi(0)
+            getIsShieldReady.observe(),
+        ) { account, infoEnabled, isShieldReady ->
+            val shieldableAmount = account?.shieldableTransparentBalance ?: Zatoshi(0)
             ShieldFundsInfoState(
-                onBack = ::onBack,
+                back = predictiveBack,
                 primaryButton =
                     ButtonState(
                         onClick = ::onShieldClick,
                         text = stringRes(R.string.smartBanner_content_shield_button),
-                        hapticFeedbackType = HapticFeedbackType.Confirm
+                        hapticFeedbackType = HapticFeedbackType.Confirm,
+                        isEnabled = isShieldReady
                     ),
                 secondaryButton =
                     ButtonState(
@@ -51,7 +58,7 @@ class ShieldFundsInfoVM(
                 subtitle =
                     stringRes(
                         R.string.home_message_transparent_balance_subtitle,
-                        stringRes(transparentAmount, HIDDEN).asPrivacySensitive(),
+                        stringRes(shieldableAmount, HIDDEN).asPrivacySensitive(),
                         CURRENCY_TICKER
                     ),
                 checkbox =

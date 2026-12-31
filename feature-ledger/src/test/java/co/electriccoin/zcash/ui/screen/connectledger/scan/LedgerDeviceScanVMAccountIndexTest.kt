@@ -76,6 +76,7 @@ class LedgerDeviceScanVMAccountIndexTest {
             assertEquals(R.string.ledger_scan_advanced_message, options.message.resourceId())
             assertEquals(R.string.ledger_scan_accountIndex_label, options.accountIndexLabel.resourceId())
             assertEquals(R.string.ledger_scan_accountIndex_hint, options.hint.resourceId())
+            assertEquals(R.string.ledger_scan_accountIndex_numbering, options.accountNumbering.resourceId())
             assertEquals(StringResource.ByString("0"), options.accountIndex.value)
             assertFalse(options.accountIndex.isError)
             assertTrue(vm.state.value.primaryButton.isEnabled)

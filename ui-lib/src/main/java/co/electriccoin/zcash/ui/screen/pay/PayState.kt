@@ -8,6 +8,7 @@ import co.electriccoin.zcash.ui.design.component.MaxFeedback
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldState
 import co.electriccoin.zcash.ui.design.component.SendMaxChipState
 import co.electriccoin.zcash.ui.design.component.TextFieldState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
 import co.electriccoin.zcash.ui.screen.swap.SwapErrorFooterState
@@ -34,5 +35,5 @@ internal data class PayState(
     val errorFooter: SwapErrorFooterState?,
     val primaryButton: ButtonState?,
     val isABHintVisible: Boolean,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 )

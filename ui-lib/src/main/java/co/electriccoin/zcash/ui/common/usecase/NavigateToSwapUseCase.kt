@@ -12,6 +12,10 @@ class NavigateToSwapUseCase(
     // private val createIncreaseEphemeralGapLimitProposal: CreateIncreaseEphemeralGapLimitProposalUseCase,
     // private val navigateToError: NavigateToErrorUseCase
 ) {
+    /**
+     * Starts a swap session and opens the Swap form. The previous session already ended when its form left the back
+     * stack, see [EndSwapSessionUseCase].
+     */
     operator fun invoke() {
         swapRepository.requestRefreshAssets()
         navigationRouter.forward(SwapArgs)

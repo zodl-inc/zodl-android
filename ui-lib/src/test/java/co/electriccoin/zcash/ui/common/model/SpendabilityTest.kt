@@ -1,5 +1,6 @@
 package co.electriccoin.zcash.ui.common.model
 
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import io.mockk.every
 import io.mockk.mockk
@@ -13,13 +14,14 @@ import kotlin.test.assertTrue
  * wallet whose funds are all pending no longer waits forever.
  */
 class SpendabilityTest {
-    /** [isShieldingAvailable] stands for transparent funds above the shielding threshold; null is "not loaded". */
+    /** [isShieldingAvailable]: unlocked transparent funds above the shielding threshold; null is "not loaded". */
     private fun account(spendable: Long?, pending: Long?, isShieldingAvailable: Boolean? = false) =
         mockk<WalletAccount> {
             every { spendableShieldedBalance } returns spendable?.let { Zatoshi(it) }
             every { pendingShieldedBalance } returns pending?.let { Zatoshi(it) }
             every { isShieldedPending } returns pending?.let { it > 0 }
             every { this@mockk.isShieldingAvailable } returns isShieldingAvailable
+            every { isTransparentAboveDust } returns isShieldingAvailable
         }
 
     @Test
@@ -118,6 +120,7 @@ class SpendabilityTest {
                 every { pendingShieldedBalance } returns Zatoshi(0)
                 every { totalTransparentBalance } returns null
                 every { isShieldedPending } answers { callOriginal() }
+                every { shieldableTransparentBalance } answers { callOriginal() }
                 every { isShieldingAvailable } answers { callOriginal() }
             }
 
@@ -142,11 +145,33 @@ class SpendabilityTest {
         assertTrue(account(spendable = 10, pending = 5).spendability.allowsPrimaryAction)
     }
 
+    @Test
+    fun tpqFundsAloneAreSpendable() {
+        assertEquals(
+            Spendability.Some(Zatoshi(TPQ)),
+            zodlAccount(tpq = TPQBalance(Zatoshi(TPQ), Zatoshi(0L)), isTPQSpendingEnabled = true).spendability
+        )
+    }
+
+    @Test
+    fun shieldedAndTPQFundsAreSpendableTogether() {
+        assertEquals(
+            Spendability.Some(Zatoshi(SHIELDED + TPQ)),
+            zodlAccount(
+                SHIELDED,
+                tpq = TPQBalance(Zatoshi(TPQ), Zatoshi(0L)),
+                isTPQSpendingEnabled = true
+            ).spendability
+        )
+    }
+
     private fun nothing(reason: Spendability.Nothing.Reason) = Spendability.Nothing(reason)
 
     private companion object {
         val TransparentOnly = Spendability.Nothing.Reason.TransparentOnly
         val FundsConfirming = Spendability.Nothing.Reason.FundsConfirming
         val Empty = Spendability.Nothing.Reason.Empty
+        const val SHIELDED = 300_000L
+        const val TPQ = 500_000L
     }
 }

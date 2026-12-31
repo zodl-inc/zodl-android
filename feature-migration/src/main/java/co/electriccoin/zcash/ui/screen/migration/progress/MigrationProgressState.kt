@@ -1,6 +1,7 @@
 package co.electriccoin.zcash.ui.screen.migration.progress
 
 import co.electriccoin.zcash.ui.common.model.migration.MigrationPreparationDetails
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 
 data class MigrationProgressState(
@@ -23,7 +24,7 @@ data class MigrationProgressState(
     val balanceTracker: MigrationProgressBalanceTracker? = null,
     val transfers: List<MigrationProgressTransferState>,
     val isComplete: Boolean,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
     val onDone: (() -> Unit)? = null,
 )
 

@@ -5,6 +5,7 @@ import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationState
 import co.electriccoin.zcash.ui.design.component.ZashiConfirmationStyle
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.screen.scan.ScanValidationState
@@ -23,20 +24,21 @@ internal data class ScanVKState(
     val invalidQrText: StringResource,
     val infoText: StringResource,
     val openSettingsFailed: StringResource,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
-        val preview: ScanVKState = create(validation = ScanValidationState.NONE, onBack = {})
+        val preview: ScanVKState =
+            create(validation = ScanValidationState.NONE, back = BackNavigation.PredictiveBack {})
 
         fun create(
             validation: ScanValidationState,
-            onBack: () -> Unit,
+            back: BackNavigation,
         ) = ScanVKState(
             validation = validation,
             invalidQrText = stringRes(R.string.view_only_invalid_qr_title),
             infoText = stringRes(R.string.view_only_scan_info),
             openSettingsFailed = stringRes(UiR.string.scan_settings_open_failed),
-            onBack = onBack,
+            back = back,
         )
     }
 }
@@ -66,7 +68,7 @@ internal object InvalidVKQrSheet {
                 style = ButtonStyle.SECONDARY,
                 onClick = onPasteClick,
             ),
-        onBack = onScanAgainClick,
+        back = BackNavigation.PredictiveBack(onScanAgainClick),
         style = ZashiConfirmationStyle.UNVERIFIED_POLL_WARNING,
     )
 }

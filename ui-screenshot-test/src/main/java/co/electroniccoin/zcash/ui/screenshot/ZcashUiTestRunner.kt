@@ -11,9 +11,11 @@ import co.electriccoin.zcash.di.providerModule
 import co.electriccoin.zcash.di.repositoryModule
 import co.electriccoin.zcash.di.useCaseModule
 import co.electriccoin.zcash.di.viewModelModule
+import co.electriccoin.zcash.gift.di.featureGiftModule
 import co.electriccoin.zcash.ledger.di.featureLedgerModule
 import co.electriccoin.zcash.migration.di.featureMigrationModule
 import co.electriccoin.zcash.test.ZcashUiTestRunner
+import co.electriccoin.zcash.tpqmigration.di.featureTPQMigrationModule
 import co.electriccoin.zcash.viewingkey.di.featureViewingKeyModule
 import co.electriccoin.zcash.voting.di.featureVotingModule
 import org.koin.android.ext.koin.androidContext
@@ -45,8 +47,10 @@ class ZcashUiTestApplication : Application() {
                 mapperModule,
                 viewModelModule,
                 featureMigrationModule,
+                featureTPQMigrationModule,
                 featureVotingModule,
                 featureLedgerModule,
+                featureGiftModule,
                 featureViewingKeyModule
             )
         }

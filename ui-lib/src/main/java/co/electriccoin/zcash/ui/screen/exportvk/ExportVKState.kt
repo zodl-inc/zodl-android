@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.exportvk
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.common.model.VKType
 import co.electriccoin.zcash.ui.design.component.ButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.StyledStringResource
@@ -15,7 +16,7 @@ internal data class ExportVKState(
     val description: StyledStringResource,
     val options: List<VKOptionState>,
     val continueButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview = preview(selected = null)
@@ -67,7 +68,7 @@ internal data class ExportVKState(
                     isEnabled = selected != null,
                     onClick = {}
                 ),
-            onBack = {}
+            back = BackNavigation.PredictiveBack {}
         )
     }
 }

@@ -8,6 +8,7 @@ import cash.z.ecc.android.sdk.model.FiatCurrency
 import cash.z.ecc.sdk.ANDROID_STATE_FLOW_TIMEOUT
 import co.electriccoin.zcash.ui.NavigationRouter
 import co.electriccoin.zcash.ui.R
+import co.electriccoin.zcash.ui.common.model.SwapProvider
 import co.electriccoin.zcash.ui.common.repository.SwapQuoteData
 import co.electriccoin.zcash.ui.common.repository.SwapRepository
 import co.electriccoin.zcash.ui.common.usecase.CancelSwapQuoteUseCase
@@ -17,6 +18,7 @@ import co.electriccoin.zcash.ui.common.usecase.ShareQRUseCase
 import co.electriccoin.zcash.ui.design.component.BigIconButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.IconButtonState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByAddress
@@ -32,12 +34,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
+/**
+ * The deposit screen of a swap into ZEC. Only NEAR swaps into ZEC, so only a NEAR quote is ever shown here.
+ */
 class ORSwapConfirmationVM(
     swapRepository: SwapRepository,
     private val cancelSwapQuote: CancelSwapQuoteUseCase,
@@ -46,6 +52,12 @@ class ORSwapConfirmationVM(
     private val saveORSwap: SaveORSwapUseCase,
     private val shareQR: ShareQRUseCase,
 ) : ViewModel() {
+    /**
+     * Asks before it cancels the swap. It also serves the moment before [state] has a value, which never ends
+     * without a NEAR quote.
+     */
+    val back: BackNavigation = BackNavigation.BackHandler(::onBack)
+
     private val _dialogState = MutableStateFlow<ErrorState?>(null)
     val dialogState = _dialogState.asStateFlow()
 
@@ -53,9 +65,10 @@ class ORSwapConfirmationVM(
         swapRepository.quote
             .filterIsInstance<SwapQuoteData.Success>()
             .map { it.quote }
+            .filter { it.provider == SwapProvider.NEAR }
             .map { quote ->
                 ORSwapConfirmationState(
-                    onBack = ::onBack,
+                    back = back,
                     info =
                         IconButtonState(
                             icon = co.electriccoin.zcash.ui.design.R.drawable.ic_info,
@@ -64,7 +77,8 @@ class ORSwapConfirmationVM(
                     bigIcon = quote.originAsset.tokenIcon,
                     smallIcon = quote.originAsset.chainIcon,
                     amount = stringResByNumber(quote.amountInFormatted),
-                    amountFiat = stringResByDynamicCurrencyNumber(quote.amountInUsd, FiatCurrency.USD.symbol),
+                    amountFiat =
+                        quote.amountInUsd?.let { stringResByDynamicCurrencyNumber(it, FiatCurrency.USD.symbol) },
                     onAmountClick = { onAmountClick(quote.amountInFormatted) },
                     qr = quote.depositAddress.address,
                     address = stringResByAddress(quote.depositAddress.address),
@@ -135,7 +149,7 @@ class ORSwapConfirmationVM(
                             text = stringRes(R.string.swapAndPay_cancelSwap),
                             onClick = ::onCancelSwapClick
                         ),
-                    onBack = { _dialogState.value = null }
+                    back = BackNavigation.PredictiveBack { _dialogState.value = null }
                 )
         }
     }

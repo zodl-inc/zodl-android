@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cash.z.ecc.android.sdk.ext.convertZatoshiToZec
 import cash.z.ecc.android.sdk.model.Zatoshi
+import co.electriccoin.zcash.ui.NavigationCommand
 import co.electriccoin.zcash.ui.NavigationRouter
+import co.electriccoin.zcash.ui.common.datasource.WalletSnapshotDataSource
 import co.electriccoin.zcash.ui.common.model.KeystoneAccount
+import co.electriccoin.zcash.ui.common.model.LceContent
 import co.electriccoin.zcash.ui.common.model.LceState
 import co.electriccoin.zcash.ui.common.model.migration.MigrationGateInfo
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
@@ -19,10 +22,16 @@ import co.electriccoin.zcash.ui.common.usecase.GetMigrationGateInfoUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetMigrationPrivacyOrReviewDestinationUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetOrchardBalanceUseCase
 import co.electriccoin.zcash.ui.common.usecase.GetSelectedWalletAccountUseCase
+import co.electriccoin.zcash.ui.common.usecase.SaplingEligibility
+import co.electriccoin.zcash.ui.common.usecase.SaplingMigrationGuard
+import co.electriccoin.zcash.ui.common.usecase.awaitSaplingEligibility
+import co.electriccoin.zcash.ui.common.usecase.requireSaplingAccountOrLeave
 import co.electriccoin.zcash.ui.common.wallet.ExchangeRateState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 import co.electriccoin.zcash.ui.design.util.stringResByDynamicCurrencyNumber
+import co.electriccoin.zcash.ui.ifOnTop
 import co.electriccoin.zcash.ui.screen.ExternalUrl
 import co.electriccoin.zcash.ui.screen.migration.howitworks.MigrationHowItWorksArgs
 import kotlinx.coroutines.delay
@@ -41,6 +50,7 @@ import java.time.format.FormatStyle
 import kotlin.time.Duration.Companion.seconds
 import co.electriccoin.zcash.ui.design.R as DesignR
 
+@Suppress("TooManyFunctions")
 class MigrationSetupVM(
     private val getSelectedWalletAccount: GetSelectedWalletAccountUseCase,
     private val getOrchardBalance: GetOrchardBalanceUseCase,
@@ -50,21 +60,58 @@ class MigrationSetupVM(
     private val getMigrationPrivacyOrReviewDestination: GetMigrationPrivacyOrReviewDestinationUseCase,
     private val getMigrationGateInfo: GetMigrationGateInfoUseCase,
     private val migrationUpgradeNotice: MigrationUpgradeNoticeStorageProvider,
+    private val saplingGuard: SaplingMigrationGuard? = null,
+    /**
+     * Non-null when this screen offers the Sapling→Ironwood move for that account (storage key id) instead of the
+     * Orchard one. Only the single immediate transfer is offered then; the scheduled lane stays disabled.
+     */
+    private val saplingAccountKeyId: String? = null,
+    private val walletSnapshotDataSource: WalletSnapshotDataSource? = null,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onBack)
+
+    private val isSapling = saplingAccountKeyId != null
+
     private val accountLce = mutableLce<Zatoshi>()
-    private val selectedMode = MutableStateFlow(MigrationMode.AUTOMATIC)
+    private val selectedMode = MutableStateFlow(if (isSapling) MigrationMode.IMMEDIATE else MigrationMode.AUTOMATIC)
 
     /** Null until the SDK has answered. The screen is loading then, so the scheduled option never flashes enabled. */
     private val gate = MutableStateFlow<MigrationSetupGate?>(null)
     private val isKeystoneAccount = getSelectedWalletAccount.observe().map { it is KeystoneAccount }
 
+    /** True while Next on the Sapling screen is being checked, which can include waiting for a sync to finish. */
+    private val isConfirming = MutableStateFlow(false)
+
     init {
-        accountLce.execute {
-            getSelectedWalletAccount().requireSpendable()
-            getOrchardBalance()
+        if (saplingAccountKeyId != null) {
+            gate.value =
+                MigrationSetupGate.ScheduledPaused(
+                    stringRes(DesignR.string.migrationSetup_saplingAutomaticUnavailable)
+                )
+            accountLce.execute { loadSaplingBalance(saplingAccountKeyId) }
+        } else {
+            accountLce.execute {
+                getSelectedWalletAccount().requireSpendable()
+                getOrchardBalance()
+            }
+            viewModelScope.launch { refreshGateWhileSyncing() }
+            viewModelScope.launch { runCatching { migrationUpgradeNotice.clearSelected() } }
         }
-        viewModelScope.launch { refreshGateWhileSyncing() }
-        viewModelScope.launch { runCatching { migrationUpgradeNotice.clearSelected() } }
+    }
+
+    /** The Sapling funds the guard still allows to move. A sync that outlasts the wait fails, which can be retried. */
+    private suspend fun loadSaplingBalance(accountKeyId: String): Zatoshi {
+        val account =
+            navigationRouter.requireSaplingAccountOrLeave(SaplingMigrationSetupArgs::class) {
+                checkSaplingEligibility(accountKeyId)
+            }
+        return checkNotNull(account.saplingBalance?.available) { "Sapling balance unavailable" }
+    }
+
+    private suspend fun checkSaplingEligibility(accountKeyId: String): SaplingEligibility {
+        val guard = checkNotNull(saplingGuard) { "SaplingMigrationGuard is required for the Sapling migration" }
+        return checkNotNull(walletSnapshotDataSource) { "WalletSnapshotDataSource is required" }
+            .awaitSaplingEligibility { guard.requireEligible(accountKeyId) }
     }
 
     private val content: Flow<MigrationSetupState?> =
@@ -83,13 +130,34 @@ class MigrationSetupVM(
         }
 
     val state: StateFlow<LceState<MigrationSetupState>> =
-        combine(content, accountLce.loading, accountLce.error, gate) { setup, isLoading, error, currentGate ->
+        combine(
+            content,
+            accountLce.loading,
+            accountLce.error,
+            gate,
+            isConfirming,
+        ) { setup, isLoading, error, currentGate, confirming ->
             LceState(
-                content = setup,
+                content = setup?.copy(isConfirmLoading = confirming),
                 isLoading = isLoading || currentGate == null,
-                error = error?.let(errorStateMapper::mapToState),
+                error = error?.let(::errorState),
             )
         }.stateIn(this)
+
+    /** A failed Sapling load leaves nothing to show, so dismissing its error leaves the screen too. */
+    private fun errorState(error: LceContent.Error) =
+        errorStateMapper.mapToState(
+            if (isSapling) {
+                error.copy(
+                    dismiss = {
+                        error.dismiss()
+                        navigationRouter.ifOnTop(SaplingMigrationSetupArgs::class, NavigationCommand.Back)
+                    }
+                )
+            } else {
+                error
+            }
+        )
 
     /** Asks again while the wallet has no chain tip, so the screen follows the first sync instead of staying stale. */
     private suspend fun refreshGateWhileSyncing() {
@@ -111,12 +179,19 @@ class MigrationSetupVM(
         fiatBalance = fiatAmount(balance, exchangeRateState),
         isKeystone = isKeystone,
         mode = mode,
-        onModeChange = { selectedMode.value = it },
+        onModeChange = ::onModeChange,
         onFindOutMore = ::onFindOutMore,
         onConfirm = ::onConfirm,
-        onBack = ::onBack,
+        back = predictiveBack,
         gate = currentGate,
+        isSapling = isSapling,
     )
+
+    /** The Sapling move has no scheduled lane, so only the immediate option can be picked there. */
+    private fun onModeChange(mode: MigrationMode) {
+        if (isSapling && mode != MigrationMode.IMMEDIATE) return
+        selectedMode.value = mode
+    }
 
     private fun fiatAmount(zatoshi: Zatoshi, exchangeRateState: ExchangeRateState): StringResource? {
         val data = exchangeRateState as? ExchangeRateState.Data ?: return null
@@ -134,6 +209,10 @@ class MigrationSetupVM(
         navigationRouter.forward(ExternalUrl("https://support.zodl.com/article/42-moving-your-funds-to-ironwood"))
 
     private fun onConfirm() {
+        if (saplingAccountKeyId != null) {
+            onConfirmSapling(saplingAccountKeyId)
+            return
+        }
         val currentGate = gate.value ?: return
         when (effectiveMigrationMode(selectedMode.value, currentGate)) {
             MigrationMode.IMMEDIATE -> {
@@ -146,6 +225,41 @@ class MigrationSetupVM(
 
             MigrationMode.AUTOMATIC -> {
                 navigationRouter.forward(MigrationHowItWorksArgs)
+            }
+        }
+    }
+
+    /**
+     * Re-checks the guard before moving on, so a tap on a screen that went stale never reaches the review. The result
+     * is ignored if the screen is no longer on top; a sync that outlasts the wait keeps the screen for another try.
+     */
+    private fun onConfirmSapling(accountKeyId: String) {
+        if (isConfirming.value) return
+        isConfirming.value = true
+        viewModelScope.launch {
+            try {
+                val command =
+                    when (checkSaplingEligibility(accountKeyId)) {
+                        is SaplingEligibility.Eligible -> {
+                            val destination =
+                                getMigrationPrivacyOrReviewDestination(
+                                    mode = MigrationMode.IMMEDIATE,
+                                    saplingAccountKeyId = accountKeyId,
+                                )
+                            NavigationCommand.Forward(listOf(destination))
+                        }
+
+                        SaplingEligibility.Rejected -> {
+                            NavigationCommand.Back
+                        }
+
+                        SaplingEligibility.NotSynced -> {
+                            null
+                        }
+                    }
+                command?.let { navigationRouter.ifOnTop(SaplingMigrationSetupArgs::class, it) }
+            } finally {
+                isConfirming.value = false
             }
         }
     }

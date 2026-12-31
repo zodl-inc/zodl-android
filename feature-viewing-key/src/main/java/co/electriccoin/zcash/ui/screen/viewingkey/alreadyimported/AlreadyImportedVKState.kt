@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ButtonStyle
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.ImageResource
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -18,12 +19,12 @@ internal data class AlreadyImportedVKState(
     val title: StringResource,
     val message: StringResource,
     val closeButton: ButtonState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
-        val preview: AlreadyImportedVKState = create(onBack = {})
+        val preview: AlreadyImportedVKState = create(back = BackNavigation.PredictiveBack {})
 
-        fun create(onBack: () -> Unit) =
+        fun create(back: BackNavigation) =
             AlreadyImportedVKState(
                 icon = ImageResource.ByDrawable(R.drawable.view_only_ic_alert),
                 title = stringRes(R.string.view_only_already_imported_title),
@@ -32,9 +33,9 @@ internal data class AlreadyImportedVKState(
                     ButtonState(
                         text = stringRes(R.string.view_only_already_imported_close),
                         style = ButtonStyle.PRIMARY,
-                        onClick = onBack,
+                        onClick = back.onBack,
                     ),
-                onBack = onBack,
+                back = back,
             )
     }
 }

@@ -31,6 +31,6 @@ private fun HardwareWalletsConnectedPreview() =
         WalletOptionsView(WalletOptionsState.previewAddAccountHardwareWalletsConnected)
     }
 
-/** The "Add Account" options sheet. */
+/** The "Add Wallet" options sheet. */
 @Serializable
 internal data object AddVKAccountArgs

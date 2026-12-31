@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.exchangerate.picker
 import cash.z.ecc.android.sdk.model.FiatCurrency
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.ModalBottomSheetState
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.Itemizable
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
@@ -11,12 +12,12 @@ import co.electriccoin.zcash.ui.screen.home.common.CommonErrorScreenState
 
 data class CurrencyConversionPickerState(
     val data: CurrencyConversionPickerDataState,
-    override val onBack: () -> Unit,
+    override val back: BackNavigation,
 ) : ModalBottomSheetState {
     companion object {
         val preview =
             CurrencyConversionPickerState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 data =
                     CurrencyConversionPickerDataState.Success(
                         listOf(
@@ -47,13 +48,13 @@ data class CurrencyConversionPickerState(
 
         val previewLoading =
             CurrencyConversionPickerState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 data = CurrencyConversionPickerDataState.Loading
             )
 
         val previewError =
             CurrencyConversionPickerState(
-                onBack = {},
+                back = BackNavigation.PredictiveBack {},
                 data =
                     CurrencyConversionPickerDataState.Error(
                         title = stringRes("title"),

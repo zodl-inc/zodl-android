@@ -29,7 +29,7 @@ import co.electriccoin.zcash.ui.screen.connectledger.common.LedgerStepLayout
 @Composable
 fun LedgerDeviceScanView(state: LedgerDeviceScanState) {
     LedgerStepLayout(
-        navigationAction = { ZashiTopAppBarBackNavigation(state.onBack) },
+        navigationAction = { ZashiTopAppBarBackNavigation(state.back.onBack) },
         step = 2,
         title = state.title.getValue(),
         description = state.subtitle.getValue(),

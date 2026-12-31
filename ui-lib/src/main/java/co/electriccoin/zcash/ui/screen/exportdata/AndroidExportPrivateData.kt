@@ -1,7 +1,6 @@
 package co.electriccoin.zcash.ui.screen.exportdata
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -44,10 +43,6 @@ internal fun WrapExportPrivateData(
     synchronizer: Synchronizer?,
 ) {
     val activity = LocalActivity.current
-
-    BackHandler {
-        goBack()
-    }
 
     if (synchronizer == null) {
         // TODO [#1146]: Consider moving CircularScreenProgressIndicator from Android layer to View layer

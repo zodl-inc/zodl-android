@@ -2,6 +2,7 @@ package co.electriccoin.zcash.ui.screen.accountlist
 
 import androidx.compose.ui.graphics.Color
 import cash.z.ecc.android.sdk.model.AccountUuid
+import cash.z.ecc.android.sdk.model.TPQBalance
 import cash.z.ecc.android.sdk.model.WalletBalance
 import cash.z.ecc.android.sdk.model.Zatoshi
 import cash.z.ecc.android.sdk.model.Zip32AccountIndex
@@ -59,7 +60,7 @@ import co.electriccoin.zcash.ui.R as UiR
  * The full-screen "Wallets & Hardware" selector: the wallets grouped into Zodl, Keystone, Ledger and
  * view-only sections in that order whatever order they arrive in, each row with its avatar, its
  * balance (privacy-sensitive, a placeholder while unknown) and its trailing action; the Keystone
- * promo while no Keystone is connected; and the "Add Account" call to action once the wallets
+ * promo while no Keystone is connected; and the "Add Wallet" call to action once the wallets
  * are loaded. Every row carries its own account's coloured icon, and a colour change redraws only
  * that row.
  */
@@ -532,7 +533,8 @@ class AccountListVMTest {
             val vm = vm(listOf(zodl(id = 1, isSelected = true)), navigationRouter = navigationRouter)
             collect(vm)
 
-            vm.state.value.onBack()
+            vm.state.value.back
+                .onBack()
 
             verify(exactly = 1) { navigationRouter.back() }
         }
@@ -644,6 +646,7 @@ class AccountListVMTest {
         ironwoodBalance = balance(balance),
         transparentBalance = balance?.let { Zatoshi(0) },
         isSelected = isSelected,
+        tpqBalance = TPQBalance.ZERO,
     )
 
     private fun keystone(

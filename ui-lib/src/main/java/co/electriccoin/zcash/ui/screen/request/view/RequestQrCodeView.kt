@@ -47,7 +47,7 @@ internal fun RequestQrCodeView(
         Spacer(Modifier.height(ZcashTheme.dimens.spacingDefault))
 
         when (state.walletAddress) {
-            is WalletAddress.Transparent -> {
+            is WalletAddress.Transparent, is WalletAddress.TPQ -> {
                 ZashiBadge(
                     text = stringResource(id = R.string.component_lowPrivacy),
                     leadingIconVector = painterResource(id = R.drawable.ic_alert_circle),

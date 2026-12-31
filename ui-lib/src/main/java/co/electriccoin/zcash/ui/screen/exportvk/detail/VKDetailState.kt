@@ -3,6 +3,7 @@ package co.electriccoin.zcash.ui.screen.exportvk.detail
 import co.electriccoin.zcash.ui.R
 import co.electriccoin.zcash.ui.design.component.ButtonState
 import co.electriccoin.zcash.ui.design.component.SegmentedControlItem
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
 
@@ -14,7 +15,7 @@ internal data class VKDetailState(
     val disclaimer: StringResource,
     val secondaryButton: ButtonState,
     val primaryButton: ButtonState,
-    val onBack: () -> Unit,
+    val back: BackNavigation,
 ) {
     companion object {
         val preview =
@@ -87,7 +88,7 @@ internal data class VKDetailState(
                     text = stringRes(if (content.isRevealed) "Hide key" else "Reveal key"),
                     icon = if (content.isRevealed) R.drawable.ic_seed_hide else R.drawable.ic_seed_show
                 ),
-            onBack = {}
+            back = BackNavigation.PredictiveBack {}
         )
     }
 }

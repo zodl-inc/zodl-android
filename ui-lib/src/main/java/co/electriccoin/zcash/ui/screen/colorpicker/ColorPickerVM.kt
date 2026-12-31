@@ -12,6 +12,7 @@ import co.electriccoin.zcash.ui.design.component.colorpicker.parseHexColor
 import co.electriccoin.zcash.ui.design.component.colorpicker.spectrumColor
 import co.electriccoin.zcash.ui.design.component.colorpicker.spectrumPosition
 import co.electriccoin.zcash.ui.design.component.colorpicker.withChannel
+import co.electriccoin.zcash.ui.design.util.BackNavigation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -32,6 +33,8 @@ internal class ColorPickerVM(
     private val args: ColorPickerArgs,
     private val navigateToColorPicker: NavigateToColorPickerUseCase,
 ) : ViewModel() {
+    private val predictiveBack = BackNavigation.PredictiveBack(::onClose)
+
     private val selection = MutableStateFlow(ColorPickerSelection.initial(args.initialArgb?.let { Color(it) }))
 
     private var isClosed = false
@@ -47,7 +50,7 @@ internal class ColorPickerVM(
             onSpectrumPick = ::onSpectrumPick,
             onChannelChange = ::onChannelChange,
             onFieldChange = ::onFieldChange,
-            onBack = ::onClose,
+            back = predictiveBack,
         )
 
     init {
